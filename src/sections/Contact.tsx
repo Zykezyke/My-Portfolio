@@ -1,3 +1,4 @@
+import { ExternalLink } from '../components/ExternalLink'
 import { CutEdge } from '../components/SectionParts'
 import { disclaimer, profile } from '../content/profile'
 
@@ -19,9 +20,9 @@ export function Contact() {
           {profile.email}
         </a>
         <p className="mt-6">
-          <a className="text-link inline-block py-2 font-semibold" href={profile.github}>
+          <ExternalLink className="text-link inline-block py-2 font-semibold" href={profile.github}>
             See my code on GitHub
-          </a>
+          </ExternalLink>
         </p>
         </div>
         <div data-power-anchor="stage" className="h-[34rem] max-lg:h-96" />

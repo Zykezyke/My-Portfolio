@@ -44,7 +44,8 @@ No environment variables are needed yet.
   `bloom.ts` Koyoi, `banquet.ts` Kumeyuri). `engine.ts` runs them. `motion.ts` picks full,
   reduced or no motion from the visitor's system, and `Powers.tsx` holds the control for it.
   Loaded after the page itself, and only sections on screen are drawn. The canvases lie on the
-  page and scroll with it. Sections out of sight are paused, and each opening plays once per visit.
+  page and scroll with it. Sections out of sight are paused, and each opening plays once per visit, when
+  the visitor slows down on its section. Nothing is covered while scrolling fast.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
 - `src/features/forge/`: The Forge. `questions.ts` holds the questions and what each answer is worth,

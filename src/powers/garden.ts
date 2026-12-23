@@ -1,4 +1,4 @@
-import { shape, at, brushed, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, type Box, type Cover, type Ctx, type Frame, type Power, type Range } from './kit'
+import { shape, at, brushed, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, shutters, type Box, type Cover, type Ctx, type Frame, type Power, type Range } from './kit'
 
 /* Magatsumi: black liquid spreads, a field of flowers drinks from it, and pure
    black insects move through it. It opens with Centipede slashing the section apart. */
@@ -462,5 +462,5 @@ export const createGarden = (): Power => {
     paintWall(cover.w)
     centipedeSlash(cover, wall)
   }
-  return { scene, opening, lasts: 2.4, solid: IMPACT + PARTS, settles: 0.16 }
+  return { scene, opening, gather: (cover, k) => shutters(cover, k, -0.3), lasts: 2.4, solid: IMPACT + PARTS, settles: 0.16 }
 }

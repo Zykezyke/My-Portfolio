@@ -4,6 +4,7 @@ import journal from '../assets/formfix/journal.webp'
 import planner from '../assets/formfix/planner.webp'
 import timer from '../assets/formfix/timer.webp'
 import { Screenshots } from '../components/Screenshots'
+import { ExternalLink } from '../components/ExternalLink'
 import { CutEdge } from '../components/SectionParts'
 import { Feather } from '../components/motifs'
 import { formfix, otherProjects } from '../content/profile'
@@ -37,9 +38,9 @@ export function Projects() {
               <p className="mt-3 font-semibold">{formfix.role}</p>
               <p className="font-mono text-sm text-muted">{formfix.year}</p>
               <p className="mt-6 text-xl">{formfix.summary}</p>
-              <a className="button mt-8" href={formfix.github}>
+              <ExternalLink className="button mt-8" href={formfix.github}>
                 View FormFix on GitHub
-              </a>
+              </ExternalLink>
             </div>
             <div className="quiet h-fit">
               <h4 className="text-xl font-bold">What I did</h4>
@@ -75,9 +76,9 @@ export function Projects() {
               <div>
                 <p className="max-w-[58ch]">{project.summary}</p>
                 {project.github && (
-                  <a className="text-link mt-4 inline-block py-2 font-semibold" href={project.github}>
+                  <ExternalLink className="text-link mt-4 inline-block py-2 font-semibold" href={project.github}>
                     View the Selene website on GitHub
-                  </a>
+                  </ExternalLink>
                 )}
               </div>
             </article>

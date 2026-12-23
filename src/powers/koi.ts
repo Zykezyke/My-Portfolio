@@ -1,4 +1,4 @@
-import { AWAY, blob, clamp, crescent, ease, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, stamp, TAU, at, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { AWAY, blob, clamp, crescent, ease, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, stamp, TAU, at, shutters, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Enten: three koi, one black, one red and one tricolour, roam the intro. It opens on a
    black screen that is cut in two and scatters into black fish. One of them stays. */
@@ -362,5 +362,5 @@ export const createPond = (): Power => {
       if (y > view.top - koi.length * 1.4 && y < view.bottom + koi.length * 1.4) koi.draw(ctx)
     }
   }
-  return { scene, opening, lasts: 2.9 }
+  return { scene, opening, gather: (cover, k) => shutters(cover, k, Math.tan(CUT)), lasts: 2.9 }
 }
