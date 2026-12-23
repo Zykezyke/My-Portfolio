@@ -3,6 +3,7 @@ import { CutEdge } from '../../components/SectionParts'
 import { bladeNames } from '../../content/sections'
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/forge.css'
+import { createForge, strike } from './anvil'
 import { Blank } from './Blank'
 import { questions } from './questions'
 import { Quiz } from './Quiz'
@@ -29,6 +30,7 @@ export default function ForgeApp() {
   const choose = (at: number, choice: number) => {
     const next = [...answers.slice(0, at), choice, ...answers.slice(at + 1)]
     setAnswers(next)
+    strike()
     if (at + 1 < questions.length) return setStep({ name: 'quiz', at: at + 1 })
     const result = score(next)
     saveForgeResult(result)
@@ -54,13 +56,13 @@ export default function ForgeApp() {
         </div>
       </header>
       <main id="main" tabIndex={-1} className="overflow-x-clip outline-none">
-        {/* Keyed, so that getting Kumeyuri still opens a new stage */}
+        {/* Keyed, so that every result opens a new stage */}
         {step.name === 'result' ? (
           <Stage key="result" blade={step.result.blade} edge={<CutEdge after={step.result.blade} />} below={<Reasons result={step.result} />}>
             <Result result={step.result} onAgain={start} />
           </Stage>
         ) : (
-          <Stage key="quiz" blade="kumeyuri" edge={<Blank done={step.name === 'quiz' ? step.at : 0} of={questions.length} />} below={<About />}>
+          <Stage key="quiz" blade="kumeyuri" power={createForge} anchor="anvil" edge={<Blank done={step.name === 'quiz' ? step.at : 0} of={questions.length} />} below={<About />}>
             {step.name === 'quiz' ? (
               <Quiz
                 answers={answers}
@@ -69,7 +71,7 @@ export default function ForgeApp() {
                 onBack={() => setStep(step.at ? { name: 'quiz', at: step.at - 1 } : { name: 'start' })}
               />
             ) : (
-              <div data-tipsy="">
+              <div>
                 <h1 id="page-title" className="forge-name font-display font-black">
                   The Forge
                 </h1>
@@ -104,7 +106,7 @@ function About() {
       <div>
         <h2 className="forge-heading">How it picks</h2>
         <p className="mt-4 max-w-[46ch]">
-          Each answer adds points to two of seven traits, and each blade is tied to two traits. The highest pair wins.
+          Each answer adds points to three of seven traits, and each blade is tied to three. The highest three win.
           Nothing is random, so the same answers always forge the same blade.
         </p>
       </div>

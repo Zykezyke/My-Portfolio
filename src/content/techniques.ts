@@ -8,7 +8,7 @@ export const techniqueNames = {
   enten: { kuro: 'Kuro', aka: 'Aka', nishiki: 'Nishiki' },
   kuregumo: { mei: 'Mei', yui: 'Yui', kou: 'Kou' },
   tobimune: { karasu: 'Karasu', fukuro: 'Fukuro', suzaku: 'Suzaku' },
-  magatsumi: { kumo: 'Kumo', tonbo: 'Tonbo', mukade: 'Mukade', chou: 'Chou', hachi: 'Hachi', kodoku: 'Kodoku' },
+  magatsumi: { kumo: 'Kumo', tonbo: 'Tonbo', mukade: 'Mukade', chou: 'Chou', kodoku: 'Kodoku' },
   koyoi: { yuri: 'Yuri', 'yuri-type-0': 'Yuri: Type 0', mimosa: 'Mimosa', 'mimosa-type-0': 'Mimosa: Type 0' },
   kumeyuri: { en: 'En', yu: 'Yu' },
 } as const satisfies Record<Blade, Record<string, string>>

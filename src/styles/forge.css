@@ -17,13 +17,13 @@
 .forge-figure {
   height: 28rem;
 }
-.forge-figure[data-figure='magatsumi'] {
+.forge-figure[data-figure='butterfly'] {
   width: min(16rem, 100%);
   height: 16rem;
   justify-self: center;
 }
 @media (min-width: 64rem) {
-  .forge-figure[data-figure='koyoi'] {
+  .forge-figure[data-figure='lily'] {
     translate: 5rem;
   }
 }
@@ -34,7 +34,7 @@
     height: 17rem;
     justify-self: center;
   }
-  .forge-figure[data-figure='magatsumi'] {
+  .forge-figure[data-figure='butterfly'] {
     width: 11rem;
     height: 11rem;
   }

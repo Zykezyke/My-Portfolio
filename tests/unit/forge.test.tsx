@@ -10,9 +10,19 @@ import { techniqueNotes } from '../../src/features/forge/results'
 import { bladeTraits, forgedTechniques, rank, score } from '../../src/features/forge/scoring'
 
 const blades = Object.keys(bladeNames) as Blade[]
+/** Every technique the Forge can give for a blade. */
+const given = (blade: Blade) => {
+  const { picks, even } = forgedTechniques[blade]
+  return new Set([...picks.flatMap((pick) => (typeof pick === 'string' ? pick : [pick.yes, pick.no])), ...(even ? [even] : [])])
+}
 const scores = (some: Partial<Traits>) => ({ ...Object.fromEntries(traits.map((trait) => [trait, 0])), ...some }) as Traits
 
 describe('scoring', () => {
+  it('ties every blade to three different traits, and every trait to at least two blades', () => {
+    for (const own of Object.values(bladeTraits)) expect(new Set(own).size).toBe(3)
+    for (const trait of traits) expect(Object.values(bladeTraits).filter((own) => own.includes(trait)).length).toBeGreaterThan(1)
+  })
+
   it('gives every blade and technique a fair chance over all possible answers', () => {
     const count = new Map<string, number>()
     const total = 4 ** questions.length
@@ -21,31 +31,34 @@ describe('scoring', () => {
       for (const key of [blade, technique]) count.set(key, (count.get(key) ?? 0) + 1)
     }
     for (const blade of blades) {
-      expect(count.get(blade)! / total, blade).toBeGreaterThan(0.12)
+      expect(count.get(blade)! / total, blade).toBeGreaterThan(0.11)
       expect(count.get(blade)! / total, blade).toBeLessThan(0.21)
-      for (const id of Object.values(forgedTechniques[blade])) expect(count.get(id)! / total, id).toBeGreaterThan(0.03)
+      for (const id of given(blade)) expect(count.get(id)! / total, id).toBeGreaterThan(0.01)
     }
   })
 
   it('gives known answers a known result, every time', () => {
-    const answers = [0, 1, 2, 0, 0, 0, 0, 0]
+    // Careful, exact answers: precision leads and adaptability follows
+    const answers = [1, 1, 1, 0, 1, 2, 1, 0]
     expect(score(answers)).toEqual(score(answers))
-    expect(score(answers)).toMatchObject({ v: 1, blade: 'enten', technique: 'nishiki' })
+    expect(score(answers)).toMatchObject({ v: 1, blade: 'enten', technique: 'kuro' })
   })
 
   it('scores every trait from 0 to 100', () => {
     for (const trait of traits) {
       const best = questions.map(({ answers }) => {
-        const points = answers.map((a) => (a.main === trait ? 2 : a.also === trait ? 1 : 0))
-        return points.indexOf(Math.max(...points) as 0 | 1 | 2)
+        const points = answers.map(({ leans }) => (leans.includes(trait) ? 3 - leans.indexOf(trait) : 0))
+        return points.indexOf(Math.max(...points))
       })
       expect(score(best).traits[trait]).toBe(100)
     }
   })
 
   it('settles ties by the higher single trait, then by the fixed order', () => {
-    // Magatsumi and Tobimune both add up to 60
-    expect(rank(scores({ control: 30, precision: 30, resilience: 60 }))[0]!.blade).toBe('tobimune')
+    // Enten and Koyoi both add up to 60
+    expect(rank(scores({ precision: 30, adaptability: 30, resilience: 60 })).map(({ blade }) => blade).indexOf('koyoi')).toBeLessThan(
+      rank(scores({ precision: 30, adaptability: 30, resilience: 60 })).map(({ blade }) => blade).indexOf('enten'),
+    )
     // Enten and Magatsumi share precision and are equal in every way
     expect(rank(scores({ precision: 50 })).slice(0, 2).map(({ blade }) => blade)).toEqual(['enten', 'magatsumi'])
     expect(rank(scores({})).map(({ blade }) => blade)).toEqual(Object.keys(bladeTraits))
@@ -57,12 +70,11 @@ describe('scoring', () => {
   })
 })
 
-it('only gives techniques that belong to the blade and have a description', () => {
-  for (const blade of blades)
-    for (const id of Object.values(forgedTechniques[blade])) {
-      expect(techniques[blade].map((t) => t.id)).toContain(id)
-      expect(techniqueNotes[id]).toBeTruthy()
-    }
+it('can give every technique of every blade, each with a description', () => {
+  for (const blade of blades) {
+    expect([...given(blade)].sort()).toEqual(techniques[blade].map(({ id }) => id).sort())
+    for (const id of given(blade)) expect(techniqueNotes[id]).toBeTruthy()
+  }
 })
 
 describe('the saved result', () => {

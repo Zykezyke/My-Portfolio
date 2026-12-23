@@ -156,6 +156,7 @@ Where this differs from sections 3.1 to 3.5, this wins.
 - Kumeyuri: its wielder's strapped hat is sliced open. The banquet behind it is blurred and drifts slightly, then steadies into focus; it must not be dizzying. No confetti.
 - No "Inspired by" labels in the sections: the disclaimer in the footer covers it.
 - On mobile, FormFix's screenshots are a carousel that turns by itself and can be swiped, stepped through or paused.
+- The Forge has its own opening and background instead of Kumeyuri's, whose palette it keeps while asking: an ingot goes into a furnace, the view zooms in, then out to a hammer forging the hot ingot on an anvil, together with the content. Each blade is tied to at least three traits.
 - The hero photo is a plain square with a solid border.
 - Hilts are based on the owner's reference photos, redrawn from scratch rather than traced.
 
@@ -169,7 +170,7 @@ The inspiration guides visual and interaction direction. It does not permit repr
 - **Kuregumo / Cloud Gouger:** Mei, Yui, Kou
 - **Tobimune:** Karasu, Fukuro, Suzaku
 - **Kumeyuri:** En, Yu; the third technique is unrevealed
-- **Magatsumi / Shin'uchi:** Kumo, Tonbo, Mukade, Chou, Hachi, Kodoku
+- **Magatsumi / Shin'uchi:** Kumo, Tonbo, Mukade, Chou, Kodoku
 - **Koyoi** (prototype blade): Yuri, Yuri: Type 0, Mimosa, Mimosa: Type 0
 - **True Realm / Honryō** terminology
 
