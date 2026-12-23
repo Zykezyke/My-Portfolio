@@ -128,6 +128,14 @@
   overflow: clip;
   pointer-events: none;
 }
+/* What a section waits under: a picture as large as the section, so the browser scrolls the two as one */
+.powers-cover {
+  position: absolute;
+  z-index: 9;
+  left: 0;
+  width: 100%;
+  pointer-events: auto;
+}
 /* The powers canvas sits above every section's ground and below its content */
 .powers {
   position: absolute;
@@ -215,6 +223,42 @@
 .divider[data-flip='true'] .divider-sword {
   transform: translate(-50%, -50%) rotate(var(--slant)) translateX(-3vw) scaleX(-1);
 }
+/* Lies along the whole sword, with a small round sign on its blade just past the guard */
+.sword-button {
+  position: absolute;
+  z-index: 12;
+  top: 50%;
+  left: 50%;
+  display: none;
+  align-items: center;
+  width: max(103vw, 66rem);
+  height: 3rem;
+  /* The guard's place in the drawing */
+  padding-left: calc(max(103vw, 66rem) * 0.235);
+  transform: translate(-50%, -50%) rotate(var(--slant)) translateX(3vw);
+  cursor: pointer;
+  svg {
+    width: 2.25rem;
+    padding: 0.45rem;
+    border: 1px solid var(--control-border);
+    border-radius: 50%;
+    background: var(--raised);
+    color: var(--text);
+  }
+  &:hover svg,
+  &:focus-visible svg {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+}
+.divider:has(.sword-button:hover) .divider-sword {
+  filter: brightness(1.18);
+}
+.divider[data-flip='true'] .sword-button {
+  justify-content: end;
+  padding: 0 calc(max(103vw, 66rem) * 0.235) 0 0;
+  transform: translate(-50%, -50%) rotate(var(--slant)) translateX(-3vw);
+}
 /* On narrow screens the tip runs off the page rather than shrinking the hilt */
 @media (max-width: 66rem) {
   .divider-sword {
@@ -228,6 +272,16 @@
     transform-origin: calc(100% - 49vw) 50%;
     /* Mirrors the drawing about its own middle, which sits far off this origin */
     transform: translateY(-50%) rotate(var(--slant)) translateX(calc(98vw - 100%)) scaleX(-1);
+  }
+  .sword-button {
+    left: 1vw;
+    width: 98vw;
+    padding-left: 15.5rem;
+    transform: translateY(-50%) rotate(var(--slant));
+  }
+  .divider[data-flip='true'] .sword-button {
+    padding-right: 15.5rem;
+    transform: translateY(-50%) rotate(var(--slant));
   }
 }
 

@@ -68,7 +68,7 @@ export default function ForgeApp() {
       <main id="main" tabIndex={-1} className="overflow-x-clip outline-none">
         {/* Keyed, so that every result opens a new stage */}
         {step.name === 'result' ? (
-          <Stage key="result" blade={step.result.blade} edge={<CutEdge after={step.result.blade} />} below={<Reasons result={step.result} />}>
+          <Stage key="result" blade={step.result.blade} edge={<CutEdge after={step.result.blade} label={bladeNames[step.result.blade]} />} below={<Reasons result={step.result} />}>
             <Result result={step.result} onAgain={start} />
           </Stage>
         ) : (
