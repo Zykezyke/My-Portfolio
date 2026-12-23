@@ -9,6 +9,14 @@ export interface Box {
   h: number
 }
 
+export interface Spot {
+  x: number
+  y: number
+}
+
+/** Where the pointer is when there isn't one. */
+export const AWAY: Spot = { x: -1e5, y: -1e5 }
+
 export interface Frame {
   ctx: Ctx
   /** Seconds on the scene clock. It stops when motion is off. */
@@ -27,28 +35,40 @@ export interface Frame {
   age: number
   /** True when motion is off and a single finished picture is wanted. */
   still: boolean
-  /** 1 with full motion, less with reduced motion: scales how many small things to draw. */
+  /** How many small things to draw: 1 with full motion, less when reduced, 0 in a still picture. */
   density: number
-  pointer: { x: number; y: number }
+  /** The part of the scene worth drawing: the window, plus a margin for scrolling into. */
+  view: { top: number; bottom: number }
+  /** The mouse, far away when there is none. */
+  pointer: Spot
+  /** The mouse in whatever coordinates `ctx` is drawing in now. */
+  pointerIn: (ctx: Ctx) => Spot
   /** An element marked `data-power-anchor` inside the section. */
   anchor: (name: string) => Box | null
 }
 
 export type Scene = (frame: Frame) => void
 
-/** What an opening draws with. It lies over the content and is clipped to its section. */
+/**
+ * What an opening draws with. It lies over the content, is clipped to its section, and is
+ * pinned to the page: its origin stays put on the section however the visitor scrolls.
+ */
 export interface Cover {
   ctx: Ctx
   t: number
   /** Seconds since the opening began. 0 while the section is still scrolling in. */
   age: number
+  /** Size of the area to cover, from 0, 0. */
   w: number
   h: number
-  /** The part of the section on screen, and its middle. */
+  /** The part of it the visitor is most likely looking at, and its middle. */
   top: number
   bottom: number
   cx: number
   cy: number
+  /** How far down its section the area starts. */
+  from: number
+  density: number
 }
 
 /** One blade's power: an opening that hides then reveals the section, and the scene that stays. */
@@ -88,6 +108,14 @@ export const at = (ctx: Ctx, x: number, y: number, rotate: number, scale: number
   ctx.scale(scale, scale)
   draw()
   ctx.restore()
+}
+
+const shapes = new Map<string, Path2D>()
+/** A fixed shape, built the first time it is drawn and then reused. */
+export const shape = (d: string) => {
+  let path = shapes.get(d)
+  if (!path) shapes.set(d, (path = new Path2D(d)))
+  return path
 }
 
 export const paint = (ctx: Ctx, path: Path2D, fill?: string, stroke?: string, width = 1) => {

@@ -1,4 +1,4 @@
-import { blob, clamp, crescent, ease, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, stamp, TAU, at, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { AWAY, blob, clamp, crescent, ease, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, stamp, TAU, at, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Enten: three koi, one black, one red and one tricolour, roam the intro. It opens on a
    black screen that is cut in two and scatters into black fish. One of them stays. */
@@ -190,13 +190,13 @@ class Koi {
       const home = Math.atan2(h * this.home[1] - head[1], w * this.home[0] - head[0])
       turn = Math.sin(home - this.angle) * 2.8
     }
-    // They bolt when the pointer comes close
+    // They veer off well before the pointer reaches them, and bolt when it gets close
     const dx = head[0] - pointer.x
     const dy = head[1] - pointer.y
-    const fear = clamp(1 - Math.hypot(dx, dy) / 190)
+    const fear = clamp(1 - Math.hypot(dx, dy) / 300)
     if (fear > 0) {
-      turn += Math.sin(Math.atan2(dy, dx) - this.angle) * 7 * fear
-      speed *= 1 + fear * 2.6
+      turn = lerp(turn, Math.sin(Math.atan2(dy, dx) - this.angle) * 9, clamp(fear * 2.2))
+      speed *= 1 + fear * 2.8
     }
     // They keep a little water between them
     for (const other of school) {
@@ -233,7 +233,7 @@ const createSchool = (w: number, h: number, shade: Box | null) => {
     ['tricolour', 335, 0.82, 0.3],
   ]
   const school = fish.map(([kind, length, x, y], i) => new Koi(kind, length * scale, [x, y], i + 1, w, h))
-  const pointer = { x: -1e4, y: -1e4 }
+  const pointer = AWAY
   // Let bodies bend into natural curves before anyone sees them
   for (let i = 0; i < 150; i++) for (const koi of school) koi.swim({ t: i / 30, dt: 1 / 30, w, h, pointer }, shade, school)
   return school
@@ -244,7 +244,7 @@ const bubbles = ({ ctx, t, box, density }: Frame) => {
   ctx.strokeStyle = PAPER
   ctx.globalAlpha = 0.4
   ctx.lineWidth = 1.3
-  for (let i = 0; i < 13 * density; i++) {
+  for (let i = 0; i < 10 * density; i++) {
     const r = 2 + rand() ** 2 * 15
     const x = rand() * box.w + Math.sin(t * 1.2 + i) * 8
     const speed = 16 + rand() * 40
@@ -273,17 +273,16 @@ const PART = 0.62
 export const createPond = (): Power => {
   let school: Koi[] = []
   let width = 0
-  let origin: Point = [0, 0]
   const frames = [-0.5, -0.2, 0.15, 0.5].map(swimmer)
 
   const opening = (cover: Cover) => {
-    const { ctx, age, w, h, cx, cy, top } = cover
+    const { ctx, age, w, h, cx, cy, from } = cover
     // The dark is a packed shoal. Their outlines surface first, then they swim off and take it with them
     const cell = clamp(w / 11, 90, 140)
     const rand = seeded(29)
     const [sin, cos] = [Math.sin(CUT), Math.cos(CUT)]
     const black = school[0]
-    const home: Point = black ? [origin[0] + black.head[0], origin[1] + black.head[1]] : [cx, cy]
+    const home: Point = black ? [black.head[0], black.head[1] - from] : [cx, cy]
     const shoal: { x: number; y: number; a: number; k: number; size: number; away: number }[] = []
     for (let gy = -1; gy * cell < h + cell; gy++)
       for (let gx = -1; gx * cell < w + cell; gx++) {
@@ -333,7 +332,7 @@ export const createPond = (): Power => {
     if (across > 0 && fade > 0) {
       const long = (w + h) * 1.2
       ctx.beginPath()
-      ctx.rect(0, top - h, w * ease(across), h * 3)
+      ctx.rect(0, -h, w * ease(across), h * 3)
       ctx.clip()
       ctx.globalAlpha = fade
       at(ctx, cx, cy, CUT, 1, () => {
@@ -346,7 +345,6 @@ export const createPond = (): Power => {
 
   const scene = (frame: Frame) => {
     const { ctx, t, dt, box, pointer, anchor } = frame
-    origin = [box.x, box.y]
     ctx.translate(box.x, box.y)
     bubbles(frame)
     const local = { x: pointer.x - box.x, y: pointer.y - box.y }

@@ -1,4 +1,4 @@
-import { CutEdge, InspiredBy, TipsyFilter } from '../components/SectionParts'
+import { CutEdge, InspiredBy } from '../components/SectionParts'
 import { disclaimer, profile } from '../content/profile'
 
 export function Contact() {
@@ -6,7 +6,7 @@ export function Contact() {
     <section id="contact" data-blade="kumeyuri" aria-labelledby="contact-title" className="bg-ground">
       <CutEdge blade="kumeyuri" after="koyoi" />
       <div className="above-powers wrap section-pad grid min-h-[52rem] items-center gap-8 lg:grid-cols-[auto_1fr]">
-        <TipsyFilter />
+        {/* banquet.ts swaps this for a blurred, swaying copy while the opening plays */}
         <div className="quiet mt-24" data-tipsy="">
         <h2 id="contact-title">Contact</h2>
         <InspiredBy blade="kumeyuri" className="mt-3" />

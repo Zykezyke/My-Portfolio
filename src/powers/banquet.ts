@@ -1,4 +1,4 @@
-import { at, clamp, crescent, ease, INK, lerp, mod, paint, PAPER, seeded, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, AWAY, at, clamp, crescent, ease, INK, lerp, mod, paint, PAPER, seeded, TAU, type Cover, type Ctx, type Frame, type Power, type Spot } from './kit'
 
 /* Kumeyuri: a colourful banquet. Two faceless oiran drift through pouring sake,
    everything sways as if tipsy, and a pagoda comes apart and back together at a whim.
@@ -38,20 +38,20 @@ const oiran = (ctx: Ctx, t: number, robe: readonly [string, string, string], pha
     ctx.stroke()
   }
   // Wide sash
-  paint(ctx, new Path2D('M-46 62 C-20 76 22 78 44 66 L46 104 C20 118 -30 114 -60 100z'), robe[1], GOLD, 2.5)
-  paint(ctx, new Path2D('M-40 78 C-14 90 20 92 45 82 M-52 92 C-18 104 20 106 46 96'), undefined, GOLD, 1.6)
+  paint(ctx, shape('M-46 62 C-20 76 22 78 44 66 L46 104 C20 118 -30 114 -60 100z'), robe[1], GOLD, 2.5)
+  paint(ctx, shape('M-40 78 C-14 90 20 92 45 82 M-52 92 C-18 104 20 106 46 96'), undefined, GOLD, 1.6)
   // Sleeve and pouring arm
   paint(ctx, new Path2D(`M20 32 C56 30 88 40 112 50 L108 66 C98 74 96 96 ${88 + w * 5} 142 C68 146 44 138 34 124 C36 100 34 82 16 68z`), robe[0], 'rgba(8,8,11,.7)', 2)
   paint(ctx, new Path2D(`M44 122 C54 134 72 136 ${88 + w * 5} 132`), undefined, GOLD, 3)
-  paint(ctx, new Path2D('M108 50 C120 48 130 52 134 57 C128 64 116 66 107 64z'), PAPER)
+  paint(ctx, shape('M108 50 C120 48 130 52 134 57 C128 64 116 66 107 64z'), PAPER)
   at(ctx, 134, 54, 0.75 + w * 0.1, 1, () => {
-    paint(ctx, new Path2D('M-8 -26 C-4 -22 -4 -12 -13 -4 C-18 6 -14 20 0 20 C14 20 18 6 13 -4 C4 -12 4 -22 8 -26z'), '#dfe6ea', '#4c6a8f', 2)
-    paint(ctx, new Path2D('M-14 4 C-6 0 6 8 14 4 M-13 10 C-6 6 6 14 13 10'), undefined, '#4c6a8f', 1.6)
+    paint(ctx, shape('M-8 -26 C-4 -22 -4 -12 -13 -4 C-18 6 -14 20 0 20 C14 20 18 6 13 -4 C4 -12 4 -22 8 -26z'), '#dfe6ea', '#4c6a8f', 2)
+    paint(ctx, shape('M-14 4 C-6 0 6 8 14 4 M-13 10 C-6 6 6 14 13 10'), undefined, '#4c6a8f', 1.6)
   })
   // Collar, neck, blank face
-  paint(ctx, new Path2D('M-12 6 H12 L18 28 C4 36 -10 34 -20 24z'), PAPER)
-  paint(ctx, new Path2D('M-24 20 C-8 30 0 44 4 60 L14 60 C12 42 18 30 28 22 C20 26 8 34 2 34 C-6 30 -16 24 -24 20z'), '#f7efe0', robe[1], 2)
-  paint(ctx, new Path2D('M0 -32 C20 -32 25 -8 18 8 C12 20 2 22 -6 18 C-20 10 -24 -8 -18 -22 C-14 -30 -8 -32 0 -32z'), '#f4ece2')
+  paint(ctx, shape('M-12 6 H12 L18 28 C4 36 -10 34 -20 24z'), PAPER)
+  paint(ctx, shape('M-24 20 C-8 30 0 44 4 60 L14 60 C12 42 18 30 28 22 C20 26 8 34 2 34 C-6 30 -16 24 -24 20z'), '#f7efe0', robe[1], 2)
+  paint(ctx, shape('M0 -32 C20 -32 25 -8 18 8 C12 20 2 22 -6 18 C-20 10 -24 -8 -18 -22 C-14 -30 -8 -32 0 -32z'), '#f4ece2')
   // Hair, combs, and a fan of long pins
   ctx.strokeStyle = GOLD
   for (let i = 0; i < 8; i++) {
@@ -68,8 +68,8 @@ const oiran = (ctx: Ctx, t: number, robe: readonly [string, string, string], pha
     ctx.arc(x, y, 6, 0, TAU)
     ctx.fill()
   }
-  paint(ctx, new Path2D('M-2 -26 C22 -28 28 -14 30 0 C44 -10 44 -40 28 -52 C24 -78 -30 -80 -36 -52 C-54 -42 -48 -8 -28 6 C-28 -14 -22 -26 -2 -26z'), INK, 'rgba(235,231,223,.35)', 1.4)
-  paint(ctx, new Path2D('M-34 -50 C-26 -72 20 -72 27 -50 C10 -60 -18 -60 -34 -50z'), GOLD, '#8d6420', 1.4)
+  paint(ctx, shape('M-2 -26 C22 -28 28 -14 30 0 C44 -10 44 -40 28 -52 C24 -78 -30 -80 -36 -52 C-54 -42 -48 -8 -28 6 C-28 -14 -22 -26 -2 -26z'), INK, 'rgba(235,231,223,.35)', 1.4)
+  paint(ctx, shape('M-34 -50 C-26 -72 20 -72 27 -50 C10 -60 -18 -60 -34 -50z'), GOLD, '#8d6420', 1.4)
   // Red tassels
   for (const s of [-1, 1])
     for (let i = 0; i < 3; i++) {
@@ -80,12 +80,12 @@ const oiran = (ctx: Ctx, t: number, robe: readonly [string, string, string], pha
 
 const lantern = (ctx: Ctx, color: string, sway: number) => {
   ctx.rotate(sway)
-  paint(ctx, new Path2D('M0 -30 V0'), undefined, 'rgba(235,231,223,.5)', 1.5)
+  paint(ctx, shape('M0 -30 V0'), undefined, 'rgba(235,231,223,.5)', 1.5)
   ctx.fillStyle = color
   ctx.beginPath()
   ctx.ellipse(0, 30, 25, 29, 0, 0, TAU)
   ctx.fill()
-  paint(ctx, new Path2D('M-13 9 C-22 20 -22 40 -13 51 C-3 44 -3 16 -13 9z'), 'rgba(255,240,205,.75)')
+  paint(ctx, shape('M-13 9 C-22 20 -22 40 -13 51 C-3 44 -3 16 -13 9z'), 'rgba(255,240,205,.75)')
   ctx.strokeStyle = 'rgba(8,8,11,.5)'
   ctx.lineWidth = 1.4
   for (const x of [8, 17]) {
@@ -93,8 +93,8 @@ const lantern = (ctx: Ctx, color: string, sway: number) => {
     ctx.ellipse(0, 30, x, 29, 0, 0, TAU)
     ctx.stroke()
   }
-  paint(ctx, new Path2D('M-12 0 H12 V6 H-12z M-12 54 H12 V60 H-12z'), INK)
-  paint(ctx, new Path2D('M-3 60 V80 M0 60 V84 M3 60 V80'), undefined, GOLD, 1.6)
+  paint(ctx, shape('M-12 0 H12 V6 H-12z M-12 54 H12 V60 H-12z'), INK)
+  paint(ctx, shape('M-3 60 V80 M0 60 V84 M3 60 V80'), undefined, GOLD, 1.6)
 }
 
 const fan = (ctx: Ctx, color: string) => {
@@ -110,7 +110,7 @@ const fan = (ctx: Ctx, color: string) => {
     ctx.fillStyle = i % 2 ? color : GOLD
     ctx.fill()
   }
-  paint(ctx, new Path2D('M0 2 L-18 -6 M0 2 L18 -6 M0 2 V-18'), undefined, '#7a5220', 3)
+  paint(ctx, shape('M0 2 L-18 -6 M0 2 L18 -6 M0 2 V-18'), undefined, '#7a5220', 3)
 }
 
 /** Uruha's hat: a round, frayed brim with a black square crown and buckled straps. */
@@ -142,93 +142,172 @@ const hat = (ctx: Ctx, t: number) => {
   ctx.rotate(-0.4)
   ctx.fillStyle = INK
   ctx.fillRect(-32, -32, 64, 64)
-  paint(ctx, new Path2D('M-26 -20 L10 -26 M-26 -10 L24 -18 M-26 0 L26 -8 M-26 10 L26 2 M-20 20 L26 12'), undefined, 'rgba(235,231,223,.22)', 1.2)
+  paint(ctx, shape('M-26 -20 L10 -26 M-26 -10 L24 -18 M-26 0 L26 -8 M-26 10 L26 2 M-20 20 L26 12'), undefined, 'rgba(235,231,223,.22)', 1.2)
 }
 
-/** Kumeyuri's "Play" moves whatever is around it: a pagoda pulled apart and put back. */
-const pagoda = (ctx: Ctx, t: number) => {
-  const pull = ease(clamp(Math.sin(t * 0.55) * 1.6))
+/** Something the pointer can shove aside. It drifts back once left alone. */
+interface Loose {
+  x: number
+  y: number
+  vx: number
+  vy: number
+}
+const loose = (): Loose => ({ x: 0, y: 0, vx: 0, vy: 0 })
+
+/** Pushes a piece resting at `x`, `y` away from the pointer, within `reach` of it. */
+const shove = (piece: Loose, x: number, y: number, reach: number, pointer: Spot, dt: number) => {
+  const [dx, dy] = [x + piece.x - pointer.x, y + piece.y - pointer.y]
+  const d = Math.hypot(dx, dy) || 1
+  const force = clamp(1 - d / reach) * 5200
+  piece.vx += ((dx / d) * force - piece.x * 16) * dt
+  piece.vy += ((dy / d) * force - piece.y * 16) * dt
+  const drag = Math.exp(-4.2 * dt)
+  piece.vx *= drag
+  piece.vy *= drag
+  piece.x += piece.vx * dt
+  piece.y += piece.vy * dt
+}
+
+/** Kumeyuri's "Play" moves whatever is around it: a pagoda pulled apart and put back, or scattered by the pointer. */
+const pagoda = ({ ctx, t, dt, still, pointerIn }: Frame, floors: Loose[], tiles: Loose[]) => {
+  const pull = still ? 0.55 : ease(clamp(Math.sin(t * 0.55) * 1.6))
+  const pointer = pointerIn(ctx)
   for (let i = 0; i < 5; i++) {
     const half = 128 - i * 19
     const side = i % 2 ? 1 : -1
-    const lift = -i * 62 - pull * (i * 20)
-    at(ctx, side * pull * (18 + i * 9) + Math.sin(t * 0.9 + i) * 3, lift, side * pull * (0.1 + i * 0.035), 1, () => {
+    const piece = floors[i]!
+    const [x, y] = [side * pull * (18 + i * 9) + Math.sin(t * 0.9 + i) * 3, -i * 62 - pull * (i * 20)]
+    shove(piece, x, y - 32, 210, pointer, dt)
+    at(ctx, x + piece.x, y + piece.y, side * pull * (0.1 + i * 0.035) + clamp(piece.x / 260, -0.7, 0.7), 1, () => {
       paint(ctx, new Path2D(`M${-half * 0.62} 0 V-34 H${half * 0.62} V0z`), '#5b2a22', '#8f5a34', 1.6)
       for (let j = -2; j <= 2; j++) paint(ctx, new Path2D(`M${j * half * 0.24 - 6} -4 v-20 h12 v20z`), j % 2 ? '#e9b45c' : '#a9682e')
       paint(ctx, new Path2D(`M${-half} -28 Q${-half * 0.7} -36 ${-half * 0.5} -62 H${half * 0.5} Q${half * 0.7} -36 ${half} -28 Q${half * 0.6} -32 0 -30 Q${-half * 0.6} -32 ${-half} -28z`), '#27504d', '#5f8f86', 1.8)
       for (let j = -3; j <= 3; j++) paint(ctx, new Path2D(`M${j * half * 0.14} -60 L${j * half * 0.24} -32`), undefined, 'rgba(120,170,158,.5)', 1.4)
     })
   }
-  at(ctx, 0, -5 * 62 - pull * 120, pull * 0.3, 1, () => paint(ctx, new Path2D('M0 2 V-54 M-9 -8 H9 M-7 -20 H7 M-5 -32 H5'), undefined, GOLD, 4))
+  const spire = floors[5]!
+  const top = -5 * 62 - pull * 120
+  shove(spire, 0, top - 26, 170, pointer, dt)
+  at(ctx, spire.x, top + spire.y, pull * 0.3 + clamp(spire.x / 200, -1, 1), 1, () => paint(ctx, shape('M0 2 V-54 M-9 -8 H9 M-7 -20 H7 M-5 -32 H5'), undefined, GOLD, 4))
   const rand = seeded(44)
-  for (let i = 0; i < 22; i++) {
+  for (const [i, tile] of tiles.entries()) {
     const a = rand() * TAU
     const reach = (90 + rand() * 170) * pull
-    const y = -40 - rand() * 270
-    ctx.globalAlpha = pull
-    at(ctx, Math.cos(a) * reach, y + Math.sin(a) * reach * 0.5, t * (rand() - 0.5) * 2 + i, 1, () => paint(ctx, new Path2D('M-10 -6 H10 V6 H-10z'), i % 3 ? '#27504d' : '#a9682e', '#5f8f86', 1))
+    const [x, y] = [Math.cos(a) * reach, -40 - rand() * 270 + Math.sin(a) * reach * 0.5]
+    const spin = rand() - 0.5
+    shove(tile, x, y, 150, pointer, dt)
+    // Tucked away inside the walls until something pulls them out
+    ctx.globalAlpha = Math.max(pull, clamp(Math.hypot(tile.x, tile.y) / 40))
+    if (ctx.globalAlpha > 0.01) at(ctx, x + tile.x, y + tile.y, t * spin * 2 + i + tile.x * 0.02, 1, () => paint(ctx, shape('M-10 -6 H10 V6 H-10z'), i % 3 ? '#27504d' : '#a9682e', '#5f8f86', 1))
   }
   ctx.globalAlpha = 1
 }
 
 const shamisen = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M-3 -20 H3 V-118 H-3z'), '#7a4a24', INK, 1)
-  paint(ctx, new Path2D('M-22 -22 Q0 -28 22 -22 Q27 0 22 22 Q0 28 -22 22 Q-27 0 -22 -22z'), PAPER, '#7a2a1e', 5)
-  paint(ctx, new Path2D('M-1.5 18 V-116 M1.5 18 V-116 M-9 10 H9 M-12 -104 H-3 M3 -110 H12 M-12 -114 H-3'), undefined, INK, 1.4)
+  paint(ctx, shape('M-3 -20 H3 V-118 H-3z'), '#7a4a24', INK, 1)
+  paint(ctx, shape('M-22 -22 Q0 -28 22 -22 Q27 0 22 22 Q0 28 -22 22 Q-27 0 -22 -22z'), PAPER, '#7a2a1e', 5)
+  paint(ctx, shape('M-1.5 18 V-116 M1.5 18 V-116 M-9 10 H9 M-12 -104 H-3 M3 -110 H12 M-12 -114 H-3'), undefined, INK, 1.4)
 }
 
 const CUT = 0.75
 /** How long the room keeps swimming after the cut. */
-const DAZE = 2.4
+const DAZE = 1.7
 
 /** 1 at the cut, sinking gently to 0 as the eyes find their focus. */
 const daze = (after: number) => {
   const k = clamp(after / DAZE)
   return 1 - k * k * (3 - 2 * k)
 }
-const slosh = (after: number) => Math.cos(after * 4.4)
+const slosh = (after: number) => Math.cos(after * 2.6)
 
-/** Blurs and sways the section's text through the SVG filter from `TipsyFilter`. */
-const tipsy = (after: number) => {
-  const text = document.querySelector<HTMLElement>('[data-tipsy]')
-  const filter = document.getElementById('tipsy')
-  if (!text || !filter) return
-  const strength = daze(after)
-  if (strength < 0.004) {
-    text.style.filter = ''
-    return
-  }
-  filter.querySelector('feDisplacementMap')?.setAttribute('scale', (strength ** 1.6 * slosh(after) * 90).toFixed(2))
-  filter.querySelector('feGaussianBlur')?.setAttribute('stdDeviation', (strength * 9).toFixed(2))
-  text.style.filter = 'url(#tipsy)'
+const tipsyText = () => document.querySelector<HTMLElement>('[data-tipsy]')
+
+/** Leaves the text exactly as the page had it. */
+const sober = () => {
+  const text = tipsyText()
+  if (text?.style.opacity) text.style.opacity = ''
 }
 
-/** Draws the scene soft and swaying, along with the text. Drawing it small and stretching it is a cheap blur. */
+interface Word {
+  text: string
+  font: string
+  spacing: string
+  color: string
+  /** From the top left of the text block. */
+  x: number
+  y: number
+}
+
+/** Every word in the block with its font and place, so the haze can draw a copy. */
+const readWords = (block: HTMLElement) => {
+  const words: Word[] = []
+  const origin = block.getBoundingClientRect()
+  const range = document.createRange()
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    const { fontWeight, fontSize, fontFamily, letterSpacing, color } = getComputedStyle(node.parentElement!)
+    for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+      range.setStart(node, match.index)
+      range.setEnd(node, match.index + match[0].length)
+      const { left, top } = range.getBoundingClientRect()
+      words.push({ text: match[0], font: `${fontWeight} ${fontSize} ${fontFamily}`, spacing: letterSpacing === 'normal' ? '0px' : letterSpacing, color, x: left - origin.left, y: top - origin.top })
+    }
+  }
+  return words
+}
+
+/**
+ * Draws the scene and a copy of the section's text, soft and swaying. Drawing them small and
+ * stretching the result is a cheap blur, where a CSS filter on the text would cost far more.
+ * The real text fades back in as the room steadies.
+ */
 const createHaze = (party: (frame: Frame) => void) => {
   const tiny = document.createElement('canvas')
+  let words: Word[] = []
+  let last = Infinity
   return (frame: Frame, after: number) => {
-    const { ctx, box, w, h } = frame
+    const { ctx, box, w, h, view } = frame
     const strength = daze(after)
-    const [from, to] = [Math.max(0, Math.floor(box.y)), Math.min(h, Math.ceil(box.y + box.h))]
+    const [from, to] = [Math.max(view.top, Math.floor(box.y - w * 0.04)), Math.min(view.bottom, Math.ceil(box.y + box.h))]
     if (to <= from) return
-    const small = 1 / (1 + strength * 6)
-    tiny.width = Math.ceil(w * small)
-    tiny.height = Math.ceil((to - from) * small)
+    const small = 1 / (1 + strength * 4)
+    // One picture of a fixed size, of which less is used the softer it gets
+    const full = Math.min(1, 1100 / w)
+    const [room, tall] = [Math.ceil(w * full), Math.ceil((view.bottom - view.top) * full)]
+    if (tiny.width !== room || tiny.height !== tall) [tiny.width, tiny.height] = [room, tall]
     const lens = tiny.getContext('2d')!
-    lens.scale(small, small)
+    const scale = small * full
+    lens.setTransform(1, 0, 0, 1, 0, 0)
+    lens.clearRect(0, 0, room, tall)
+    lens.scale(scale, scale)
     lens.translate(0, -from)
-    party({ ...frame, ctx: lens })
-    // The room leans back and forth in double vision, and the copies slide together as it steadies
+    party({ ...frame, ctx: lens, pointerIn: () => AWAY })
+    const block = tipsyText()
+    if (block) {
+      // Read once per opening, not for every frame
+      if (after < last) words = readWords(block)
+      const { left, top } = block.getBoundingClientRect()
+      for (const { text, font, spacing, color, x, y } of words) {
+        lens.font = font
+        lens.letterSpacing = spacing
+        lens.fillStyle = color
+        lens.fillText(text, left + x, top + y + lens.measureText(text).fontBoundingBoxAscent)
+      }
+      block.style.opacity = (1 - clamp((strength - 0.04) / 0.2)).toFixed(3)
+    }
+    last = after
+    // The room drifts slightly, seen double, and the two copies slide together as it steadies
     const sway = strength ** 1.6
-    const [cx, cy] = [w / 2, (from + to) / 2]
+    const [cx, cy] = [w / 2, box.y + h / 2]
     ctx.imageSmoothingQuality = 'high'
-    for (let i = 0; i < 4; i++) {
-      const turn = after * 4.4 + i * 1.5
+    for (let i = 0; i < 2; i++) {
+      const side = i ? 1 : -1
       ctx.save()
       ctx.globalAlpha = 1 / (i + 1)
-      ctx.translate(cx + Math.sin(turn) * 26 * sway, cy + Math.cos(turn * 0.8) * 10 * sway)
-      ctx.transform(1 + 0.05 * sway, Math.sin(after * 3.1) * 0.03 * sway, slosh(after) * 0.16 * sway, 1 + 0.05 * sway, 0, 0)
-      ctx.drawImage(tiny, -cx, from - cy, tiny.width / small, tiny.height / small)
+      ctx.translate(cx + side * 7 * sway, cy + Math.sin(after * 2.2) * 4 * sway)
+      ctx.transform(1 + 0.02 * sway, 0, slosh(after) * 0.03 * sway, 1 + 0.02 * sway, 0, 0)
+      ctx.drawImage(tiny, 0, 0, w * scale, (to - from) * scale, -cx, from - cy, w, to - from)
       ctx.restore()
     }
   }
@@ -268,12 +347,15 @@ export const createBanquet = (): Power => {
         at(ctx, 0, 0, (1 - spin) * -4, size, () => hat(ctx, t))
       })
     }
-    tipsy(after)
     const flash = clamp((age - CUT + 0.12) / 0.12) * clamp((CUT + 0.4 - age) / 0.4)
     if (flash > 0) at(ctx, cx, cy, tilt, 1, () => paint(ctx, crescent((w + h) * 1.3, 15 * flash, 0), '#fffdf5'))
   }
 
-  const party = ({ ctx, t, box, grown, density, anchor }: Frame) => {
+  const floors = Array.from({ length: 6 }, loose)
+  const tiles = Array.from({ length: 16 }, loose)
+
+  const party = (frame: Frame) => {
+    const { ctx, t, box, grown, density, view, anchor } = frame
     const small = clamp(box.w / 1200, 0.55, 1)
     const rand = seeded(34)
 
@@ -291,14 +373,16 @@ export const createBanquet = (): Power => {
     }
 
     // Maple leaves and blossom, falling
-    for (let i = 0; i < 20 * density; i++) {
+    for (let i = 0; i < 12 * density; i++) {
       const y = box.y + mod(rand() * box.h + t * (28 + rand() * 50), box.h)
       const x = mod(rand() * box.w + Math.sin(t * 0.9 + i) * 60, box.w)
-      at(ctx, x, y, t * (rand() - 0.5) * 3 + i, (0.7 + rand() * 0.8) * small, () => {
+      const [spin, size] = [rand() - 0.5, (0.7 + rand() * 0.8) * small]
+      if (y < view.top - 30 || y > view.bottom + 30) continue
+      at(ctx, x, y, t * spin * 3 + i, size, () => {
         ctx.scale(1, 0.4 + 0.6 * Math.abs(Math.sin(t * 1.6 + i)))
         const color = colors[i % colors.length]!
-        if (i % 3 === 0) paint(ctx, new Path2D('M0 -14 L4 -5 L13 -8 L8 1 L12 9 L3 7 L0 15 L-3 7 L-12 9 L-8 1 L-13 -8 L-4 -5z'), color)
-        else for (let p = 0; p < 5; p++) at(ctx, 0, 0, (p / 5) * TAU, 1, () => paint(ctx, new Path2D('M0 0 C-7 -5 -5 -12 0 -10 C5 -12 7 -5 0 0z'), color))
+        if (i % 3 === 0) paint(ctx, shape('M0 -14 L4 -5 L13 -8 L8 1 L12 9 L3 7 L0 15 L-3 7 L-12 9 L-8 1 L-13 -8 L-4 -5z'), color)
+        else for (let p = 0; p < 5; p++) at(ctx, 0, 0, (p / 5) * TAU, 1, () => paint(ctx, shape('M0 0 C-7 -5 -5 -12 0 -10 C5 -12 7 -5 0 0z'), color))
       })
     }
 
@@ -308,7 +392,7 @@ export const createBanquet = (): Power => {
     const cy = stage.y + stage.h / 2
     const size = clamp(stage.w / 800, 0.42, 1.05)
 
-    at(ctx, cx, cy + stage.h * 0.16, 0, size * 0.96 * ease(grown * 1.4), () => pagoda(ctx, t))
+    at(ctx, cx, cy + stage.h * 0.16, 0, size * 0.96 * ease(grown * 1.4), () => pagoda(frame, floors, tiles))
     at(ctx, cx - stage.w * 0.4 + Math.sin(t * 0.6) * 18, cy + stage.h * 0.3 + Math.sin(t * 1.1) * 14, 0.5 + Math.sin(t * 0.8) * 0.2, size, () => shamisen(ctx))
 
     for (const [i, fold] of ['#2f9c94', '#d65a86'].entries()) {
@@ -342,7 +426,7 @@ export const createBanquet = (): Power => {
       ctx.stroke()
     }
     at(ctx, cup[0], cup[1], Math.sin(t * 1.4) * 0.05, size, () => {
-      paint(ctx, new Path2D('M-64 0 C-58 30 -26 42 -18 44 L-22 56 H22 L18 44 C26 42 58 30 64 0z'), '#b5281f', GOLD, 2.5)
+      paint(ctx, shape('M-64 0 C-58 30 -26 42 -18 44 L-22 56 H22 L18 44 C26 42 58 30 64 0z'), '#b5281f', GOLD, 2.5)
       ctx.fillStyle = '#dceaf0'
       ctx.strokeStyle = GOLD
       ctx.lineWidth = 3
@@ -364,11 +448,10 @@ export const createBanquet = (): Power => {
   const scene = (frame: Frame) => {
     const after = frame.age - CUT
     if (after > 0 && daze(after) > 0.02) haze(frame, after)
-    else party(frame)
+    else {
+      sober()
+      party(frame)
+    }
   }
-  const rest = () => {
-    const text = document.querySelector<HTMLElement>('[data-tipsy]')
-    if (text?.style.filter) text.style.filter = ''
-  }
-  return { scene, opening, rest, lasts: CUT + DAZE }
+  return { scene, opening, rest: sober, lasts: CUT + DAZE }
 }

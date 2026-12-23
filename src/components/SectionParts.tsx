@@ -23,16 +23,3 @@ export function CutEdge({ blade, after, flip = false }: { blade: Blade; after: B
 export function InspiredBy({ blade, className = '' }: { blade: Blade; className?: string }) {
   return <p className={`quiet w-fit text-base text-muted ${className}`}>Inspired by {bladeNames[blade]}</p>
 }
-
-/** Kumeyuri's wobble, for the text marked `data-tipsy`. banquet.ts turns it down to nothing, then takes it off. */
-export function TipsyFilter() {
-  return (
-    <svg className="absolute size-0" aria-hidden="true">
-      <filter id="tipsy" x="-15%" y="-15%" width="130%" height="130%" colorInterpolationFilters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.004 0.014" numOctaves="1" seed="4" result="waves" />
-        <feDisplacementMap in="SourceGraphic" in2="waves" scale="0" xChannelSelector="R" yChannelSelector="G" />
-        <feGaussianBlur stdDeviation="0" />
-      </filter>
-    </svg>
-  )
-}

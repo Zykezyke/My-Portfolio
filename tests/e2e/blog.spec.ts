@@ -106,13 +106,13 @@ test('a post opens with its blade’s power, then clears for reading', async ({ 
   expect(await painted('.powers:not(.powers-front)')).toBeGreaterThan(0.01)
 })
 
-test('a Kumeyuri post’s text starts out tipsy, as on the portfolio, then settles', async ({ page }) => {
+test('a Kumeyuri post’s text gives way to its blurred copy, as on the portfolio, then comes back', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('motion', 'full'))
   await publish({ blade: 'kumeyuri' })
   await page.goto('/blog/a-test-post')
-  const filter = () => page.locator('[data-tipsy]').evaluate((el: HTMLElement) => el.style.filter)
-  await expect.poll(filter, { intervals: [30] }).toContain('tipsy')
-  await expect.poll(filter, { timeout: 10_000 }).toBe('')
+  const shown = () => page.locator('[data-tipsy]').evaluate((el: HTMLElement) => Number(getComputedStyle(el).opacity))
+  await expect.poll(shown, { intervals: [30] }).toBeLessThan(0.5)
+  await expect.poll(shown, { timeout: 10_000 }).toBe(1)
 })
 
 test('only the owner gets into the admin', async ({ page }) => {

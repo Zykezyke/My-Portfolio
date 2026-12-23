@@ -107,6 +107,10 @@
 #root {
   overflow-x: clip;
 }
+/* The artwork's black start belongs to the blog's pages; here it would cover the editor */
+.full-bleed .powers-front[data-waiting] {
+  background: none;
+}
 
 /* One hilt per blade, in that blade's own colors */
 .blade-picker {

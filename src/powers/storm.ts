@@ -1,4 +1,4 @@
-import { at, clamp, ease, fuse, lerp, mod, paint, place, ribbon, seeded, smokeCurl, smokeLick, smokePuff, sprite, stamp, TAU, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, clamp, ease, fuse, lerp, mod, paint, place, ribbon, seeded, smokeCurl, smokeLick, smokePuff, sprite, stamp, TAU, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Kuregumo: a cloud dragon, white smoke, blue lightning and frosty ice.
    It opens under a storm cloud. One huge strike splits it, and sparks, rain and cloud stay. */
@@ -61,14 +61,12 @@ const createDragon = () => {
   const skull = new Path2D(
     'M-46 -20 C-34 -42 -8 -46 10 -36 C24 -40 40 -34 50 -26 C66 -28 86 -20 92 -8 C94 2 84 6 74 3 C70 9 60 10 54 5 C48 12 38 12 33 6 C26 13 14 14 8 9 C-2 20 -30 22 -46 14z',
   )
-  const jaw = new Path2D('M-34 8 C-18 26 10 28 34 22 C48 20 60 24 70 18 C68 32 50 38 34 36 C8 42 -26 38 -44 22z')
-  const horn = new Path2D('M-8 -30 C-22 -52 -48 -60 -84 -52 C-96 -49 -98 -60 -88 -64 C-104 -64 -110 -48 -98 -42 C-72 -34 -50 -34 -30 -16z')
-  const whisker = new Path2D('M78 -4 C104 -10 112 12 94 26 C78 38 52 34 44 50 C40 62 54 68 60 58 C62 74 34 74 34 54 C34 32 70 32 86 18 C96 8 92 2 78 4z')
+  const jaw = shape('M-34 8 C-18 26 10 28 34 22 C48 20 60 24 70 18 C68 32 50 38 34 36 C8 42 -26 38 -44 22z')
+  const horn = shape('M-8 -30 C-22 -52 -48 -60 -84 -52 C-96 -49 -98 -60 -88 -64 C-104 -64 -110 -48 -98 -42 C-72 -34 -50 -34 -30 -16z')
+  const whisker = shape('M78 -4 C104 -10 112 12 94 26 C78 38 52 34 44 50 C40 62 54 68 60 58 C62 74 34 74 34 54 C34 32 70 32 86 18 C96 8 92 2 78 4z')
 
-  return (ctx: Ctx, path: (s: number) => Point, t: number, reach: number) => {
-    const count = 34
-    const step = 0.085
-    const spine = Array.from({ length: count + 1 }, (_, i) => path(t - i * step))
+  return (ctx: Ctx, spine: readonly Point[], t: number, reach: number) => {
+    const count = spine.length - 1
     const thick = (k: number) => 44 * reach * Math.sin(Math.min(1, k * 5 + 0.5) * Math.PI * 0.5) * (1 - k) ** 0.75 * (1 + 0.16 * Math.sin(k * 26 - t * 1.6))
     const body = [ribbon(spine, thick)]
     const shade: Path2D[] = []
@@ -91,19 +89,57 @@ const createDragon = () => {
 
     const [hx, hy] = spine[0]!
     const [nx, ny] = spine[2]!
-    at(ctx, hx, hy, clamp(Math.atan2(hy - ny, hx - nx), -0.9, 0.9), 1.02 * reach, () => {
+    const heading = Math.atan2(hy - ny, hx - nx)
+    at(ctx, hx, hy, heading, 1.02 * reach, () => {
+      // It rolls over as it turns back, so its jaw always hangs below
+      const roll = Math.cos(heading) * 4
+      ctx.scale(1, Math.sign(roll || 1) * clamp(Math.abs(roll), 0.3, 1))
       const wave = Math.sin(t * 2.4)
       const mane = Array.from({ length: 7 }, (_, i) => place(lick, -26 - (i % 2) * 8, -30 + i * 11, Math.PI + (i - 3) * -0.24 + wave * 0.05, 1.15, i < 3 ? 1 : -1))
       fuse(ctx, [...mane, horn, place(horn, 16, 6, 0.16, 0.8), whisker, place(whisker, 6, 6, -0.25, 0.8, -0.7)], SMOKE, LINE, 1.6)
       at(ctx, 0, 0, 0.05 + 0.05 * wave, 1, () => fuse(ctx, [jaw], SHADE, LINE, 1.6))
       fuse(ctx, [skull], SMOKE, LINE, 1.6)
-      paint(ctx, new Path2D('M16 -24 C26 -30 38 -26 42 -18 C32 -14 22 -16 16 -24z'), '#8cc8f5', LINE, 2)
-      paint(ctx, new Path2D('M10 -32 C22 -38 38 -32 46 -22 M76 -15 C82 -18 88 -14 86 -8 M-34 -8 C-32 -24 -12 -28 -6 -16 C-3 -7 -14 -2 -18 -9 M-2 2 C14 -4 34 0 52 -4'), undefined, LINE, 2)
+      paint(ctx, shape('M16 -24 C26 -30 38 -26 42 -18 C32 -14 22 -16 16 -24z'), '#8cc8f5', LINE, 2)
+      paint(ctx, shape('M10 -32 C22 -38 38 -32 46 -22 M76 -15 C82 -18 88 -14 86 -8 M-34 -8 C-32 -24 -12 -28 -6 -16 C-3 -7 -14 -2 -18 -9 M-2 2 C14 -4 34 0 52 -4'), undefined, LINE, 2)
     })
   }
 }
 
-const iceField = (ctx: Ctx, box: Box, floor: Frame['floor'], grown: number, t: number) => {
+/** How many joints the dragon's body has. */
+const JOINTS = 35
+
+/** Leads the dragon by the head: after the pointer when there is one, else on a slow round of the sky. */
+const createFlight = () => {
+  let spine: [number, number][] = []
+  let angle = 0
+  return ({ t, dt, box, pointer }: Frame, reach: number): Point[] => {
+    const gap = 17 * reach
+    if (!spine.length) spine = Array.from({ length: JOINTS }, (_, i) => [box.w * 0.5 - i * gap, box.h * 0.3 + Math.sin(i * 0.25) * 30])
+    const head = spine[0]!
+    const [px, py] = [pointer.x - box.x, pointer.y - box.y]
+    const led = px > 0 && px < box.w && py > 0 && py < box.h
+    const goal: Point = led
+      ? [px, clamp(py, 130 * reach, box.h - 130 * reach)]
+      : [box.w * (0.55 + 0.38 * Math.sin(t * 0.31)), box.h * (0.3 + 0.15 * Math.sin(t * 0.62 + 1))]
+    const away = Math.hypot(goal[0] - head[0], goal[1] - head[1])
+    const want = Math.atan2(goal[1] - head[1], goal[0] - head[0]) - angle
+    // Turns like something long and heavy, and circles once it has arrived
+    angle += clamp(Math.atan2(Math.sin(want), Math.cos(want)) * 2.4, -1.7, 1.7) * dt + Math.sin(t * 2.1) * 0.5 * dt
+    const speed = (led ? 230 + clamp(away / 400) * 220 : 140) * (0.55 + 0.45 * reach)
+    head[0] += Math.cos(angle) * speed * dt
+    head[1] += Math.sin(angle) * speed * dt
+    for (let i = 1; i < JOINTS; i++) {
+      const [a, b] = [spine[i - 1]!, spine[i]!]
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+      b[0] = a[0] + ((b[0] - a[0]) / d) * gap
+      b[1] = a[1] + ((b[1] - a[1]) / d) * gap
+    }
+    // The body ripples while it flies
+    return spine.map(([x, y], i): Point => [box.x + x, box.y + y + Math.sin(t * 2.6 - i * 0.42) * i * 0.55 * reach])
+  }
+}
+
+const iceField = (ctx: Ctx, box: Box, floor: Frame['floor'], grown: number, glints: number | null) => {
   const rand = seeded(41)
   const count = Math.round(box.w / 38)
   for (let i = 0; i < count; i++) {
@@ -129,24 +165,23 @@ const iceField = (ctx: Ctx, box: Box, floor: Frame['floor'], grown: number, t: n
     right.lineTo(x + half * 0.55 + lean * notch, base - height * (notch + 0.12))
     right.lineTo(x + half * 0.95 + lean * notch, base - height * notch)
     right.lineTo(x + half, base)
+    if (glints === null) {
     paint(ctx, left, 'rgba(208,243,248,.9)', 'rgba(38,84,104,.6)', 1)
     paint(ctx, right, 'rgba(112,188,210,.9)', 'rgba(38,84,104,.6)', 1)
-    if ((i + Math.floor(t * 1.4)) % 13 === 0) {
-      const glint = Math.sin(mod(t * 1.4, 1) * Math.PI)
-      ctx.globalAlpha = glint
-      at(ctx, tip[0], tip[1] + 8, 0, 1, () => {
-        const star = new Path2D('M0 -11 L2 -2 L11 0 L2 2 L0 11 L-2 2 L-11 0 L-2 -2z')
-        paint(ctx, star, '#ffffff')
-      })
+    }
+    if (glints !== null && (i + Math.floor(glints * 1.4)) % 13 === 0) {
+      ctx.globalAlpha = Math.sin(mod(glints * 1.4, 1) * Math.PI)
+      at(ctx, tip[0], tip[1] + 8, 0, 1, () => paint(ctx, shape('M0 -11 L2 -2 L11 0 L2 2 L0 11 L-2 2 L-11 0 L-2 -2z'), '#ffffff'))
       ctx.globalAlpha = 1
     }
   }
 }
 
 const rain = (ctx: Ctx, box: Box, t: number, strength: number, density: number) => {
+  if (strength <= 0 || density <= 0) return
   const rand = seeded(77)
   const drops = new Path2D()
-  for (let i = 0; i < Math.round((box.w / 13) * density); i++) {
+  for (let i = 0; i < Math.round((box.w / 24) * density); i++) {
     const speed = 620 + rand() * 420
     const k = mod(rand() * box.h + t * speed, box.h)
     const x = mod(rand() * box.w - k * 0.14, box.w)
@@ -194,14 +229,39 @@ export const createStorm = (): Power => {
   const clouds = [3, 8, 21].map((seed) => sprite(200, (ctx) => smokePuff(ctx, seed, SMOKE, LINE)))
   const thunderheads = [5, 13, 34].map((seed) => sprite(200, (ctx) => smokePuff(ctx, seed, '#2c3843', '#93a4b6'), 3))
   const dragon = createDragon()
+  const flight = createFlight()
+
+  // The ice stands still once it has grown, so it is drawn once and kept
+  const frozen = document.createElement('canvas')
+  const TALL = 420
+  let kept = ''
+  const ice = (frame: Frame) => {
+    const { ctx, box, floor, grown, t, still, view } = frame
+    if (Math.min(floor(0), floor(box.w)) - 330 > view.bottom) return
+    if (grown < 1) return iceField(ctx, box, floor, grown, null)
+    const sharp = Math.min(1.5, window.devicePixelRatio || 1)
+    const [lean, rise] = [floor(box.w) - floor(0), Math.max(floor(0), floor(box.w))]
+    const key = `${box.w} ${Math.round(lean)} ${sharp}`
+    const deep = TALL + Math.abs(lean)
+    if (kept !== key) {
+      kept = key
+      frozen.width = Math.ceil(box.w * sharp)
+      frozen.height = Math.ceil(deep * sharp)
+      const once = frozen.getContext('2d')!
+      once.scale(sharp, sharp)
+      iceField(once, box, (x) => floor(x) - rise + deep - 8, 1, null)
+    }
+    ctx.drawImage(frozen, 0, rise - deep + 8, box.w, deep)
+    if (!still) iceField(ctx, box, floor, 1, t)
+  }
 
   const opening = ({ ctx, t, age, w, h, top, bottom }: Cover) => {
     const split = w * 0.6
     const rand = seeded(66)
-    const cell = clamp(w / 9, 84, 150)
+    const cell = clamp(w / 8, 96, 180)
     const bank: { x: number; y: number; size: number; turn: number; k: number; image: HTMLCanvasElement }[] = []
-    for (let y = -cell / 2; y < h + cell; y += cell * 0.62)
-      for (let x = -cell / 2; x < w + cell; x += cell * 0.9) {
+    for (let y = -cell / 2; y < h + cell; y += cell * 0.72)
+      for (let x = -cell / 2; x < w + cell; x += cell * 0.98) {
         const [px, py] = [x + rand() * cell * 0.5, y + rand() * cell * 0.3]
         // The strike throws them all at once, those beside it a touch sooner
         const wait = STRIKE + 0.05 + (Math.abs(px - split) / w) * 0.3 + rand() * 0.06
@@ -211,7 +271,7 @@ export const createStorm = (): Power => {
         bank.push({
           x: px + side * push * w * (0.24 + rand() * 0.2) + Math.sin(t * 0.6 + y) * 6,
           y: py - push * h * (0.05 + rand() * 0.2) + Math.sin(k * 5 + x) * 14 * k,
-          size: cell * (1.9 + rand() * 0.8),
+          size: cell * (1.65 + rand() * 0.5),
           turn: side * push * (0.4 + rand() * 0.7),
           k,
           image: thunderheads[Math.floor(rand() * 3)]!,
@@ -230,7 +290,8 @@ export const createStorm = (): Power => {
     greatStrike(ctx, split, top, bottom, w, age - STRIKE)
   }
 
-  const scene = ({ ctx, t, box, floor, grown, age, still, density }: Frame) => {
+  const scene = (frame: Frame) => {
+    const { ctx, t, box, grown, age, still, density } = frame
     const small = clamp(box.w / 1200, 0.55, 1)
     // A bank of cloud hangs under the border
     const across = Math.round(clamp(box.w / 150, 4, 10))
@@ -241,9 +302,9 @@ export const createStorm = (): Power => {
       stamp(ctx, clouds[i % 3]!, x, box.y + 40 + rand() * 50 + Math.sin(t * 0.5 + i) * 5, size, 0, 0.5 * grown)
     }
 
-    iceField(ctx, box, floor, grown, t)
+    ice(frame)
     rain(ctx, box, t, clamp(age - 0.5), density)
-    if (age > 1.5) sparks(ctx, box, t, Math.round(4 * density))
+    if (age > 1.5) sparks(ctx, box, t, Math.round(3 * density))
 
     // A far-off strike now and then
     const beat = 7
@@ -255,13 +316,12 @@ export const createStorm = (): Power => {
       inkBolt(ctx, boltStrokes(strike + 3, [x, box.y + 40], [x + (r() - 0.5) * 200, box.y + box.h * 0.8], 5, 3), 1 - (since / 0.6) ** 2)
     }
 
-    const fly = (s: number): Point => {
-      // Measured from the current lap, so the tail never wraps round to the other side
-      const lap = s * 0.075 - Math.floor((still ? 7.6 : t) * 0.075)
-      return [lerp(-0.12, 1.75, lap) * box.w, box.y + box.h * (0.34 + 0.11 * Math.sin(s * 0.85) + 0.05 * Math.sin(s * 1.9 + 1))]
-    }
-    // A still picture shows it clear of the heading
-    dragon(ctx, fly, still ? 7.6 : t, clamp(box.w / 1150, 0.5, 1))
+    const reach = clamp(box.w / 1150, 0.5, 1)
+    if (!still) return dragon(ctx, flight(frame, reach), t, reach)
+    // The still picture catches it above the page, with a bolt coming down beside it
+    inkBolt(ctx, boltStrokes(921, [box.w * 0.93, box.y - 20], [box.w * 0.9, box.y + box.h * 0.62], 9 * small, 4))
+    const pose = Array.from({ length: JOINTS }, (_, i): Point => [box.w * 0.84 - i * 17 * reach, box.y + box.h * 0.2 + Math.sin(i * 0.24 + 0.6) * 52 * reach])
+    dragon(ctx, pose, 7.6, reach)
   }
   return { scene, opening, lasts: 2 }
 }
