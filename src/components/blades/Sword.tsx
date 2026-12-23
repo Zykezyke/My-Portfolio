@@ -28,38 +28,40 @@ function Grip({ blade, clip }: { blade: Blade; clip: string }) {
   )
 }
 
-/** A small sword whose blade fades out, so the hilt is what you notice. */
-export function Sword({ blade, className = '' }: { blade: Blade; className?: string }) {
+interface SwordProps {
+  blade: Blade
+  /** Overall length in drawing units. The hilt is always 484 of them. */
+  length?: number
+  /** Width of the drawing, when it should be wider than the sword. */
+  frame?: number
+  className?: string
+}
+
+export function Sword({ blade, length: end = 1500, frame = end + 10, className = '' }: SwordProps) {
   const id = useId()
-  // Koyoi is a prototype, about half the length of the others
-  const end = blade === 'koyoi' ? 700 : 1180
-  const steel = `M470 -19 H${end - 70} C${end - 30} -17 ${end - 10} -8 ${end} 4 C${end - 30} 14 ${end - 60} 19 ${end - 90} 20 H470z`
+  const steel = `M470 -19 H${end - 90} C${end - 40} -17 ${end - 12} -8 ${end} 4 C${end - 40} 14 ${end - 80} 19 ${end - 110} 20 H470z`
+  // The temper line: slow waves running down the edge
+  const waves = steps(560, end - 260, 130)
+    .map((x, i) => `Q${x + 65} ${i % 2 ? 3 : 10} ${x + 130} 7`)
+    .join(' ')
   return (
-    <svg className={className} data-blade={blade} viewBox="-10 -104 1000 208" aria-hidden="true">
+    <svg className={className} data-blade={blade} viewBox={`-10 -140 ${frame} 280`} aria-hidden="true">
       <defs>
         <clipPath id={`${id}grip`}>
           <path d={GRIP} />
         </clipPath>
-        <linearGradient id={`${id}fade`}>
-          <stop offset=".62" stopColor="var(--text)" />
-          <stop offset="1" stopColor="var(--text)" stopOpacity="0" />
-        </linearGradient>
-        <mask id={`${id}mask`} maskUnits="userSpaceOnUse" x="-10" y="-104" width="1000" height="208">
-          <rect x="-10" y="-104" width="1000" height="208" fill={`url(#${id}fade)`} />
-        </mask>
+        <clipPath id={`${id}blade`}>
+          <path d={steel} />
+        </clipPath>
       </defs>
-      <g mask={blade === 'koyoi' ? undefined : `url(#${id}mask)`}>
-        <path d={steel} fill="var(--steel)" stroke="var(--steel-light)" strokeWidth="1.5" />
-        <path d={`M470 6 Q520 1 570 7 T670 6 T770 7 T870 6 T970 7 T1070 6 L${end} 4 L${end - 90} 20 H470z`} fill="var(--steel-light)" clipPath={`url(#${id}blade)`} />
-      </g>
-      <clipPath id={`${id}blade`}>
-        <path d={steel} />
-      </clipPath>
+      <path d={steel} fill="var(--steel)" stroke="var(--canvas)" strokeWidth="3" />
+      <path d={`M470 7 H560 ${waves} L${end} 4 V24 H470z`} fill="var(--steel-light)" clipPath={`url(#${id}blade)`} />
+      <path d={`M470 -11 H${end - 90}`} stroke="var(--steel-light)" strokeWidth="1.5" opacity=".7" />
       <path d="M432 -22 H484 V23 H432z" fill="var(--metal)" stroke="var(--metal-dark)" strokeWidth="3" />
-      <g transform="translate(432 0) scale(.42 1)" className="guard-edge">
+      <g transform="translate(436 0) scale(.72 1.14)" className="guard-edge">
         {guards[blade]}
       </g>
-      <g transform="translate(422 0) scale(.42 1)">{guards[blade]}</g>
+      <g transform="translate(422 0) scale(.72 1.14)">{guards[blade]}</g>
       <Grip blade={blade} clip={`url(#${id}grip)`} />
       <path d="M390 -30 H416 C422 -18 422 18 416 30 H390 C396 18 396 -18 390 -30z" fill="var(--metal)" stroke="var(--metal-dark)" strokeWidth="3" />
       <path d="M22 -29 C2 -28 -6 -16 -6 0 C-6 16 2 28 22 29 C16 16 16 -16 22 -29z" fill="var(--metal)" stroke="var(--metal-dark)" strokeWidth="3" />

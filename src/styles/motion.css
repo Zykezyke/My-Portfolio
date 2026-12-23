@@ -1,22 +1,14 @@
-/* Motion outside the powers canvas. Powers.tsx sets data-motion on <html> from the
-   visitor's system setting and the pause button. Without it, everything below
-   shows its finished state. */
-html[data-motion='on'] {
+/* Motion outside the powers canvas. Powers.tsx sets data-motion on <html> to full,
+   reduced or none. With none, nothing on the page animates, transitions included. */
+html[data-motion='none'] :is(*, ::before, ::after) {
+  animation: none !important;
+  transition: none !important;
+}
+html:is([data-motion='full'], [data-motion='reduced']) {
   scroll-behavior: smooth;
   transition:
     --accent 400ms ease,
     --accent-2 400ms ease;
-
-  /* Kuro: the slash crosses, the name parts, then snaps shut. Repeats now and then. */
-  .cut-top {
-    animation: part-up 9s 3s infinite both;
-  }
-  .cut-bottom {
-    animation: part-down 9s 3s infinite both;
-  }
-  .kuro {
-    animation: kuro-cross 9s 3s infinite both;
-  }
 
   /* Gives up on its own if the artwork never loads */
   .powers-front[data-waiting] {
@@ -50,64 +42,5 @@ html[data-motion='on'] {
 @keyframes lift {
   to {
     opacity: 0;
-  }
-}
-@keyframes kuro-cross {
-  0% {
-    opacity: 1;
-    clip-path: inset(-300% 100% -300% 0);
-    animation-timing-function: cubic-bezier(0.5, 0, 0.1, 1);
-  }
-  3% {
-    opacity: 1;
-    clip-path: inset(-300% 0 -300% 0);
-  }
-  7% {
-    opacity: 1;
-    clip-path: inset(-300% 0 -300% 0);
-  }
-  10% {
-    opacity: 0;
-    clip-path: inset(-300% 0 -300% 70%);
-  }
-  100% {
-    opacity: 0;
-    clip-path: inset(-300% 0 -300% 100%);
-  }
-}
-@keyframes part-up {
-  0%,
-  1.5% {
-    translate: 0 0;
-    animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1);
-  }
-  4.5%,
-  7% {
-    translate: 0.09em -0.12em;
-    rotate: -1.4deg;
-    animation-timing-function: cubic-bezier(0.8, 0, 0.3, 1.25);
-  }
-  9.5%,
-  100% {
-    translate: 0 0;
-    rotate: 0deg;
-  }
-}
-@keyframes part-down {
-  0%,
-  1.5% {
-    translate: 0 0;
-    animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1);
-  }
-  4.5%,
-  7% {
-    translate: -0.06em 0.12em;
-    rotate: 0.9deg;
-    animation-timing-function: cubic-bezier(0.8, 0, 0.3, 1.25);
-  }
-  9.5%,
-  100% {
-    translate: 0 0;
-    rotate: 0deg;
   }
 }

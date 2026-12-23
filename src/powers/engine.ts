@@ -5,6 +5,7 @@ import { createBloom } from './bloom'
 import { createGarden } from './garden'
 import type { Box, Power } from './kit'
 import { createPond } from './koi'
+import type { Motion } from './motion'
 import { createStorm } from './storm'
 
 const makers: Record<Blade, () => Power> = {
@@ -18,6 +19,8 @@ const makers: Record<Blade, () => Power> = {
 
 /** Clock time that shows every power mid-action, used when motion is off. */
 const STILL = 3.55
+/** Milliseconds between refreshes, beyond which a mode is too heavy for the system. */
+const SLOW: Record<Motion, number> = { full: 24, reduced: 45, none: Infinity }
 const GROW_SECONDS = 2.2
 /** An age by which every opening is over and everything has grown. */
 const SETTLED = 60
@@ -35,12 +38,13 @@ const toBox = (el: Element): Box => {
  * `front` over it for the openings that cover a section and then reveal it. Only
  * sections on screen are drawn, and nothing runs while the tab is hidden or motion is off.
  */
-export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, moving: boolean) => {
+export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void) => {
   const context = canvas.getContext('2d')
   const over = front.getContext('2d')
   delete front.dataset.waiting
-  if (!context || !over) return { setMoving: () => {}, stop: () => {} }
+  if (!context || !over) return { setMotion: () => {}, stop: () => {} }
 
+  let moving = motion !== 'none'
   let w = 0
   let h = 0
   let t = 0
@@ -65,7 +69,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     const borderOf = (item: (typeof stage)[number]) => {
       const box = toBox(item.edge ?? item.el)
       if (!item.edge) return () => box.y
-      const slope = item.edge.dataset.flip === 'true' ? SLANT : -SLANT
+      const slope = item.edge.parentElement?.dataset.flip === 'true' ? SLANT : -SLANT
       return (x: number) => box.y + box.h / 2 + slope * (x - w / 2)
     }
     for (const [i, item] of stage.entries()) {
@@ -105,6 +109,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
         floor,
         age,
         still: !moving,
+        density: motion === 'reduced' ? 0.45 : 1,
         grown: Math.min(1, age / GROW_SECONDS),
         pointer,
         anchor: (name) => {
@@ -121,12 +126,30 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     }
   }
 
+  // Time between screen refreshes, to notice a system that can't keep up
+  let previous = 0
+  let gaps: number[] = []
+  const watch = (now: number) => {
+    const gap = now - previous
+    previous = now
+    // Long gaps are a hidden tab or a page still loading, not steady strain
+    if (gap > 250) return
+    gaps.push(gap)
+    if (gaps.length < 90) return
+    const usual = gaps.sort((a, b) => a - b)[45]!
+    gaps = []
+    if (usual > SLOW[motion]) onStruggle()
+  }
+
   const tick = (now: number) => {
+    frame = requestAnimationFrame(tick)
+    watch(now)
+    // Reduced motion draws at half the usual rate
+    if (motion === 'reduced' && now - last < 30) return
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     t += dt
     draw(dt)
-    frame = requestAnimationFrame(tick)
   }
   const drawOnce = () => {
     cancelAnimationFrame(frame)
@@ -135,7 +158,8 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   const play = () => {
     cancelAnimationFrame(frame)
     if (moving && !document.hidden) {
-      last = performance.now()
+      last = previous = performance.now()
+      gaps = []
       frame = requestAnimationFrame(tick)
     } else drawOnce()
   }
@@ -143,7 +167,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     const width = document.documentElement.clientWidth
     w = width
     h = window.innerHeight
-    const ratio = Math.min(window.devicePixelRatio || 1, 1.5)
+    const ratio = Math.min(window.devicePixelRatio || 1, motion === 'reduced' ? 1 : 1.5)
     for (const layer of [canvas, front]) {
       layer.width = Math.round(w * ratio)
       layer.height = Math.round(h * ratio)
@@ -170,8 +194,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   document.addEventListener('visibilitychange', play)
 
   return {
-    setMoving(next: boolean) {
-      moving = next
+    setMotion(next: Motion) {
+      motion = next
+      moving = next !== 'none'
+      resize()
       play()
     },
     stop() {

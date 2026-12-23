@@ -49,6 +49,9 @@ test('navigation moves to a section, marks it active and changes the palette', a
   }
 })
 
+/** Fixes the mode, since test machines are slow enough for the automatic one to change midway. */
+const choose = (page: Page, motion: string) => page.addInitScript((value) => localStorage.setItem('motion', value), motion)
+
 /** A cheap fingerprint of what the powers canvas currently shows. */
 const picture = (page: Page) =>
   page.locator('canvas.powers:not(.powers-front)').evaluate((canvas: HTMLCanvasElement) => {
@@ -62,7 +65,8 @@ const picture = (page: Page) =>
     return { painted, hash }
   })
 
-test('every section draws its power, and pausing holds it still', async ({ page }) => {
+test('every section draws its power, and choosing no motion holds it still', async ({ page }) => {
+  await choose(page, 'full')
   await page.goto('/')
   for (const id of ['intro', 'about', 'projects', 'skills', 'experience', 'contact']) {
     await page.evaluate((target) => document.getElementById(target)!.scrollIntoView({ behavior: 'instant' }), id)
@@ -71,7 +75,7 @@ test('every section draws its power, and pausing holds it still', async ({ page 
   const before = await picture(page)
   await expect.poll(async () => (await picture(page)).hash).not.toBe(before.hash)
 
-  await page.getByRole('button', { name: 'Pause motion' }).click()
+  await page.getByRole('combobox', { name: 'Motion' }).selectOption('none')
   await page.waitForTimeout(300)
   const held = await picture(page)
   await page.waitForTimeout(400)
@@ -88,6 +92,7 @@ const covered = (page: Page) =>
   })
 
 test('each opening covers its section, then clears completely', async ({ page }) => {
+  await choose(page, 'full')
   await page.goto('/')
   await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
   for (const id of ['about', 'projects', 'skills', 'experience', 'contact']) {
@@ -95,6 +100,21 @@ test('each opening covers its section, then clears completely', async ({ page })
     await expect.poll(() => covered(page), { message: `${id} is covered`, intervals: [30] }).toBeGreaterThan(0.6)
     await expect.poll(() => covered(page), { message: `${id} is clear`, timeout: 10_000 }).toBe(0)
   }
+})
+
+test('steps down by itself when the system cannot keep up', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 16 })
+    Object.defineProperty(navigator, 'deviceMemory', { value: 16 })
+    // A screen that only manages about 12 frames a second
+    window.requestAnimationFrame = (paint) => window.setTimeout(() => paint(performance.now()), 80)
+    window.cancelAnimationFrame = (id) => window.clearTimeout(id)
+  })
+  await page.goto('/')
+  const html = page.locator('html')
+  await expect(html).toHaveAttribute('data-motion', 'full')
+  await expect(html).toHaveAttribute('data-motion', 'reduced', { timeout: 14_000 })
+  await expect(html).toHaveAttribute('data-motion', 'none', { timeout: 14_000 })
 })
 
 test('reduced motion shows finished artwork without animating', async ({ page }) => {

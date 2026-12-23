@@ -16,3 +16,4 @@ vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, remo
 HTMLCanvasElement.prototype.getContext = () => null
 
 afterEach(cleanup)
+afterEach(() => localStorage.clear())

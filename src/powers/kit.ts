@@ -27,6 +27,8 @@ export interface Frame {
   age: number
   /** True when motion is off and a single finished picture is wanted. */
   still: boolean
+  /** 1 with full motion, less with reduced motion: scales how many small things to draw. */
+  density: number
   pointer: { x: number; y: number }
   /** An element marked `data-power-anchor` inside the section. */
   anchor: (name: string) => Box | null
@@ -98,12 +100,12 @@ export const paint = (ctx: Ctx, path: Path2D, fill?: string, stroke?: string, wi
   }
 }
 
-/** Draws once into an offscreen canvas at double size; stamp the result freely. */
-export const sprite = (size: number, draw: (ctx: Ctx) => void) => {
+/** Draws once into an offscreen canvas at `detail` times the size; stamp the result freely. */
+export const sprite = (size: number, draw: (ctx: Ctx) => void, detail = 2) => {
   const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size * 2
+  canvas.width = canvas.height = size * detail
   const ctx = canvas.getContext('2d')!
-  ctx.scale(2, 2)
+  ctx.scale(detail, detail)
   ctx.translate(size / 2, size / 2)
   ctx.lineCap = ctx.lineJoin = 'round'
   draw(ctx)
@@ -125,34 +127,80 @@ export const stamp = (ctx: Ctx, image: HTMLCanvasElement, x: number, y: number, 
 export const crescent = (length: number, width: number, bow: number) =>
   new Path2D(`M${-length / 2} 0 Q0 ${bow - width} ${length / 2} 0 Q0 ${bow + width} ${-length / 2} 0z`)
 
-/** A billow of smoke drawn as curling outlines around the origin, about 200 wide. */
-export const curlCloud = (ctx: Ctx, seed: number, fill: string, line: string) => {
-  const rand = seeded(seed)
-  const lobes = Array.from({ length: 8 }, (_, i) => {
-    const a = (i / 8) * TAU + rand() * 0.5
-    return { x: Math.cos(a) * 52, y: Math.sin(a) * 30 + 4, r: 24 + rand() * 17, a, turn: rand() > 0.5 ? 1 : -1 }
-  })
-  const discs = (grow: number) => {
-    ctx.beginPath()
-    for (const { x, y, r } of [...lobes, { x: 0, y: 4, r: 40 }]) {
-      ctx.moveTo(x + r + grow, y)
-      ctx.arc(x, y, r + grow, 0, TAU)
-    }
-    ctx.fill()
-  }
-  ctx.fillStyle = line
-  discs(2.2)
-  ctx.fillStyle = fill
-  discs(0)
+/** Several shapes inked as one: a single outline around all of them. */
+export const fuse = (ctx: Ctx, shapes: readonly Path2D[], fill: string, line: string, width = 2) => {
+  ctx.lineJoin = 'round'
   ctx.strokeStyle = line
-  ctx.lineWidth = 2
-  for (const { x, y, r, a, turn } of lobes) {
+  ctx.lineWidth = width * 2
+  for (const shape of shapes) ctx.stroke(shape)
+  ctx.fillStyle = fill
+  for (const shape of shapes) ctx.fill(shape)
+}
+
+/** A brush stroke through points. `width` gives its half thickness from 0 (start) to 1 (tip). */
+export const ribbon = (points: readonly (readonly [number, number])[], width: (k: number) => number) => {
+  const path = new Path2D()
+  const last = points.length - 1
+  const edge = (i: number, side: number) => {
+    const [ax, ay] = points[Math.max(0, i - 1)]!
+    const [bx, by] = points[Math.min(last, i + 1)]!
+    const d = Math.hypot(bx - ax, by - ay) || 1
+    const o = side * width(i / last)
+    return [points[i]![0] - ((by - ay) / d) * o, points[i]![1] + ((bx - ax) / d) * o] as const
+  }
+  path.moveTo(...edge(0, 1))
+  for (let i = 1; i <= last; i++) path.lineTo(...edge(i, 1))
+  for (let i = last; i >= 0; i--) path.lineTo(...edge(i, -1))
+  path.closePath()
+  return path
+}
+
+/** Adds a copy of `shape` moved, turned and scaled. */
+export const place = (shape: Path2D, x: number, y: number, turn: number, sx: number, sy = sx) => {
+  const path = new Path2D()
+  const [c, s] = [Math.cos(turn), Math.sin(turn)]
+  path.addPath(shape, { a: c * sx, b: s * sx, c: -s * sy, d: c * sy, e: x, f: y })
+  return path
+}
+
+/** One tongue of smoke, about 60 long: rooted at the origin, trailing along +x, tip curled over. */
+export const smokeLick = () =>
+  new Path2D('M-14 9 C-12 -10 2 -25 24 -28 C44 -31 62 -22 63 -9 C64 2 52 8 45 2 C52 1 55 -6 50 -11 C43 -18 31 -13 28 -3 C25 8 32 14 25 20 C12 27 -10 24 -14 9z')
+
+/** The curl drawn inside smoke, about 20 across. */
+export const smokeCurl = () => new Path2D('M-14 4 C-15 -10 0 -17 9 -9 C16 -2 11 9 2 8 C-4 7 -5 0 1 -1 M-20 9 C-14 15 -6 17 3 16')
+
+/** A drifting puff of inked smoke around the origin, about 200 wide. */
+export const smokePuff = (ctx: Ctx, seed: number, fill: string, line: string) => {
+  const rand = seeded(seed)
+  const lick = smokeLick()
+  const curl = smokeCurl()
+  const shapes: Path2D[] = []
+  for (let i = 0; i < 5; i++) {
+    const lobe = new Path2D()
+    lobe.ellipse(-44 + i * 22, (rand() - 0.5) * 16 + 4, 24 + rand() * 9, 16 + rand() * 9, 0, 0, TAU)
+    shapes.push(lobe)
+  }
+  for (let i = 0; i < 7; i++) {
+    const side = i % 2 ? 1 : -1
+    const size = 0.6 + rand() * 0.4
+    shapes.push(place(lick, -58 + i * 16 + rand() * 8, side * (8 + rand() * 7), side * -0.1 + (rand() - 0.5) * 0.5, size, -side * size))
+  }
+  fuse(ctx, shapes, fill, line, 1.6)
+  paint(ctx, place(curl, -30 + rand() * 24, (rand() - 0.5) * 14, rand() - 0.5, 1.15), undefined, line, 1.5)
+  paint(ctx, place(curl, 26 + rand() * 22, 4 + (rand() - 0.5) * 16, rand() - 0.5, -0.7, 0.7), undefined, line, 2)
+}
+
+/** Long brushed strokes, so a flat cover reads as a drawn surface. */
+export const brushed = (ctx: Ctx, w: number, h: number, color: string, count = 110) => {
+  const rand = seeded(52)
+  ctx.strokeStyle = color
+  for (let i = 0; i < count; i++) {
+    const [x, y, l] = [rand() * w, rand() * h, 60 + rand() * 220]
+    ctx.lineWidth = 1 + rand() * 2.5
     ctx.beginPath()
-    for (let i = 0; i <= 26; i++) {
-      const k = i / 26
-      const spin = a + turn * (k * 5.4 - 1.2)
-      ctx.lineTo(x + Math.cos(spin) * r * (0.82 - k * 0.68), y + Math.sin(spin) * r * (0.82 - k * 0.68))
-    }
+    ctx.moveTo(x, y)
+    ctx.lineTo(x + l, y - l * 0.35)
     ctx.stroke()
   }
 }

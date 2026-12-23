@@ -3,7 +3,7 @@ import feedback from '../assets/formfix/feedback.webp'
 import journal from '../assets/formfix/journal.webp'
 import planner from '../assets/formfix/planner.webp'
 import timer from '../assets/formfix/timer.webp'
-import { CutEdge, SwordMark } from '../components/SectionParts'
+import { CutEdge, InspiredBy } from '../components/SectionParts'
 import { Feather } from '../components/motifs'
 import { formfix, otherProjects } from '../content/profile'
 
@@ -18,12 +18,12 @@ const screens = [
 export function Projects() {
   return (
     <section id="projects" data-blade="tobimune" aria-labelledby="projects-title" className="bg-ground">
-      <CutEdge after="kuregumo" flip />
+      <CutEdge blade="tobimune" after="kuregumo" flip />
       <div className="above-powers wrap section-pad">
         <div className="flex items-center justify-between gap-8 max-md:flex-col max-md:items-start">
           <div>
             <h2 id="projects-title">Projects</h2>
-            <SwordMark blade="tobimune" className="mt-6" />
+            <InspiredBy blade="tobimune" className="mt-3" />
           </div>
           <div data-power-anchor="owl" className="h-56 w-[30rem] shrink max-md:h-36 max-md:w-full" />
         </div>

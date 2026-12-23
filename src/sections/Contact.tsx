@@ -1,14 +1,14 @@
-import { CutEdge, SwordMark } from '../components/SectionParts'
+import { CutEdge, InspiredBy } from '../components/SectionParts'
 import { disclaimer, profile } from '../content/profile'
 
 export function Contact() {
   return (
     <section id="contact" data-blade="kumeyuri" aria-labelledby="contact-title" className="bg-ground">
-      <CutEdge after="koyoi" />
+      <CutEdge blade="kumeyuri" after="koyoi" />
       <div className="above-powers wrap section-pad grid min-h-[52rem] items-center gap-8 lg:grid-cols-[auto_1fr]">
         <div className="quiet mt-24">
         <h2 id="contact-title">Contact</h2>
-        <SwordMark blade="kumeyuri" className="mt-6" />
+        <InspiredBy blade="kumeyuri" className="mt-3" />
         <p className="mt-8 max-w-[44ch] text-xl">
           You can reach me by email. I’m based in {profile.location}.
         </p>

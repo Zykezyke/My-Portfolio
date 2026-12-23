@@ -1,13 +1,13 @@
-import { CutEdge, SwordMark } from '../components/SectionParts'
+import { CutEdge, InspiredBy } from '../components/SectionParts'
 import { skillGroups } from '../content/profile'
 
 export function Skills() {
   return (
     <section id="skills" data-blade="magatsumi" aria-labelledby="skills-title" className="bg-ground">
-      <CutEdge after="tobimune" />
+      <CutEdge blade="magatsumi" after="tobimune" />
       <div className="above-powers wrap section-pad">
         <h2 id="skills-title">Skills</h2>
-        <SwordMark blade="magatsumi" className="mt-6" />
+        <InspiredBy blade="magatsumi" className="mt-3" />
         <div data-power-anchor="grid" className="relative mt-20 mb-64">
   
           <div aria-hidden="true" className="max-md:hidden">

@@ -1,8 +1,7 @@
-import { at, clamp, ease, INK, lerp, mod, paint, seeded, sprite, stamp, TAU, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { at, brushed, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Magatsumi: black liquid spreads, a field of flowers drinks from it, and pure
-   black insects move through it. It opens with Centipede slashing the section apart,
-   and the garden keeps growing for as long as the visitor stays. */
+   black insects move through it. It opens with Centipede slashing the section apart. */
 
 const RIM = 'rgba(205,190,235,.6)'
 
@@ -176,9 +175,6 @@ const centipede = (ctx: Ctx, frame: Box, t: number, scale: number) => {
   }
 }
 
-/** Seconds for the garden to grow in full. */
-const BLOOM_SECONDS = 11
-
 /** Centipede's path across the screen: far and small at the top left, huge at the bottom right. */
 const slashPath = ({ w, top, bottom }: Cover, k: number) => {
   const y = (v: number) => lerp(top - 60, bottom + 60, v)
@@ -186,53 +182,92 @@ const slashPath = ({ w, top, bottom }: Cover, k: number) => {
   return [a * -60 + b * w * 0.62 + c * w * 0.2 + d * (w + 60), a * y(0) + b * y(0.04) + c * y(0.86) + d * y(1)] as const
 }
 
+/** The moment Centipede's last and largest segment lands. Everything breaks from here. */
+const IMPACT = 0.62
+
 const centipedeSlash = (cover: Cover) => {
   const { ctx, age, w, h } = cover
-  const fall = Math.max(0, age - 0.7)
+  const since = age - IMPACT
+  const small = clamp(w / 1200, 0.55, 1)
+  // The blow holds for a beat, then the halves are blown apart
+  const fall = Math.max(0, since - 0.16)
+  ctx.save()
+  if (since > 0 && since < 0.5) {
+    const jolt = 26 * small * (1 - since / 0.5) ** 2
+    ctx.translate(Math.sin(since * 95) * jolt, Math.cos(since * 78) * jolt * 0.7)
+  }
   if (fall < 0.8) {
     for (const s of [-1, 1]) {
       ctx.save()
-      ctx.translate(-s * (6 * clamp(fall * 9) + fall ** 2 * w * 1.7), s * fall ** 2 * h * 1.5)
-      ctx.rotate(-s * fall * 0.12)
+      const gap = since > 0 ? 16 * small * ease(since / 0.05) : 0
+      ctx.translate(-s * (gap + fall ** 1.7 * w * 1.9), s * (gap * 0.5 + fall ** 1.9 * h * 1.7))
+      ctx.rotate(-s * fall * 0.2)
       const side = new Path2D()
       for (let i = 0; i <= 40; i++) side.lineTo(...slashPath(cover, i / 40))
       side.lineTo(s > 0 ? -w : w * 2, s > 0 ? h * 2 : -h)
       side.closePath()
       // Whole until it is cut, so nothing gives the line away
-      if (fall > 0) ctx.clip(side)
+      if (since > 0) ctx.clip(side)
       ctx.fillStyle = '#4b2f86'
       ctx.fillRect(-w, -h, w * 3, h * 3)
-      // Brushed hatching, so the screen reads as a surface being cut
-      const rand = seeded(52)
-      ctx.strokeStyle = 'rgba(176,150,230,.28)'
-      for (let i = 0; i < 130; i++) {
-        const [x, y, l] = [rand() * w, rand() * h, 60 + rand() * 220]
-        ctx.lineWidth = 1 + rand() * 2.5
-        ctx.beginPath()
-        ctx.moveTo(x, y)
-        ctx.lineTo(x + l, y - l * 0.35)
-        ctx.stroke()
+      brushed(ctx, w, h, 'rgba(176,150,230,.28)')
+      if (since > 0) {
+        // Cracks run back from the cut
+        const rand = seeded(s + 61)
+        for (let i = 0; i < 9; i++) {
+          const [x, y] = slashPath(cover, 0.12 + i * 0.1)
+          const a = (s > 0 ? 2.5 : -0.7) + (rand() - 0.5) * 1.3
+          const reach = (120 + rand() * 260) * small * ease(since / 0.12)
+          const line = Array.from({ length: 6 }, (_, j) => {
+            const k = j / 5
+            const kink = j % 2 ? 14 : -14
+            return [x + Math.cos(a) * reach * k + kink * k, y + Math.sin(a) * reach * k - kink * k] as const
+          })
+          paint(ctx, ribbon(line, (k) => 7 * small * (1 - k)), INK)
+        }
+        paint(ctx, side, undefined, '#efe8ff', 6)
       }
-      if (fall > 0) paint(ctx, side, undefined, '#e4d8ff', 5)
       ctx.restore()
     }
   }
   const count = 24
   for (let i = 0; i < count; i++) {
     const k = (i + 0.5) / count
-    const land = clamp((age - 0.15 - k * 0.42) / 0.1)
-    const gone = clamp((age - 0.95 - k * 0.5) / 0.35)
+    // Each segment comes down faster than the one before
+    const land = clamp((age - 0.16 - (1 - (1 - k) ** 1.8) * (IMPACT - 0.24)) / 0.08)
+    const gone = clamp((age - 1.15 - k * 0.5) / 0.35)
     if (land === 0 || gone === 1) continue
     const [x, y] = slashPath(cover, k)
     const [nx, ny] = slashPath(cover, k + 0.01)
-    const size = lerp(0.16, 1.5, k ** 1.5) * clamp(w / 1200, 0.55, 1)
-    at(ctx, x, y, Math.atan2(ny - y, nx - x), size * (2 - land) * (1 - gone), () => {
-      ctx.globalAlpha = land
+    const punch = since > 0 ? 1 + 0.22 * Math.max(0, 1 - since / 0.25) : 1
+    at(ctx, x, y, Math.atan2(ny - y, nx - x), lerp(0.18, 1.75, k ** 1.5) * small * (2.4 - 1.4 * land) * punch * (1 - gone), () => {
       paint(ctx, new Path2D('M-74 0 C-70 -52 40 -62 82 0 C40 62 -70 52 -74 0z'), INK, '#cbb6f7', 3)
       paint(ctx, new Path2D('M-52 -12 Q0 -40 58 -8 M-50 2 Q0 -16 64 2 M-44 16 Q4 6 52 14'), undefined, 'rgba(203,182,247,.35)', 2)
       for (const s of [-1, 1]) paint(ctx, new Path2D(`M-10 ${s * 66} Q26 ${s * 84} 34 ${s * 150} Q-4 ${s * 112} -10 ${s * 66}z`), INK, '#cbb6f7', 2.4)
-      ctx.globalAlpha = 1
     })
+  }
+  if (since > 0 && since < 1.1) {
+    // Ink and broken pieces are thrown clear of the cut
+    const rand = seeded(97)
+    for (let i = 0; i < 90; i++) {
+      const [x, y] = slashPath(cover, 0.1 + rand() * 0.85)
+      const a = (i % 2 ? 2.4 : -0.75) + (rand() - 0.5) * 1.7
+      const reach = (60 + rand() ** 2 * 760) * small * ease(since / 0.9)
+      const shrink = clamp((1.1 - since) * 2)
+      const piece = i % 5 === 0
+      at(ctx, x + Math.cos(a) * reach, y + Math.sin(a) * reach + since ** 2 * 260, a + (piece ? since * (rand() * 10 - 5) : 0), (0.6 + rand() * 1.5) * small * shrink, () =>
+        piece
+          ? paint(ctx, new Path2D(i % 2 ? 'M-34 -8 L4 -20 L20 2 L-12 16z' : 'M-14 -26 L16 -6 L6 24 L-22 6z'), '#5d3ca3', '#efe8ff', 2)
+          : paint(ctx, new Path2D('M12 0 C10 -7 0 -7 -8 -4 L-26 0 L-8 4 C0 7 10 7 12 0z'), INK, 'rgba(203,182,247,.5)', 1),
+      )
+    }
+  }
+  ctx.restore()
+  if (since > -0.02 && since < 0.3) {
+    // One pale flash along the cut, which only fades
+    const fade = 1 - clamp(since / 0.3)
+    const line = Array.from({ length: 41 }, (_, i) => slashPath(cover, i / 40))
+    paint(ctx, ribbon(line, (k) => (10 + 60 * k) * small * fade ** 2), '#f6f1ff')
   }
 }
 
@@ -256,8 +291,7 @@ export const createGarden = (): Power => {
   })
   const blooms = [iris, lily, iris, gold, iris, lily]
 
-  const scene = ({ ctx, t, box, floor, grown, age, pointer, anchor }: Frame) => {
-    const stay = clamp((age - 1) / BLOOM_SECONDS)
+  const scene = ({ ctx, t, box, floor, grown, density, pointer, anchor }: Frame) => {
     const scale = clamp(box.w / 1200, 0.6, 1)
 
     webCorner(ctx, box.w, box.y + 10, 330 * scale, grown, t)
@@ -278,7 +312,7 @@ export const createGarden = (): Power => {
       const base = floor(x)
       const edge = Math.abs((x / box.w) * 2 - 1) ** 2
       const tall = (44 + edge * 150 + rand() * 62) * scale
-      const height = tall * ease(grown * 1.8 - rand() * 0.8) * (0.55 + 0.7 * stay)
+      const height = tall * ease(grown * 1.8 - rand() * 0.8)
       const push = clamp(1 - Math.abs(pointer.x - x) / 130) * clamp(1 - Math.abs(pointer.y - (base - height)) / 170)
       const sway = Math.sin(t * 1.1 + x * 0.012) * 11 + Math.sign(x - pointer.x) * push * 34
       const stem = new Path2D(`M${x} ${base + 6} Q${x} ${base - height * 0.6} ${x + sway} ${base - height}`)
@@ -286,38 +320,6 @@ export const createGarden = (): Power => {
       paint(ctx, stem, undefined, '#3f5a42', 2)
       const size = (46 + rand() * 40) * scale * ease(grown * 2.2 - 0.6 - rand() * 0.5)
       stamp(ctx, blooms[i % blooms.length]!, x + sway, base - height, size * (0.8 + row * 0.35), rand() * 6 + Math.sin(t + i) * 0.1, 1, 0.8)
-    }
-
-    // Vines climb both sides, opening flowers as they go
-    const climb = box.h - 190 * scale
-    for (const s of [-1, 1]) {
-      const root = s < 0 ? 0 : box.w
-      for (let vine = 0; vine < 2; vine++) {
-        const reach = climb * (vine ? 0.6 : 0.92) * ease(stay * 1.1)
-        const on = (up: number) =>
-          [root - s * (22 + vine * 34 + 20 * Math.sin(up * 0.011 + vine * 2 + s)) * scale + Math.sin(t * 0.9 + up * 0.01) * 5, floor(root) - up] as const
-        const stem = new Path2D()
-        for (let up = 0; up < reach; up += 16) stem.lineTo(...on(up))
-        paint(ctx, stem, undefined, '#1d2a20', 5)
-        paint(ctx, stem, undefined, '#3f5a42', 2.5)
-        for (let up = 70 + vine * 40, i = 0; up < reach; up += 62, i++) {
-          const [x, y] = on(up)
-          const open = ease((reach - up) / 130)
-          at(ctx, x, y, (i % 2 ? 0.5 : -0.5) - 0.3, open, () => paint(ctx, new Path2D('M0 0 C10 -16 32 -18 46 -4 C30 8 12 8 0 0z'), '#2f4a36', '#5d7d5d', 1))
-          stamp(ctx, blooms[(i + vine * 2) % blooms.length]!, x + (i % 2 ? 14 : -14) * scale, y, (62 + (i % 3) * 20) * scale * open, i + Math.sin(t + i) * 0.1, 1, 0.9)
-        }
-      }
-    }
-
-    // More flowers open across the page the longer someone stays
-    const spots = seeded(301)
-    for (let i = 0; i < 30; i++) {
-      const [x, y] = [spots() * box.w, box.y + box.h * (0.12 + spots() * 0.74)]
-      const size = (54 + spots() * 56) * scale * ease((stay * 1.25 - i / 30) * 9)
-      if (size <= 0) continue
-      const sway = Math.sin(t * 1.1 + i) * 5
-      paint(ctx, new Path2D(`M${x} ${y + size * 1.1} Q${x - 8} ${y + size * 0.5} ${x + sway} ${y}`), undefined, '#3f5a42', 2)
-      stamp(ctx, blooms[(i * 5) % blooms.length]!, x + sway, y, size, i, 1, 0.85)
     }
 
     // The black liquid they grow from
@@ -329,7 +331,7 @@ export const createGarden = (): Power => {
     paint(ctx, pool, INK, 'rgba(205,190,235,.4)', 1.4)
 
     // Life drawn out as drifting petals
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 34 * density; i++) {
       const life = mod(rand() + t * (0.05 + rand() * 0.05), 1)
       const x = rand() * box.w + Math.sin(t * 0.8 + i) * 30
       ctx.globalAlpha = Math.sin(life * Math.PI) * grown
@@ -350,14 +352,14 @@ export const createGarden = (): Power => {
       const flap = 0.28 + 0.72 * Math.abs(Math.cos(t * 1.5))
       at(ctx, heart.x + heart.w / 2 + Math.sin(t * 0.6) * 8, heart.y + heart.h / 2 + Math.sin(t * 1.5 * 2) * 6, Math.sin(t * 0.5) * 0.1, (heart.w / 262) * ease(grown * 1.3), () => drawButterfly(ctx, flap))
     }
-    for (let i = 0; i < 13; i++) {
+    for (let i = 0; i < 5 * density; i++) {
       const x = box.w * (0.5 + 0.48 * Math.sin(t * (0.13 + i * 0.02) + i * 2.3))
       const y = box.y + box.h * (0.5 + 0.4 * Math.sin(t * (0.21 + i * 0.03) + i * 1.3))
-      at(ctx, x, y, Math.sin(t * 0.8 + i) * 0.6, (0.17 + (i % 4) * 0.06) * clamp(stay * 13 - i + 4), () => drawButterfly(ctx, 0.2 + 0.8 * Math.abs(Math.cos(t * 6 + i))))
+      at(ctx, x, y, Math.sin(t * 0.8 + i) * 0.6, 0.17 + (i % 3) * 0.05, () => drawButterfly(ctx, 0.2 + 0.8 * Math.abs(Math.cos(t * 6 + i))))
     }
 
     // Dragonflies hover, then dart
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const hop = t / 2.6 + i * 0.37
       const spot = (n: number) => {
         const r = seeded(n * 7 + i * 101)
@@ -370,15 +372,14 @@ export const createGarden = (): Power => {
     }
 
     // Bees, busy over the flowers
-    for (let i = 0; i < 12; i++) {
-      if (i > 4 + stay * 8) break
-      const x = box.w * (0.08 + mod(i * 0.14, 0.92)) + Math.sin(t * 2.2 + i * 4) * 40 + Math.sin(t * 7 + i) * 7
-      const y = floor(x) - (90 + (i % 3) * 34 + (i > 6 ? box.h * 0.36 : 0)) * scale + Math.cos(t * 2.9 + i * 2) * 20
+    for (let i = 0; i < 7 * density; i++) {
+      const x = box.w * (0.08 + i * 0.14) + Math.sin(t * 2.2 + i * 4) * 40 + Math.sin(t * 7 + i) * 7
+      const y = floor(x) - (90 + (i % 3) * 34) * scale + Math.cos(t * 2.9 + i * 2) * 20
       at(ctx, x, y, Math.cos(t * 2.2 + i * 4) > 0 ? 0 : Math.PI, 0.9, () => {
         paint(ctx, new Path2D('M0 -5 C-6 -18 -14 -16 -8 -4z M4 -5 C2 -18 -6 -20 -2 -5z'), 'rgba(235,231,223,.55)')
         paint(ctx, new Path2D('M10 0 C8 -7 -8 -8 -13 0 C-8 8 8 7 10 0z'), INK, '#e8cf62', 1.3)
       })
     }
   }
-  return { scene, opening: centipedeSlash, lasts: 1.9 }
+  return { scene, opening: centipedeSlash, lasts: 2.2 }
 }

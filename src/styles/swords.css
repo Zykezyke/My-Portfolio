@@ -1,4 +1,4 @@
-/* Colours of the small sword drawings. */
+/* Colours of the sword drawings. */
 [data-blade] {
   /* Black cord, gold and steel unless a blade says otherwise */
   --cord: #15151a;
@@ -10,8 +10,8 @@
 }
 [data-blade='tobimune'] {
   --cord-light: #6a6872;
-  --metal: #26262d;
-  --metal-dark: #7a7680;
+  --metal: #1b1b21;
+  --metal-dark: #a5a1ab;
   --steel: #1a1a20;
   --steel-light: #55555f;
 }

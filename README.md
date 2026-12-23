@@ -41,12 +41,12 @@ No environment variables are needed yet.
 - `src/powers/`: the moving artwork behind each section, plus the opening that covers and
   reveals it (a second canvas, in front of the content). Each blade has its
   own file (`koi.ts` Enten, `storm.ts` Kuregumo, `birds.ts` Tobimune, `garden.ts` Magatsumi,
-  `bloom.ts` Koyoi, `banquet.ts` Kumeyuri). `engine.ts` runs them, `Powers.tsx` holds the pause
-  button. Loaded after the page itself, and only sections on screen are drawn.
-- `src/components/blades/`: the small sword beside each heading. Colors are in `swords.css`.
+  `bloom.ts` Koyoi, `banquet.ts` Kumeyuri). `engine.ts` runs them. `motion.ts` picks full,
+  reduced or no motion from the visitor's system, and `Powers.tsx` holds the control for it. Loaded after the page itself, and only sections on screen are drawn.
+- `src/components/blades/`: the swords that divide the sections, plus Enten's in the intro. Colors are in `swords.css`.
 - `src/components/motifs.tsx`: the feather between projects and the lily beside milestones.
 - `src/styles/blades.css`: neutral colors and one accent palette per blade.
-- `src/styles/motion.css`: the name cut and other CSS animation, on only while motion is allowed.
+- `src/styles/motion.css`: CSS animation, on only while motion is allowed.
 - `public/_headers`: security headers. `npm run preview` serves them too, so the browser
   tests run under the real Content-Security-Policy.
 
@@ -68,9 +68,12 @@ every check passes.
 ## Decisions that differ from the specification
 
 - **Supabase comes with the leaderboard**, not before The Forge, because nothing earlier needs it.
-- **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). A
-  "Pause motion" button stops it, and it starts paused for visitors who ask for reduced motion.
-- **The opening slash has no skip button.** It plays over content that is already usable.
+- **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). It
+  has three modes: full, reduced (fewer particles, half the frame rate, lower resolution) and
+  none (still artwork). "Auto" picks one from processor threads, memory, data saver and the
+  reduced-motion setting, then steps down if frames keep arriving late.
+- **The openings have no skip button.** Each covers its section for 2 to 3 seconds; the "none"
+  motion mode has no openings at all.
 - **Contact uses Kumeyuri**, not Enten, so all six blades appear on the page.
 - **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the
   cut its sword makes is visible. This is darker than the tint the specification allows for panels.

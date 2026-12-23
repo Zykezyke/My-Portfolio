@@ -13,28 +13,31 @@ it('has every section in order, and a nav link for each one after the intro', ()
   )
 })
 
-it('announces the name once, despite drawing it twice', () => {
+it('has the full name as its main heading', () => {
   render(<App />)
   expect(screen.getByRole('heading', { level: 1, name: 'Zyke R. Victoria' })).toBeInTheDocument()
 })
 
 it('shows a sword for each section and says it is only inspired by the series', () => {
   const { container } = render(<App />)
-  const captions = [...container.querySelectorAll('main figure figcaption')].map((c) => c.textContent)
+  const captions = [...container.querySelectorAll('main p')].map((c) => c.textContent)
+  expect(container.querySelectorAll('main svg[data-blade]')).toHaveLength(6)
   expect(captions.filter((c) => c?.startsWith('Inspired by'))).toEqual(
     ['Enten', 'Kuregumo', 'Tobimune', 'Magatsumi', 'Koyoi', 'Kumeyuri'].map((name) => `Inspired by ${name}`),
   )
   for (const art of container.querySelectorAll('svg')) expect(art).toHaveAttribute('aria-hidden', 'true')
 })
 
-it('can stop and restart the motion', async () => {
+it('lets visitors choose how much moves, and remembers it', async () => {
   const user = userEvent.setup()
+  const { unmount } = render(<App />)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Motion' }), 'none')
+  expect(document.documentElement).toHaveAttribute('data-motion', 'none')
+  unmount()
   render(<App />)
-  expect(document.documentElement).toHaveAttribute('data-motion', 'on')
-  await user.click(screen.getByRole('button', { name: 'Pause motion' }))
-  expect(document.documentElement).toHaveAttribute('data-motion', 'off')
-  await user.click(screen.getByRole('button', { name: 'Play motion' }))
-  expect(document.documentElement).toHaveAttribute('data-motion', 'on')
+  expect(screen.getByRole('combobox', { name: 'Motion' })).toHaveValue('none')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Motion' }), 'full')
+  expect(document.documentElement).toHaveAttribute('data-motion', 'full')
 })
 
 it('publishes no phone number and no unconfirmed Drive links', () => {

@@ -10,21 +10,25 @@ const names: Record<Blade, string> = {
   kumeyuri: 'Kumeyuri',
 }
 
-/** The slanted border with the section above, whose ground fills the space over it. */
-export function CutEdge({ after, flip = false }: { after: Blade; flip?: boolean }) {
+const DIVIDER = 2350
+/** Koyoi is a prototype: a wakizashi, though a slightly long one. */
+const lengths: Partial<Record<Blade, number>> = { koyoi: 1480 }
+
+/**
+ * The slanted border with the section above, whose ground fills the space over it.
+ * The section's own sword lies along the cut.
+ */
+export function CutEdge({ blade, after, flip = false }: { blade: Blade; after: Blade; flip?: boolean }) {
   return (
-    <div className="cut-edge" data-flip={flip} aria-hidden="true">
-      <div data-blade={after} />
+    <div className="divider" data-flip={flip} aria-hidden="true">
+      <div className="cut-edge">
+        <div data-blade={after} />
+      </div>
+      <Sword blade={blade} length={lengths[blade] ?? DIVIDER} frame={DIVIDER} className="divider-sword" />
     </div>
   )
 }
 
-/** The section's sword, kept small: its power is the main act. */
-export function SwordMark({ blade, className = '' }: { blade: Blade; className?: string }) {
-  return (
-    <figure className={`quiet flex w-fit items-center gap-4 ${className}`}>
-      <Sword blade={blade} className="w-40 shrink-0 md:w-56" />
-      <figcaption className="text-base whitespace-nowrap text-muted">Inspired by {names[blade]}</figcaption>
-    </figure>
-  )
+export function InspiredBy({ blade, className = '' }: { blade: Blade; className?: string }) {
+  return <p className={`quiet w-fit text-base text-muted ${className}`}>Inspired by {names[blade]}</p>
 }

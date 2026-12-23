@@ -1,4 +1,4 @@
-import { at, clamp, crescent, ease, INK, lerp, mod, paint, PAPER, seeded, sprite, stamp, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { at, clamp, crescent, ease, INK, lerp, mod, paint, PAPER, seeded, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Kumeyuri: a colourful banquet. Two faceless oiran drift through pouring sake,
    everything sways as if tipsy, and a pagoda comes apart and back together at a whim.
@@ -81,14 +81,12 @@ const oiran = (ctx: Ctx, t: number, robe: readonly [string, string, string], pha
 const lantern = (ctx: Ctx, color: string, sway: number) => {
   ctx.rotate(sway)
   paint(ctx, new Path2D('M0 -30 V0'), undefined, 'rgba(235,231,223,.5)', 1.5)
-  const g = ctx.createRadialGradient(0, 30, 4, 0, 30, 40)
-  g.addColorStop(0, '#ffe2a0')
-  g.addColorStop(1, color)
-  ctx.fillStyle = g
+  ctx.fillStyle = color
   ctx.beginPath()
   ctx.ellipse(0, 30, 25, 29, 0, 0, TAU)
   ctx.fill()
-  ctx.strokeStyle = 'rgba(8,8,11,.35)'
+  paint(ctx, new Path2D('M-13 9 C-22 20 -22 40 -13 51 C-3 44 -3 16 -13 9z'), 'rgba(255,240,205,.75)')
+  ctx.strokeStyle = 'rgba(8,8,11,.5)'
   ctx.lineWidth = 1.4
   for (const x of [8, 17]) {
     ctx.beginPath()
@@ -182,13 +180,6 @@ const shamisen = (ctx: Ctx) => {
 const CUT = 0.75
 
 export const createBanquet = (): Power => {
-  const glow = sprite(200, (ctx) => {
-    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 98)
-    g.addColorStop(0, 'rgba(255,196,110,.34)')
-    g.addColorStop(1, 'rgba(255,196,110,0)')
-    ctx.fillStyle = g
-    ctx.fillRect(-100, -100, 200, 200)
-  })
   const colors = ['#d8412f', '#2f9c94', '#e08a2e', '#8a5bc0', '#d65a86', '#3d78b8']
 
   const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy }: Cover) => {
@@ -236,30 +227,25 @@ export const createBanquet = (): Power => {
     if (flash > 0) at(ctx, cx, cy, tilt, 1, () => paint(ctx, crescent((w + h) * 1.3, 15 * flash, 0), '#fffdf5'))
   }
 
-  const scene = ({ ctx, t, box, grown, anchor }: Frame) => {
+  const scene = ({ ctx, t, box, grown, density, anchor }: Frame) => {
     const small = clamp(box.w / 1200, 0.55, 1)
     const rand = seeded(34)
 
-    // Two strings of lanterns, swaying out of step
-    const rope = (k: number, row: number) => [k * box.w, box.y + 36 + row * 34 + Math.sin(k * Math.PI) * (58 + row * 26) * small] as const
-    for (let row = 0; row < 2; row++) {
-      ctx.strokeStyle = 'rgba(235,231,223,.45)'
-      ctx.lineWidth = 1.5
-      ctx.beginPath()
-      for (let i = 0; i <= 30; i++) ctx.lineTo(...rope(i / 30, row))
-      ctx.stroke()
-      const count = Math.round((box.w / 175) * (row ? 0.7 : 1)) + 1
-      for (let i = 0; i < count; i++) {
-        const [x, y] = rope((i + 0.5) / count, row)
-        stamp(ctx, glow, x, y + 60 * small, 230 * small, 0, 0.7 + 0.3 * Math.sin(t * 1.9 + i * 2))
-        at(ctx, x, y + 28 * small, 0, small * (row ? 0.72 : 1) * ease(grown * 2 - i / count), () =>
-          lantern(ctx, colors[(i + row * 2) % colors.length]!, Math.sin(t * 1.2 + i * 0.9 + row) * 0.17),
-        )
-      }
+    // A string of lanterns
+    const rope = (k: number) => [k * box.w, box.y + 36 + Math.sin(k * Math.PI) * 58 * small] as const
+    ctx.strokeStyle = 'rgba(235,231,223,.45)'
+    ctx.lineWidth = 1.5
+    ctx.beginPath()
+    for (let i = 0; i <= 30; i++) ctx.lineTo(...rope(i / 30))
+    ctx.stroke()
+    const count = Math.round(box.w / 175) + 1
+    for (let i = 0; i < count; i++) {
+      const [x, y] = rope((i + 0.5) / count)
+      at(ctx, x, y + 28 * small, 0, small * ease(grown * 2 - i / count), () => lantern(ctx, colors[i % colors.length]!, Math.sin(t * 1.2 + i * 0.9) * 0.17))
     }
 
     // Maple leaves, blossom and paper, thrown and falling
-    for (let i = 0; i < 54; i++) {
+    for (let i = 0; i < 20 * density; i++) {
       const y = box.y + mod(rand() * box.h + t * (28 + rand() * 50), box.h)
       const x = mod(rand() * box.w + Math.sin(t * 0.9 + i) * 60, box.w)
       at(ctx, x, y, t * (rand() - 0.5) * 3 + i, (0.7 + rand() * 0.8) * small, () => {
@@ -280,7 +266,7 @@ export const createBanquet = (): Power => {
     at(ctx, cx, cy + stage.h * 0.16, 0, size * 0.96 * ease(grown * 1.4), () => pagoda(ctx, t))
     at(ctx, cx - stage.w * 0.4 + Math.sin(t * 0.6) * 18, cy + stage.h * 0.3 + Math.sin(t * 1.1) * 14, 0.5 + Math.sin(t * 0.8) * 0.2, size, () => shamisen(ctx))
 
-    for (const [i, fold] of ['#2f9c94', '#8a5bc0', '#d65a86'].entries()) {
+    for (const [i, fold] of ['#2f9c94', '#d65a86'].entries()) {
       const a = t * 0.35 + i * 2.1
       at(ctx, cx + Math.cos(a) * stage.w * 0.42, cy + Math.sin(a * 1.4) * stage.h * 0.36, Math.sin(t + i) * 0.8, size * 0.95, () => fan(ctx, fold))
     }

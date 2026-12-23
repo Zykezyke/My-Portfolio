@@ -31,11 +31,20 @@ const magatsumi = (
   </>
 )
 
-/** Black openwork: four pairs of folded wings. */
+/** Black openwork: four pairs of folded wings, edged so they show on dark ground. */
 const tobimune = turns(4, 45).map((deg) => (
-  <g key={deg} transform={`rotate(${deg})`} {...thick} strokeWidth="9">
-    <path d="M-6 -26 C-52 -46 -58 -88 -28 -98 C-8 -102 0 -80 0 -62" />
-    <path d="M6 -26 C52 -46 58 -88 28 -98 C8 -102 0 -80 0 -62" />
+  <g key={deg} transform={`rotate(${deg})`} strokeLinecap="round">
+    {[
+      { stroke: 'var(--metal-dark)', strokeWidth: 14 },
+      { stroke: 'var(--metal)', strokeWidth: 9 },
+    ].map((line) => (
+      <path
+        key={line.strokeWidth}
+        d="M-6 -26 C-52 -46 -58 -88 -28 -98 C-8 -102 0 -80 0 -62 M6 -26 C52 -46 58 -88 28 -98 C8 -102 0 -80 0 -62"
+        fill="none"
+        {...line}
+      />
+    ))}
   </g>
 ))
 
@@ -60,12 +69,23 @@ const kumeyuri = (
   />
 )
 
-/** Twisted gold rope that only sweeps out on two sides. */
-const koyoi = [0, 180].map((deg) => (
-  <g key={deg} transform={`rotate(${deg})`}>
-    <path d="M0 -20 C-10 -60 30 -98 66 -84 C92 -72 92 -36 70 -30" fill="none" stroke="var(--metal-dark)" strokeWidth="27" strokeLinecap="round" />
-    <path d="M0 -20 C-10 -60 30 -98 66 -84 C92 -72 92 -36 70 -30" {...thick} strokeWidth="21" strokeDasharray="9 5" strokeLinecap="butt" />
+/** A lopsided gold wing: short and upright on one side, sweeping long and low on the other. */
+const koyoi = (
+  // Drawn as it looks from the side, so this undoes the squash that Sword applies
+  <g transform="scale(1.5 1)" strokeLinecap="round" strokeLinejoin="round">
+    <path
+      d="M-10 -20 C-14 -44 -6 -62 8 -74 C18 -84 34 -88 37 -80 C40 -72 33 -66 35 -57 C38 -48 28 -42 29 -31 C31 -20 21 -12 21 2 C22 18 12 26 11 42 C10 58 -2 66 -8 80 C-14 96 -30 108 -43 112 C-52 114 -51 105 -45 99 C-50 94 -43 87 -39 81 C-43 72 -33 66 -31 56 C-34 46 -23 40 -22 28 C-25 14 -13 4 -10 -20z"
+      fill="var(--metal)"
+      stroke="var(--metal-dark)"
+      strokeWidth="3.5"
+    />
+    <path
+      d="M31 -76 C14 -64 4 -44 3 -20 C2 14 -8 48 -42 102 M33 -58 C20 -48 14 -34 12 -18 C10 10 4 36 -8 58 M26 -32 C20 -22 18 -8 15 6 M-14 12 C-12 34 -20 54 -34 74 M-4 -30 C-4 -44 2 -56 12 -66"
+      fill="none"
+      stroke="var(--metal-dark)"
+      strokeWidth="2.4"
+    />
   </g>
-))
+)
 
 export const guards: Record<Blade, ReactNode> = { enten, magatsumi, tobimune, kuregumo, kumeyuri, koyoi }

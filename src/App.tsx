@@ -19,7 +19,7 @@ export function App() {
         Skip to content
       </a>
       <Header activeId={active.id} />
-      <main id="main" tabIndex={-1} className="outline-none">
+      <main id="main" tabIndex={-1} className="overflow-x-clip outline-none">
         <Intro />
         <About />
         <Projects />

@@ -1,18 +1,18 @@
-import { CutEdge, SwordMark } from '../components/SectionParts'
+import { CutEdge, InspiredBy } from '../components/SectionParts'
 import { Lily } from '../components/motifs'
 import { milestones } from '../content/profile'
 
 export function Experience() {
   return (
     <section id="experience" data-blade="koyoi" aria-labelledby="experience-title" className="bg-ground">
-      <CutEdge after="magatsumi" flip />
+      <CutEdge blade="koyoi" after="magatsumi" flip />
       <div className="above-powers wrap section-pad">
         <div className="flex items-center justify-between gap-8 max-md:flex-col max-md:items-start">
           <div>
             <h2 id="experience-title" className="max-w-[12ch]">
               Experience and achievements
             </h2>
-            <SwordMark blade="koyoi" className="mt-6" />
+            <InspiredBy blade="koyoi" className="mt-3" />
           </div>
           <div data-power-anchor="lily" className="size-96 shrink max-md:h-64 max-md:w-full" />
         </div>
