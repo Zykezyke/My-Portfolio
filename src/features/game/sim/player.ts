@@ -1,6 +1,6 @@
 import { cast } from './abilities.ts'
 import { STAGE } from '../rules/levels.ts'
-import { addShot, afflict, bounds, clamp, emit, has, hurtFoe, imbued, living, realm, touches } from './combat.ts'
+import { addShot, afflict, bounds, clamp, emit, has, hurtFoe, imbued, living, realm, touches, varied } from './combat.ts'
 import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Facing, type Player, type World } from './types.ts'
 
 const RUN = 4.7
@@ -32,6 +32,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, coyote: 0,
   guard: 0, absorbed: 0, cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
   parryRest: 0, riposte: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
+  rime: 0, crows: 0, night: 0, burrow: 0, venom: 0, mask: 0, share: 0,
 })
 
 const enter = (p: Player, state: Player['state'], step = 0) => {
@@ -68,7 +69,7 @@ const tryDash = (w: World) => {
   if (way) p.face = way as Facing
   p.dashes++
   p.dashRest = DASH_REST
-  if (!realm(w, 'enten', 1)) p.guard = 0
+  if (!w.kit.abilities[1].realm) p.guard = 0
   if (has(w, 'long-shadow')) addShot(w, { kind: 'wave', mine: true, x: p.x, y: p.y + 48, vx: p.face * 2, w: 60, h: 46, damage: 17, wait: 20, life: 12, pierce: true })
   if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'bolt', x: p.x, y: p.y, face: p.face, r: 30 })
   enter(p, 'dash')
@@ -125,8 +126,12 @@ const swing = (w: World, reach: number, damage: number, push: number, lift: numb
   if (p.t === low && imbued(w, 'enten')) addShot(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 12, w: 28, h: 40, damage: 12, life: 40, pierce: true })
   if (p.t === low && imbued(w, 'koyoi')) {
     const x = p.x + p.face * 70
-    emit(w, { type: 'burst', kind: 'lily', x, y: p.y + 48, face: p.face, r: 95 })
-    for (const foe of living(w)) if (touches(foe, x, p.y + 48, 95, 80)) hurtFoe(w, foe, { damage: 13, push: p.face * 2 })
+    const black = varied(w, 'koyoi', 0)
+    const r = black ? 150 : 95
+    // Never the last of it
+    if (black) w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.01)
+    emit(w, { type: 'burst', kind: 'lily', x, y: p.y + 48, face: p.face, r })
+    for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) hurtFoe(w, foe, { damage: black ? 27 : 13, push: p.face * 2 })
   }
   if (p.t < low || p.t > high) return
   for (const foe of living(w)) {
@@ -140,13 +145,13 @@ export const movePlayer = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   const grounded = p.y <= 0 || standing(w)
-  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? 1.18 : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.slowed > 0 ? 0.45 : 1)
+  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : 1.18) : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.slowed > 0 ? 0.45 : 1)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
 
   p.t++
   if (p.safe > 0) p.safe--
   if (p.slowed > 0) p.slowed--
-  const recovers = p.cloak > 0 && realm(w, 'enten', 2) ? 2 : 1
+  const recovers = p.cloak > 0 ? (realm(w, 'enten', 2) ? 2 : varied(w, 'enten', 2) ? 5 : 1) : 1
   // A shield still up doesn't recover
   for (const i of [0, 1] as const) if (i === 0 || p.guard === 0) p.cooldowns[i] = Math.max(0, p.cooldowns[i] - recovers)
   if (p.parryRest > 0) p.parryRest--
@@ -229,9 +234,9 @@ export const movePlayer = (w: World) => {
         for (const foe of living(w))
           if (!p.struck.includes(foe.key) && touches(foe, p.x, p.y + 45, 26, 45)) {
             p.struck.push(foe.key)
-            hurtFoe(w, foe, { damage: (has(w, 'ghost-step') ? 13 : 0) + (imbued(w, 'kuregumo') ? 22 : 0), push: p.face * 2 })
+            hurtFoe(w, foe, { damage: (has(w, 'ghost-step') ? 13 : 0) + (imbued(w, 'kuregumo') ? (varied(w, 'kuregumo', 0) ? 38 : 22) : 0), push: p.face * 2 })
             if (!imbued(w, 'kuregumo')) continue
-            afflict(foe, 'stunned', 80)
+            afflict(foe, 'stunned', varied(w, 'kuregumo', 0) ? 140 : 80)
             emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: p.face, r: 40 })
           }
       if (p.t >= DASH_TICKS) {

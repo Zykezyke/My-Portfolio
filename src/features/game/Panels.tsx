@@ -143,7 +143,7 @@ export function SettingsRow({ choice, fitting, onChoice, muted, onMuted }: Omit<
       </label>
       <label className="trial-setting">
         <input type="checkbox" checked={!muted} onChange={(event) => onMuted(!event.target.checked)} />
-        <span>Sound</span>
+        <span>Game sound</span>
       </label>
     </div>
   )

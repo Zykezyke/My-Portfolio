@@ -8,17 +8,19 @@ import type { Cue, Studio } from './studio'
  *   play('slash')            one of the cues in cues.ts
  *   play((studio, at) => …)  a cue of your own, starting `at` that time
  *   setAmbience('koyoi')     what is heard quietly behind the page, or null for nothing
+ *   ownSwitch('name', true)  a switch for this page alone, as the game has
  */
 
 type Cues = typeof import('./cues')
 export type CueName = keyof Cues['cues']
 
-const KEY = 'sound'
-const load = () => {
+let key = 'sound'
+const load = (otherwise = false) => {
   try {
-    return localStorage.getItem(KEY) === 'on'
+    const kept = localStorage.getItem(key)
+    return kept ? kept === 'on' : otherwise
   } catch {
-    return false
+    return otherwise
   }
 }
 
@@ -56,10 +58,17 @@ if (typeof window !== 'undefined') {
 
 export const soundIsOn = () => on
 
+/** Gives this page a sound switch of its own, kept apart from the rest of the site's. `otherwise` is where it starts. */
+export const ownSwitch = (name: string, otherwise: boolean) => {
+  key = name
+  on = load(otherwise)
+  listeners.forEach((listen) => listen())
+}
+
 export const setSound = async (next: boolean) => {
   on = next
   try {
-    localStorage.setItem(KEY, next ? 'on' : 'off')
+    localStorage.setItem(key, next ? 'on' : 'off')
   } catch {
     // Not saved, which is fine
   }

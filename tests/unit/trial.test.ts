@@ -3,9 +3,10 @@ import { bladeNames, type Blade } from '../../src/content/sections'
 import { deriveStats, MAX_TECHNIQUES, noStats, offerCards, statIds, techniqueCardIds } from '../../src/features/game/rules/cards'
 import { bosses } from '../../src/features/game/rules/foes'
 import { bossFor, levelKind, planLevel } from '../../src/features/game/rules/levels'
-import { realmsOf } from '../../src/features/game/rules/realms'
+import { realmCard, realmsLeft, realmsOf } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe } from '../../src/features/game/sim/foes'
+import { hurtPlayer } from '../../src/features/game/sim/combat'
 import { DASH, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type World } from '../../src/features/game/sim/types'
 import { createWorld, nextLevel, offer, startRun, step } from '../../src/features/game/sim/world'
 import { botInput } from '../support/bot'
@@ -70,24 +71,30 @@ describe('cards', () => {
     }
   })
 
-  it('makes True Realms very rare, and certain once five techniques are held without one', () => {
-    const share = (techniques: typeof techniqueCardIds, realms: ReturnType<typeof realmsOf>, afterBoss = false) => {
-      let found = 0
-      for (let seed = 0; seed < 2000; seed++) {
-        const met = offerCards({ state: seed * 7919 }, { blade: 'koyoi', techniques, realms }, afterBoss).filter(({ type }) => type === 'realm')
-        expect(met.length).toBeLessThanOrEqual(1)
-        for (const { id } of met) expect(realmsOf('koyoi').filter((realm) => !realms.includes(realm))).toContain(id)
-        found += met.length
-      }
-      return found / 2000
-    }
+  it('makes True Realms very rare, until the fifth ability card, which is sure to be one', () => {
+    const met = (techniques: typeof techniqueCardIds, realms: ReturnType<typeof realmsOf>, afterBoss = false) =>
+      Array.from({ length: 2000 }, (_, seed) => offerCards({ state: seed * 7919 }, { blade: 'koyoi', techniques, realms }, afterBoss))
+    const share = (...owned: Parameters<typeof met>) => met(...owned).filter((cards) => cards.some(({ type }) => type === 'realm')).length / 2000
     const five = techniqueCardIds.slice(0, MAX_TECHNIQUES)
+    const four = five.slice(1)
     expect(share([], [])).toBeLessThan(0.04)
     expect(share([], [], true)).toBeLessThan(0.1)
-    expect(share(five.slice(1), [])).toBeLessThan(0.04)
+    expect(share(five.slice(2), [])).toBeLessThan(0.04)
+    // With four held, no other ability card can come fifth
+    for (const cards of [...met(four, []), ...met(four.slice(1), ['koyoi-1-b'])]) expect(cards.map(({ type }) => type)).toEqual(['realm', 'stat', 'stat'])
+    for (const cards of met(four, [], true)) expect(cards.map(({ type }) => type)).toEqual(['realm', 'realm', 'realm'])
+    expect(share(four, ['koyoi-1'])).toBeLessThan(0.04)
+    // A run from before this rule
     expect(share(five, [])).toBe(1)
-    expect(share(five, ['koyoi-1'])).toBeLessThan(0.04)
-    expect(share(five, realmsOf('koyoi'))).toBe(0)
+  })
+
+  it('gives each technique one True Realm at most, the first or its variant', () => {
+    expect(blades.flatMap(realmsOf)).toHaveLength(36)
+    expect(new Set(blades.flatMap(realmsOf).map((id) => realmCard(id).name)).size).toBe(36)
+    expect(realmsLeft('enten', ['enten-1-b'])).toEqual(['enten-0', 'enten-0-b', 'enten-2', 'enten-2-b'])
+    const all: ReturnType<typeof realmsOf> = ['koyoi-0', 'koyoi-1-b', 'koyoi-2']
+    expect(realmsLeft('koyoi', all)).toEqual([])
+    for (let seed = 0; seed < 300; seed++) expect(offerCards({ state: seed }, { blade: 'koyoi', techniques: techniqueCardIds.slice(0, 1), realms: all }, true).some(({ type }) => type === 'realm')).toBe(false)
   })
 
   it('keeps a True Realm outside the five technique slots', () => {
@@ -239,7 +246,8 @@ describe('the fight', () => {
     expect(w.phase).toBe('over')
   })
 
-  it.each(blades.flatMap(realmsOf))('True Realm %s does more than the technique it replaces', (id) => {
+  // Golden Grove gives up the blinding, which this counts, and is checked below
+  it.each(blades.flatMap(realmsOf).filter((id) => id !== 'koyoi-1-b'))('True Realm %s does more than the technique it replaces', (id) => {
     const slot = Number(id.split('-')[1])
     const button = [PRIMARY, SECONDARY, SPECIAL][slot]!
     const dealt = (owned: boolean) => {
@@ -260,6 +268,33 @@ describe('the fight', () => {
       return held + w.foes.reduce((sum, foe) => sum + 5000 - foe.hp, 0) + run.hp * 2
     }
     expect(dealt(true)).toBeGreaterThan(dealt(false))
+  })
+
+  it('makes the player stronger with Golden Grove than with plain pollen, and heals', () => {
+    const after = (realms: ReturnType<typeof realmsOf>) => {
+      const { run, w, foe } = duel('koyoi', (r) => Object.assign(r, { realms, hp: 50 }))
+      Object.assign(foe, { hp: 5000, maxHp: 5000 })
+      // Clear of the smoke's own damage
+      wait(w, 60, SECONDARY)
+      const before = foe.hp
+      for (let i = 0; i < 90; i++) step(w, i % 6 < 3 ? SLASH : 0)
+      return { dealt: before - foe.hp, hp: run.hp }
+    }
+    const [grove, plain] = [after(['koyoi-1-b']), after([])]
+    expect(grove.dealt).toBeGreaterThan(plain.dealt)
+    expect(grove.hp).toBeGreaterThan(plain.hp)
+  })
+
+  it('hides the player behind the mask, and stops the night for everyone else', () => {
+    const masked = duel('kumeyuri', (r) => Object.assign(r, { realms: ['kumeyuri-1-b'] }))
+    wait(masked.w, 20, SECONDARY)
+    expect(hurtPlayer(masked.w, 30, 0)).toBe(false)
+    const night = duel('tobimune', (r) => Object.assign(r, { realms: ['tobimune-1-b'] }))
+    wait(night.w, 12, SECONDARY)
+    Object.assign(night.foe, { rest: 0, state: 'walk' })
+    const at = night.foe.x
+    wait(night.w, 100)
+    expect(night.foe.x).toBe(at)
   })
 
   it('gives back what Aka swallowed', () => {
@@ -311,7 +346,7 @@ describe('a saved run', () => {
 
   it('is refused when it is broken', () => {
     const run = startRun('koyoi', 12)
-    for (const bad of [null, 5, {}, { ...run, v: 2 }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
+    for (const bad of [null, 5, {}, { ...run, v: 2 }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...startRun('enten', 1), realms: ['enten-0', 'enten-0-b'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
       expect(parseRun(bad)).toBeNull()
     expect(statIds).toHaveLength(6)
   })

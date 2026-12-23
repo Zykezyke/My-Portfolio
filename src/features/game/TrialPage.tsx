@@ -4,7 +4,7 @@ import { NameForm } from '../../components/NameForm'
 import { Sword } from '../../components/blades/Sword'
 import { bladeNames, type Blade } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
-import { onSound, setAmbience, setSound, soundIsOn } from '../../sound/sound'
+import { onSound, ownSwitch, setAmbience, setSound, soundIsOn } from '../../sound/sound'
 import { loadChoice, pickMotion, readSpecs, saveChoice, stepDown } from '../../powers/motion'
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/trial.css'
@@ -22,6 +22,9 @@ import type { Run } from './sim/types'
 import { startRun } from './sim/world'
 
 const blades = Object.keys(bladeNames) as Blade[]
+
+// The game is heard or not whatever the rest of the site does
+ownSwitch('trial-sound', true)
 
 /** The blade in the address wins, then The Forge's result, then the last run's. */
 const firstBlade = (): Blade => {
@@ -169,7 +172,7 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
               <li>A pale mark over an enemy means it is about to attack. Dash through it, jump, or parry with {settings.keys.parry.label}.</li>
               <li>Parry just as an attack lands and it does nothing: attackers are stunned and arrows fly back. Too early, and you only block part of it.</li>
               <li>After each level you take one card. Stats stack for as long as you last. You can hold five techniques.</li>
-              <li>A True Realm card is very rare, and turns one of your blade’s techniques into something else. Hold five techniques, and the next cards are sure to have one.</li>
+              <li>A True Realm card is very rare, and turns one of your blade’s techniques into something else. Each technique has two, and can hold one. If you hold four ability cards, your fifth is sure to be a True Realm.</li>
               <li>
                 Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>. The blade it gives you starts each run with bonus stats and a free technique.
               </li>

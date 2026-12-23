@@ -15,8 +15,8 @@ export interface Ability {
   lasts: number
   /** Made up for this game, not from the series. */
   original?: true
-  /** Changed by a True Realm card. */
-  realm?: true
+  /** Its full name once a True Realm card has changed it. */
+  realm?: string
 }
 
 export interface Kit {

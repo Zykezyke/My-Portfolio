@@ -2,10 +2,11 @@ import type { Blade } from '../../../content/sections.ts'
 import { kits, type Kit } from './blades.ts'
 
 /* True Realms: very rare cards that turn one of the blade's three techniques into something else
-   for the rest of the run. They don't take up a technique slot. All of them are this game's own. */
+   for the rest of the run. Each technique has two of them, a first and a variant, and can only hold
+   one. They don't take up a technique slot. All of them are this game's own. */
 
 export type Slot = 0 | 1 | 2
-export type RealmId = `${Blade}-${Slot}`
+export type RealmId = `${Blade}-${Slot}` | `${Blade}-${Slot}-b`
 
 interface Realm {
   does: string
@@ -17,7 +18,7 @@ interface Realm {
 
 const realm = (does: string, cooldown: number, windup: number, lasts: number): Realm => ({ does, cooldown, windup, lasts })
 
-const realms: Record<Blade, readonly [Realm, Realm, Realm]> = {
+const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   enten: [
     realm('The black goldfish swims with your sword for 8 seconds. Every slash you make throws a Kuro of its own.', 780, 8, 20),
     realm('The red goldfish circles you for 4 seconds and swallows everything, even while you attack. Then it gives it all back, both ways.', 1080, 2, 14),
@@ -50,25 +51,78 @@ const realms: Record<Blade, readonly [Realm, Realm, Realm]> = {
   ],
 }
 
+interface Variant extends Realm {
+  /** Follows the technique's name. */
+  title: string
+}
+const variant = (title: string, does: string, cooldown: number, windup: number, lasts: number): Variant => ({ title, does, cooldown, windup, lasts })
+
+const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
+  enten: [
+    variant('Deep Shoal', 'No slashes needed: eight black goldfish surge out at once, four each way.', 480, 8, 22),
+    variant('Blood Tide', 'The red goldfish swallows attacks for only a second and a half, but then gives back three times their force to every enemy on the field.', 900, 2, 14),
+    variant('Torn Scales', 'For 6 seconds you hit over twice as hard and your techniques recover five times as fast, but you take 25% more damage.', 0, 10, 24),
+  ],
+  kuregumo: [
+    variant('Black Lightning', 'Black lightning runs through you for only 5 seconds. Slashes hit far harder and jump to two more enemies, and your dash stuns for longer. It takes longer to come back.', 1260, 8, 18),
+    variant('Rime', 'Frost covers you for 6 seconds. You take half the damage, and everyone who comes close freezes.', 840, 10, 22),
+    variant('Maelstrom', 'A whirlpool opens ahead for 5 seconds. It drags everyone in, and soaks and grinds them.', 0, 14, 30),
+  ],
+  tobimune: [
+    variant('Hunting Crows', 'You stay where you are and the crows go hunting. For 6 seconds one dives at the nearest enemy every half second.', 720, 5, 16),
+    variant('Moonless Night', 'The eyes close, and for two and a half seconds nothing moves but you. Every hit does twice the damage.', 1200, 8, 20),
+    variant('Blue Fire', 'The phoenix burns blue: only 3 seconds, but far hotter and wider. It doesn’t heal you.', 0, 10, 26),
+  ],
+  magatsumi: [
+    variant('Crimson Wings', 'One giant dragonfly crosses the field, then comes back. It stuns everyone it passes through, both times.', 480, 12, 28),
+    variant('Undermine', 'The centipede goes underground and bursts out under five enemies at a time, three times over.', 540, 12, 26),
+    variant('Last One Standing', 'Everyone in the jar turns on each other while its poison works. It drains harder, but only heals you for each enemy it finishes.', 0, 16, 34),
+  ],
+  koyoi: [
+    variant('Black Lily', 'For 6 seconds every slash opens a black lily, bigger and far sharper. Each one costs 1% of your full health.', 780, 6, 18),
+    variant('Golden Grove', 'No smoke and no blinding: you breathe all of the pollen yourself. For 10 seconds you are far stronger and faster, and you heal.', 840, 8, 22),
+    variant('Full Wither', 'One bloom covers the whole field and strikes a single time, with everything it has. It costs 15% of your full health.', 0, 18, 36),
+  ],
+  kumeyuri: [
+    variant('Poisoned Cup', 'Everyone on the field drinks. For 8 seconds they are drunk, and drunk enemies keep losing health.', 900, 8, 24),
+    variant('Masked Guest', 'You slip away among the dancers. For 4 seconds nobody can find or hurt you, and your slashes hit 80% harder.', 960, 8, 20),
+    variant('Shared Cup', 'For 8 seconds everyone drinks from one cup: more than half of what you do to one enemy happens to all the others too.', 0, 16, 32),
+  ],
+}
+
 const split = (id: RealmId) => {
-  const [blade, slot] = id.split('-') as [Blade, string]
-  return { blade, slot: Number(slot) as Slot }
+  const [blade, slot, other] = id.split('-') as [Blade, string, string?]
+  return { blade, slot: Number(slot) as Slot, varies: other === 'b' }
 }
 const slots = [0, 1, 2] as const
 
-export const realmsOf = (blade: Blade): RealmId[] => slots.map((slot) => `${blade}-${slot}` as const)
+export const slotOf = (id: RealmId) => split(id).slot
+
+/** Every True Realm a blade can get: two for each technique. */
+export const realmsOf = (blade: Blade): RealmId[] => slots.flatMap((slot) => [`${blade}-${slot}`, `${blade}-${slot}-b`] as const)
+
+/** The ones still open to a run. A technique that already has one can't get another. */
+export const realmsLeft = (blade: Blade, owned: readonly RealmId[]) => {
+  const taken = owned.map(slotOf)
+  return realmsOf(blade).filter((id) => !taken.includes(slotOf(id)))
+}
 
 export const realmCard = (id: RealmId) => {
-  const { blade, slot } = split(id)
+  const { blade, slot, varies } = split(id)
   const { name } = kits[blade].abilities[slot]
-  return { name: `True Realm: ${name}`, move: name, does: realms[blade][slot].does }
+  const { does, title } = varies ? second[blade][slot] : { ...first[blade][slot], title: '' }
+  const full = title ? `${name}, ${title}` : name
+  return { name: `True Realm: ${full}`, short: full, move: name, does }
 }
 
 /** The blade's kit with the run's True Realms in place. */
 export const kitWith = (blade: Blade, owned: readonly RealmId[]): Kit => {
   const kit = kits[blade]
-  const abilities = slots.map((slot) =>
-    owned.includes(`${blade}-${slot}`) ? { ...kit.abilities[slot], ...realms[blade][slot], realm: true as const } : kit.abilities[slot],
-  ) as unknown as Kit['abilities']
+  const abilities = slots.map((slot) => {
+    const id = owned.find((one) => slotOf(one) === slot)
+    if (!id) return kit.abilities[slot]
+    const { does, cooldown, windup, lasts } = (split(id).varies ? second : first)[blade][slot]
+    return { ...kit.abilities[slot], does, cooldown, windup, lasts, realm: realmCard(id).short }
+  }) as unknown as Kit['abilities']
   return { ...kit, abilities }
 }

@@ -1,7 +1,7 @@
 import { bladeNames, type Blade } from '../../content/sections'
 import { defaultKeys, parseKeys, type Keys } from './controls'
 import { MAX_TECHNIQUES, statIds, techniqueCardIds } from './rules/cards'
-import { realmsOf } from './rules/realms'
+import { realmsOf, slotOf } from './rules/realms'
 import { parseTape, RULES, startTape, type Tape } from './sim/tape'
 import type { Run } from './sim/types'
 
@@ -50,7 +50,7 @@ export const parseRun = (value: unknown): Run | null => {
   if (!Array.isArray(run.techniques) || run.techniques.length > MAX_TECHNIQUES || !run.techniques.every((id) => techniqueCardIds.includes(id))) return null
   // Runs saved before True Realms and forged blades existed have neither
   const realms = run.realms ?? []
-  if (!Array.isArray(realms) || new Set(realms).size !== realms.length || !realms.every((id) => realmsOf(run.blade).includes(id))) return null
+  if (!Array.isArray(realms) || !realms.every((id) => realmsOf(run.blade).includes(id)) || new Set(realms.map(slotOf)).size !== realms.length) return null
   return { ...run, realms, forged: run.forged === true }
 }
 
