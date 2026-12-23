@@ -113,48 +113,63 @@ test('each opening covers its section, then clears completely', async ({ page })
   await expect(page.locator('[data-tipsy]')).toHaveCSS('opacity', '1')
 })
 
-test('nothing covers the page while a visitor scrolls fast', async ({ page }) => {
+test('sections stay hidden until their opening, however fast a visitor scrolls', async ({ page }) => {
   await choose(page, 'full')
   await page.goto('/')
-  await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
-  await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
+  await expect(page.locator('canvas.powers-cover')).toHaveCount(6)
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
-  // Down through the whole page and back up, looking at what lies over the content in every frame
-  const seen = await page.evaluate(async () => {
-    const canvas = document.querySelector<HTMLCanvasElement>('canvas.powers-front')!
+  // Looks right after each jump, before anything had a chance to be drawn again
+  const bare = await page.evaluate(async () => {
     const end = document.documentElement.scrollHeight - window.innerHeight
-    let shown = 0
+    const seen: string[] = []
     for (const way of [1, -1])
-      for (let gone = 0; gone < end; gone += window.innerHeight * 0.3) {
-        window.scrollTo({ top: way > 0 ? gone : end - gone, behavior: 'instant' })
+      for (let gone = window.innerHeight * 1.5; gone < end; gone += window.innerHeight * 0.4) {
+        window.scrollTo({ top: way > 0 ? gone : end - gone + window.innerHeight * 1.5, behavior: 'instant' })
+        for (const x of [0.1, 0.5, 0.9])
+          for (const y of [0.2, 0.5, 0.8]) {
+            const top = document.elementFromPoint(window.innerWidth * x, window.innerHeight * y)
+            if (top?.closest('main > section:not(#intro)') && !top.closest('.sword-button')) seen.push(top.outerHTML.slice(0, 80))
+          }
         await new Promise(requestAnimationFrame)
-        if (canvas.style.display !== 'none') shown++
       }
-    return shown
+    return seen
   })
-  expect(seen).toBe(0)
+  expect(bare).toEqual([])
 })
 
-test('an opening lets go of a visitor who scrolls on fast, and otherwise plays only once', async ({ page }) => {
+test('an opening that has begun keeps going when the visitor leaves, and plays only once', async ({ page }) => {
   await choose(page, 'full')
   await page.goto('/')
-  await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
+  const cover = page.locator('[data-covers="projects"]')
   const visit = (id: string) => page.evaluate((target) => document.getElementById(target)!.scrollIntoView({ behavior: 'instant' }), id)
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
   await visit('projects')
   await expect.poll(() => covered(page, 'projects'), { intervals: [30] }).toBeGreaterThan(0.6)
-  await page.evaluate(() => window.scrollBy({ top: window.innerHeight, behavior: 'instant' }))
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  await visit('intro')
+  await expect(cover).toBeHidden()
+  await page.waitForTimeout(2500)
+  await visit('projects')
+  await page.waitForTimeout(500)
   expect(await covered(page)).toBe(0)
+  await expect(cover).toBeHidden()
+})
 
-  // Cut short, so it plays again, this time to its end
-  await visit('projects')
-  await expect.poll(() => covered(page, 'projects'), { intervals: [30] }).toBeGreaterThan(0.6)
-  await expect.poll(() => covered(page), { timeout: 10_000 }).toBe(0)
-  await visit('contact')
-  await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
-  await visit('projects')
-  await page.waitForTimeout(900)
-  expect(await covered(page)).toBe(0)
+test("clicking a section's sword plays its opening again", async ({ page }) => {
+  await choose(page, 'full')
+  await page.goto('/')
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Replay the Intro transition' }).click()
+  await expect.poll(() => covered(page, 'intro'), { intervals: [30] }).toBeGreaterThan(0.6)
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
+  await expect(page.locator('[data-covers="intro"]')).toBeHidden()
+})
+
+test('nothing is covered or replayed with motion off', async ({ page }) => {
+  await choose(page, 'none')
+  await page.goto('/')
+  await expect(page.locator('canvas.powers-front')).toBeHidden()
+  for (const cover of await page.locator('canvas.powers-cover').all()) await expect(cover).toBeHidden()
+  await expect(page.getByRole('button', { name: /^Replay/ })).toHaveCount(0)
 })
 
 for (const [way, id, neighbour] of [
@@ -178,6 +193,7 @@ for (const [way, id, neighbour] of [
     await show(0.4)
     await expect.poll(() => covered(page, neighbour), { intervals: [30] }).toBeGreaterThan(0.6)
     expect(await covered(page, id)).toBe(0)
+    await expect(page.locator(`[data-covers="${id}"]`)).toBeVisible()
     await expect.poll(() => covered(page), { timeout: 10_000 }).toBe(0)
     await show(0.8)
     await expect.poll(() => covered(page, id), { intervals: [30] }).toBeGreaterThan(0.6)
@@ -222,7 +238,7 @@ test('the fire follows a visitor who scrolls back up', async ({ page }) => {
     window.scrollBy({ top: bottom - window.innerHeight, behavior: 'instant' })
   })
   await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
-  await page.waitForTimeout(1200)
+  await page.waitForTimeout(600)
   // As fast as a visitor can go before the opening lets go of them
   await page.evaluate(async () => {
     const from = window.scrollY

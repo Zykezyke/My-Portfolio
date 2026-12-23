@@ -6,6 +6,7 @@ import { createGarden } from './garden'
 import { AWAY, type Box, type Cover, type Power, type Range } from './kit'
 import { createPond } from './koi'
 import type { Motion } from './motion'
+import { onReplay } from './replay'
 import { createStorm } from './storm'
 
 const makers: Record<Blade, () => Power> = {
@@ -15,6 +16,16 @@ const makers: Record<Blade, () => Power> = {
   magatsumi: createGarden,
   koyoi: createBloom,
   kumeyuri: createBanquet,
+}
+
+/** What each opening starts out as, for as long as its picture isn't drawn yet. */
+const GROUNDS: Record<Blade, string> = {
+  enten: '#08080b',
+  kuregumo: '#1b242c',
+  tobimune: '#08080b',
+  magatsumi: '#4b2f86',
+  koyoi: '#2a1522',
+  kumeyuri: '#8e231b',
 }
 
 /** Clock time that shows every power mid-action, used when motion is off. */
@@ -28,17 +39,16 @@ const DENSITY: Record<Motion, number> = { full: 1, reduced: 0.4, none: 0 }
 /** Most pixels to draw on each canvas, so large and sharp screens cost no more than others. */
 const PIXELS: Record<Motion, number> = { full: 2.6e6, reduced: 1.3e6, none: 6e6 }
 const GROW_SECONDS = 2.2
-/** Seconds an opening takes to close over its section before it begins. */
+/** Seconds an opening takes to close over its section again before it is replayed. */
 const GATHER = 0.4
-/** Scrolling speeds, in window heights a second. An opening begins below the first, and lets go above the second. */
-const CALM = 1.2
-const RUSH = 3
+/** Scrolling speed, in window heights a second, below which an opening may begin. */
+const CALM = 1.5
 /** Seconds it has to stay calm for, so turning around or flicking again doesn't count. */
 const SETTLES = 0.15
-/** Seconds an opening takes to let go of a visitor who scrolls on. */
-const LET_GO = 0.12
 /** An age by which every opening is over and everything has grown. */
 const SETTLED = 60
+/** Most pixels in the picture on one waiting cover. */
+const MOST_COVER = 4e6
 
 /** Matches the slant of `.cut-edge` in index.css. */
 const SLANT = Math.tan((3.6 * Math.PI) / 180)
@@ -56,7 +66,12 @@ interface Item {
   edge: HTMLElement | null
   blade: Blade
   power: Power | null
-  /** How far its opening has closed over it, from 0 to 1. The section shows as usual until then. */
+  /** Lies over the section until its opening has begun, and backs the opening up while it plays. */
+  veil: HTMLCanvasElement
+  painted: boolean
+  /** Whether its opening has begun, now or earlier. */
+  seen: boolean
+  /** How far a replayed opening has closed over it, from 0 to 1. The section shows as usual until then. */
   closed: number
   /** Seconds since its opening began, and on its own clock. Both stop while it is out of sight. */
   age: number
@@ -65,11 +80,14 @@ interface Item {
   stage: Range
 }
 
+/** The height of a slanted border at x. */
+type Border = (x: number) => number
+
 /** The page's layout, measured only when it changes rather than for every drawing. */
 interface Layout {
   boxes: { box: Box; anchors: Map<string, Box> }[]
   /** Where each section begins at x, and lastly where the final one ends. */
-  borders: ((x: number) => number)[]
+  borders: Border[]
 }
 
 /**
@@ -78,13 +96,16 @@ interface Layout {
  * taller than the window, and move along with each drawing. The browser scrolls them with the
  * page, so the artwork never slips against the content. Only sections on screen are drawn. The
  * others are paused, and nothing runs while the tab is hidden or motion is off. Each opening
- * plays once, the first time its visitor slows down on the section. Nothing is ever covered while
- * scrolling fast, so there is no cover that could fall behind.
+ * plays once, the first time its visitor slows down on the section, and then again when asked to.
+ * Until then a cover hides the section. It is an element of its own that lies on the page, not
+ * something drawn along with the visitor, so no scrolling is fast enough to see past it. An
+ * opening that has begun plays to its end, wherever the visitor goes.
  */
 export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void) => {
   const context = canvas.getContext('2d')
   const cover = front.getContext('2d')
   delete front.dataset.waiting
+  document.documentElement.dataset.powers = ''
   if (!context || !cover) return { setMotion: () => {}, stop: () => {} }
 
   let moving = motion !== 'none'
@@ -97,9 +118,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   let speed = 0
   /** Seconds it has been calm for. */
   let calm = 0
-  /** 1, falling to 0 as openings let go. */
-  let hold = 1
-  /** The page loads under a black screen, so the first section begins closed. */
+  /** The section on screen as the page loads opens at once. */
   let first = true
   /** How far the canvases reach past the window, above and below. */
   let over = 0
@@ -109,7 +128,14 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   const pointer = { ...AWAY }
   const stage = sections.flatMap(({ id, blade }): Item[] => {
     const el = document.getElementById(id)
-    return el ? [{ el, edge: el.querySelector('.cut-edge'), blade, power: null, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }] : []
+    if (!el) return []
+    const veil = document.createElement('canvas')
+    veil.className = 'powers-cover'
+    veil.dataset.covers = id
+    veil.ariaHidden = 'true'
+    veil.style.background = GROUNDS[blade]
+    front.before(veil)
+    return [{ el, edge: el.querySelector('.cut-edge'), blade, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }]
   })
   const lastEdge = document.querySelector('footer .cut-edge')
 
@@ -139,29 +165,100 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     return { top: from + first / 2, bottom: from + (Math.max(last, tall * 0.5) + tall) / 2 }
   }
 
-  /** Stops an opening. Cut short in its first half, it plays again another time. */
-  const dismiss = (item: Item) => {
+  /** Everything an opening draws with, for a section in window coordinates. */
+  const coverOf = (item: Item, ctx: CanvasRenderingContext2D, box: Box, top: Border, floor: Border, view: Range): Cover => {
+    const { top: from, bottom: to } = item.stage
+    return { ctx, t: item.t, age: item.age, w, h: h + w * 0.04, top: from, bottom: to, cx: w / 2, cy: (from + to) / 2, start: (x) => top(x) - box.y, end: (x) => floor(x) - box.y, view, density: DENSITY[motion] }
+  }
+
+  /** The highest and lowest points of a section on the page, counting its slanted borders. */
+  const reachOf = (i: number) => {
+    const [top, floor] = [layout!.borders[i]!, layout!.borders[i + 1]!]
+    return [Math.min(top(0), top(w)), Math.max(floor(0), floor(w))] as const
+  }
+
+  /** Puts each cover over its section. */
+  const layCovers = () => {
+    for (const [i, { veil }] of stage.entries()) {
+      const [high, low] = reachOf(i)
+      const tall = `${low - high}px`
+      veil.style.top = `${high}px`
+      if (veil.style.height === tall && veil.dataset.width === String(w)) continue
+      veil.style.height = tall
+      veil.dataset.width = String(w)
+      stage[i]!.painted = false
+    }
+  }
+
+  /** Draws on a waiting cover what its opening will start from. */
+  const paintCover = (i: number) => {
+    const item = stage[i]!
+    if (item.painted || item.seen || !moving) return
+    item.painted = true
+    item.power ??= makers[item.blade]()
+    const { box } = layout!.boxes[i]!
+    const [high, low] = reachOf(i)
+    const sharp = Math.min(front.width / w, Math.sqrt(MOST_COVER / (w * (low - high))))
+    item.veil.width = Math.round(w * sharp)
+    item.veil.height = Math.round((low - high) * sharp)
+    const ctx = item.veil.getContext('2d')!
+    ctx.scale(sharp, sharp)
+    ctx.translate(0, box.y - high)
+    item.stage = lookingAt({ ...box, y: 0 })
+    item.power.opening(coverOf(item, ctx, box, layout!.borders[i]!, layout!.borders[i + 1]!, { top: high - box.y, bottom: low - box.y }))
+  }
+
+  /** Shows a cover along its section's borders, but not where the openings canvas has taken over. */
+  const showCover = (i: number, how: 'whole' | 'around' | 'gone') => {
+    const { veil, seen } = stage[i]!
+    veil.style.display = how === 'gone' ? 'none' : ''
+    veil.style.pointerEvents = seen ? 'none' : ''
+    // Its picture is only needed until then
+    if (seen && veil.width) veil.width = veil.height = 0
+    if (how === 'gone') return
+    const [top, floor] = [layout!.borders[i]!, layout!.borders[i + 1]!]
+    const [high] = reachOf(i)
+    const at = (x: number, y: number) => `${x ? '100%' : '0'} ${(y - high).toFixed(1)}px`
+    const edge = [at(0, top(0)), at(w, top(w)), at(w, floor(w)), at(0, floor(0)), at(0, top(0))]
+    const [from, to] = [drawnAt - over, drawnAt + h + over]
+    const taken = how === 'around' ? [at(0, from), at(0, to), at(w, to), at(w, from), at(0, from)] : []
+    const clip = `polygon(evenodd, ${[...edge, ...taken].join(', ')})`
+    if (veil.style.clipPath !== clip) veil.style.clipPath = clip
+  }
+
+  const begin = (item: Item, closed: number) => Object.assign(item, { seen: true, playing: true, closed, age: 0 })
+
+  const finish = (item: Item) => {
     if (!item.playing) return
-    if (item.age < item.power!.lasts / 2) item.age = 0
-    item.closed = 0
     item.playing = false
-    item.power!.rest?.()
+    item.power?.rest?.()
+  }
+
+  /** Plays an opening again, bringing its section into view first if there is little of it to see. */
+  const again = (blade: Blade) => {
+    const i = stage.findIndex((item) => item.blade === blade)
+    const item = stage[i]
+    if (!item || !moving || !layout || item.playing) return
+    const { box } = layout.boxes[i]!
+    const [high, low] = reachOf(i)
+    const shown = Math.min(scrollY + h, box.y + box.h) - Math.max(scrollY, box.y)
+    if (shown < Math.min(h * 0.65, box.h * 0.9)) window.scrollTo({ top: Math.max(high, low - h), behavior: 'smooth' })
+    // One that still waits begins by itself once it is on screen
+    if (item.seen) begin(item, 0)
   }
 
   const draw = (dt: number) => {
     const scrolled = window.scrollY
-    const { boxes, borders } = (layout ??= measure())
+    if (!layout) {
+      layout = measure()
+      layCovers()
+    }
+    const { boxes, borders } = layout
     const ratio = canvas.width / w
     resting = scrolled === drawnAt ? resting + dt : 0
     const moved = Math.abs(scrolled - drawnAt) || 0
     if (dt > 0) speed += (moved / h / dt - speed) * Math.min(1, dt / 0.06)
     calm = speed < CALM ? calm + dt : 0
-    hold = !moving || moved > over ? 0 : speed > RUSH || hold < 1 ? Math.max(0, hold - dt / LET_GO) : 1
-    if (hold === 0) {
-      stage.forEach(dismiss)
-      hold = 1
-    }
-    front.style.opacity = String(hold)
     if (scrolled !== drawnAt) canvas.style.transform = front.style.transform = `translateY(${scrolled - over}px)`
     drawnAt = scrolled
     context.setTransform(ratio, 0, 0, ratio, 0, over * ratio)
@@ -181,31 +278,45 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       const top = (x: number) => borders[i]!(x) - scrolled
       const floor = (x: number) => borders[i + 1]!(x) - scrolled
       const [high, low] = [Math.min(top(0), top(w)), Math.max(floor(0), floor(w))]
-      if (high > view.bottom || low < view.top) {
-        dismiss(item)
+      if (!moving) {
+        finish(item)
+        Object.assign(item, { seen: true, age: SETTLED })
+      }
+      // An opening keeps going out of sight, and one that waits is drawn just before it is needed
+      const away = high > view.bottom || low < view.top
+      if (item.playing) {
+        if (item.closed < 1) item.closed = Math.min(1, item.closed + dt / GATHER)
+        else item.age += dt
+        if (item.age >= item.power!.lasts) finish(item)
+      } else if (item.seen) item.age += away ? 0 : dt
+      if (item.playing || (item.seen && !away)) item.t += dt
+      if (!item.seen && high < h * 2 && low > -h) paintCover(i)
+      if (away) {
+        const { solid = 0, lasts } = item.power ?? { lasts: 0 }
+        const hidden = item.playing && item.closed === 1 && item.age < (solid + lasts) / 2
+        showCover(i, !item.seen || hidden ? 'whole' : 'gone')
         continue
       }
       item.power ??= makers[item.blade]()
       const { scene, opening, gather, solid = 0, settles = 0 } = item.power
-      if (item.age <= settles) item.stage = lookingAt(box)
+      if (!item.playing || item.age <= settles) item.stage = lookingAt(box)
       // It waits until most of the window shows the section and the visitor slows down. Between two of
       // them, only the one that shows more may start, and only once the visitor has stopped there
       const shown = shownOf(box)
-      if (item.age === 0 && !item.playing) {
+      if (!item.seen) {
         const here = shown >= Math.min(h * 0.65, box.h * 0.9)
-        if (first ? shown === most : (here && calm > SETTLES) || (resting > 0.6 && shown === most)) {
-          item.playing = true
-          if (first) item.closed = 1
-        }
+        if (first ? shown === most : (here && calm > SETTLES) || (resting > 0.6 && shown === most)) begin(item, 1)
       }
-      if (item.closed === 1 || item.age > 0) item.age += dt
-      else if (item.playing) item.closed = Math.min(1, item.closed + dt / GATHER)
-      if (!moving) item.age = SETTLED
-      else item.t += dt
-      const { closed, playing } = item
-      // Until it is covered, a section looks as it does once it has opened
-      const open = !playing || closed < 1 || hold < 1
+      const { closed, playing, seen } = item
+      if (!seen) {
+        showCover(i, 'whole')
+        continue
+      }
+      // Until it is covered again, a section looks as it does once it has opened
+      const open = !playing || closed < 1
       const age = open && item.age <= solid ? SETTLED : item.age
+      // Past the edge of the canvas the cover stands in, until most of the section has been revealed
+      showCover(i, open || age >= (solid + item.power.lasts) / 2 ? 'gone' : age < solid ? 'whole' : 'around')
       const time = moving ? item.t : Math.max(item.t, STILL)
       const inSection = (ctx: CanvasRenderingContext2D, paint: () => void) => {
         ctx.save()
@@ -243,17 +354,16 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
             return spot ? inWindow(spot) : null
           },
         }))
-      if (playing && item.age < item.power.lasts) {
+      if (playing) {
         covered = true
-        const { top: from, bottom: to } = item.stage
-        const seen = { top: Math.max(view.top, high) - box.y, bottom: Math.min(view.bottom, low) - box.y }
+        const part = { top: Math.max(view.top, high) - box.y, bottom: Math.min(view.bottom, low) - box.y }
         inSection(cover, () => {
           cover.translate(0, box.y)
-          const drawn: Cover = { ctx: cover, t: time, age: item.age, w, h: h + w * 0.04, top: from, bottom: to, cx: w / 2, cy: (from + to) / 2, start: (x) => top(x) - box.y, end: (x) => floor(x) - box.y, view: seen, density: DENSITY[motion] }
+          const drawn = coverOf(item, cover, box, top, floor, part)
           if (closed < 1) cover.clip(gather(drawn, closed))
           opening(drawn)
         })
-      } else dismiss(item)
+      }
     }
     first = false
     // An empty layer the size of the window still costs the browser work
@@ -340,7 +450,13 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   resize()
   play()
   // Prepare the other sections one at a time, so scrolling to them doesn't stutter
-  const warming = stage.map((item, i) => window.setTimeout(() => (item.power ??= makers[item.blade]()), 2800 + i * 250))
+  const warming = stage.map((item, i) =>
+    window.setTimeout(() => {
+      item.power ??= makers[item.blade]()
+      if (layout) paintCover(i)
+    }, 2800 + i * 250),
+  )
+  const ignore = onReplay(again)
   window.addEventListener('resize', resize)
   window.addEventListener('scroll', scroll, { passive: true })
   window.addEventListener('pointermove', point, { passive: true })
@@ -364,6 +480,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       document.documentElement.removeEventListener('pointerleave', leave)
       document.removeEventListener('visibilitychange', play)
       settle.disconnect()
+      ignore()
+      stage.forEach(({ veil }) => veil.remove())
+      delete document.documentElement.dataset.powers
     },
   }
 }

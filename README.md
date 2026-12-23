@@ -45,7 +45,8 @@ No environment variables are needed yet.
   reduced or no motion from the visitor's system, and `Powers.tsx` holds the control for it.
   Loaded after the page itself, and only sections on screen are drawn. The canvases lie on the
   page and scroll with it. Sections out of sight are paused, and each opening plays once per visit, when
-  the visitor slows down on its section. Nothing is covered while scrolling fast.
+  the visitor slows down on its section, and again when the section's sword is clicked (`replay.ts`).
+  Until then a cover hides the section. It is an element of its own, so it scrolls with the page.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
 - `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
