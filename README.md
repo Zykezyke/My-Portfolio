@@ -192,6 +192,9 @@ every check passes.
 ## Decisions that differ from the specification
 
 - **The game has a dash (Shift)**, which the specification's controls don't list. `W` and the up arrow also jump.
+- **The game has a parry and True Realms**, both added at the owner's request. `S`, `U` or the down arrow parries, and
+  blocks while held. A True Realm card changes one of the blade's techniques for the rest of a run. It is very rare,
+  except that five held techniques make the next offers include one until the run has one.
 - **The game steps the fight itself** instead of using Phaser's physics, so it can be tested without a browser and
   replayed exactly. Phaser does the drawing.
 - **Techniques in the game are its own versions** of the named ones, and the page says so. Kumeyuri's third is

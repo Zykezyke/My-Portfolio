@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../../src/App'
 import BlogApp from '../../src/features/blog/BlogApp'
 import { embedCode, mediaIdsIn } from '../../src/features/blog/mediaRefs'
+import { PostBody } from '../../src/features/blog/PostBody'
 import { block, prefix, wrap } from '../../src/features/blog-admin/markdown'
 import { useAutosave } from '../../src/features/blog-admin/useAutosave'
 import { checkFile, sniff } from '../../src/lib/validation/media'
@@ -38,6 +39,19 @@ describe('media in posts', () => {
     expect(embedCode({ id, alt: 'A [big] cat', caption: 'Said "hi"' })).toBe(`![A  big  cat](media:${id} "Said ”hi”")`)
     expect(embedCode({ id, alt: '', caption: '' })).toBe(`![](media:${id})`)
   })
+})
+
+it('opens only links to other sites in a new tab', () => {
+  const body = `[out](https://example.com/a) https://example.org ![pic](https://example.net/p.png)
+
+[own](/blog/x) [full](${window.location.origin}/blog) [mail](mailto:a@example.com) note[^1]
+
+[^1]: The note.`
+  render(<PostBody body={body} media={new Map()} />)
+  const targets = Object.fromEntries(screen.getAllByRole('link').map((a) => [a.firstChild!.textContent, [a.getAttribute('target'), a.getAttribute('rel')]]))
+  const away = ['_blank', 'noopener noreferrer']
+  expect(targets).toMatchObject({ out: away, 'https://example.org': away, pic: away, own: [null, null], full: [null, null], mail: [null, null], 1: [null, null] })
+  expect(screen.getByRole('link', { name: /^out ?\(opens in a new tab\)$/ })).not.toHaveAttribute('node')
 })
 
 describe('file checks', () => {
