@@ -38,7 +38,8 @@ No environment variables are needed yet.
 
 - `src/content/`: all text and facts shown on the site. Edit these files to change wording.
 - `src/sections/`: one component per section.
-- `src/powers/`: the moving artwork behind each section, drawn on one canvas. Each blade has its
+- `src/powers/`: the moving artwork behind each section, plus the opening that covers and
+  reveals it (a second canvas, in front of the content). Each blade has its
   own file (`koi.ts` Enten, `storm.ts` Kuregumo, `birds.ts` Tobimune, `garden.ts` Magatsumi,
   `bloom.ts` Koyoi, `banquet.ts` Kumeyuri). `engine.ts` runs them, `Powers.tsx` holds the pause
   button. Loaded after the page itself, and only sections on screen are drawn.

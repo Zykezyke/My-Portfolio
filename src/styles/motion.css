@@ -9,13 +9,19 @@ html[data-motion='on'] {
 
   /* Kuro: the slash crosses, the name parts, then snaps shut. Repeats now and then. */
   .cut-top {
-    animation: part-up 9s 300ms infinite both;
+    animation: part-up 9s 3s infinite both;
   }
   .cut-bottom {
-    animation: part-down 9s 300ms infinite both;
+    animation: part-down 9s 3s infinite both;
   }
   .kuro {
-    animation: kuro-cross 9s 300ms infinite both;
+    animation: kuro-cross 9s 3s infinite both;
+  }
+
+  /* Gives up on its own if the artwork never loads */
+  .powers-front[data-waiting] {
+    background: #08080b;
+    animation: lift 300ms 1500ms forwards;
   }
 
   .feather[data-seen] {
@@ -41,6 +47,11 @@ html[data-motion='on'] {
   }
 }
 
+@keyframes lift {
+  to {
+    opacity: 0;
+  }
+}
 @keyframes kuro-cross {
   0% {
     opacity: 1;

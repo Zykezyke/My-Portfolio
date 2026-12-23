@@ -51,7 +51,7 @@ test('navigation moves to a section, marks it active and changes the palette', a
 
 /** A cheap fingerprint of what the powers canvas currently shows. */
 const picture = (page: Page) =>
-  page.locator('canvas.powers').evaluate((canvas: HTMLCanvasElement) => {
+  page.locator('canvas.powers:not(.powers-front)').evaluate((canvas: HTMLCanvasElement) => {
     const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
     let painted = 0
     let hash = 0
@@ -78,11 +78,31 @@ test('every section draws its power, and pausing holds it still', async ({ page 
   expect(await picture(page)).toEqual(held)
 })
 
+/** How much of the content the openings canvas is hiding, from 0 to 1. */
+const covered = (page: Page) =>
+  page.locator('canvas.powers-front').evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    let hidden = 0
+    for (let i = 3; i < data.length; i += 44) if (data[i]) hidden++
+    return hidden / (data.length / 44)
+  })
+
+test('each opening covers its section, then clears completely', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
+  for (const id of ['about', 'projects', 'skills', 'experience', 'contact']) {
+    await page.evaluate((target) => document.getElementById(target)!.scrollIntoView({ behavior: 'instant' }), id)
+    await expect.poll(() => covered(page), { message: `${id} is covered`, intervals: [30] }).toBeGreaterThan(0.6)
+    await expect.poll(() => covered(page), { message: `${id} is clear`, timeout: 10_000 }).toBe(0)
+  }
+})
+
 test('reduced motion shows finished artwork without animating', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
   const running = await page.evaluate(() => document.getAnimations().length)
   expect(running).toBe(0)
   await expect.poll(async () => (await picture(page)).painted).toBeGreaterThan(300)
+  expect(await covered(page)).toBe(0)
   await expect(page.locator('#experience .petal').first()).toHaveCSS('opacity', '1')
 })

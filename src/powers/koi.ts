@@ -1,6 +1,7 @@
-import { blob, clamp, INK, PAPER, seeded, TAU, type Ctx, type Frame, type Scene } from './kit'
+import { blob, clamp, crescent, ease, INK, lerp, paint, PAPER, seeded, sprite, stamp, TAU, at, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
 
-/* Enten: black, red and tricolour koi roaming the intro, seen from above. */
+/* Enten: three koi, one black, one red and one tricolour, roam the intro. It opens on a
+   black screen that is cut in two and scatters into black fish. One of them stays. */
 
 type Kind = 'black' | 'red' | 'tricolour'
 type Point = [number, number]
@@ -10,7 +11,7 @@ const WIDTHS = [0.05, 0.085, 0.108, 0.122, 0.13, 0.132, 0.128, 0.12, 0.11, 0.098
 
 const looks: Record<Kind, { body: string; fin: string; rim: string; patches: string[] }> = {
   black: { body: INK, fin: 'rgba(24,24,30,.8)', rim: 'rgba(235,231,223,.75)', patches: ['#24242c'] },
-  red: { body: '#c9302c', fin: 'rgba(224,92,78,.55)', rim: 'rgba(255,205,190,.6)', patches: ['#e8513f', PAPER] },
+  red: { body: '#c9302c', fin: 'rgba(224,92,78,.55)', rim: 'rgba(255,205,190,.6)', patches: ['#e8513f', '#6d1210', '#e8513f'] },
   tricolour: { body: PAPER, fin: 'rgba(235,231,223,.5)', rim: 'rgba(255,255,255,.5)', patches: ['#cf352d', INK, '#cf352d'] },
 }
 
@@ -43,14 +44,20 @@ class Koi {
     }))
   }
 
-  swim({ t, dt, w, h, pointer }: Pick<Frame, 't' | 'dt' | 'w' | 'h' | 'pointer'>) {
+  get head(): Point {
+    return this.spine[0]!
+  }
+
+  /** `shade` is a part of the pond the koi would be hidden in, so they turn away from it. */
+  swim({ t, dt, w, h, pointer }: Pick<Frame, 't' | 'dt' | 'w' | 'h' | 'pointer'>, shade: Box | null = null) {
     const head = this.spine[0]!
     const margin = this.length * 0.6
     let turn = Math.sin(t * 0.55 + this.seed * 2.1) * 0.55 + Math.sin(t * 0.21 + this.seed) * 0.5
     let speed = this.length * (0.42 + 0.14 * Math.sin(t * 0.4 + this.seed))
 
-    if (head[0] < -margin * 0.2 || head[0] > w + margin * 0.2 || head[1] < 60 || head[1] > h - 10) {
-      const home = Math.atan2(h * 0.52 - head[1], w * 0.5 - head[0])
+    const hidden = shade && head[0] > shade.x - 60 && head[0] < shade.x + shade.w + 40 && head[1] > shade.y - 60
+    if (head[0] < -margin * 0.2 || head[0] > w + margin * 0.2 || head[1] < 130 || head[1] > h - 10 || hidden) {
+      const home = Math.atan2(h * (hidden ? 0.2 : 0.42) - head[1], w * 0.55 - head[0])
       turn = Math.sin(home - this.angle) * 2.2
     }
     // They bolt when the pointer comes close
@@ -100,13 +107,19 @@ class Koi {
     ctx.globalAlpha *= alpha
     ctx.lineJoin = ctx.lineCap = 'round'
 
-    // Tail: two long veils that lag behind the body
+    // Tail: long ragged veils that lag behind the body
     const tail = points[SEGMENTS - 1]!
     const heading = headingAt(SEGMENTS - 1)
     const flick = Math.sin(this.phase - SEGMENTS * 0.42 - 0.6) * 0.45
-    for (const s of [-1, 1]) {
-      const a = heading + Math.PI + flick + s * 0.36
-      const reach = size * 0.36
+    for (const [s, spread, long] of [
+      [-1, 0.78, 0.3],
+      [1, 0.78, 0.32],
+      [-1, 0.42, 0.52],
+      [1, 0.42, 0.48],
+      [1, 0.08, 0.4],
+    ] as const) {
+      const a = heading + Math.PI + flick * (0.6 + long) + s * spread + Math.sin(this.phase * 0.5 + spread * 9) * 0.1
+      const reach = size * long
       const tip: Point = [tail[0] + Math.cos(a) * reach, tail[1] + Math.sin(a) * reach]
       const b = heading + Math.PI + flick * 0.4
       const veil = new Path2D()
@@ -118,6 +131,17 @@ class Koi {
       ctx.strokeStyle = rim
       ctx.lineWidth = 1
       ctx.stroke(veil)
+      // Loose strands past the tip, like a brush running dry
+      ctx.lineWidth = size * 0.008
+      for (let j = 0; j < 4; j++) {
+        const c = a + (j - 1.5) * 0.13
+        const end = reach * (0.98 + 0.1 * Math.sin(j * 5 + s))
+        ctx.beginPath()
+        ctx.moveTo(tail[0] + Math.cos(c) * reach * 0.45, tail[1] + Math.sin(c) * reach * 0.45)
+        ctx.quadraticCurveTo(tail[0] + Math.cos(c + s * 0.2) * reach * 0.8, tail[1] + Math.sin(c + s * 0.2) * reach * 0.8, tail[0] + Math.cos(c) * end, tail[1] + Math.sin(c) * end)
+        ctx.strokeStyle = body
+        ctx.stroke()
+      }
     }
 
     // Paddling fins
@@ -180,23 +204,18 @@ class Koi {
   }
 }
 
-const createSchool = (w: number, h: number) => {
+const createSchool = (w: number, h: number, shade: Box | null) => {
   const scale = clamp(w / 1300, 0.55, 1)
   const fish: [Kind, number, number, number][] = [
     // kind, length, x, y
-    ['black', 250, 0.62, 0.72],
-    ['red', 215, 0.52, 0.55],
-    ['tricolour', 235, 0.8, 0.3],
-    ['red', 130, 0.7, 0.85],
-    ['black', 150, 0.4, 0.8],
-    ['tricolour', 140, 0.9, 0.6],
-    ['black', 105, 0.56, 0.9],
-    ['red', 100, 0.3, 0.3],
+    ['black', 300, 0.55, 0.6],
+    ['red', 320, 0.55, 0.3],
+    ['tricolour', 310, 0.85, 0.35],
   ]
   const school = fish.map(([kind, length, x, y], i) => new Koi(kind, length * scale, x * w, y * h, i + 1))
   const pointer = { x: -1e4, y: -1e4 }
   // Let bodies bend into natural curves before anyone sees them
-  for (let i = 0; i < 90; i++) for (const koi of school) koi.swim({ t: i / 30, dt: 1 / 30, w, h, pointer })
+  for (let i = 0; i < 150; i++) for (const koi of school) koi.swim({ t: i / 30, dt: 1 / 30, w, h, pointer }, shade)
   return school
 }
 
@@ -220,21 +239,144 @@ const bubbles = ({ ctx, t, box }: Frame) => {
   ctx.globalAlpha = 1
 }
 
-export const createPond = (): Scene => {
+/** A round, bulge-eyed goldfish in ink, facing +x, trailing two ragged tail lobes. */
+const goldfish = (sway: number) => {
+  const ink = sprite(170, (ctx) => {
+    const rand = seeded(3)
+    ctx.fillStyle = ctx.strokeStyle = INK
+    // Each lobe is a bundle of brush strokes, thick at the root and curling at the tip
+    for (const s of [-1, 1])
+      for (let i = 0; i < 7; i++) {
+        const spread = s * (0.12 + i * 0.13) + sway * 0.7
+        const long = 70 - i * 5 + rand() * 12
+        const [ex, ey] = [-4 - Math.cos(spread) * long, Math.sin(spread) * long]
+        const curl = s * (10 + i * 2) + sway * 24
+        paint(ctx, new Path2D(`M2 ${s * 6 - 5} C-18 ${s * (7 + i * 2)} ${ex * 0.6} ${ey * 1.15 + curl * 0.5} ${ex} ${ey - curl * 0.4} C${ex * 0.6} ${ey * 0.7 + curl * 0.3} -14 ${s * (3 + i)} 2 ${s * 6 + 5}z`), INK)
+      }
+    for (const s of [-1, 1]) {
+      paint(ctx, new Path2D(`M26 ${s * 12} C24 ${s * 26} ${10 + sway * 8} ${s * 40} ${-6 + sway * 10} ${s * 44} C6 ${s * 32} 6 ${s * 22} 10 ${s * 12}z`), INK)
+      ctx.beginPath()
+      ctx.arc(43, s * 13, 9.5, 0, TAU)
+      ctx.fill()
+    }
+    ctx.beginPath()
+    ctx.ellipse(20, 0, 28, 18, 0, 0, TAU)
+    ctx.fill()
+    ctx.lineWidth = 1
+    ctx.strokeStyle = 'rgba(235,231,223,.45)'
+    ctx.stroke(new Path2D('M8 -9 Q20 -14 32 -8 M2 -3 Q18 -8 32 -3 M6 4 Q18 1 30 4 M40 -17 Q45 -19 48 -14 M40 17 Q45 19 48 14'))
+  })
+  // One halo round the whole silhouette, as if the ink were backlit
+  return sprite(170, (ctx) => {
+    ctx.shadowColor = 'rgba(235,231,223,.9)'
+    ctx.shadowBlur = 12
+    ctx.drawImage(ink, -85, -85, 170, 170)
+  })
+}
+
+const CUT = -0.3
+const SCATTER = 0.8
+
+export const createPond = (): Power => {
   let school: Koi[] = []
   let width = 0
-  return (frame) => {
-    const { ctx, t, dt, box, age, pointer } = frame
-    if (width !== box.w) {
-      width = box.w
-      school = createSchool(box.w, box.h)
+  let origin: Point = [0, 0]
+  const frames = [-0.5, -0.2, 0.15, 0.5].map(goldfish)
+
+  /** The black screen on one side of the cut, slid `gap` away from it. */
+  const half = ({ cx, cy, w, h }: Cover, side: number, gap: number) => {
+    const far = w + h
+    const [c, s] = [Math.cos(CUT), Math.sin(CUT)]
+    const point = (x: number, y: number): Point => [cx + x * c - y * s, cy + x * s + y * c]
+    const path = new Path2D()
+    path.moveTo(...point(-far, side * gap))
+    path.lineTo(...point(far, side * gap))
+    path.lineTo(...point(far, side * far))
+    path.lineTo(...point(-far, side * far))
+    return path
+  }
+
+  const opening = (cover: Cover) => {
+    const { ctx, age, w, h, cx, cy, top } = cover
+    const gap = 16 * ease((age - 0.55) / 0.3)
+    const screen = new Path2D()
+    for (const side of [-1, 1]) screen.addPath(half(cover, side, gap))
+    if (age < SCATTER) {
+      paint(ctx, screen, INK)
+    } else {
+      // Every patch of the black screen shrinks into a fish that swims off
+      const cell = clamp(w / 11, 74, 140)
+      const rand = seeded(29)
+      const [sin, cos] = [Math.sin(CUT), Math.cos(CUT)]
+      const patches: { x: number; y: number; a: number; k: number; size: number }[] = []
+      for (let gy = -1; gy * cell < h + cell; gy++)
+        for (let gx = -1; gx * cell < w + cell; gx++) {
+          const x = (gx + rand() * 0.3) * cell
+          const y = (gy + rand() * 0.3) * cell
+          const from = Math.abs((y - cy) * cos - (x - cx) * sin) / h
+          const k = clamp((age - SCATTER - from * 0.5 - rand() * 0.16) / 1.15)
+          patches.push({ x, y, a: Math.atan2(y - cy, x - cx) + (rand() - 0.5) * 1.5, k, size: cell * (0.7 + rand() * 1.1) })
+        }
+      ctx.save()
+      ctx.clip(screen)
+      ctx.fillStyle = INK
+      ctx.beginPath()
+      for (const { x, y, k } of patches) {
+        const r = cell * 1.12 * (1 - ease(k * 1.7))
+        ctx.moveTo(x + r, y)
+        ctx.arc(x, y, r, 0, TAU)
+      }
+      ctx.fill()
+      ctx.restore()
+      const black = school[0]
+      const home: Point = black ? [origin[0] + black.head[0], origin[1] + black.head[1]] : [cx, cy]
+      const nearest = patches.reduce((a, b) => (Math.hypot(a.x - home[0], a.y - home[1]) < Math.hypot(b.x - home[0], b.y - home[1]) ? a : b))
+      for (const [i, patch] of patches.entries()) {
+        const { x, y, a, k, size } = patch
+        if (k <= 0 || k >= 1) continue
+        const frame = frames[Math.floor(age * 11 + i) % 4]!
+        if (patch === nearest) {
+          stamp(ctx, frame, lerp(x, home[0], ease(k)), lerp(y, home[1], ease(k)), size * 1.6, a, clamp(k * 6) * clamp((1 - k) * 4))
+          continue
+        }
+        const swim = k ** 1.7 * w * 0.62
+        const turn = a + Math.sin(k * 7 + i) * 0.22
+        stamp(ctx, frame, x + Math.cos(a) * swim, y + Math.sin(a) * swim, size * 1.5, turn, clamp(k * 6) * clamp((1 - k) * 3))
+      }
     }
+    // The cut itself
+    const across = clamp((age - 0.3) / 0.2)
+    const fade = clamp((1.15 - age) / 0.5)
+    if (across > 0 && fade > 0) {
+      const long = (w + h) * 1.2
+      ctx.beginPath()
+      ctx.rect(0, top - h, w * ease(across), h * 3)
+      ctx.clip()
+      ctx.globalAlpha = fade
+      at(ctx, cx, cy, CUT, 1, () => {
+        paint(ctx, crescent(long, 20 * fade, 0), looks.red.body)
+        paint(ctx, crescent(long, 11 * fade, 0), '#fffaf4')
+      })
+      ctx.globalAlpha = 1
+    }
+  }
+
+  const scene = (frame: Frame) => {
+    const { ctx, t, dt, box, pointer, anchor } = frame
+    origin = [box.x, box.y]
     ctx.translate(box.x, box.y)
     bubbles(frame)
     const local = { x: pointer.x - box.x, y: pointer.y - box.y }
+    const portrait = anchor('portrait')
+    const shade = portrait && { ...portrait, x: portrait.x - box.x, y: portrait.y - box.y }
+    if (width !== box.w) {
+      width = box.w
+      school = createSchool(box.w, box.h, shade)
+    }
     for (const koi of school) {
-      if (dt > 0) koi.swim({ t, dt, w: box.w, h: box.h, pointer: local })
-      koi.draw(ctx, clamp(0.25 + age))
+      if (dt > 0) koi.swim({ t, dt, w: box.w, h: box.h, pointer: local }, shade)
+      koi.draw(ctx, 1)
     }
   }
+  return { scene, opening, lasts: 2.7 }
 }

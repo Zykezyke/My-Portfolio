@@ -1,7 +1,7 @@
-import { at, clamp, ease, lerp, mod, paint, seeded, sprite, stamp, TAU, type Box, type Ctx, type Frame, type Scene } from './kit'
+import { at, clamp, curlCloud, ease, lerp, mod, paint, seeded, sprite, stamp, TAU, type Box, type Ctx, type Cover, type Frame, type Power } from './kit'
 
 /* Kuregumo: a cloud dragon, white smoke, blue lightning and frosty ice.
-   It opens with one huge strike that leaves sparks, rain and cloud behind. */
+   It opens under a storm cloud. One huge strike splits it, and sparks, rain and cloud stay. */
 
 const dragonJaw = 'M-34 12 C-14 22 8 22 40 11 L46 16 C34 27 4 34 -30 26z'
 const dragonHead =
@@ -18,7 +18,7 @@ const bolt = (ctx: Ctx, seed: number, from: [number, number], to: [number, numbe
     const x = lerp(from[0], to[0], k) + (i < count ? (rand() - 0.5) * 74 * (depth + 1) * 0.5 : 0)
     const y = lerp(from[1], to[1], k)
     line.lineTo(x, y)
-    if (depth > 0 && i > 2 && rand() > 0.62)
+    if (depth > 0 && i > 1 && rand() > (depth > 1 ? 0.5 : 0.74))
       bolt(ctx, seed * 31 + i, [x, y], [x + (rand() - 0.5) * 260, y + 60 + rand() * 120], depth - 1, width * 0.5)
   }
   ctx.lineJoin = 'miter'
@@ -29,27 +29,32 @@ const bolt = (ctx: Ctx, seed: number, from: [number, number], to: [number, numbe
 
 const iceField = (ctx: Ctx, box: Box, floor: Frame['floor'], grown: number, t: number) => {
   const rand = seeded(41)
-  const count = Math.round(box.w / 30)
+  const count = Math.round(box.w / 38)
   for (let i = 0; i < count; i++) {
     const k = i / (count - 1)
     // Tall at both edges, low in the middle
-    const tall = 40 + 150 * Math.abs(k * 2 - 1) ** 1.6 + rand() * 60
+    const tall = 46 + 200 * Math.abs(k * 2 - 1) ** 1.6 + rand() * 70
     const height = tall * ease(grown * 1.6 - rand() * 0.6)
     const x = k * box.w
-    const lean = (rand() - 0.5) * 56
-    const half = 9 + rand() * 13
+    const lean = (k - 0.5) * 60 + (rand() - 0.5) * 60
+    const half = 16 + rand() * 20
+    const notch = 0.35 + rand() * 0.3
     const base = floor(x) + 6
     const tip: [number, number] = [x + lean, base - height]
     const left = new Path2D()
     left.moveTo(x - half, base)
+    left.lineTo(x - half * 0.95 + lean * notch, base - height * notch)
+    left.lineTo(x - half * 0.5 + lean * notch, base - height * (notch + 0.02))
     left.lineTo(...tip)
     left.lineTo(x + half * 0.2, base)
     const right = new Path2D()
     right.moveTo(x + half * 0.2, base)
     right.lineTo(...tip)
+    right.lineTo(x + half * 0.55 + lean * notch, base - height * (notch + 0.12))
+    right.lineTo(x + half * 0.95 + lean * notch, base - height * notch)
     right.lineTo(x + half, base)
-    paint(ctx, left, 'rgba(203,242,247,.8)')
-    paint(ctx, right, 'rgba(104,178,201,.8)')
+    paint(ctx, left, 'rgba(208,243,248,.9)', 'rgba(38,84,104,.6)', 1)
+    paint(ctx, right, 'rgba(112,188,210,.9)', 'rgba(38,84,104,.6)', 1)
     if ((i + Math.floor(t * 1.4)) % 7 === 0) {
       const glint = Math.sin(mod(t * 1.4, 1) * Math.PI)
       ctx.globalAlpha = glint
@@ -65,7 +70,7 @@ const iceField = (ctx: Ctx, box: Box, floor: Frame['floor'], grown: number, t: n
 const rain = (ctx: Ctx, box: Box, t: number, strength: number) => {
   const rand = seeded(77)
   const drops = new Path2D()
-  for (let i = 0; i < Math.round(box.w / 8); i++) {
+  for (let i = 0; i < Math.round(box.w / 6); i++) {
     const speed = 620 + rand() * 420
     const k = mod(rand() * box.h + t * speed, box.h)
     const x = mod(rand() * box.w - k * 0.14, box.w)
@@ -73,7 +78,7 @@ const rain = (ctx: Ctx, box: Box, t: number, strength: number) => {
     drops.moveTo(x, box.y + k)
     drops.lineTo(x - l * 0.14, box.y + k + l)
   }
-  paint(ctx, drops, undefined, `rgba(176,212,236,${0.42 * strength})`, 1.2)
+  paint(ctx, drops, undefined, `rgba(176,212,236,${0.6 * strength})`, 1.5)
 }
 
 /** Short arcs that crackle in place, moving on several times a second. */
@@ -101,17 +106,15 @@ const sparks = (ctx: Ctx, box: Box, t: number) => {
 }
 
 /** The opening strike: a trunk of lightning, a flash that only ever fades, and a shock ring. */
-const greatStrike = (ctx: Ctx, box: Box, age: number, h: number) => {
-  const life = 1.5
-  if (age === 0 || age >= life) return
+const greatStrike = (ctx: Ctx, x: number, top: number, bottom: number, w: number, age: number) => {
+  const life = 1.4
+  if (age <= 0 || age >= life) return
   const fade = 1 - age / life
-  const x = box.w * 0.62
-  const top = Math.min(box.y, 0) - 20
-  const ground = Math.min(box.y + box.h - 20, h * 0.92)
+  const ground = bottom - (bottom - top) * 0.08
   ctx.fillStyle = `rgba(150,200,255,${0.4 * fade ** 3})`
-  ctx.fillRect(0, box.y, box.w, box.h)
+  ctx.fillRect(0, top, w, bottom - top)
   ctx.globalAlpha = fade ** 0.6
-  for (let i = 0; i < 3; i++) bolt(ctx, 900 + i + Math.floor(age * 3) * 3, [x + (i - 1) * 60, top], [x, ground], i === 1 ? 3 : 1, i === 1 ? 9 : 4)
+  for (let i = 0; i < 3; i++) bolt(ctx, 900 + i + Math.floor(age * 3) * 3, [x + (i - 1) * 60, top - 20], [x, ground], i === 1 ? 2 : 1, i === 1 ? 9 : 4)
   ctx.strokeStyle = '#cfe8ff'
   ctx.lineWidth = 5 * fade
   ctx.beginPath()
@@ -120,7 +123,9 @@ const greatStrike = (ctx: Ctx, box: Box, age: number, h: number) => {
   ctx.globalAlpha = 1
 }
 
-export const createStorm = (): Scene => {
+export const createStorm = (): Power => {
+  const wisps = [3, 8, 21].map((seed) => sprite(200, (ctx) => curlCloud(ctx, seed, '#e9edf1', '#5d6878')))
+  const thunderheads = [5, 13, 34].map((seed) => sprite(200, (ctx) => curlCloud(ctx, seed, '#2c3843', '#93a4b6')))
   const smoke = sprite(160, (ctx) => {
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 78)
     g.addColorStop(0, 'rgba(235,240,245,.5)')
@@ -147,13 +152,48 @@ export const createStorm = (): Scene => {
   })
   const shapes = { head: new Path2D(dragonHead), jaw: new Path2D(dragonJaw), horns: new Path2D(horns) }
 
-  return ({ ctx, t, box, floor, grown, age, h }: Frame) => {
+  const opening = ({ ctx, t, age, w, h, top, bottom }: Cover) => {
+    const split = w * 0.6
+    // Both banks of cloud roll away from the bolt
+    const roll = Math.max(0, age - 0.55)
+    const apart = roll ** 1.5 * w * 0.85
+    ctx.fillStyle = '#1b242c'
+    // The plain backing stays well behind the edges of the clouds
+    ctx.fillRect(0, 0, split - apart * 1.7, h)
+    ctx.fillRect(split + apart * 1.7, 0, w, h)
+    const rand = seeded(66)
+    const cell = clamp(w / 9, 90, 150)
+    for (let y = -cell / 2; y < h + cell; y += cell * 0.72)
+      for (let x = -cell / 2; x < w + cell; x += cell) {
+        const px = x + rand() * cell * 0.6
+        const side = px < split ? -1 : 1
+        const speed = 0.86 + rand() * 0.3
+        const image = thunderheads[Math.floor(rand() * 3)]!
+        const size = cell * (1.9 + rand() * 0.9)
+        stamp(ctx, image, px + side * apart * speed + Math.sin(t * 0.6 + y) * 8, y + rand() * 30, size, side * roll * 0.5, clamp(2.2 - age), 0.8)
+      }
+    greatStrike(ctx, split, top, bottom, w, age - 0.25)
+  }
+
+  const scene = ({ ctx, t, box, floor, grown, age }: Frame) => {
     const rand = seeded(12)
     for (let i = 0; i < 20; i++) {
       const size = 240 + rand() * 330
       const x = mod(rand() * box.w + t * (14 + rand() * 22), box.w + size) - size / 2
       const y = box.y + 90 + rand() * (box.h - 120) + Math.sin(t * 0.3 + i) * 16
-      stamp(ctx, smoke, x, y, size, 0, 0.55 * grown)
+      stamp(ctx, smoke, x, y, size, 0, 0.3 * grown)
+    }
+    // Curling cloud: a bank hanging under the border, and loose wisps lower down
+    const across = Math.round(clamp(box.w / 105, 5, 16))
+    for (let i = 0; i < across; i++) {
+      const size = 170 + rand() * 130
+      const x = mod((i / across) * (box.w + 300) + t * (7 + rand() * 7), box.w + 300) - 150
+      stamp(ctx, wisps[i % 3]!, x, box.y + 40 + rand() * 60 + Math.sin(t * 0.5 + i) * 6, size, 0, 0.62 * grown, 0.72)
+    }
+    for (let i = 0; i < 7; i++) {
+      const size = 130 + rand() * 150
+      const x = mod(rand() * box.w + t * (18 + rand() * 24), box.w + size) - size / 2
+      stamp(ctx, wisps[i % 3]!, x, box.y + box.h * (0.3 + rand() * 0.6) + Math.sin(t * 0.4 + i) * 18, size, 0, 0.3 * grown, 0.6)
     }
 
     iceField(ctx, box, floor, grown, t)
@@ -171,8 +211,6 @@ export const createStorm = (): Scene => {
       bolt(ctx, strike + 3, [x, box.y + 40], [x + (r() - 0.5) * 220, box.y + box.h - 30], 2, 2.6)
       ctx.globalAlpha = 1
     }
-
-    greatStrike(ctx, box, age, h)
 
     // The dragon: puffs of cloud strung along the path its head has flown
     const reach = Math.min(1, box.w / 1100)
@@ -225,4 +263,5 @@ export const createStorm = (): Scene => {
       }
     })
   }
+  return { scene, opening, lasts: 2.2 }
 }

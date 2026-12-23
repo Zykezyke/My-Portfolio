@@ -39,7 +39,7 @@ export function Intro() {
           </div>
           <SwordMark blade="enten" className="mt-10" />
         </div>
-        <div className="portrait relative z-10 mx-auto w-full max-w-96 md:h-[31rem]">
+        <div data-power-anchor="portrait" className="portrait relative z-10 mx-auto w-full max-w-96 md:h-[31rem]">
           <img
             src={portraitLarge}
             srcSet={`${portraitSmall} 480w, ${portraitLarge} 960w`}

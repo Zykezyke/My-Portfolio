@@ -23,14 +23,39 @@ export interface Frame {
   floor: (x: number) => number
   /** 0 to 1: how far the section has opened since it was first seen. */
   grown: number
-  /** Seconds since the section came into view. Drives its opening strike. */
+  /** Seconds since the section came into view. */
   age: number
+  /** True when motion is off and a single finished picture is wanted. */
+  still: boolean
   pointer: { x: number; y: number }
   /** An element marked `data-power-anchor` inside the section. */
   anchor: (name: string) => Box | null
 }
 
 export type Scene = (frame: Frame) => void
+
+/** What an opening draws with. It lies over the content and is clipped to its section. */
+export interface Cover {
+  ctx: Ctx
+  t: number
+  /** Seconds since the opening began. 0 while the section is still scrolling in. */
+  age: number
+  w: number
+  h: number
+  /** The part of the section on screen, and its middle. */
+  top: number
+  bottom: number
+  cx: number
+  cy: number
+}
+
+/** One blade's power: an opening that hides then reveals the section, and the scene that stays. */
+export interface Power {
+  scene: Scene
+  opening: (cover: Cover) => void
+  /** Seconds until the opening has fully cleared. */
+  lasts: number
+}
 
 export const TAU = Math.PI * 2
 export const INK = '#08080b'
@@ -99,6 +124,38 @@ export const stamp = (ctx: Ctx, image: HTMLCanvasElement, x: number, y: number, 
 /** A two-pointed slash lying along the x axis. */
 export const crescent = (length: number, width: number, bow: number) =>
   new Path2D(`M${-length / 2} 0 Q0 ${bow - width} ${length / 2} 0 Q0 ${bow + width} ${-length / 2} 0z`)
+
+/** A billow of smoke drawn as curling outlines around the origin, about 200 wide. */
+export const curlCloud = (ctx: Ctx, seed: number, fill: string, line: string) => {
+  const rand = seeded(seed)
+  const lobes = Array.from({ length: 8 }, (_, i) => {
+    const a = (i / 8) * TAU + rand() * 0.5
+    return { x: Math.cos(a) * 52, y: Math.sin(a) * 30 + 4, r: 24 + rand() * 17, a, turn: rand() > 0.5 ? 1 : -1 }
+  })
+  const discs = (grow: number) => {
+    ctx.beginPath()
+    for (const { x, y, r } of [...lobes, { x: 0, y: 4, r: 40 }]) {
+      ctx.moveTo(x + r + grow, y)
+      ctx.arc(x, y, r + grow, 0, TAU)
+    }
+    ctx.fill()
+  }
+  ctx.fillStyle = line
+  discs(2.2)
+  ctx.fillStyle = fill
+  discs(0)
+  ctx.strokeStyle = line
+  ctx.lineWidth = 2
+  for (const { x, y, r, a, turn } of lobes) {
+    ctx.beginPath()
+    for (let i = 0; i <= 26; i++) {
+      const k = i / 26
+      const spin = a + turn * (k * 5.4 - 1.2)
+      ctx.lineTo(x + Math.cos(spin) * r * (0.82 - k * 0.68), y + Math.sin(spin) * r * (0.82 - k * 0.68))
+    }
+    ctx.stroke()
+  }
+}
 
 /** Closed smooth curve through points. */
 export const blob = (points: readonly (readonly [number, number])[]) => {

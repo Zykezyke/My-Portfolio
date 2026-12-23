@@ -3,11 +3,11 @@ import { createBanquet } from './banquet'
 import { createBirds } from './birds'
 import { createBloom } from './bloom'
 import { createGarden } from './garden'
-import type { Box, Scene } from './kit'
+import type { Box, Power } from './kit'
 import { createPond } from './koi'
 import { createStorm } from './storm'
 
-const makers: Record<Blade, () => Scene> = {
+const makers: Record<Blade, () => Power> = {
   enten: createPond,
   kuregumo: createStorm,
   tobimune: createBirds,
@@ -19,6 +19,8 @@ const makers: Record<Blade, () => Scene> = {
 /** Clock time that shows every power mid-action, used when motion is off. */
 const STILL = 3.55
 const GROW_SECONDS = 2.2
+/** An age by which every opening is over and everything has grown. */
+const SETTLED = 60
 
 /** Matches the slant of `.cut-edge` in index.css. */
 const SLANT = Math.tan((3.6 * Math.PI) / 180)
@@ -29,28 +31,35 @@ const toBox = (el: Element): Box => {
 }
 
 /**
- * Runs all powers on one viewport-sized canvas. Only sections on screen are
- * drawn, and nothing runs while the tab is hidden or motion is off.
+ * Runs all powers on two viewport-sized canvases: `canvas` behind the content, and
+ * `front` over it for the openings that cover a section and then reveal it. Only
+ * sections on screen are drawn, and nothing runs while the tab is hidden or motion is off.
  */
-export const startPowers = (canvas: HTMLCanvasElement, moving: boolean) => {
+export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, moving: boolean) => {
   const context = canvas.getContext('2d')
-  if (!context) return { setMoving: () => {}, stop: () => {} }
+  const over = front.getContext('2d')
+  delete front.dataset.waiting
+  if (!context || !over) return { setMoving: () => {}, stop: () => {} }
 
   let w = 0
   let h = 0
   let t = 0
   let last = 0
   let frame = 0
+  let covered = true
   const pointer = { x: -1e4, y: -1e4 }
   const stage = sections.flatMap(({ id, blade }) => {
     const el = document.getElementById(id)
-    return el ? [{ el, edge: el.querySelector<HTMLElement>('.cut-edge'), blade, scene: null as Scene | null, age: 0 }] : []
+    return el ? [{ el, edge: el.querySelector<HTMLElement>('.cut-edge'), blade, power: null as Power | null, age: 0 }] : []
   })
 
   const draw = (dt: number) => {
     const ratio = canvas.width / w
     context.setTransform(ratio, 0, 0, ratio, 0, 0)
     context.clearRect(0, 0, w, h)
+    over.setTransform(ratio, 0, 0, ratio, 0, 0)
+    if (covered) over.clearRect(0, 0, w, h)
+    covered = false
     const time = moving ? t : Math.max(t, STILL)
     // Where a section begins at x: along its slanted cut, or its flat top if it has none
     const borderOf = (item: (typeof stage)[number]) => {
@@ -62,24 +71,31 @@ export const startPowers = (canvas: HTMLCanvasElement, moving: boolean) => {
     for (const [i, item] of stage.entries()) {
       const box = toBox(item.el)
       if (box.y > h || box.y + box.h + w * 0.08 < 0) {
-        // Out of sight: the next visit gets the opening strike again
+        // Out of sight: the next visit gets the opening again
         item.age = 0
         continue
       }
-      if (box.y < h * 0.6) item.age += dt
-      const age = moving ? item.age : 60
-      item.scene ??= makers[item.blade]()
+      // The opening waits until enough of the section is on screen to see it
+      if (box.y < h * 0.55 || box.y + box.h <= h) item.age += dt
+      if (!moving) item.age = SETTLED
+      const age = item.age
+      item.power ??= makers[item.blade]()
       const next = stage[i + 1]
       const top = borderOf(item)
       const floor = next ? borderOf(next) : () => box.y + box.h
-      context.save()
-      context.beginPath()
-      context.moveTo(0, top(0))
-      context.lineTo(w, top(w))
-      context.lineTo(w, floor(w))
-      context.lineTo(0, floor(0))
-      context.clip()
-      item.scene({
+      const inSection = (ctx: CanvasRenderingContext2D, paint: () => void) => {
+        ctx.save()
+        ctx.beginPath()
+        ctx.moveTo(0, top(0))
+        ctx.lineTo(w, top(w))
+        ctx.lineTo(w, floor(w))
+        ctx.lineTo(0, floor(0))
+        ctx.clip()
+        paint()
+        ctx.restore()
+      }
+      const { scene, opening, lasts } = item.power
+      inSection(context, () => scene({
         ctx: context,
         t: time,
         dt,
@@ -88,14 +104,20 @@ export const startPowers = (canvas: HTMLCanvasElement, moving: boolean) => {
         box,
         floor,
         age,
+        still: !moving,
         grown: Math.min(1, age / GROW_SECONDS),
         pointer,
         anchor: (name) => {
           const el = item.el.querySelector(`[data-power-anchor="${name}"]`)
           return el && toBox(el)
         },
-      })
-      context.restore()
+      }))
+      if (age < lasts) {
+        covered = true
+        const from = Math.max(0, box.y)
+        const to = Math.min(h, box.y + box.h)
+        inSection(over, () => opening({ ctx: over, t: time, age, w, h, top: from, bottom: to, cx: w / 2, cy: (from + to) / 2 }))
+      }
     }
   }
 
@@ -122,9 +144,11 @@ export const startPowers = (canvas: HTMLCanvasElement, moving: boolean) => {
     w = width
     h = window.innerHeight
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5)
-    canvas.width = Math.round(w * ratio)
-    canvas.height = Math.round(h * ratio)
-    canvas.style.height = `${h}px`
+    for (const layer of [canvas, front]) {
+      layer.width = Math.round(w * ratio)
+      layer.height = Math.round(h * ratio)
+      layer.style.height = `${h}px`
+    }
     if (!moving) drawOnce()
   }
   const scroll = () => {
@@ -138,6 +162,8 @@ export const startPowers = (canvas: HTMLCanvasElement, moving: boolean) => {
 
   resize()
   play()
+  // Prepare the other sections one at a time, so scrolling to them doesn't stutter
+  const warming = stage.map((item, i) => window.setTimeout(() => (item.power ??= makers[item.blade]()), 2800 + i * 250))
   window.addEventListener('resize', resize)
   window.addEventListener('scroll', scroll, { passive: true })
   window.addEventListener('pointermove', point, { passive: true })
@@ -149,6 +175,7 @@ export const startPowers = (canvas: HTMLCanvasElement, moving: boolean) => {
       play()
     },
     stop() {
+      warming.forEach((id) => window.clearTimeout(id))
       cancelAnimationFrame(frame)
       window.removeEventListener('resize', resize)
       window.removeEventListener('scroll', scroll)

@@ -1,8 +1,8 @@
-import { at, clamp, ease, INK, lerp, mod, paint, seeded, sprite, stamp, TAU, type Box, type Ctx, type Frame, type Scene } from './kit'
+import { at, clamp, ease, INK, lerp, mod, paint, seeded, sprite, stamp, TAU, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Magatsumi: black liquid spreads, a field of flowers drinks from it, and pure
-   black insects move through it. It opens with a drop of that liquid: rings race out,
-   flowers burst up behind them, and a giant butterfly rises. */
+   black insects move through it. It opens with Centipede slashing the section apart,
+   and the garden keeps growing for as long as the visitor stays. */
 
 const RIM = 'rgba(205,190,235,.6)'
 
@@ -176,7 +176,67 @@ const centipede = (ctx: Ctx, frame: Box, t: number, scale: number) => {
   }
 }
 
-export const createGarden = (): Scene => {
+/** Seconds for the garden to grow in full. */
+const BLOOM_SECONDS = 11
+
+/** Centipede's path across the screen: far and small at the top left, huge at the bottom right. */
+const slashPath = ({ w, top, bottom }: Cover, k: number) => {
+  const y = (v: number) => lerp(top - 60, bottom + 60, v)
+  const [a, b, c, d] = [(1 - k) ** 3, 3 * (1 - k) ** 2 * k, 3 * (1 - k) * k * k, k ** 3]
+  return [a * -60 + b * w * 0.62 + c * w * 0.2 + d * (w + 60), a * y(0) + b * y(0.04) + c * y(0.86) + d * y(1)] as const
+}
+
+const centipedeSlash = (cover: Cover) => {
+  const { ctx, age, w, h } = cover
+  const fall = Math.max(0, age - 0.7)
+  if (fall < 0.8) {
+    for (const s of [-1, 1]) {
+      ctx.save()
+      ctx.translate(-s * (6 * clamp(fall * 9) + fall ** 2 * w * 1.7), s * fall ** 2 * h * 1.5)
+      ctx.rotate(-s * fall * 0.12)
+      const side = new Path2D()
+      for (let i = 0; i <= 40; i++) side.lineTo(...slashPath(cover, i / 40))
+      side.lineTo(s > 0 ? -w : w * 2, s > 0 ? h * 2 : -h)
+      side.closePath()
+      // Whole until it is cut, so nothing gives the line away
+      if (fall > 0) ctx.clip(side)
+      ctx.fillStyle = '#4b2f86'
+      ctx.fillRect(-w, -h, w * 3, h * 3)
+      // Brushed hatching, so the screen reads as a surface being cut
+      const rand = seeded(52)
+      ctx.strokeStyle = 'rgba(176,150,230,.28)'
+      for (let i = 0; i < 130; i++) {
+        const [x, y, l] = [rand() * w, rand() * h, 60 + rand() * 220]
+        ctx.lineWidth = 1 + rand() * 2.5
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.lineTo(x + l, y - l * 0.35)
+        ctx.stroke()
+      }
+      if (fall > 0) paint(ctx, side, undefined, '#e4d8ff', 5)
+      ctx.restore()
+    }
+  }
+  const count = 24
+  for (let i = 0; i < count; i++) {
+    const k = (i + 0.5) / count
+    const land = clamp((age - 0.15 - k * 0.42) / 0.1)
+    const gone = clamp((age - 0.95 - k * 0.5) / 0.35)
+    if (land === 0 || gone === 1) continue
+    const [x, y] = slashPath(cover, k)
+    const [nx, ny] = slashPath(cover, k + 0.01)
+    const size = lerp(0.16, 1.5, k ** 1.5) * clamp(w / 1200, 0.55, 1)
+    at(ctx, x, y, Math.atan2(ny - y, nx - x), size * (2 - land) * (1 - gone), () => {
+      ctx.globalAlpha = land
+      paint(ctx, new Path2D('M-74 0 C-70 -52 40 -62 82 0 C40 62 -70 52 -74 0z'), INK, '#cbb6f7', 3)
+      paint(ctx, new Path2D('M-52 -12 Q0 -40 58 -8 M-50 2 Q0 -16 64 2 M-44 16 Q4 6 52 14'), undefined, 'rgba(203,182,247,.35)', 2)
+      for (const s of [-1, 1]) paint(ctx, new Path2D(`M-10 ${s * 66} Q26 ${s * 84} 34 ${s * 150} Q-4 ${s * 112} -10 ${s * 66}z`), INK, '#cbb6f7', 2.4)
+      ctx.globalAlpha = 1
+    })
+  }
+}
+
+export const createGarden = (): Power => {
   const lily = lilySprite()
   const iris = sprite(150, (ctx) => {
     petalRing(ctx, 3, 68, 26, '#5b3a9e', 'rgba(240,205,90,.9)', Math.PI / 3)
@@ -196,7 +256,8 @@ export const createGarden = (): Scene => {
   })
   const blooms = [iris, lily, iris, gold, iris, lily]
 
-  return ({ ctx, t, box, floor, grown, age, h, pointer, anchor }: Frame) => {
+  const scene = ({ ctx, t, box, floor, grown, age, pointer, anchor }: Frame) => {
+    const stay = clamp((age - 1) / BLOOM_SECONDS)
     const scale = clamp(box.w / 1200, 0.6, 1)
 
     webCorner(ctx, box.w, box.y + 10, 330 * scale, grown, t)
@@ -208,25 +269,6 @@ export const createGarden = (): Scene => {
     ctx.stroke()
     at(ctx, box.w - 104 * scale, drop + 14, Math.sin(t * 1.1) * 0.12, scale, () => spider(ctx, t))
 
-    if (age > 0 && age < 2.4) {
-      const k = age / 2.4
-      const ground = Math.min(box.y + box.h, h) - 30
-      for (let i = 0; i < 4; i++) {
-        const reach = ease(k * 1.3 - i * 0.12)
-        ctx.globalAlpha = (1 - k) * (1 - i * 0.18)
-        ctx.beginPath()
-        ctx.ellipse(box.w / 2, ground, box.w * 0.62 * reach, 120 * reach, 0, 0, TAU)
-        ctx.fillStyle = 'rgba(8,8,11,.5)'
-        ctx.fill()
-        ctx.strokeStyle = i % 2 ? '#8d68d6' : '#f3f0ea'
-        ctx.lineWidth = 4 * (1 - k)
-        ctx.stroke()
-      }
-      ctx.globalAlpha = 0.9 * Math.sin(Math.PI * clamp(k * 1.1))
-      at(ctx, box.w / 2, lerp(ground, ground - h * 0.55, ease(k)), 0, scale * (1 + k * 3.4), () => drawButterfly(ctx, 0.35 + 0.65 * Math.abs(Math.cos(age * 5))))
-      ctx.globalAlpha = 1
-    }
-
     // Flowers, back row first
     const rand = seeded(88)
     const count = Math.round(box.w / 15)
@@ -236,7 +278,7 @@ export const createGarden = (): Scene => {
       const base = floor(x)
       const edge = Math.abs((x / box.w) * 2 - 1) ** 2
       const tall = (44 + edge * 150 + rand() * 62) * scale
-      const height = tall * ease(grown * 1.8 - rand() * 0.8)
+      const height = tall * ease(grown * 1.8 - rand() * 0.8) * (0.55 + 0.7 * stay)
       const push = clamp(1 - Math.abs(pointer.x - x) / 130) * clamp(1 - Math.abs(pointer.y - (base - height)) / 170)
       const sway = Math.sin(t * 1.1 + x * 0.012) * 11 + Math.sign(x - pointer.x) * push * 34
       const stem = new Path2D(`M${x} ${base + 6} Q${x} ${base - height * 0.6} ${x + sway} ${base - height}`)
@@ -244,6 +286,38 @@ export const createGarden = (): Scene => {
       paint(ctx, stem, undefined, '#3f5a42', 2)
       const size = (46 + rand() * 40) * scale * ease(grown * 2.2 - 0.6 - rand() * 0.5)
       stamp(ctx, blooms[i % blooms.length]!, x + sway, base - height, size * (0.8 + row * 0.35), rand() * 6 + Math.sin(t + i) * 0.1, 1, 0.8)
+    }
+
+    // Vines climb both sides, opening flowers as they go
+    const climb = box.h - 190 * scale
+    for (const s of [-1, 1]) {
+      const root = s < 0 ? 0 : box.w
+      for (let vine = 0; vine < 2; vine++) {
+        const reach = climb * (vine ? 0.6 : 0.92) * ease(stay * 1.1)
+        const on = (up: number) =>
+          [root - s * (22 + vine * 34 + 20 * Math.sin(up * 0.011 + vine * 2 + s)) * scale + Math.sin(t * 0.9 + up * 0.01) * 5, floor(root) - up] as const
+        const stem = new Path2D()
+        for (let up = 0; up < reach; up += 16) stem.lineTo(...on(up))
+        paint(ctx, stem, undefined, '#1d2a20', 5)
+        paint(ctx, stem, undefined, '#3f5a42', 2.5)
+        for (let up = 70 + vine * 40, i = 0; up < reach; up += 62, i++) {
+          const [x, y] = on(up)
+          const open = ease((reach - up) / 130)
+          at(ctx, x, y, (i % 2 ? 0.5 : -0.5) - 0.3, open, () => paint(ctx, new Path2D('M0 0 C10 -16 32 -18 46 -4 C30 8 12 8 0 0z'), '#2f4a36', '#5d7d5d', 1))
+          stamp(ctx, blooms[(i + vine * 2) % blooms.length]!, x + (i % 2 ? 14 : -14) * scale, y, (62 + (i % 3) * 20) * scale * open, i + Math.sin(t + i) * 0.1, 1, 0.9)
+        }
+      }
+    }
+
+    // More flowers open across the page the longer someone stays
+    const spots = seeded(301)
+    for (let i = 0; i < 30; i++) {
+      const [x, y] = [spots() * box.w, box.y + box.h * (0.12 + spots() * 0.74)]
+      const size = (54 + spots() * 56) * scale * ease((stay * 1.25 - i / 30) * 9)
+      if (size <= 0) continue
+      const sway = Math.sin(t * 1.1 + i) * 5
+      paint(ctx, new Path2D(`M${x} ${y + size * 1.1} Q${x - 8} ${y + size * 0.5} ${x + sway} ${y}`), undefined, '#3f5a42', 2)
+      stamp(ctx, blooms[(i * 5) % blooms.length]!, x + sway, y, size, i, 1, 0.85)
     }
 
     // The black liquid they grow from
@@ -276,10 +350,10 @@ export const createGarden = (): Scene => {
       const flap = 0.28 + 0.72 * Math.abs(Math.cos(t * 1.5))
       at(ctx, heart.x + heart.w / 2 + Math.sin(t * 0.6) * 8, heart.y + heart.h / 2 + Math.sin(t * 1.5 * 2) * 6, Math.sin(t * 0.5) * 0.1, (heart.w / 262) * ease(grown * 1.3), () => drawButterfly(ctx, flap))
     }
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 13; i++) {
       const x = box.w * (0.5 + 0.48 * Math.sin(t * (0.13 + i * 0.02) + i * 2.3))
       const y = box.y + box.h * (0.5 + 0.4 * Math.sin(t * (0.21 + i * 0.03) + i * 1.3))
-      at(ctx, x, y, Math.sin(t * 0.8 + i) * 0.6, 0.17 + (i % 3) * 0.05, () => drawButterfly(ctx, 0.2 + 0.8 * Math.abs(Math.cos(t * 6 + i))))
+      at(ctx, x, y, Math.sin(t * 0.8 + i) * 0.6, (0.17 + (i % 4) * 0.06) * clamp(stay * 13 - i + 4), () => drawButterfly(ctx, 0.2 + 0.8 * Math.abs(Math.cos(t * 6 + i))))
     }
 
     // Dragonflies hover, then dart
@@ -296,13 +370,15 @@ export const createGarden = (): Scene => {
     }
 
     // Bees, busy over the flowers
-    for (let i = 0; i < 7; i++) {
-      const x = box.w * (0.08 + i * 0.14) + Math.sin(t * 2.2 + i * 4) * 40 + Math.sin(t * 7 + i) * 7
-      const y = floor(x) - (90 + (i % 3) * 34) * scale + Math.cos(t * 2.9 + i * 2) * 20
+    for (let i = 0; i < 12; i++) {
+      if (i > 4 + stay * 8) break
+      const x = box.w * (0.08 + mod(i * 0.14, 0.92)) + Math.sin(t * 2.2 + i * 4) * 40 + Math.sin(t * 7 + i) * 7
+      const y = floor(x) - (90 + (i % 3) * 34 + (i > 6 ? box.h * 0.36 : 0)) * scale + Math.cos(t * 2.9 + i * 2) * 20
       at(ctx, x, y, Math.cos(t * 2.2 + i * 4) > 0 ? 0 : Math.PI, 0.9, () => {
         paint(ctx, new Path2D('M0 -5 C-6 -18 -14 -16 -8 -4z M4 -5 C2 -18 -6 -20 -2 -5z'), 'rgba(235,231,223,.55)')
         paint(ctx, new Path2D('M10 0 C8 -7 -8 -8 -13 0 C-8 8 8 7 10 0z'), INK, '#e8cf62', 1.3)
       })
     }
   }
+  return { scene, opening: centipedeSlash, lasts: 1.9 }
 }

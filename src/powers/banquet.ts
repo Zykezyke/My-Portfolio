@@ -1,8 +1,8 @@
-import { at, clamp, crescent, ease, INK, lerp, mod, paint, PAPER, seeded, sprite, stamp, TAU, type Ctx, type Frame, type Scene } from './kit'
+import { at, clamp, crescent, ease, INK, lerp, mod, paint, PAPER, seeded, sprite, stamp, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Kumeyuri: a colourful banquet. Two faceless oiran drift through pouring sake,
-   everything sways as if tipsy, and a strapped decoy gets sliced in two. It opens with that cut, which throws the
-   party's confetti across the section. */
+   everything sways as if tipsy, and a pagoda comes apart and back together at a whim.
+   It opens on Uruha's hat, which is sliced in two and lets the party out. */
 
 const GOLD = '#e0b04c'
 
@@ -115,49 +115,73 @@ const fan = (ctx: Ctx, color: string) => {
   paint(ctx, new Path2D('M0 2 L-18 -6 M0 2 L18 -6 M0 2 V-18'), undefined, '#7a5220', 3)
 }
 
-/** The decoy: a round board trailing buckled straps, before and after the cut. */
-const decoy = (ctx: Ctx, t: number, split: number) => {
-  const half = (s: number) => {
-    ctx.save()
-    ctx.translate(split * 30 * s, split * 52 * s)
-    ctx.rotate(split * 0.5 * s)
-    ctx.beginPath()
-    ctx.rect(-200, s > 0 ? 0 : -200, 400, 200)
-    ctx.clip()
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * TAU + 0.25
-      const kick = Math.sin(t * 6 + i * 2) * 9
-      at(ctx, Math.cos(a) * 58, Math.sin(a) * 58, a, 1, () => {
-        const strap = new Path2D(`M-4 -6 L22 ${-12 + kick} L46 ${kick * 1.4 - 2} L${64} ${kick - 8} L66 ${kick + 4} L46 ${kick * 1.4 + 11} L22 ${kick} L-4 7z`)
-        paint(ctx, strap, INK, 'rgba(235,231,223,.55)', 1.3)
-        if (i % 2) paint(ctx, new Path2D(`M62 ${kick - 11} h13 v18 h-13z`), undefined, PAPER, 3)
-      })
-    }
-    ctx.fillStyle = PAPER
-    ctx.strokeStyle = INK
-    ctx.lineWidth = 2
-    ctx.beginPath()
-    ctx.arc(0, 0, 64, 0, TAU)
-    ctx.fill()
-    ctx.stroke()
-    ctx.beginPath()
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * TAU
-      ctx.moveTo(Math.cos(a) * 63, Math.sin(a) * 63)
-      ctx.lineTo(Math.cos(a + 0.05) * (54 - (i % 3) * 4), Math.sin(a + 0.05) * (54 - (i % 3) * 4))
-    }
-    ctx.lineWidth = 1.2
-    ctx.stroke()
-    ctx.rotate(-0.4)
-    ctx.fillStyle = INK
-    ctx.fillRect(-32, -32, 64, 64)
-    ctx.restore()
+/** Uruha's hat: a round, frayed brim with a black square crown and buckled straps. */
+const hat = (ctx: Ctx, t: number) => {
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * TAU + 0.25
+    const kick = Math.sin(t * 6 + i * 2) * 9
+    at(ctx, Math.cos(a) * 58, Math.sin(a) * 58, a, 1, () => {
+      const strap = new Path2D(`M-4 -6 L22 ${-12 + kick} L46 ${kick * 1.4 - 2} L64 ${kick - 8} L66 ${kick + 4} L46 ${kick * 1.4 + 11} L22 ${kick} L-4 7z`)
+      paint(ctx, strap, INK, 'rgba(235,231,223,.55)', 1.3)
+      if (i % 2) paint(ctx, new Path2D(`M62 ${kick - 11} h13 v18 h-13z`), undefined, PAPER, 3)
+    })
   }
-  half(-1)
-  half(1)
+  ctx.fillStyle = PAPER
+  ctx.strokeStyle = INK
+  ctx.lineWidth = 2
+  ctx.beginPath()
+  ctx.arc(0, 0, 64, 0, TAU)
+  ctx.fill()
+  ctx.stroke()
+  ctx.beginPath()
+  for (let i = 0; i < 40; i++) {
+    const a = (i / 40) * TAU
+    ctx.moveTo(Math.cos(a) * 63, Math.sin(a) * 63)
+    ctx.lineTo(Math.cos(a + 0.05) * (54 - (i % 3) * 4), Math.sin(a + 0.05) * (54 - (i % 3) * 4))
+  }
+  ctx.lineWidth = 1.2
+  ctx.stroke()
+  ctx.rotate(-0.4)
+  ctx.fillStyle = INK
+  ctx.fillRect(-32, -32, 64, 64)
+  paint(ctx, new Path2D('M-26 -20 L10 -26 M-26 -10 L24 -18 M-26 0 L26 -8 M-26 10 L26 2 M-20 20 L26 12'), undefined, 'rgba(235,231,223,.22)', 1.2)
 }
 
-export const createBanquet = (): Scene => {
+/** Kumeyuri's "Play" moves whatever is around it: a pagoda pulled apart and put back. */
+const pagoda = (ctx: Ctx, t: number) => {
+  const pull = ease(clamp(Math.sin(t * 0.55) * 1.6))
+  for (let i = 0; i < 5; i++) {
+    const half = 128 - i * 19
+    const side = i % 2 ? 1 : -1
+    const lift = -i * 62 - pull * (i * 20)
+    at(ctx, side * pull * (18 + i * 9) + Math.sin(t * 0.9 + i) * 3, lift, side * pull * (0.1 + i * 0.035), 1, () => {
+      paint(ctx, new Path2D(`M${-half * 0.62} 0 V-34 H${half * 0.62} V0z`), '#5b2a22', '#8f5a34', 1.6)
+      for (let j = -2; j <= 2; j++) paint(ctx, new Path2D(`M${j * half * 0.24 - 6} -4 v-20 h12 v20z`), j % 2 ? '#e9b45c' : '#a9682e')
+      paint(ctx, new Path2D(`M${-half} -28 Q${-half * 0.7} -36 ${-half * 0.5} -62 H${half * 0.5} Q${half * 0.7} -36 ${half} -28 Q${half * 0.6} -32 0 -30 Q${-half * 0.6} -32 ${-half} -28z`), '#27504d', '#5f8f86', 1.8)
+      for (let j = -3; j <= 3; j++) paint(ctx, new Path2D(`M${j * half * 0.14} -60 L${j * half * 0.24} -32`), undefined, 'rgba(120,170,158,.5)', 1.4)
+    })
+  }
+  at(ctx, 0, -5 * 62 - pull * 120, pull * 0.3, 1, () => paint(ctx, new Path2D('M0 2 V-54 M-9 -8 H9 M-7 -20 H7 M-5 -32 H5'), undefined, GOLD, 4))
+  const rand = seeded(44)
+  for (let i = 0; i < 22; i++) {
+    const a = rand() * TAU
+    const reach = (90 + rand() * 170) * pull
+    const y = -40 - rand() * 270
+    ctx.globalAlpha = pull
+    at(ctx, Math.cos(a) * reach, y + Math.sin(a) * reach * 0.5, t * (rand() - 0.5) * 2 + i, 1, () => paint(ctx, new Path2D('M-10 -6 H10 V6 H-10z'), i % 3 ? '#27504d' : '#a9682e', '#5f8f86', 1))
+  }
+  ctx.globalAlpha = 1
+}
+
+const shamisen = (ctx: Ctx) => {
+  paint(ctx, new Path2D('M-3 -20 H3 V-118 H-3z'), '#7a4a24', INK, 1)
+  paint(ctx, new Path2D('M-22 -22 Q0 -28 22 -22 Q27 0 22 22 Q0 28 -22 22 Q-27 0 -22 -22z'), PAPER, '#7a2a1e', 5)
+  paint(ctx, new Path2D('M-1.5 18 V-116 M1.5 18 V-116 M-9 10 H9 M-12 -104 H-3 M3 -110 H12 M-12 -114 H-3'), undefined, INK, 1.4)
+}
+
+const CUT = 0.75
+
+export const createBanquet = (): Power => {
   const glow = sprite(200, (ctx) => {
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 98)
     g.addColorStop(0, 'rgba(255,196,110,.34)')
@@ -167,7 +191,52 @@ export const createBanquet = (): Scene => {
   })
   const colors = ['#d8412f', '#2f9c94', '#e08a2e', '#8a5bc0', '#d65a86', '#3d78b8']
 
-  return ({ ctx, t, box, grown, age, anchor }: Frame) => {
+  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy }: Cover) => {
+    const tilt = -0.14
+    const after = Math.max(0, age - CUT)
+    const spin = ease(age / 0.6)
+    const size = (Math.min(w, bottom - top) / 190) * (0.55 + 0.45 * spin)
+    const slide = 10 * clamp(after * 12) + Math.max(0, after - 0.12) ** 2 * h * 2.2
+    for (const s of [-1, 1]) {
+      if (slide > h * 1.6) break
+      at(ctx, cx, cy, tilt, 1, () => {
+        ctx.translate(s * slide * 0.25, s * slide)
+        ctx.rotate(s * after * 0.16)
+        const far = w + h
+        ctx.beginPath()
+        ctx.rect(-far, s > 0 ? 0 : -far, far * 2, far)
+        // Whole until it is cut, so nothing gives the line away
+        if (after > 0) ctx.clip()
+        ctx.fillStyle = '#8e231b'
+        ctx.fillRect(-far, -far, far * 2, far * 2)
+        // Stage-curtain rays behind the hat
+        ctx.fillStyle = '#a8301f'
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * TAU + t * 0.08
+          ctx.beginPath()
+          ctx.moveTo(0, 0)
+          ctx.lineTo(Math.cos(a) * far * 2, Math.sin(a) * far * 2)
+          ctx.lineTo(Math.cos(a + 0.2) * far * 2, Math.sin(a + 0.2) * far * 2)
+          ctx.fill()
+        }
+        at(ctx, 0, 0, (1 - spin) * -4, size, () => hat(ctx, t))
+      })
+    }
+    if (after > 0) {
+      const r = seeded(9)
+      for (let i = 0; i < 130; i++) {
+        const a = r() * TAU
+        const reach = (80 + r() * 0.7 * w) * ease(after / 1.2)
+        ctx.globalAlpha = clamp((1.5 - after) * 1.6)
+        at(ctx, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach * 0.7 + after ** 2 * 130, a + after * 6, 1 + r(), () => paint(ctx, new Path2D('M-4 -8 H4 V8 H-4z'), colors[i % colors.length]!))
+      }
+      ctx.globalAlpha = 1
+    }
+    const flash = clamp((age - CUT + 0.12) / 0.12) * clamp((CUT + 0.4 - age) / 0.4)
+    if (flash > 0) at(ctx, cx, cy, tilt, 1, () => paint(ctx, crescent((w + h) * 1.3, 15 * flash, 0), '#fffdf5'))
+  }
+
+  const scene = ({ ctx, t, box, grown, anchor }: Frame) => {
     const small = clamp(box.w / 1200, 0.55, 1)
     const rand = seeded(34)
 
@@ -208,6 +277,9 @@ export const createBanquet = (): Scene => {
     const cy = stage.y + stage.h / 2
     const size = clamp(stage.w / 800, 0.42, 1.05)
 
+    at(ctx, cx, cy + stage.h * 0.16, 0, size * 0.96 * ease(grown * 1.4), () => pagoda(ctx, t))
+    at(ctx, cx - stage.w * 0.4 + Math.sin(t * 0.6) * 18, cy + stage.h * 0.3 + Math.sin(t * 1.1) * 14, 0.5 + Math.sin(t * 0.8) * 0.2, size, () => shamisen(ctx))
+
     for (const [i, fold] of ['#2f9c94', '#8a5bc0', '#d65a86'].entries()) {
       const a = t * 0.35 + i * 2.1
       at(ctx, cx + Math.cos(a) * stage.w * 0.42, cy + Math.sin(a * 1.4) * stage.h * 0.36, Math.sin(t + i) * 0.8, size * 0.95, () => fan(ctx, fold))
@@ -220,7 +292,7 @@ export const createBanquet = (): Scene => {
     ]
     const cup = [cx, cy + 150 * size] as const
     for (const { robe, side, phase } of dancers) {
-      const x = cx + side * (178 + 22 * Math.sin(t * 0.7 + phase)) * size
+      const x = cx + side * (212 + 22 * Math.sin(t * 0.7 + phase)) * size
       const y = cy + (-70 + 26 * Math.sin(t * 0.9 + phase)) * size
       ctx.save()
       ctx.translate(x, y)
@@ -256,34 +328,6 @@ export const createBanquet = (): Scene => {
         ctx.stroke()
       }
     })
-
-    // The decoy tumbles in, is cut, and its halves drop away
-    const cut = 0.9
-    const beat = age > 59 ? 1.5 : mod(age, 7.5)
-    if (beat < 4.2) {
-      const k = clamp(beat / cut)
-      const after = Math.max(0, beat - cut)
-      const x = lerp(box.w + 120, cx, ease(k))
-      const y = lerp(cy - 260 * size, cy - 30 * size, ease(k)) + after ** 2 * 60
-      ctx.globalAlpha = clamp(4.2 - beat)
-      at(ctx, x, y, (1 - ease(k)) * 5 - 0.12, size * 1.15, () => decoy(ctx, t, ease(after / 1.6) * 1.7))
-      ctx.globalAlpha = 1
-      if (after > 0 && after < 2.4) {
-        const r = seeded(9)
-        for (let i = 0; i < 90; i++) {
-          const a = r() * TAU
-          const reach = (80 + r() * 620) * small * ease(after / 1.3)
-          ctx.globalAlpha = clamp(2.4 - after)
-          at(ctx, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach * 0.7 + after ** 2 * 60, a + after * 6, 0.8 + r() * 0.7, () => paint(ctx, new Path2D('M-4 -8 H4 V8 H-4z'), colors[i % colors.length]!))
-        }
-        ctx.globalAlpha = 1
-      }
-      if (after > 0 && after < 0.45) {
-        const f = 1 - after / 0.45
-        at(ctx, x, cy - 30 * size, -0.12, 1, () => {
-          paint(ctx, crescent(box.w * 1.4, 16 * f, 0), '#fffdf5')
-        })
-      }
-    }
   }
+  return { scene, opening, lasts: 2.3 }
 }
