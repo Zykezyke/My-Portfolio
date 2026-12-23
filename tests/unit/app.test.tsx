@@ -21,7 +21,7 @@ it('has the full name as its main heading', () => {
 it('shows a sword for each section and says it is only inspired by the series', () => {
   const { container } = render(<App />)
   const captions = [...container.querySelectorAll('main p')].map((c) => c.textContent)
-  expect(container.querySelectorAll('main svg[data-blade]')).toHaveLength(6)
+  expect([...container.querySelectorAll('svg[data-blade]')].map((s) => s.getAttribute('data-blade'))).toEqual(sections.map((s) => s.blade))
   expect(captions.filter((c) => c?.startsWith('Inspired by'))).toEqual(
     ['Enten', 'Kuregumo', 'Tobimune', 'Magatsumi', 'Koyoi', 'Kumeyuri'].map((name) => `Inspired by ${name}`),
   )

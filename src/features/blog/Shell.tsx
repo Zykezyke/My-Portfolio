@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { Link, useLocation, useNavigationType } from 'react-router'
-import { Footer } from '../../sections/Contact'
+import { Disclaimer } from '../../sections/Contact'
 
 export function usePageTitle(title: string | undefined) {
   useEffect(() => {
@@ -47,7 +47,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <main id="main" tabIndex={-1} className="overflow-x-clip outline-none">
         {children}
       </main>
-      <Footer />
+      <footer>
+        <Disclaimer />
+      </footer>
     </>
   )
 }

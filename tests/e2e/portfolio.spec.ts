@@ -104,6 +104,39 @@ test('each opening covers its section, then clears completely', async ({ page })
   await expect(page.locator('[data-tipsy]')).toHaveCSS('opacity', '1')
 })
 
+test('an opening hides its section right to the edge while scrolling on, and plays only once', async ({ page }) => {
+  await choose(page, 'full')
+  await page.goto('/')
+  await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
+  // Far enough down that the top of the section is long gone, all before the opening gets under way
+  const bare = await page.evaluate(async () => {
+    const frames = (n: number) => new Promise<void>((done) => (n ? requestAnimationFrame(() => void frames(n - 1).then(done)) : done()))
+    const top = document.getElementById('projects')!.getBoundingClientRect().top + window.scrollY
+    window.scrollTo({ top: top - window.innerHeight * 0.7, behavior: 'instant' })
+    await frames(3)
+    window.scrollTo({ top: top + window.innerHeight * 0.6, behavior: 'instant' })
+    await frames(1)
+    const canvas = document.querySelector<HTMLCanvasElement>('canvas.powers-front')!
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    let empty = 0
+    for (let i = 3; i < data.length; i += 44) if (!data[i]) empty++
+    return empty / (data.length / 44)
+  })
+  expect(bare).toBeLessThan(0.01)
+
+  const visit = (id: string) => page.evaluate((target) => document.getElementById(target)!.scrollIntoView({ behavior: 'instant' }), id)
+  await expect.poll(() => covered(page), { timeout: 10_000 }).toBe(0)
+  await visit('contact')
+  await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
+  // Back to its middle, clear of the neighbour that has not been seen yet
+  await page.evaluate(() => {
+    const { top, height } = document.getElementById('projects')!.getBoundingClientRect()
+    window.scrollBy({ top: top + height / 2 - window.innerHeight / 2, behavior: 'instant' })
+  })
+  await page.waitForTimeout(300)
+  expect(await covered(page)).toBe(0)
+})
+
 for (const mode of ['full', 'none'] as const)
   test(`artwork scrolls together with the page (${mode})`, async ({ page }) => {
     await choose(page, mode)

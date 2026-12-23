@@ -6,16 +6,16 @@ const DIVIDER = 2350
 const lengths: Partial<Record<Blade, number>> = { koyoi: 1480 }
 
 /**
- * The slanted border with the section above, whose ground fills the space over it.
- * The section's own sword lies along the cut.
+ * The slanted border under a section, whose ground fills the space over it. That section's own
+ * sword lies along the cut, so each blade closes its section. Goes first in whatever follows.
  */
-export function CutEdge({ blade, after, flip = false }: { blade: Blade; after: Blade; flip?: boolean }) {
+export function CutEdge({ after, flip = false }: { after: Blade; flip?: boolean }) {
   return (
     <div className="divider" data-flip={flip} aria-hidden="true">
       <div className="cut-edge">
         <div data-blade={after} />
       </div>
-      <Sword blade={blade} length={lengths[blade] ?? DIVIDER} frame={DIVIDER} className="divider-sword" />
+      <Sword blade={after} length={lengths[after] ?? DIVIDER} frame={DIVIDER} className="divider-sword" />
     </div>
   )
 }

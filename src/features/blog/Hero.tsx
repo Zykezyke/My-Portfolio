@@ -12,7 +12,7 @@ const anchors: Partial<Record<Blade, string>> = { tobimune: 'owl', magatsumi: 'b
  * sword along the cut. The power stays up here, so the text below is read in peace.
  */
 export function Hero({ blade, children, below }: { blade: Blade; children: ReactNode; below: ReactNode }) {
-  const places = useMemo((): readonly Place[] => [{ id: 'hero', blade }, { id: 'below-hero' }], [blade])
+  const places = useMemo((): readonly Place[] => [{ id: 'hero', blade }], [blade])
   useEffect(() => {
     document.documentElement.dataset.blade = blade
   }, [blade])
@@ -28,10 +28,10 @@ export function Hero({ blade, children, below }: { blade: Blade; children: React
         </div>
       </section>
       <section id="below-hero" data-blade={blade} className="below-hero">
-        <CutEdge blade={blade} after={blade} />
+        <CutEdge after={blade} />
         <div className="above-powers wrap pb-20">{below}</div>
       </section>
-      <Powers key={blade} places={places} />
+      <Powers key={blade} places={places} end="#below-hero" />
     </>
   )
 }

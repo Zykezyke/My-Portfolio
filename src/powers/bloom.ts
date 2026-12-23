@@ -43,7 +43,8 @@ const giantLily = (ctx: Ctx, petals: HTMLCanvasElement[], r: number, open: numbe
       ctx.save()
       ctx.rotate(a * (0.35 + 0.65 * open) + 0.025 * Math.sin(t * 0.8 + i))
       ctx.scale((r / 480) * (0.35 + 0.65 * open), long)
-      ctx.drawImage(petal, -520, -520)
+      // Only the strip with the petal on it: the rest of the picture is empty, but would still cost
+      ctx.drawImage(petal, 320, 0, 400, 530, -200, -520, 400, 530)
       ctx.restore()
     }
   for (let i = 0; i < 6; i++) {
@@ -99,7 +100,8 @@ const mimosa = ({ ctx, t, dt, grown, pointerIn }: Frame, puff: HTMLCanvasElement
     const near = Math.hypot(touch.x - middle[0], touch.y - middle[1]) < 120
     shut[i] = clamp((shut[i] ?? 0) + dt * (near ? 5 : -0.7))
     const fold = clamp(ease(shut[i]!) + 0.06 * Math.sin(t * 0.9 + i))
-    stamp(ctx, leaves[Math.round(fold * FOLDS)]!, x, y, 200 * size, turn)
+    // The leaf lies in one small strip of its picture
+    at(ctx, x, y, turn, size, () => ctx.drawImage(leaves[Math.round(fold * FOLDS)]!, 190, 144, 210, 112, -5, -28, 105, 56))
     const px = x + (rand() - 0.5) * 26
     const py = y - s * (24 + rand() * 32)
     paint(ctx, new Path2D(`M${x} ${y} Q${x} ${(y + py) / 2} ${px} ${py}`), undefined, '#5d7053', 2)
@@ -147,48 +149,54 @@ export const createBloom = (): Power => {
         ctx.fillStyle = g
         ctx.fillRect(x - r, y - r, r * 2, r * 2)
       }
-    }),
+    }, 0.6),
   )
 
   // Smoke has no hard edges, so it is painted small and stretched: the same look for a fraction of the work
   const soft = document.createElement('canvas')
   const SMALL = 1 / 6
+  /** The furthest corner the clearing has had to reach, so it only ever grows. */
+  let furthest = 0
 
-  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy, density }: Cover) => {
+  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy, view, density }: Cover) => {
     const far = Math.hypot(w, h) / 2
     const burst = Math.max(0, age - POP)
     const size = Math.min(w, bottom - top) * 0.92
-    const [sw, sh] = [Math.ceil(w * SMALL), Math.ceil(h * SMALL)]
-    if (soft.width !== sw || soft.height !== sh) [soft.width, soft.height] = [sw, sh]
-    const haze = soft.getContext('2d')!
+    // Starts on a whole pixel of the small picture, so scrolling doesn't make it crawl
+    const from = Math.floor(view.top * SMALL) / SMALL
+    const [sw, sh] = [Math.ceil(w * SMALL), Math.ceil((view.bottom - from) * SMALL)]
+    if (soft.width !== sw || soft.height < sh) [soft.width, soft.height] = [sw, sh]
+    furthest = Math.max(age < POP ? far : furthest, Math.hypot(w / 2, Math.max(cy - view.top, view.bottom - cy)))
+    // So small that the processor alone draws it faster than the graphics card can be asked to
+    const haze = soft.getContext('2d', { willReadFrequently: true })!
     haze.setTransform(1, 0, 0, 1, 0, 0)
     haze.clearRect(0, 0, sw, sh)
     haze.scale(SMALL, SMALL)
+    haze.translate(0, -from)
     const night = haze.createRadialGradient(cx, cy, 0, cx, cy, far)
     night.addColorStop(0, '#7c3557')
     night.addColorStop(1, '#2a1522')
     haze.fillStyle = night
-    haze.fillRect(0, 0, w + 6, h + 6)
+    haze.fillRect(0, from, w + 6, sh / SMALL)
     const rand = seeded(83)
     if (burst > 0) {
-      const clear = ease(burst / 1.1) * far * 1.7
+      const clear = ease(burst / 1.1) * furthest * 2.3
       const hole = haze.createRadialGradient(cx, cy, clear * 0.45, cx, cy, clear)
       hole.addColorStop(0, '#000')
       hole.addColorStop(1, 'rgba(0,0,0,0)')
       haze.globalCompositeOperation = 'destination-out'
       haze.fillStyle = hole
-      haze.fillRect(0, 0, w + 6, h + 6)
+      haze.fillRect(0, from, w + 6, sh / SMALL)
       haze.globalCompositeOperation = 'source-over'
-      for (let i = 0; i < 26 + 18 * density; i++) {
+      for (let i = 0; i < 18 + 8 * density; i++) {
         const a = rand() * TAU
         const reach = size * 0.12 + ease(burst / 1.4) * far * (0.15 + rand() * 1.05)
-        const grow = size * (0.42 + rand() * 0.45) * (0.5 + burst * 0.9)
+        const grow = size * (0.5 + rand() * 0.5) * (0.5 + burst * 0.9)
         const fade = clamp((1.45 - burst) / (0.6 + rand() * 0.7))
         stamp(haze, smoke[i % 3]!, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach * 0.8 - burst ** 2 * 50, grow, burst * (rand() - 0.5), fade * 0.92, 0.85)
       }
     }
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(soft, 0, 0, sw / SMALL, sh / SMALL)
+    ctx.drawImage(soft, 0, 0, sw, sh, 0, from, sw / SMALL, sh / SMALL)
     if (burst === 0) {
       // Swells with a tremble just before it goes
       const swell = 0.3 + 0.7 * ease(age / POP) + Math.sin(age * 46) * 0.018 * clamp(age / POP)
@@ -198,7 +206,7 @@ export const createBloom = (): Power => {
     // The flower's threads fly out like a firework
     ctx.globalAlpha = clamp((1.3 - burst) * 1.6)
     const [threads, tips] = [[new Path2D(), new Path2D(), new Path2D()], new Path2D()]
-    for (let i = 0; i < 30 + 60 * density; i++) {
+    for (let i = 0; i < 24 + 24 * density; i++) {
       const a = rand() * TAU
       const reach = size * 0.3 + ease(burst / 1.1) * far * (0.25 + rand() * 0.9)
       const tail = 60 * clamp(1 - burst)
@@ -217,7 +225,7 @@ export const createBloom = (): Power => {
   const leaves = leafSprites()
   const petals = petalSprites()
   // Once open, the lily is kept as one picture that sways, instead of being put together for every frame
-  const FULL = 560
+  const FULL = 530
   let flower: HTMLCanvasElement | null = null
   const shut: number[][] = [[], [], []]
 
@@ -260,7 +268,7 @@ export const createBloom = (): Power => {
     branch(2, 1, 0.9, -0.35, 340, 14)
 
     const rand = seeded(61)
-    for (let i = 0; i < 14 * density; i++) {
+    for (let i = 0; i < 12 * density; i++) {
       const y = box.y + mod(rand() * box.h + t * (30 + rand() * 44), box.h)
       const x = mod(rand() * box.w - t * (44 + rand() * 70) + Math.sin(t + i) * 34, box.w + 80) - 40
       const size = 0.55 + rand() * 0.95
@@ -271,5 +279,5 @@ export const createBloom = (): Power => {
       })
     }
   }
-  return { scene, opening, lasts: 2.3 }
+  return { scene, opening, lasts: 2.3, solid: POP }
 }

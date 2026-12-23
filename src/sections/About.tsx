@@ -10,7 +10,7 @@ const facts = [
 export function About() {
   return (
     <section id="about" data-blade="kuregumo" aria-labelledby="about-title" className="bg-ground">
-      <CutEdge blade="kuregumo" after="enten" />
+      <CutEdge after="enten" />
       <div className="above-powers wrap section-pad grid gap-12 md:grid-cols-[1.4fr_1fr] md:gap-20">
         <div>
           <h2 id="about-title">About</h2>

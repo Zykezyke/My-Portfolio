@@ -4,7 +4,7 @@ import { skillGroups } from '../content/profile'
 export function Skills() {
   return (
     <section id="skills" data-blade="magatsumi" aria-labelledby="skills-title" className="bg-ground">
-      <CutEdge blade="magatsumi" after="tobimune" />
+      <CutEdge after="tobimune" />
       <div className="above-powers wrap section-pad">
         <h2 id="skills-title">Skills</h2>
         <InspiredBy blade="magatsumi" className="mt-3" />

@@ -7,8 +7,9 @@ const labels: Record<Motion, string> = { full: 'full', reduced: 'reduced', none:
 /**
  * The blades' powers, drawn around the content, with a control for how much they move.
  * `places` has to keep its identity between renders. Left out, it is the portfolio's sections.
+ * `end` selects what comes after the last one.
  */
-export function Powers({ places }: { places?: readonly Place[] }) {
+export function Powers({ places, end }: { places?: readonly Place[]; end?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const front = useRef<HTMLCanvasElement>(null)
   const powers = useRef<ReturnType<typeof startPowers> | null>(null)
@@ -22,14 +23,14 @@ export function Powers({ places }: { places?: readonly Place[] }) {
     // Loaded separately so the page's text and links never wait for the artwork
     void import('./engine').then(({ startPowers }) => {
       if (gone || !canvas.current || !front.current) return
-      powers.current = startPowers(canvas.current, front.current, wanted.current, () => setFitting(stepDown), places)
+      powers.current = startPowers(canvas.current, front.current, wanted.current, () => setFitting(stepDown), places, end)
     })
     return () => {
       gone = true
       powers.current?.stop()
       powers.current = null
     }
-  }, [places])
+  }, [places, end])
 
   useEffect(() => {
     wanted.current = motion

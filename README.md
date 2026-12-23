@@ -46,9 +46,10 @@ them the site builds and works, and has no blog link.
   `bloom.ts` Koyoi, `banquet.ts` Kumeyuri). `engine.ts` runs them. `motion.ts` picks full,
   reduced or no motion from the visitor's system, and `Powers.tsx` holds the control for it.
   Loaded after the page itself, and only sections on screen are drawn. The canvases lie on the
-  page and scroll with it, so scenes must place everything relative to their section (`box`),
-  never to the window.
-- `src/components/blades/`: the swords that divide the sections, plus Enten's in the intro. Colors are in `swords.css`.
+  page and scroll with it. Sections out of sight are paused, and each opening plays once per visit.
+  Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
+  must place everything relative to their section (`box`), never to the window.
+- `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
 - `src/components/motifs.tsx`: the feather between projects and the lily beside milestones.
 - `src/styles/blades.css`: neutral colors and one accent palette per blade.
 - `src/styles/motion.css`: CSS animation, on only while motion is allowed.
@@ -137,7 +138,7 @@ every check passes.
   has three modes: full, reduced (40% of the particles, half the frame rate, lower resolution)
   and none (a still picture for each blade, no particles). "Auto" picks one from processor threads, memory, data saver and the
   reduced-motion setting, then steps down if frames keep arriving late.
-- **The openings have no skip button.** Each plays over its section for 2 to 3 seconds; the "none"
+- **The openings have no skip button.** Each plays once per visit, over its section, for 2 to 3 seconds; the "none"
   motion mode has no openings at all.
 - **Contact uses Kumeyuri**, not Enten, so all six blades appear on the page.
 - **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the

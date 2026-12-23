@@ -4,7 +4,7 @@ import { disclaimer, profile } from '../content/profile'
 export function Contact() {
   return (
     <section id="contact" data-blade="kumeyuri" aria-labelledby="contact-title" className="bg-ground">
-      <CutEdge blade="kumeyuri" after="koyoi" />
+      <CutEdge after="koyoi" />
       <div className="above-powers wrap section-pad grid min-h-[52rem] items-center gap-8 lg:grid-cols-[auto_1fr]">
         {/* banquet.ts swaps this for a blurred, swaying copy while the opening plays */}
         <div className="quiet mt-24" data-tipsy="">
@@ -31,10 +31,19 @@ export function Contact() {
   )
 }
 
+export function Disclaimer() {
+  return (
+    <div className="above-powers wrap pt-4 pb-24 text-sm text-muted">
+      <p className="max-w-[90ch]">{disclaimer}</p>
+    </div>
+  )
+}
+
 export function Footer() {
   return (
-    <footer className="above-powers wrap py-12 pb-24 text-sm text-muted">
-      <p className="max-w-[90ch]">{disclaimer}</p>
+    <footer className="overflow-x-clip">
+      <CutEdge after="kumeyuri" flip />
+      <Disclaimer />
     </footer>
   )
 }

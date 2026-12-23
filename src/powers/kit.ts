@@ -17,9 +17,14 @@ export interface Spot {
 /** Where the pointer is when there isn't one. */
 export const AWAY: Spot = { x: -1e5, y: -1e5 }
 
+export interface Range {
+  top: number
+  bottom: number
+}
+
 export interface Frame {
   ctx: Ctx
-  /** Seconds on the scene clock. It stops when motion is off. */
+  /** Seconds on the section's own clock. It stops while the section is out of sight or motion is off. */
   t: number
   dt: number
   /** Viewport size in CSS pixels. */
@@ -38,7 +43,7 @@ export interface Frame {
   /** How many small things to draw: 1 with full motion, less when reduced, 0 in a still picture. */
   density: number
   /** The part of the scene worth drawing: the window, plus a margin for scrolling into. */
-  view: { top: number; bottom: number }
+  view: Range
   /** The mouse, far away when there is none. */
   pointer: Spot
   /** The mouse in whatever coordinates `ctx` is drawing in now. */
@@ -51,23 +56,24 @@ export type Scene = (frame: Frame) => void
 
 /**
  * What an opening draws with. It lies over the content, is clipped to its section, and is
- * pinned to the page: its origin stays put on the section however the visitor scrolls.
+ * pinned to the page: its origin is the top of the section however the visitor scrolls. It must
+ * hide all of `view` until it clears, so nobody who keeps scrolling runs past its edge.
  */
 export interface Cover {
   ctx: Ctx
   t: number
   /** Seconds since the opening began. 0 while the section is still scrolling in. */
   age: number
-  /** Size of the area to cover, from 0, 0. */
   w: number
+  /** About the height of the window, for how large and fast things should be. */
   h: number
-  /** The part of it the visitor is most likely looking at, and its middle. */
+  /** The part of the section the visitor was looking at when it began, and its middle. */
   top: number
   bottom: number
   cx: number
   cy: number
-  /** How far down its section the area starts. */
-  from: number
+  /** The part of the section on screen now, plus a margin. */
+  view: Range
   density: number
 }
 
@@ -79,6 +85,10 @@ export interface Power {
   rest?: () => void
   /** Seconds until the opening has fully cleared. */
   lasts: number
+  /** Seconds for which it hides everything, so the scene behind it need not be drawn. */
+  solid?: number
+  /** Seconds before it shows anything placed by `top` and `bottom`. Until then they follow the visitor. */
+  settles?: number
 }
 
 export const TAU = Math.PI * 2
@@ -157,12 +167,24 @@ export const stamp = (ctx: Ctx, image: HTMLCanvasElement, x: number, y: number, 
 export const crescent = (length: number, width: number, bow: number) =>
   new Path2D(`M${-length / 2} 0 Q0 ${bow - width} ${length / 2} 0 Q0 ${bow + width} ${-length / 2} 0z`)
 
+/** Many shapes as one path, which costs far less to draw than each by itself. */
+export const merge = (shapes: readonly Path2D[]) => {
+  const path = new Path2D()
+  for (const shape of shapes) path.addPath(shape)
+  return path
+}
+
+/** Repeats a picture down the part of a section on screen, always at the same places. */
+export const tileDown = (ctx: Ctx, tile: HTMLCanvasElement, w: number, tall: number, { top, bottom }: Range) => {
+  for (let y = Math.floor(top / tall) * tall; y < bottom; y += tall) ctx.drawImage(tile, 0, y, w, tall + 0.6)
+}
+
 /** Several shapes inked as one: a single outline around all of them. */
 export const fuse = (ctx: Ctx, shapes: readonly Path2D[], fill: string, line: string, width = 2) => {
   ctx.lineJoin = 'round'
   ctx.strokeStyle = line
   ctx.lineWidth = width * 2
-  for (const shape of shapes) ctx.stroke(shape)
+  ctx.stroke(merge(shapes))
   ctx.fillStyle = fill
   for (const shape of shapes) ctx.fill(shape)
 }
@@ -221,7 +243,7 @@ export const smokePuff = (ctx: Ctx, seed: number, fill: string, line: string) =>
   paint(ctx, place(curl, 26 + rand() * 22, 4 + (rand() - 0.5) * 16, rand() - 0.5, -0.7, 0.7), undefined, line, 2)
 }
 
-/** Long brushed strokes, so a flat cover reads as a drawn surface. */
+/** Long brushed strokes, so a flat cover reads as a drawn surface. Its top and bottom meet when tiled. */
 export const brushed = (ctx: Ctx, w: number, h: number, color: string, count = 110) => {
   const rand = seeded(52)
   ctx.strokeStyle = color
@@ -229,8 +251,10 @@ export const brushed = (ctx: Ctx, w: number, h: number, color: string, count = 1
     const [x, y, l] = [rand() * w, rand() * h, 60 + rand() * 220]
     ctx.lineWidth = 1 + rand() * 2.5
     ctx.beginPath()
-    ctx.moveTo(x, y)
-    ctx.lineTo(x + l, y - l * 0.35)
+    for (const lap of [0, h]) {
+      ctx.moveTo(x, y + lap)
+      ctx.lineTo(x + l, y + lap - l * 0.35)
+    }
     ctx.stroke()
   }
 }
