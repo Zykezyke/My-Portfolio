@@ -10,6 +10,8 @@ import './styles/index.css'
 /** Pages besides the portfolio. Each is a separate download, so the portfolio never carries them. */
 const pages: Record<string, ComponentType> = {
   '/forge': lazy(() => import('./features/forge/ForgeApp')),
+  '/blog': lazy(() => import('./features/blog/BlogApp')),
+  '/admin/blog': lazy(() => import('./features/blog-admin/AdminApp')),
 }
 
 const Page = Object.entries(pages).find(([base]) => `${location.pathname}/`.startsWith(`${base}/`))?.[1]

@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { sections } from '../content/sections'
+import { blogEnabled } from '../lib/supabase/config'
+
+const linkStyle =
+  'flex h-12 items-center border-l-3 border-transparent pl-4 text-base text-muted transition-colors duration-150 hover:text-text aria-[current]:border-accent aria-[current]:text-text md:h-16 md:border-b-3 md:border-l-0 md:pt-[3px] md:pl-0'
 
 export function Header({ activeId }: { activeId: string }) {
   const [open, setOpen] = useState(false)
@@ -52,7 +56,7 @@ export function Header({ activeId }: { activeId: string }) {
                   href={`#${id}`}
                   aria-current={activeId === id ? 'location' : undefined}
                   onClick={() => setOpen(false)}
-                  className="flex h-12 items-center border-l-3 border-transparent pl-4 text-base text-muted transition-colors duration-150 hover:text-text aria-[current]:border-accent aria-[current]:text-text md:h-16 md:border-b-3 md:border-l-0 md:pt-[3px] md:pl-0"
+                  className={linkStyle}
                 >
                   {label}
                 </a>
@@ -61,11 +65,18 @@ export function Header({ activeId }: { activeId: string }) {
             <li>
               <a
                 href="/forge"
-                className="flex h-12 items-center border-l-3 border-transparent pl-4 text-base text-muted transition-colors duration-150 hover:text-text md:h-16 md:border-b-3 md:border-l-0 md:pt-[3px] md:pl-0"
+                className={linkStyle}
               >
                 The Forge
               </a>
             </li>
+            {blogEnabled && (
+              <li>
+                <a href="/blog" className={linkStyle}>
+                  Blog
+                </a>
+              </li>
+            )}
           </ul>
         </nav>
       </div>
