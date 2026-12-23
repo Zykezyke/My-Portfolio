@@ -54,7 +54,7 @@ them the site builds and works, and has no blog link.
 
 ## Blog
 
-- `/blog` and `/blog/<address>`: public pages, in `src/features/blog/`. Each post wears one blade.
+- `/blog` and `/blog/<address>`: public pages, in `src/features/blog/`. Each post wears one blade, picked by its hilt in the editor. Preview there plays its opening.
 - `/admin/blog`: sign-in, posts, editor, media library, categories and account, in `src/features/blog-admin/`.
 - `supabase/migrations/`: tables, access rules and storage buckets. **The access rules there are the
   security boundary.** Hiding the admin pages is only a convenience.

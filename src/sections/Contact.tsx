@@ -1,4 +1,4 @@
-import { CutEdge, InspiredBy } from '../components/SectionParts'
+import { CutEdge, InspiredBy, TipsyFilter } from '../components/SectionParts'
 import { disclaimer, profile } from '../content/profile'
 
 export function Contact() {
@@ -6,14 +6,7 @@ export function Contact() {
     <section id="contact" data-blade="kumeyuri" aria-labelledby="contact-title" className="bg-ground">
       <CutEdge blade="kumeyuri" after="koyoi" />
       <div className="above-powers wrap section-pad grid min-h-[52rem] items-center gap-8 lg:grid-cols-[auto_1fr]">
-        {/* The opening's wobble; banquet.ts turns it down to nothing, then takes it off */}
-        <svg className="absolute size-0" aria-hidden="true">
-          <filter id="tipsy" x="-15%" y="-15%" width="130%" height="130%" colorInterpolationFilters="sRGB">
-            <feTurbulence type="fractalNoise" baseFrequency="0.004 0.014" numOctaves="1" seed="4" result="waves" />
-            <feDisplacementMap in="SourceGraphic" in2="waves" scale="0" xChannelSelector="R" yChannelSelector="G" />
-            <feGaussianBlur stdDeviation="0" />
-          </filter>
-        </svg>
+        <TipsyFilter />
         <div className="quiet mt-24" data-tipsy="">
         <h2 id="contact-title">Contact</h2>
         <InspiredBy blade="kumeyuri" className="mt-3" />

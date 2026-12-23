@@ -188,7 +188,7 @@ const daze = (after: number) => {
 }
 const slosh = (after: number) => Math.cos(after * 4.4)
 
-/** Blurs and sways the section's text through the SVG filter in Contact.tsx. */
+/** Blurs and sways the section's text through the SVG filter from `TipsyFilter`. */
 const tipsy = (after: number) => {
   const text = document.querySelector<HTMLElement>('[data-tipsy]')
   const filter = document.getElementById('tipsy')

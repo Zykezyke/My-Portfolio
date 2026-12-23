@@ -106,6 +106,15 @@ test('a post opens with its blade’s power, then clears for reading', async ({ 
   expect(await painted('.powers:not(.powers-front)')).toBeGreaterThan(0.01)
 })
 
+test('a Kumeyuri post’s text starts out tipsy, as on the portfolio, then settles', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('motion', 'full'))
+  await publish({ blade: 'kumeyuri' })
+  await page.goto('/blog/a-test-post')
+  const filter = () => page.locator('[data-tipsy]').evaluate((el: HTMLElement) => el.style.filter)
+  await expect.poll(filter, { intervals: [30] }).toContain('tipsy')
+  await expect.poll(filter, { timeout: 10_000 }).toBe('')
+})
+
 test('only the owner gets into the admin', async ({ page }) => {
   await page.goto('/admin/blog/media')
   await expect(page.getByRole('heading', { name: 'Sign in to the blog' })).toBeVisible()
@@ -132,7 +141,11 @@ test('the owner writes, previews, publishes, edits and takes down a post', async
   await page.getByLabel('Text', { exact: true }).selectText()
   await page.getByRole('button', { name: 'Bold' }).click()
   await expect(page.getByLabel('Text', { exact: true })).toHaveValue('**plain**')
-  await page.getByLabel('Blade').selectOption('tobimune')
+  // One blade per post: choosing another lets go of the first
+  const blades = page.getByRole('group', { name: 'Blade' })
+  await blades.getByRole('radio', { name: 'Koyoi' }).check()
+  await blades.getByRole('radio', { name: 'Tobimune' }).check()
+  await expect(blades.getByRole('radio', { checked: true })).toHaveCount(1)
   await page.getByLabel('New category').fill('Notes')
   await page.getByLabel('New category').press('Enter')
   await expect(page.getByRole('checkbox', { name: 'Notes' })).toBeChecked()
@@ -147,12 +160,20 @@ test('the owner writes, previews, publishes, edits and takes down a post', async
 
   await page.getByRole('button', { name: 'Preview' }).click()
   await expect(page.locator('.prose strong')).toHaveText('plain')
+  // The preview wears the post's blade, and can try on another
+  await expect(page.locator('html')).toHaveAttribute('data-blade', 'tobimune')
+  await blades.getByRole('radio', { name: 'Magatsumi' }).check()
+  await expect(page.locator('html')).toHaveAttribute('data-blade', 'magatsumi')
+  expect(await violations(page)).toEqual([])
+  await blades.getByRole('radio', { name: 'Tobimune' }).check()
+  await expect(page.getByText('All changes saved')).toBeVisible()
   await page.getByRole('button', { name: 'Publish' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click()
   await expect(page.getByText('Published', { exact: true })).toBeVisible()
   await visitor.reload()
   await expect(visitor.getByRole('heading', { level: 1, name: 'Hello, Blog!' })).toBeVisible()
   await expect(visitor.getByRole('link', { name: 'Notes' })).toBeVisible()
+  await expect(visitor.locator('html')).toHaveAttribute('data-blade', 'tobimune')
 
   // Autosave on a live post stays private until the owner updates it
   await page.getByRole('button', { name: 'Write' }).click()

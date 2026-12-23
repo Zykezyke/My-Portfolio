@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { guards } from '../../components/blades/Guard'
 import type { Blade } from '../../content/sections'
@@ -51,6 +52,23 @@ export function PostContent({ post, media }: { post: Pick<Post, 'body' | 'blade'
   )
 }
 
+/** The top of a post under its blade's opening, with `below` after the cut. Also the editor's preview. */
+export function PostHero({ post, below }: { post: Pick<Post, 'title' | 'excerpt' | 'blade' | 'published_at'>; below: ReactNode }) {
+  return (
+    <Hero blade={post.blade} below={below}>
+      <div className="quiet w-fit">
+        <h1 id="page-title" className="post-title font-display font-black">
+          {post.title}
+        </h1>
+        {post.excerpt && <p className="mt-6 max-w-[36ch] text-2xl leading-snug">{post.excerpt}</p>}
+        <p className="mt-6 text-base text-muted">
+          <time dateTime={post.published_at}>{longDate(post.published_at)}</time>
+        </p>
+      </div>
+    </Hero>
+  )
+}
+
 export function PostPage() {
   const { slug = '' } = useParams()
   const { data, failed, loading, reload } = useLoad(slug, () => loadPost(slug))
@@ -70,8 +88,8 @@ export function PostPage() {
 
   const { post, media, newer, older } = data
   return (
-    <Hero
-      blade={post.blade}
+    <PostHero
+      post={post}
       below={
         <div className="mx-auto max-w-[44rem] pt-6">
           <article aria-labelledby="page-title">
@@ -84,13 +102,13 @@ export function PostPage() {
           </div>
           <nav aria-label="More posts" className="mt-12 grid gap-8 border-t border-divider pt-8 sm:grid-cols-2">
             {older && (
-              <Link to={`/blog/${older.slug}`} data-blade={older.blade} className="group">
+              <Link to={`/blog/${older.slug}`} className="group">
                 <span className="block text-base text-muted">Older</span>
                 <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{older.title}</span>
               </Link>
             )}
             {newer && (
-              <Link to={`/blog/${newer.slug}`} data-blade={newer.blade} className="group sm:col-start-2 sm:text-right">
+              <Link to={`/blog/${newer.slug}`} className="group sm:col-start-2 sm:text-right">
                 <span className="block text-base text-muted">Newer</span>
                 <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{newer.title}</span>
               </Link>
@@ -101,16 +119,6 @@ export function PostPage() {
           </Link>
         </div>
       }
-    >
-      <div className="quiet w-fit">
-        <h1 id="page-title" className="post-title font-display font-black">
-          {post.title}
-        </h1>
-        {post.excerpt && <p className="mt-6 max-w-[36ch] text-2xl leading-snug">{post.excerpt}</p>}
-        <p className="mt-6 text-base text-muted">
-          <time dateTime={post.published_at}>{longDate(post.published_at)}</time>
-        </p>
-      </div>
-    </Hero>
+    />
   )
 }

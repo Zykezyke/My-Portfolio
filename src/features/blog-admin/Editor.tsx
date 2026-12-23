@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { useBeforeUnload, useBlocker, useNavigate, useParams } from 'react-router'
-import type { Blade } from '../../content/sections'
+import { bladeNames } from '../../content/sections'
 import { useLoad } from '../../hooks/useLoad'
 import { slugify } from '../../lib/validation/slug'
 import { embedCode } from '../blog/mediaRefs'
-import { PostContent as PostView } from '../blog/PostPage'
+import { PostContent as PostView, PostHero } from '../blog/PostPage'
 import { addLabel, deletePost, discardEdits, explain, listEveryLabel, listLibrary, loadForEditing, mediaIdsOf, saveEdits, savePost, type LabelRow, type LabelTable, type LibraryItem, type PostContent, type SavedPost, type Status } from './api'
+import { BladePicker } from './BladePicker'
 import { dropBackup, keepBackup, readBackup } from './backup'
 import { Confirm, Dialog } from './Dialog'
 import { Field } from './Field'
 import { MediaGrid } from './Library'
 import { block, prefix, wrap, type Selection } from './markdown'
 import { useAutosave } from './useAutosave'
-
-const blades: Record<Blade, string> = { enten: 'Enten: koi', kuregumo: 'Kuregumo: storm', tobimune: 'Tobimune: birds', magatsumi: 'Magatsumi: insects and flowers', koyoi: 'Koyoi: lily and mimosa', kumeyuri: 'Kumeyuri: banquet' }
 
 const tools: [name: string, apply: (selection: Selection) => Selection][] = [
   ['Heading', (s) => prefix(s, '## ')],
@@ -89,24 +88,31 @@ function LabelPicker({ table, title, one, all, chosen, onChoose, onAdded }: { ta
   )
 }
 
-function Preview({ content }: { content: PostContent }) {
+/** The post as visitors get it, opening included. `today` stands in until it has a date. */
+function Preview({ content, today }: { content: PostContent; today: string }) {
   const ids = mediaIdsOf(content)
   const { data, failed, reload } = useLoad(ids.join(), () => (ids.length ? listLibrary(ids) : Promise.resolve([])))
-  if (failed)
-    return (
-      <button type="button" className="button" onClick={reload}>
-        The preview’s files didn’t load. Try again
-      </button>
-    )
-  if (!data) return <p className="text-muted">Loading the preview…</p>
-  const media = new Map(data.map((item) => [item.id, item]))
+  // The page wears the post's blade while it is shown, then goes back to the admin's own
+  useEffect(() => () => void (document.documentElement.dataset.blade = 'kuregumo'), [])
+  const media = new Map(data?.map((item) => [item.id, item]))
   return (
-    <div data-blade={content.blade} className="mx-auto max-w-[44rem]">
-      <h2 className="post-title">{content.title || 'Untitled'}</h2>
-      {content.excerpt && <p className="mt-6 text-2xl leading-snug">{content.excerpt}</p>}
-      <div className="mt-12">
-        <PostView post={{ body: content.body, blade: content.blade, cover: (content.cover_id && media.get(content.cover_id)) || null }} media={media} />
-      </div>
+    <div className="full-bleed">
+      <PostHero
+        post={{ title: content.title || 'Untitled', excerpt: content.excerpt, blade: content.blade, published_at: content.published_at ?? today }}
+        below={
+          <div className="mx-auto max-w-[44rem] pt-6">
+            {failed ? (
+              <button type="button" className="button" onClick={reload}>
+                The preview’s files didn’t load. Try again
+              </button>
+            ) : !data ? (
+              <p className="text-muted">Loading the preview…</p>
+            ) : (
+              <PostView post={{ body: content.body, blade: content.blade, cover: (content.cover_id && media.get(content.cover_id)) || null }} media={media} />
+            )}
+          </div>
+        }
+      />
     </div>
   )
 }
@@ -199,7 +205,7 @@ function EditorForm({ saved }: { saved: SavedPost }) {
 
   return (
     <>
-      <h1 className="sr-only">Edit post</h1>
+      {view === 'write' && <h1 className="sr-only">Edit post</h1>}
       <div className="editor-bar">
         <div className="mr-auto text-base">
           <p className="font-semibold">{statusText}</p>
@@ -260,10 +266,10 @@ function EditorForm({ saved }: { saved: SavedPost }) {
         </div>
       )}
 
+      <BladePicker blade={content.blade} onChoose={(blade) => change({ blade })} />
+
       {view === 'preview' ? (
-        <div className="mt-10">
-          <Preview content={content} />
-        </div>
+        <Preview content={content} today={new Date(saved.openedAt).toISOString()} />
       ) : (
         <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="space-y-6">
@@ -288,13 +294,6 @@ function EditorForm({ saved }: { saved: SavedPost }) {
           </div>
 
           <aside aria-label="Post settings" className="space-y-7">
-            <Field label="Blade" hint="Sets the post’s sword, colors and moving artwork.">{(props) => <select {...props} value={content.blade} onChange={(event) => change({ blade: event.target.value as Blade })}>
-                {Object.entries(blades).map(([value, name]) => (
-                  <option key={value} value={value}>
-                    {name}
-                  </option>
-                ))}
-              </select>}</Field>
             <Field label="Address" hint={<>/blog/{content.slug || '…'}</>}>{(props) => <input {...props}
                 value={content.slug}
                 maxLength={100}
@@ -394,7 +393,7 @@ function EditorForm({ saved }: { saved: SavedPost }) {
           <Confirm title={asking === 'publish' ? 'Publish this post?' : 'Update this post?'} action={asking === 'publish' ? (scheduled ? 'Schedule' : 'Publish') : 'Update'} onClose={() => setAsking(null)} onConfirm={() => moveTo('published')}>
             <p>
               {scheduled ? `Anyone can read it from ${new Date(content.published_at!).toLocaleString('en', { dateStyle: 'long', timeStyle: 'short' })}, at ` : 'Anyone will be able to read it at '}
-              <span className="wrap-anywhere">/blog/{content.slug}</span>.
+              <span className="wrap-anywhere">/blog/{content.slug}</span>. Its blade is {bladeNames[content.blade]}.
             </p>
           </Confirm>
         ))}

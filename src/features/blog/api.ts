@@ -102,11 +102,11 @@ export const loadMedia = async (ids: readonly string[]) => {
 }
 
 const neighbour = async (post: PostSummary, newer: boolean) => {
-  const query = supabase.from('posts').select('title, slug, blade').eq('status', 'published').lte('published_at', now())
+  const query = supabase.from('posts').select('title, slug').eq('status', 'published').lte('published_at', now())
   const side = newer ? query.gt('published_at', post.published_at) : query.lt('published_at', post.published_at)
   const { data, error } = await side.order('published_at', { ascending: newer }).limit(1).maybeSingle()
   if (error) throw error
-  return data as Pick<PostSummary, 'title' | 'slug' | 'blade'> | null
+  return data as Pick<PostSummary, 'title' | 'slug'> | null
 }
 
 /** Null when there is no published post at that address. */
