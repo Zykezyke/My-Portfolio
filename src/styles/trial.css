@@ -149,7 +149,7 @@
   }
   .trial-menu {
     grid-template-columns: minmax(0, 31rem) minmax(0, 1fr);
-    grid-template-rows: auto auto 1fr;
+    grid-template-rows: auto auto auto 1fr;
     column-gap: 4rem;
     align-content: center;
     row-gap: 1.25rem;
