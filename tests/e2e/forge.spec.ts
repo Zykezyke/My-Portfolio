@@ -1,0 +1,89 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+
+const audit = async (page: Page) => {
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([])
+}
+
+test('can be finished with the keyboard alone and without motion, on every step accessible', async ({ page }) => {
+  const problems: string[] = []
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type())) problems.push(message.text())
+  })
+  page.on('pageerror', (error) => problems.push(error.message))
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/forge')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await audit(page)
+  await page.getByRole('button', { name: 'Start forging' }).press('Enter')
+  await audit(page)
+  for (let i = 1; i <= 8; i++) {
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(`Question ${i} of 8`)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Your blade is')
+  await audit(page)
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+  expect(problems).toEqual([])
+})
+
+test('never scrolls sideways, down to 320px', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/forge')
+  const check = async (step: string) => {
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 800 })
+      const overflow = await page.evaluate(() => {
+        window.scrollTo(500, 0)
+        return window.scrollX
+      })
+      expect(overflow, `${step} at ${width}px`).toBe(0)
+    }
+  }
+  await check('start')
+  await page.getByRole('button', { name: 'Start forging' }).click()
+  await check('question')
+  for (let i = 0; i < 8; i++) await page.locator('.answer').first().click()
+  await check('result')
+})
+
+const covered = (page: Page) =>
+  page.locator('canvas.powers-front').evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    let hidden = 0
+    for (let i = 3; i < data.length; i += 44) if (data[i]) hidden++
+    return hidden / (data.length / 44)
+  })
+
+// Kumeyuri too: it is also the blade behind the questions, so its result has to start afresh
+for (const blade of ['tobimune', 'kumeyuri'])
+  test(`a ${blade} result opens with its power, then clears and shows its text`, async ({ page }) => {
+    await page.addInitScript((name) => {
+      localStorage.setItem('motion', 'full')
+      const technique = name === 'kumeyuri' ? 'en' : 'suzaku'
+      const traits = { precision: 0, adaptability: 0, aggression: 0, control: 0, resilience: 0, versatility: 0, instinct: 0 }
+      localStorage.setItem('forge-result', JSON.stringify({ v: 1, blade: name, technique, traits }))
+    }, blade)
+    await page.goto('/forge')
+    await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
+    await expect.poll(() => covered(page), { timeout: 10_000 }).toBe(0)
+    await page.getByRole('button', { name: 'See my last blade' }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-blade', blade)
+    await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
+    await expect.poll(() => covered(page), { timeout: 10_000 }).toBe(0)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.locator('#page-title').locator('..')).toHaveCSS('opacity', '1')
+  })
+
+test('the portfolio links to it and never downloads it', async ({ page, isMobile }) => {
+  const files: string[] = []
+  page.on('request', (request) => files.push(request.url()))
+  await page.goto('/')
+  await page.waitForLoadState('networkidle')
+  expect(files.filter((url) => url.includes('ForgeApp'))).toEqual([])
+  if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'The Forge' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'The Forge' })).toBeVisible()
+})

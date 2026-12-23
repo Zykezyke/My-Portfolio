@@ -158,7 +158,9 @@ const tongue = (x: number, y: number, tall: number, wide: number, t: number, see
 /** Steps a feather goes through as it burns from its tip down to the quill. */
 const STAGES = 24
 
-/** Length of the opening in seconds. */
+/** When the feathers catch fire. */
+const IGNITES = 0.12
+/** About how long the opening takes, in seconds. */
 const LASTS = 2.5
 
 export const createBirds = (): Power => {
@@ -212,7 +214,10 @@ export const createBirds = (): Power => {
   // Ahead of time, so the opening doesn't start with a stutter
   packFeathers(document.documentElement.clientWidth)
 
-  const opening = ({ ctx, t, age, w, top, bottom, view, density }: Cover) => {
+  /** How high the fire has climbed, and when it was last seen climbing. */
+  const blaze = { front: 0, age: 0, out: false }
+
+  const opening = ({ ctx, t, age, w, h, top, bottom, view, density }: Cover) => {
     packFeathers(w)
     tileDown(ctx, pall, w, BAND, view)
     const rand = seeded(6)
@@ -221,13 +226,16 @@ export const createBirds = (): Power => {
       stamp(ctx, feather, rand() * w, y, 120 + rand() * 90, Math.sin(t + i) * 0.6 + i, 1, 0.7)
     }
     const tall = clamp((bottom - top) * 0.34, 150, 300)
-    const run = bottom - top + tall * 1.7
-    /** How high the fire has climbed at x. It catches low on the left and spreads unevenly. */
-    const line = (x: number) => {
-      const late = 0.12 + (x / w) * 0.4 + 0.09 * Math.sin((x / w) * 9 + 1) + 0.05 * Math.sin((x / w) * 23)
-      const k = clamp((age - late) / (LASTS - 0.72))
-      return bottom + tall * 0.25 - run * (0.35 * k + 0.65 * k * k) + Math.sin(x * 0.021 + t * 3) * 9
+    if (age <= IGNITES) Object.assign(blaze, { front: bottom + tall * 0.25, out: false })
+    else {
+      // Faster as it takes hold. It never falls behind a visitor who scrolls up, so every feather they see burns
+      const climb = h * lerp(0.55, 1.65, clamp((age - IGNITES) / 1.6)) * (age - blaze.age)
+      blaze.front = Math.min(blaze.front, view.bottom + tall * 0.1) - climb
     }
+    blaze.age = age
+    blaze.out = blaze.front < view.top - tall * 2.9
+    /** The edge of the fire at x. It catches low on the left and spreads unevenly. */
+    const line = (x: number) => blaze.front + tall * (0.35 + (0.95 * x) / w + 0.22 * Math.sin((x / w) * 9 + 1) + 0.12 * Math.sin((x / w) * 23)) + Math.sin(x * 0.021 + t * 3) * 9
     const step = clamp(w / 30, 22, 44)
     // Behind the flames nothing of the feathers is left
     ctx.globalCompositeOperation = 'destination-out'
@@ -292,9 +300,6 @@ export const createBirds = (): Power => {
     ctx.globalAlpha = 1
   }
 
-  /** Where Suzaku's present flight crosses the section, from its top. */
-  let sky: number | null = null
-
   const scene = ({ ctx, t, box, grown, age, still, density, view, w, h, pointer, anchor }: Frame) => {
     const inView = (y: number, room: number) => y > view.top - room && y < view.bottom + room
     // The owl fills the sky over the heading
@@ -350,43 +355,30 @@ export const createBirds = (): Power => {
       }
     }
 
-    // Suzaku sweeps up across the part of the section on screen when it sets out, trailing embers
-    const cycle = 26
-    const lap = mod(age - 5, cycle) / 7.5
-    if (lap > 1.35) sky = null
-    else sky ??= clamp(-box.y, 0, Math.max(0, box.h - h))
-    const path = (k: number) =>
-      [lerp(box.w + 420, -520, k), box.y + clamp((sky ?? 0) + h * lerp(0.86, 0.2, k), 190, box.h - 120) + Math.sin(k * 9) * 26] as const
-    const scale = clamp(box.w / 1250, 0.5, 1.05)
-    for (let i = 0; i < 22 * density; i++) {
-      const born = rand() * 0.95
-      const life = (lap - born) * 7.5
-      if (life < 0 || life > 2.6) continue
-      const [x, y] = path(born)
-      const fade = 1 - life / 2.6
-      ctx.fillStyle = ['#ffcf6b', '#ff8a34', '#e2401f'][i % 3]!
-      ctx.globalAlpha = fade
-      ctx.beginPath()
-      ctx.arc(x + (rand() - 0.5) * 130 + life * 24, y + (rand() - 0.5) * 120 - life * 46 + Math.sin(life * 5 + i) * 8, (1.5 + rand() * 4) * fade, 0, TAU)
-      ctx.fill()
-    }
-    ctx.globalAlpha = 1
-    if (lap < 1 && !still && inView(path(lap)[1], 420)) {
-      const [x, y] = path(lap)
-      const [nx, ny] = path(lap + 0.01)
-      ctx.save()
-      ctx.translate(x, y)
-      ctx.scale(-1, 1)
-      suzaku(ctx, t, 0, 0, clamp(Math.atan2(ny - y, x - nx), -0.6, 0.6), scale)
-      ctx.restore()
-    }
-    if (still && perch) {
-      // The still picture has it flying up to the owl
-      ctx.save()
-      ctx.translate(w > 900 ? perch.x - 20 : w * 0.72, perch.y + perch.h * (w > 900 ? 0.12 : -0.3))
-      suzaku(ctx, 0.35, 0, 0, -0.35, scale * 0.5)
-      ctx.restore()
+    // Suzaku keeps to the sky beside the owl: small and far off, beating its wings slowly
+    if (perch && inView(perch.y, 300)) {
+      const wide = w > 900
+      const size = clamp(box.w / 1250, 0.5, 1.05) * (still ? 0.5 : 0.34)
+      ctx.globalAlpha = clamp(age - 1.6)
+      suzaku(
+        ctx,
+        still ? 0.35 : t * 0.4,
+        (wide ? perch.x - 20 : w * 0.72) + Math.sin(t * 0.3) * 16,
+        perch.y + perch.h * (wide ? 0.12 : -0.3) + Math.sin(t * 0.55) * 10,
+        -0.35 + Math.sin(t * 0.4) * 0.06,
+        size,
+      )
+      ctx.globalAlpha = 1
     }
   }
-  return { scene, opening, lasts: LASTS, solid: 0.12, settles: 0.12 }
+  return {
+    scene,
+    opening,
+    // Until the fire has left the window, however long the visitor keeps it busy
+    get lasts() {
+      return blaze.out ? blaze.age : Math.max(LASTS, blaze.age + 0.1)
+    },
+    solid: IGNITES,
+    settles: IGNITES,
+  }
 }

@@ -8,7 +8,7 @@ Personal website of Zyke R. Victoria. The full specification is in
 | Step | Scope | State |
 |---|---|---|
 | 1 | Portfolio: intro, about, projects, skills, experience, contact | Built |
-| 2 | The Forge (blade questionnaire) | Not started |
+| 2 | The Forge (blade questionnaire), at `/forge` | Built |
 | 3 | The Endless Trial (game), Supabase, leaderboard | Not started |
 | 4 | Private blog, final security and performance pass | Not started |
 
@@ -47,12 +47,34 @@ No environment variables are needed yet.
   page and scroll with it. Sections out of sight are paused, and each opening plays once per visit.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
+- `src/features/forge/`: The Forge. `questions.ts` holds the questions and what each answer is worth,
+  `scoring.ts` the rules that turn answers into a blade, `results.ts` the result texts, and
+  `result.ts` the saved result, which the game reads too.
+- `src/content/techniques.ts`: technique names from the series, per blade.
 - `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
+- `src/components/Screenshots.tsx`: FormFix's screenshots, a row on wide screens and a self-turning carousel on narrow ones.
 - `src/components/motifs.tsx`: the feather between projects and the lily beside milestones.
 - `src/styles/blades.css`: neutral colors and one accent palette per blade.
 - `src/styles/motion.css`: CSS animation, on only while motion is allowed.
 - `public/_headers`: security headers. `npm run preview` serves them too, so the browser
   tests run under the real Content-Security-Policy.
+
+## How The Forge picks a blade
+
+Each answer gives 2 points to one trait and 1 to another. Every trait is then scaled from 0 to 100
+by the most points it could have got. Each blade has two traits, and the blade with the highest
+sum wins. On a tie, the higher single trait wins, then the order in `scoring.ts`. The technique
+follows from which of the two traits is higher, or whether they are within 8 points. The unit
+tests go through all 65,536 ways to answer: each blade comes up in 13% to 20% of them.
+
+Which traits suit a blade is this site's own idea. What the techniques do was checked on
+2026-12-23 against the Kagurabachi Wiki ([Enchanted Blade](https://kagurabachi.fandom.com/wiki/Enchanted_Blade),
+[Tobimune](https://kagurabachi.fandom.com/wiki/Tobimune)) and
+[Moegirlpedia](https://zh.moegirl.org.cn/en/%E7%A5%9E%E4%B9%90%E9%92%B5) (Kumeyuri). Koyoi's Yuri follows
+the owner's description. Tonbo, Chou, Hachi, Kodoku, Mimosa and the Type 0 techniques are never
+given, because no source we could open describes them well enough.
+
+The last result stays in the visitor's browser (`localStorage`, key `forge-result`). Nothing is sent anywhere.
 
 ## CI/CD
 

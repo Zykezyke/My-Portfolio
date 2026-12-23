@@ -1,6 +1,5 @@
 import portraitLarge from '../assets/zyke-960.webp'
 import portraitSmall from '../assets/zyke-480.webp'
-import { InspiredBy } from '../components/SectionParts'
 
 export function Intro() {
   return (
@@ -23,7 +22,6 @@ export function Intro() {
               Contact me
             </a>
           </div>
-          <InspiredBy blade="enten" className="mt-4" />
         </div>
         <div data-power-anchor="portrait" className="portrait aspect-square w-full max-w-96 max-md:max-w-80">
           <img

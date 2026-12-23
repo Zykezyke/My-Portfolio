@@ -1,4 +1,4 @@
-import { CutEdge, InspiredBy } from '../components/SectionParts'
+import { CutEdge } from '../components/SectionParts'
 import { disclaimer, profile } from '../content/profile'
 
 export function Contact() {
@@ -9,7 +9,6 @@ export function Contact() {
         {/* banquet.ts swaps this for a blurred, swaying copy while the opening plays */}
         <div className="quiet mt-24" data-tipsy="">
         <h2 id="contact-title">Contact</h2>
-        <InspiredBy blade="kumeyuri" className="mt-3" />
         <p className="mt-8 max-w-[44ch] text-xl">
           You can reach me by email. I’m based in {profile.location}.
         </p>

@@ -72,6 +72,9 @@ export interface Cover {
   bottom: number
   cx: number
   cy: number
+  /** Where the section begins and ends at x, along its slanted borders. */
+  start: (x: number) => number
+  end: (x: number) => number
   /** The part of the section on screen now, plus a margin. */
   view: Range
   density: number
@@ -83,7 +86,7 @@ export interface Power {
   opening: (cover: Cover) => void
   /** Undoes anything the opening did to the page itself. Runs whenever the opening isn't playing. */
   rest?: () => void
-  /** Seconds until the opening has fully cleared. */
+  /** Seconds until the opening has fully cleared. May grow while it plays. */
   lasts: number
   /** Seconds for which it hides everything, so the scene behind it need not be drawn. */
   solid?: number

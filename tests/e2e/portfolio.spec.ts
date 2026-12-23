@@ -137,6 +137,47 @@ test('an opening hides its section right to the edge while scrolling on, and pla
   expect(await covered(page)).toBe(0)
 })
 
+test('screenshots turn by themselves on narrow screens, and can be stepped through and paused', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'They are a plain row on wide screens')
+  await choose(page, 'full')
+  await page.goto('/')
+  const carousel = page.getByRole('group', { name: 'FormFix screenshots' })
+  const middle = carousel.locator('[data-away="0"] figcaption')
+  await carousel.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await expect(middle).toHaveText('Plan the week')
+  await expect(middle).toHaveText('Choose an exercise', { timeout: 6000 })
+  await carousel.getByRole('button', { name: 'Pause' }).click()
+  await carousel.getByRole('button', { name: 'Previous' }).click()
+  await carousel.getByRole('button', { name: 'Previous' }).click()
+  await expect(middle).toHaveText('Look back in the journal')
+  await page.waitForTimeout(4000)
+  await expect(middle).toHaveText('Look back in the journal')
+})
+
+test('the fire follows a visitor who scrolls back up', async ({ page }) => {
+  await choose(page, 'full')
+  await page.goto('/')
+  await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
+  // In by the bottom of the section, then up past what was on screen when the feathers caught fire
+  const climb = (up: number) =>
+    page.evaluate((windows) => {
+      const { bottom } = document.getElementById('projects')!.getBoundingClientRect()
+      window.scrollBy({ top: bottom - window.innerHeight * (1 + windows), behavior: 'instant' })
+    }, up)
+  await climb(0)
+  await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
+  await page.waitForTimeout(1200)
+  await climb(1.2)
+  await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.3)
+  // From here the fire has to eat its way through, never in one step
+  let last = await covered(page)
+  while (last > 0) {
+    const now = await covered(page)
+    expect(last - now).toBeLessThan(0.45)
+    last = now
+  }
+})
+
 for (const mode of ['full', 'none'] as const)
   test(`artwork scrolls together with the page (${mode})`, async ({ page }) => {
     await choose(page, mode)
