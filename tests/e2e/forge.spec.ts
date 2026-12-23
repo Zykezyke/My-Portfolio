@@ -1,6 +1,9 @@
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
 
+/** Not taken yet, for a site built with the local database, which keeps names between runs. */
+const newName = () => `H${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`
+
 const audit = async (page: Page) => {
   const { violations } = await new AxeBuilder({ page }).analyze()
   expect(violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)).toEqual([])
@@ -16,7 +19,7 @@ test('can be finished with the keyboard alone and without motion, on every step 
   await page.goto('/forge')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await audit(page)
-  await page.getByRole('textbox', { name: 'Pick a username' }).fill('Quiet_Heron')
+  await page.getByRole('textbox', { name: 'Pick a username' }).fill(newName())
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Question 1 of 10')
   await audit(page)
@@ -49,7 +52,7 @@ test('never scrolls sideways, down to 320px', async ({ page }) => {
     }
   }
   await check('start')
-  await page.getByRole('textbox').fill('Quiet_Heron')
+  await page.getByRole('textbox').fill(newName())
   await page.getByRole('button', { name: 'Start forging' }).click()
   await check('question')
   for (const option of await page.getByRole('switch').all()) await option.check()
