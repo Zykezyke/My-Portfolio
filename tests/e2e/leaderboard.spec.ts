@@ -5,7 +5,7 @@ import { configured, sql } from '../support/local'
 if (!configured) throw new Error('Start the local Supabase stack and build the site first: npm run db:start && npm run build')
 
 test.beforeEach(async ({ page }) => {
-  await sql('truncate public.trial_scores, private.trial_posts')
+  await sql('truncate public.trial_scores, private.trial_posts, private.players, private.name_claims')
   await page.addInitScript(() => localStorage.setItem('motion', 'none'))
 })
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)
@@ -25,8 +25,13 @@ test('a run played in the browser is replayed to the same score, and posted', as
   await expect(page.getByText('Nobody has posted a run yet.')).toBeVisible()
   await lose(page)
   const score = await page.locator('.trial-totals dd').first().innerText()
-  await page.getByRole('button', { name: 'Another name' }).click()
-  const name = await page.locator('.trial-post strong').innerText()
+  // Without a visit to The Forge, the name is asked for here
+  const name = 'Quiet_Heron'
+  await sql(`insert into private.players (name, key_hash) values ('Late_Fox', '\\x00')`)
+  await page.getByLabel('Pick a username').fill('late_fox')
+  await page.getByRole('button', { name: 'Post to the leaderboard' }).click()
+  await expect(page.getByRole('alert')).toContainText('That username is taken')
+  await page.getByLabel('Pick a username').fill(name)
   await page.getByText('What gets stored').click()
   expect(await violations(page)).toEqual([])
   await page.getByRole('button', { name: 'Post to the leaderboard' }).click()
@@ -45,6 +50,7 @@ test('without a connection the game still works, and the run can be posted later
   test.setTimeout(150_000)
   await page.route('**/{rest,functions}/v1/**', (route) => route.abort())
   await lose(page)
+  await page.getByLabel('Pick a username').fill('Quiet_Heron')
   await page.getByRole('button', { name: 'Post to the leaderboard' }).click()
   await expect(page.getByText(/can’t be reached right now. If this is your best run/)).toBeVisible()
   await page.getByRole('button', { name: 'Choose another blade' }).click()

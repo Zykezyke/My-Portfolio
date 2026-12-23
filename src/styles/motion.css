@@ -16,6 +16,14 @@ html:is([data-motion='full'], [data-motion='reduced']) {
     animation: lift 300ms 1500ms forwards;
   }
 
+  /* Until the engine has put covers over the sections. Gives up on its own too */
+  &:not([data-powers]) main > section > * {
+    animation: wait 1500ms;
+  }
+  &[data-powers] .hilt {
+    display: flex;
+  }
+
   .feather[data-seen] {
     clip-path: inset(0 100% 0 0);
   }
@@ -39,6 +47,12 @@ html:is([data-motion='full'], [data-motion='reduced']) {
   }
 }
 
+@keyframes wait {
+  from,
+  to {
+    opacity: 0;
+  }
+}
 @keyframes lift {
   to {
     opacity: 0;

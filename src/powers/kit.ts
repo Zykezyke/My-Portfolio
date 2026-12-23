@@ -59,7 +59,9 @@ export type Scene = (frame: Frame) => void
 /**
  * What an opening draws with. It lies over the content, is clipped to its section, and is
  * pinned to the page: its origin is the top of the section however the visitor scrolls. It must
- * hide all of `view` until it clears, so nobody who keeps scrolling runs past its edge.
+ * hide all of `view` until it clears, so nobody who keeps scrolling runs past its edge. Drawn at
+ * age 0 it is also the cover the section waits under, so that must not depend on `top`, `bottom`
+ * or `cy`: those are only known once the visitor is there.
  */
 export interface Cover {
   ctx: Ctx
@@ -86,7 +88,7 @@ export interface Cover {
 export interface Power {
   scene: Scene
   opening: (cover: Cover) => void
-  /** The part of the section already hidden while the opening closes over it, from `k` 0 to 1. */
+  /** The part of the section already hidden while the opening closes over it to play again, from `k` 0 to 1. */
   gather: (cover: Cover, k: number) => Path2D
   /** Undoes anything the opening did to the page itself. Runs whenever the opening isn't playing. */
   rest?: () => void

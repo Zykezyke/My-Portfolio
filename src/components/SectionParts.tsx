@@ -1,4 +1,5 @@
-import type { Blade } from '../content/sections'
+import { sections, type Blade } from '../content/sections'
+import { replay } from '../powers/replay'
 import { Sword } from './blades/Sword'
 
 const DIVIDER = 2350
@@ -7,15 +8,20 @@ const lengths: Partial<Record<Blade, number>> = { koyoi: 1480 }
 
 /**
  * The slanted border under a section, whose ground fills the space over it. That section's own
- * sword lies along the cut, so each blade closes its section. Goes first in whatever follows.
+ * sword lies along the cut, so each blade closes its section, and clicking its hilt plays the
+ * section's transition again. Goes first in whatever follows.
  */
-export function CutEdge({ after, flip = false }: { after: Blade; flip?: boolean }) {
+export function CutEdge({ after, flip = false, label = sections.find(({ blade }) => blade === after)?.label }: { after: Blade; flip?: boolean; label?: string }) {
   return (
-    <div className="divider" data-flip={flip} aria-hidden="true">
-      <div className="cut-edge">
+    <div className="divider" data-flip={flip}>
+      <div className="cut-edge" aria-hidden="true">
         <div data-blade={after} />
       </div>
       <Sword blade={after} length={lengths[after] ?? DIVIDER} frame={DIVIDER} className="divider-sword" />
+      {/* An easter egg: nothing shows that the hilt can be clicked, except to keyboards and screen readers */}
+      <div className="hilt">
+        <button type="button" aria-label={`Replay the ${label} transition`} onClick={() => replay(after)} />
+      </div>
     </div>
   )
 }

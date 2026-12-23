@@ -1,18 +1,16 @@
 import { bladeNames, type Blade } from '../../content/sections'
 import { MAX_TECHNIQUES, statIds, techniqueCardIds } from './rules/cards'
 import { realmsOf } from './rules/realms'
-import { isName } from './rules/names'
 import { parseTape, RULES, startTape, type Tape } from './sim/tape'
 import type { Run } from './sim/types'
 
 /* What the game keeps in this browser: the run in progress and the best one, each with its tape
-   for the leaderboard, the name last posted under, and the sound setting. */
+   for the leaderboard, and the sound setting. */
 
 const RUN = 'trial-run'
 const TAPE = 'trial-tape'
 const BEST = 'trial-best'
 const BEST_TAPE = 'trial-best-tape'
-const NAME = 'trial-name'
 const MUTED = 'trial-muted'
 
 export interface Best {
@@ -87,12 +85,6 @@ export const markPosted = ({ seed, blade }: Tape) => {
   const kept = loadBestTape()
   if (kept?.seed === seed && kept.blade === blade) write(BEST_TAPE, null)
 }
-
-export const loadName = () => {
-  const name = read(NAME)
-  return isName(name) ? name : null
-}
-export const saveName = (name: string) => write(NAME, name)
 
 export const loadMuted = () => read(MUTED) === true
 export const saveMuted = (muted: boolean) => write(MUTED, muted || null)

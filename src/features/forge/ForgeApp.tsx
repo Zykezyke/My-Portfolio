@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
+import { NameForm } from '../../components/NameForm'
 import { CutEdge } from '../../components/SectionParts'
 import { bladeNames } from '../../content/sections'
+import { usePlayer } from '../../hooks/usePlayer'
+import { supabaseUrl } from '../../lib/supabase/config'
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/forge.css'
 import { createForge, strike } from './anvil'
@@ -21,6 +24,7 @@ export default function ForgeApp() {
   const [questions, setQuestions] = useState(() => draw())
   const [answers, setAnswers] = useState<readonly number[]>([])
   const [last, setLast] = useState(loadForgeResult)
+  const { player, lost, claim } = usePlayer()
   const [options, setOptions] = useState(loadOptions)
 
   useEffect(() => {
@@ -48,6 +52,12 @@ export default function ForgeApp() {
     saveOption(option, on)
   }
 
+  const seeLast = last && (
+    <button type="button" className="button bg-ground" onClick={() => setStep({ name: 'result', result: last })}>
+      See my last blade
+    </button>
+  )
+
   return (
     <>
       <a href="#main" className="button button-primary fixed top-2 left-2 z-30 not-focus:sr-only">
@@ -68,8 +78,8 @@ export default function ForgeApp() {
       <main id="main" tabIndex={-1} className="overflow-x-clip outline-none">
         {/* Keyed, so that every result opens a new stage */}
         {step.name === 'result' ? (
-          <Stage key="result" blade={step.result.blade} edge={<CutEdge after={step.result.blade} />} below={<Reasons result={step.result} />}>
-            <Result result={step.result} onAgain={start} />
+          <Stage key="result" blade={step.result.blade} edge={<CutEdge after={step.result.blade} label={bladeNames[step.result.blade]} />} below={<Reasons result={step.result} />}>
+            <Result result={step.result} onAgain={player ? start : () => setStep({ name: 'start' })} />
           </Stage>
         ) : (
           <Stage
@@ -99,16 +109,25 @@ export default function ForgeApp() {
                 <p className="quiet mt-6 max-w-[36ch] text-2xl leading-snug">
                   Answer ten questions and find out which of six blades you’d carry.
                 </p>
-                <div className="mt-8 flex flex-wrap gap-4">
-                  <button type="button" className="button button-primary" onClick={start}>
-                    Start forging
-                  </button>
-                  {last && (
-                    <button type="button" className="button bg-ground" onClick={() => setStep({ name: 'result', result: last })}>
-                      See my last blade
-                    </button>
-                  )}
-                </div>
+                {player ? (
+                  <>
+                    <p className="mt-8">
+                      Forging as <strong className="text-accent">{player.name}</strong>
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-4">
+                      <button type="button" className="button button-primary" onClick={start}>
+                        Start forging
+                      </button>
+                      {seeLast}
+                    </div>
+                  </>
+                ) : (
+                  <div className="mt-8">
+                    <NameForm claim={claim} onNamed={start} action="Start forging" lost={lost}>
+                      {seeLast}
+                    </NameForm>
+                  </div>
+                )}
               </div>
             )}
           </Stage>
@@ -139,7 +158,8 @@ function About({ made }: { made: number }) {
         <div>
           <h2 className="forge-heading">Before you start</h2>
           <p className="mt-4 max-w-[46ch]">
-            It’s for fun, not a personality test. Your last result is kept in this browser only. Results mention
+            It’s for fun, not a personality test. Your last blade and username are kept in this browser.
+              {supabaseUrl && ' The server keeps the username too, so nobody else can take it.'} Results mention
             powers from recent chapters of Kagurabachi, so expect spoilers.
           </p>
         </div>

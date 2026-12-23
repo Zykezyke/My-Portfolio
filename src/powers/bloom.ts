@@ -180,8 +180,10 @@ export const createBloom = (): Power => {
     haze.clearRect(0, 0, sw, sh)
     haze.scale(SMALL, SMALL)
     haze.translate(0, -from)
-    const night = haze.createRadialGradient(cx, cy, 0, cx, cy, far)
-    night.addColorStop(0, '#7c3557')
+    // Dark at first, then lit up from where the flower grows
+    const lit = ease(age / 0.3)
+    const night = haze.createRadialGradient(cx, cy, 0, cx, cy, Math.max(1, far * lit))
+    night.addColorStop(0, lit > 0 ? '#7c3557' : '#2a1522')
     night.addColorStop(1, '#2a1522')
     haze.fillStyle = night
     haze.fillRect(0, from, w + 6, sh / SMALL)
@@ -210,7 +212,7 @@ export const createBloom = (): Power => {
     ctx.drawImage(soft, 0, 0, sw, sh, 0, from, sw / SMALL, sh / SMALL)
     if (burst === 0) {
       // Swells with a tremble just before it goes
-      const swell = 0.3 + 0.7 * ease(age / POP) + Math.sin(age * 46) * 0.018 * clamp(age / POP)
+      const swell = 0.3 * ease(age / 0.2) + 0.7 * ease(age / POP) + Math.sin(age * 46) * 0.018 * clamp(age / POP)
       stamp(ctx, bigPuff, cx, cy, size * swell, t * 0.2)
       return
     }

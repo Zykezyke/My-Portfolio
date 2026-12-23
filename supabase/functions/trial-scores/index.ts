@@ -1,7 +1,7 @@
 /* Takes a finished run of The Endless Trial, plays it again, and puts the score it gets on the
    leaderboard. The browser sends which buttons were held, never a score. */
-import { isName } from '../../../src/features/game/rules/names.ts'
 import { MAX_TICKS, parseTape, replay, RULES, ticksIn } from '../../../src/features/game/sim/tape.ts'
+import { isName } from '../../../src/lib/playerName.ts'
 
 const MAX_BYTES = 1_500_000
 
@@ -54,15 +54,15 @@ Deno.serve(async (request) => {
   try {
     const text = await readBody(request)
     if (text === null) return answer(413, { error: 'too-long' })
-    let body: { name?: unknown; tape?: unknown } | null
+    let body: { name?: unknown; key?: unknown; tape?: unknown } | null
     try {
       body = JSON.parse(text)
     } catch {
       return answer(400, { error: 'invalid' })
     }
     const tape = parseTape(body?.tape)
-    const name = body?.name
-    if (!tape || !isName(name)) return answer(400, { error: 'invalid' })
+    const { name, key } = body ?? {}
+    if (!tape || !isName(name) || typeof key !== 'string' || !/^[0-9a-f]{32}$/.test(key)) return answer(400, { error: 'invalid' })
     if (tape.rules !== RULES) return answer(409, { error: 'old-rules' })
     if (ticksIn(tape) > MAX_TICKS) return answer(413, { error: 'too-long' })
 
@@ -79,7 +79,11 @@ Deno.serve(async (request) => {
       return answer(422, { error: 'mismatch' })
     }
     const { blade, seed, level, score } = run
-    const rank = await rpc('trial_post', { name, blade, level, score, seed, rules: tape.rules })
+    const rank = await rpc('trial_post', { name, key, blade, level, score, seed, rules: tape.rules })
+    if (rank === null) {
+      log('not-yours')
+      return answer(403, { error: 'not-yours' })
+    }
     log('posted', { ms, level, score, rank })
     return answer(200, { rank, level, score })
   } catch (error) {

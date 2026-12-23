@@ -1,26 +1,44 @@
 import { useState } from 'react'
+import { NameForm } from '../../components/NameForm'
 import { bladeNames } from '../../content/sections'
 import { useLoad } from '../../hooks/useLoad'
-import { loadBoard, postRun, tooLong } from './scores'
-import { newName } from './rules/names'
-import { loadName, markPosted, saveName } from './saves'
+import { usePlayer } from '../../hooks/usePlayer'
+import { loadPlayer } from '../../lib/player'
+import { loadBoard, postRun, tooLong, unreachable } from './scores'
+import { markPosted } from './saves'
 import type { Tape } from './sim/tape'
 
 const places = new Intl.PluralRules('en', { type: 'ordinal' })
 const endings: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
 const place = (n: number) => `${n.toLocaleString('en')}${endings[places.select(n)]}`
 
-/** Puts a finished run on the leaderboard, under a name made of two of the game's words. */
+type Result = { rank: number } | { problem: string; again: boolean }
+
+/** Puts a finished run on the leaderboard, under the username from The Forge. Those without one pick it here. */
 export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => void }) {
-  const [name, setName] = useState(() => loadName() ?? newName())
-  const [state, setState] = useState<'ready' | 'sending' | { rank: number } | { problem: string; again: boolean }>(() =>
-    tooLong(tape) ? { problem: 'This run is too long for the leaderboard to check.', again: false } : 'ready',
-  )
+  const { player, lost, claim } = usePlayer()
+  const [gone, setGone] = useState<string>()
+  const [state, setState] = useState<'ready' | 'sending' | Result>(() => (tooLong(tape) ? { problem: 'This run is too long for the leaderboard to check.', again: false } : 'ready'))
+
+  const send = async (): Promise<Result | 'ready'> => {
+    const before = loadPlayer()
+    if (!before) return 'ready'
+    // Picked while the server couldn't be asked, so it may not be theirs yet
+    if (!before.claimed) {
+      const answer = await claim(before.name)
+      if (answer === 'too-many') return { problem: 'That’s a lot of tries. Wait an hour, then try again.', again: true }
+      if (answer !== 'ok') {
+        setGone(before.name)
+        return 'ready'
+      }
+    }
+    const mine = loadPlayer()
+    return mine?.claimed ? postRun(mine, tape) : unreachable
+  }
   const post = async () => {
     setState('sending')
-    const result = await postRun(name, tape)
-    if ('rank' in result) {
-      saveName(name)
+    const result = await send()
+    if (typeof result === 'object' && 'rank' in result) {
       markPosted(tape)
       onPosted?.()
     }
@@ -35,29 +53,30 @@ export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => voi
         {sending && 'Checking your run…'}
         {result && 'rank' in result && (
           <>
-            Posted. <strong>{name}</strong> is {place(result.rank)} on the leaderboard.
+            Posted. <strong>{player?.name}</strong> is {place(result.rank)} on the leaderboard.
           </>
         )}
         {result && 'problem' in result && result.problem}
       </p>
       {(!result || ('again' in result && result.again)) && (
         <>
-          <p>
-            Post this run as <strong>{name}</strong>
-          </p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            <button type="button" className="button" disabled={sending} onClick={() => void post()}>
-              {result ? 'Try again' : 'Post to the leaderboard'}
-            </button>
-            <button type="button" className="button" disabled={sending} onClick={() => setName(newName())}>
-              Another name
-            </button>
-          </div>
+          {player ? (
+            <>
+              <p>
+                Post this run as <strong>{player.name}</strong>
+              </p>
+              <button type="button" className="button mt-3" disabled={sending} onClick={() => void post()}>
+                {result ? 'Try again' : 'Post to the leaderboard'}
+              </button>
+            </>
+          ) : (
+            <NameForm claim={claim} onNamed={() => void post()} action="Post to the leaderboard" lost={gone ?? lost} />
+          )}
           <details className="mt-3 text-sm text-muted">
             <summary>What gets stored</summary>
             <p className="mt-2">
-              Your browser sends that name and the buttons you held, and the server replays the fight to work out the score. The leaderboard keeps the name, blade, level, score, date and the fight’s random seed. There is no account and no
-              email. To stop floods of posts, a scrambled form of your IP address is kept too, and removed once it is over a day old and someone else posts.
+              Your browser sends your username and the buttons you held, and the server replays the fight to work out the score. The leaderboard keeps your best run: username, blade, level, score, date and the fight’s random seed. There is no
+              account and no email. To stop floods of posts, a scrambled form of your IP address is kept too, and removed once it is over a day old and someone else posts.
             </p>
           </details>
         </>
@@ -91,7 +110,7 @@ export function Leaderboard({ version }: { version: number }) {
         <table className="trial-board">
           <thead>
             <tr>
-              {['Place', 'Name', 'Blade', 'Level', 'Score'].map((head) => (
+              {['Place', 'Username', 'Blade', 'Level', 'Score'].map((head) => (
                 <th key={head} scope="col">
                   {head}
                 </th>
@@ -111,7 +130,7 @@ export function Leaderboard({ version }: { version: number }) {
           </tbody>
         </table>
       )}
-      <p className="mt-4 max-w-[60ch] text-sm text-muted">Every posted run is replayed on the server before it counts. That stops made-up scores, but not a program that plays the game for someone.</p>
+      <p className="mt-4 max-w-[60ch] text-sm text-muted">Everyone is listed once, with their best run. Every posted run is replayed on the server before it counts. That stops made-up scores, but not a program that plays the game for someone.</p>
     </section>
   )
 }

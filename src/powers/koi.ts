@@ -219,6 +219,19 @@ class Koi {
     }
   }
 
+  /** Holds still in a natural curve with its head at `x`, `y`. */
+  pose(x: number, y: number, angle: number, bend: number) {
+    this.angle = angle
+    const gap = this.length / SEGMENTS
+    let back = angle + Math.PI
+    this.spine = [[x, y]]
+    for (let i = 1; i < SEGMENTS; i++) {
+      back += bend * Math.sin((i / SEGMENTS) * 5)
+      const [px, py] = this.spine[i - 1]!
+      this.spine.push([px + Math.cos(back) * gap, py + Math.sin(back) * gap])
+    }
+  }
+
   draw(ctx: Ctx) {
     drawKoi(ctx, this.spine, this.length, this.kind, this.phase)
   }
@@ -237,6 +250,29 @@ const createSchool = (w: number, h: number, shade: Box | null) => {
   // Let bodies bend into natural curves before anyone sees them
   for (let i = 0; i < 150; i++) for (const koi of school) koi.swim({ t: i / 30, dt: 1 / 30, w, h, pointer }, shade, school)
   return school
+}
+
+/** For the still picture: each koi in open water beside the text and the portrait, the black one foremost. */
+const arrange = ([black, red, tricolour]: readonly Koi[], w: number, photo: Box) => {
+  const [right, foot] = [photo.x + photo.w, photo.y + photo.h]
+  const up = -Math.PI / 2
+  const long = black!.length
+  if (photo.x < w * 0.5) {
+    // The portrait lies under the text
+    black!.pose(w - long * 0.3, 118, up - 0.12, 0.07)
+    red!.pose(w * 0.62, foot + 42, 0.1, 0.06)
+    tricolour!.pose(w * 0.74, photo.y - 22, 0.15, -0.05)
+    return
+  }
+  if (w < 1000) {
+    black!.pose(photo.x + photo.w * 0.5, foot + long * 1.15, -up - 0.15, 0.07)
+    tricolour!.pose(photo.x + photo.w * 0.6, photo.y - long * 0.62, up + 0.2, -0.07)
+  } else {
+    black!.pose(photo.x - long * 0.44, 150, up + 0.14, 0.07)
+    if (w - right > 190) tricolour!.pose(right + (w - right) * 0.5, photo.y + photo.h * 0.92, -up - 0.25, -0.07)
+    else tricolour!.pose(right - 30, foot + 62, 0.1, -0.05)
+  }
+  red!.pose(photo.x - (w < 1000 ? long * 0.7 : 20), foot + (w < 1000 ? long : 58), 0.12, 0.06)
 }
 
 const bubbles = ({ ctx, t, box, density }: Frame) => {
@@ -273,6 +309,7 @@ const PART = 0.62
 export const createPond = (): Power => {
   let school: Koi[] = []
   let width = 0
+  let posed = false
   const frames = [-0.5, -0.2, 0.15, 0.5].map(swimmer)
 
   const opening = (cover: Cover) => {
@@ -346,16 +383,18 @@ export const createPond = (): Power => {
   }
 
   const scene = (frame: Frame) => {
-    const { ctx, t, dt, box, view, pointer, anchor } = frame
+    const { ctx, t, dt, box, view, pointer, still, anchor } = frame
     ctx.translate(box.x, box.y)
     bubbles(frame)
     const local = { x: pointer.x - box.x, y: pointer.y - box.y }
     const portrait = anchor('portrait')
     const shade = portrait && { ...portrait, x: portrait.x - box.x, y: portrait.y - box.y }
-    if (width !== box.w) {
+    if (width !== box.w || posed !== still) {
       width = box.w
+      posed = still
       school = createSchool(box.w, box.h, shade)
     }
+    if (still && shade) arrange(school, box.w, shade)
     for (const koi of school) {
       if (dt > 0) koi.swim({ t, dt, w: box.w, h: box.h, pointer: local }, shade, school)
       const y = box.y + koi.head[1]

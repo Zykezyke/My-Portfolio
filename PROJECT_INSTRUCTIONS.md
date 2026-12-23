@@ -144,7 +144,7 @@ Where this differs from sections 3.1 to 3.5, this wins.
 - The powers are the main visual. The swords divide the sections: each section's own sword lies along the slanted border at its bottom, with its unique hilt in full view. Enten's is the first, under the intro.
 - One ink style everywhere: dark outlines, flat color and hatching. No blurs or soft glows, except Koyoi's smoke and Kumeyuri's drunken haze.
 - Keep the background calm. Openings can be flashy; what stays afterwards should not be noisy.
-- Each section has an opening that covers it and then reveals the content, like a scene transition. A section stays uncovered until its opening starts, which is only once the section fills most of the window (or the visitor stops on it) and the visitor slows down. It then closes over the whole section and reveals it. If the visitor scrolls on fast, it lets go at once, so no cover is ever seen catching up. It plays only the first time. Sections out of sight are paused. The power then stays and keeps moving in that section only.
+- Each section has an opening that covers it and then reveals the content, like a scene transition. Until its opening starts, a section's content is completely hidden, by a cover that is part of the page and scrolls with it. The opening starts once the section fills most of the window (or the visitor stops on it) and the visitor slows down. Once started it plays to its end, even if the visitor scrolls away. It plays by itself only the first time, and again when the visitor clicks the hilt of the sword at the bottom of the section, an easter egg with no visible button. With motion off there are no covers, openings or replays. Sections out of sight are paused. The power then stays and keeps moving in that section only.
 - Three motion modes: none (one still picture per blade that best shows its power, no particles), reduced and full. The site picks one from the visitor's system and steps down if it struggles. Visitors can choose their own. The modes differ in the amount of particles as well as in motion.
 - Artwork stays fixed to the page while scrolling, in every mode.
 - The artwork reacts to the cursor: the koi avoid it, mimosa leaves close near it, the large butterfly comes to rest on it, the cloud dragon follows it, and it pushes the pagoda's pieces away.
@@ -223,6 +223,8 @@ A functional questionnaire that assigns a blade from the visitor's answers.
 - No sensitive, intrusive, or identifying questions.
 - Explain results in an entertaining, non-diagnostic way; make no claims about real personality or mental health.
 - Allow replay without an account.
+- Before the first round, ask for a username. No two visitors may have the same one, whatever its capitals. It stays with the visitor until they clear the site's data.
+- The Forge is connected to the game: see "Forged blade" in section 7.
 - Keyboard-accessible, responsive, and fully usable without motion.
 
 ## 7. The Endless Trial: playable game
@@ -254,8 +256,14 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - Scale difficulty through mechanics and encounter variety, not only HP.
 - Keep effects stylized and non-graphic; offer effect/motion settings where practical.
 
+### Forged blade
+
+- The blade a visitor forged in The Forge starts the game with bonus stats and a free ability card when they choose it.
+- The blade selection highlights the forged blade.
+
 ### Scores and leaderboard
 
+- Runs are listed under the username picked in The Forge. Someone who opens the game first is asked for one there.
 - Supabase-backed, pseudonymous; never expose emails or account identifiers.
 - Validate and rate-limit submissions server-side; never trust client scores. Server checks reduce cheating but cannot fully prevent it in a browser game, so document this limitation.
 - Local/offline mode when the backend is unavailable.

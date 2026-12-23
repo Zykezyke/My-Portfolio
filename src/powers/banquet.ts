@@ -328,7 +328,7 @@ export const createBanquet = (): Power => {
     const after = Math.max(0, age - CUT)
     const spin = ease(age / 0.6)
     const { room, cy } = fit(cover)
-    const size = (room / 262) * (0.55 + 0.45 * spin)
+    const size = (room / 262) * (0.55 * ease(age / 0.2) + 0.45 * spin)
     const slide = 10 * clamp(after * 12) + Math.max(0, after - 0.12) ** 2 * h * 2.2
     for (const s of [-1, 1]) {
       // Whole until it is cut, so nothing gives the line away
@@ -352,7 +352,9 @@ export const createBanquet = (): Power => {
           ctx.lineTo(Math.cos(a) * far * 2, Math.sin(a) * far * 2)
           ctx.lineTo(Math.cos(a + 0.2) * far * 2, Math.sin(a + 0.2) * far * 2)
         }
+        ctx.globalAlpha = clamp(age / 0.2)
         ctx.fill()
+        ctx.globalAlpha = 1
         at(ctx, 0, 0, (1 - spin) * -4, size, () => hat(ctx, t))
       })
     }

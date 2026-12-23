@@ -1,6 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { bladeNames, type Blade } from '../../src/content/sections'
-import { isName, newName } from '../../src/features/game/rules/names'
 import { power, turned, wave } from '../../src/features/game/rules/steady'
 import { keepBest, loadBestTape, markPosted, saveRun, tapeFor } from '../../src/features/game/saves'
 import { MAX_TICKS, parseTape, replay, rewound, RULES, startTape, ticksIn, turnTape, type Tape } from '../../src/features/game/sim/tape'
@@ -99,13 +98,6 @@ describe('what is kept for the leaderboard', () => {
     expect(loadBestTape()).not.toBeNull()
     markPosted(tape)
     expect(loadBestTape()).toBeNull()
-  })
-})
-
-describe('names', () => {
-  it('only come from the list', () => {
-    for (let i = 0; i < 50; i++) expect(isName(newName())).toBe(true)
-    for (const bad of ['Zyke', 'Quiet', 'Quiet Heron ', 'quiet heron', 'Heron Quiet', 'Quiet Heron Fox', '', null, 5]) expect(isName(bad)).toBe(false)
   })
 })
 

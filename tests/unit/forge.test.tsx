@@ -145,6 +145,7 @@ const onScreen = () => pool.find(({ text }) => screen.getByRole('heading', { lev
 describe('the page', () => {
   beforeEach(() => {
     localStorage.clear()
+    localStorage.setItem('player', JSON.stringify({ v: 1, name: 'Tester', key: '0'.repeat(32), claimed: true }))
     vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
   })
 
@@ -169,6 +170,22 @@ describe('the page', () => {
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Question 1 of 10')
     expect(screen.queryByRole('button', { pressed: true })).toBeNull()
     expect(asked).not.toContain(onScreen())
+  })
+
+  it('asks new visitors for a username first, and never again', async () => {
+    localStorage.removeItem('player')
+    const user = userEvent.setup()
+    const { unmount } = render(<ForgeApp />)
+    await user.type(screen.getByRole('textbox', { name: 'Pick a username' }), 'no spaces!{Enter}')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Use 3 to 16 letters')
+    expect(screen.getByRole('textbox')).toHaveFocus()
+    await user.clear(screen.getByRole('textbox'))
+    await user.type(screen.getByRole('textbox'), 'Quiet_Heron{Enter}')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Question 1 of 10')
+    unmount()
+    render(<ForgeApp />)
+    expect(screen.getByText('Quiet_Heron')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 
   it('goes back with the earlier answer still marked, and lets it be changed', async () => {

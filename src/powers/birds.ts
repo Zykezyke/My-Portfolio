@@ -181,7 +181,7 @@ export const createBirds = (): Power => {
     const rand = seeded(6)
     for (let i = 0; i < 12; i++) {
       const y = view.top + mod(rand() * 1200 + t * (30 + rand() * 60) - view.top, 1200) - 80
-      stamp(ctx, feather, rand() * w, y, 120 + rand() * 90, Math.sin(t + i) * 0.6 + i, 1, 0.7)
+      stamp(ctx, feather, rand() * w, y, 120 + rand() * 90, Math.sin(t + i) * 0.6 + i, clamp(age * 5), 0.7)
     }
     const tall = clamp((bottom - top) * 0.3, 130, 260)
     const cy = Math.max(middle, start(cx) + (bottom - top) * 0.36)

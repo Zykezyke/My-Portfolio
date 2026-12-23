@@ -16,7 +16,9 @@ test('can be finished with the keyboard alone and without motion, on every step 
   await page.goto('/forge')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await audit(page)
-  await page.getByRole('button', { name: 'Start forging' }).press('Enter')
+  await page.getByRole('textbox', { name: 'Pick a username' }).fill('Quiet_Heron')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Question 1 of 10')
   await audit(page)
   for (const option of await page.getByRole('switch').all()) await option.press('Space')
   await expect(page.getByRole('region', { name: 'Your traits so far' })).toBeVisible()
@@ -47,6 +49,7 @@ test('never scrolls sideways, down to 320px', async ({ page }) => {
     }
   }
   await check('start')
+  await page.getByRole('textbox').fill('Quiet_Heron')
   await page.getByRole('button', { name: 'Start forging' }).click()
   await check('question')
   for (const option of await page.getByRole('switch').all()) await option.check()

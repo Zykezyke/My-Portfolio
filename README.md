@@ -49,7 +49,8 @@ them the site builds and works, and has no blog link.
   reduced or no motion from the visitor's system, and `Powers.tsx` holds the control for it.
   Loaded after the page itself, and only sections on screen are drawn. The canvases lie on the
   page and scroll with it. Sections out of sight are paused, and each opening plays once per visit, when
-  the visitor slows down on its section. Nothing is covered while scrolling fast.
+  the visitor slows down on its section, and again when the hilt of the section's sword is clicked (`replay.ts`).
+  Until then a cover hides the section. It is an element of its own, so it scrolls with the page.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
 - `src/features/forge/`: The Forge. `questions.ts` holds the questions and what each answer is worth,
@@ -74,8 +75,8 @@ them the site builds and works, and has no blog link.
 Each round asks 10 questions drawn from the 50 in `questions.ts`, none of them from the round before.
 An answer is worth 6 points: 3, 2 and 1 to three of the seven traits, 4 and 2 to two, or all 6 to one.
 No two answers to a question raise the same set of traits. Every trait is then scaled from 0 to 100 by
-the most points those 10 questions could have given it, so the draw is random but the scoring isn't. Each blade has three traits, and the blade with the
-highest sum wins. On a tie, the higher single trait wins, then the order in `scoring.ts`. The
+the most points those 10 questions could have given it, so the draw is random but the scoring isn't. Each blade has
+three traits, and the blade with the highest sum wins. On a tie, the higher single trait wins, then the order in `scoring.ts`. The
 technique follows from which of the blade's traits is strongest, and for some from the second
 strongest as well. Magatsumi gives Kodoku when its three traits are within 18 of each other. Over
 200,000 random rounds each blade came up in 12% to 19%, Kodoku in 5%, and every technique in at least
@@ -91,22 +92,39 @@ and Koyoi's techniques follow the owner's descriptions.
 view dives in and pulls back out to a hammer and anvil. The hammer also falls with each answer.
 
 The last result stays in the visitor's browser (`localStorage`, key `forge-result`), as do the two switches on
-the question screen (`forge-hints`, `forge-live`). Nothing is sent anywhere.
+the question screen (`forge-hints`, `forge-live`).
+
+### Usernames
+
+The Forge asks for a username before the first round, and the game uses the same one. There is no
+account and no way to change it. It lasts until the visitor clears the site's data.
+
+- `src/lib/player.ts` keeps `{ v, name, key, claimed }` in `localStorage` under `player`. The key is
+  random and proves the name is theirs. The rules for names are in `src/lib/playerName.ts`.
+- `claim_name` in `supabase/migrations/` sets the name aside, whatever its capitals, and stores only a
+  hash of the key. It allows 20 tries an hour for each visitor. `private.holds_name` lets other
+  database functions check a name and key.
+- Without a Supabase project, or while it can't be reached, the name is kept unclaimed and duplicates
+  can't be noticed. It is claimed on a later visit. If someone was faster, the visitor picks another.
+- A cleared browser has lost its key, so its old name stays taken. To free one, delete its row from
+  `private.players`. The word filter is short, so delete rude names there too.
 
 ## The game's leaderboard
 
 A run is the same every time for the same seed and the same buttons, so the browser keeps a **tape**
-of the buttons held (`src/features/game/sim/tape.ts`). Posting a run sends the tape and a name, never a
+of the buttons held (`src/features/game/sim/tape.ts`). Posting a run sends the tape and the player's username, never a
 score. The `trial-scores` Edge Function (`supabase/functions/trial-scores/`) plays the tape with the game's
 own code and stores the score it gets.
 
 - **Rules version:** raise `RULES` in `tape.ts` with any change that affects fights, and deploy the function together with
   the site. A unit test fails as a reminder. Older tapes are then turned away, and scores already on the board stay.
-- **Names** are two words from a list in the game, so nobody can post a real name or an insult.
+- **Names** are the usernames from The Forge (see above). Someone who skipped The Forge picks one before posting. The
+  browser sends the name's key along, and `trial_post` refuses a name that isn't theirs.
+- **One row for each player**, with their best run.
 - **Stored:** name, blade, level, score, date, the run's random seed (not readable by visitors) and the rules version. For the
   limit of 10 posts an hour per visitor and 300 in total, a keyed hash of the day and the IP address. A hash over
   a day old is deleted when the next run is posted.
-- **Access:** visitors can only read. Only the function can write (`supabase/migrations/20261223200000_trial_scores.sql`).
+- **Access:** visitors can only read. Only the function can write (`supabase/migrations/20261223220000_trial_scores.sql`).
 - **Without Supabase** the leaderboard is hidden. When it can't be reached, the game says so, and the best run
   stays in the browser to be posted later.
 
