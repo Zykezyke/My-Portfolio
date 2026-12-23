@@ -197,8 +197,8 @@ describe('rules that hold even for the owner', () => {
     expect((await mine.from('posts').select('id, post_categories(category_id)').eq('id', saved.id).single()).data).toEqual({ id: saved.id, post_categories: [] })
   })
 
-  it('gives no table to the public API that this file does not know about', async () => {
+  it('gives no table to the public API that these tests do not know about', async () => {
     const tables = await sql(`select relname as name from pg_class c join pg_namespace n on n.oid = relnamespace where nspname = 'public' and relkind in ('r', 'v', 'm', 'p') order by 1`)
-    expect(tables.map((t) => t.name)).toEqual(['categories', 'media', 'post_categories', 'post_drafts', 'post_media', 'post_sections', 'post_tags', 'posts', 'sections', 'tags'])
+    expect(tables.map((t) => t.name)).toEqual(['categories', 'media', 'post_categories', 'post_drafts', 'post_media', 'post_sections', 'post_tags', 'posts', 'sections', 'tags', 'trial_scores'])
   })
 })

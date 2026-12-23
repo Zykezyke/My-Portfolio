@@ -1,4 +1,4 @@
-import type { Blade } from './sections'
+import type { Blade } from './sections.ts'
 
 /**
  * Technique names used by the series, as listed in PROJECT_INSTRUCTIONS.md section 4.

@@ -16,7 +16,7 @@
     "test:access": "vitest run -c vitest.integration.config.ts",
     "e2e": "playwright test",
     "e2e:blog": "playwright test -c playwright.blog.config.ts",
-    "db:start": "supabase start -x realtime,imgproxy,studio,postgres-meta,logflare,vector,supavisor,edge-runtime && node scripts/local-env.mjs",
+    "db:start": "supabase start -x realtime,imgproxy,studio,postgres-meta,logflare,vector,supavisor && node scripts/local-env.mjs",
     "db:reset": "supabase db reset",
     "db:types": "supabase gen types --local > src/lib/supabase/database.types.ts"
   },
@@ -24,6 +24,7 @@
     "@fontsource-variable/sofia-sans": "^5.3.1",
     "@fontsource-variable/sofia-sans-extra-condensed": "^5.3.1",
     "@fontsource-variable/spline-sans-mono": "^5.3.1",
+    "phaser": "^3.90.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",

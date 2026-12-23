@@ -110,7 +110,7 @@ const mimosa = ({ ctx, t, dt, grown, pointerIn }: Frame, puff: HTMLCanvasElement
 }
 
 /** A mimosa flower: threads tipped with pollen. */
-const drawPuff = (ctx: Ctx) => {
+export const drawPuff = (ctx: Ctx) => {
   const rand = seeded(5)
   for (let i = 0; i < 130; i++) {
     const a = rand() * TAU

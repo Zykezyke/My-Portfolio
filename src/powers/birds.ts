@@ -6,7 +6,7 @@ import { shape, at, clamp, crescent, ease, INK, lerp, merge, mod, paint, ribbon,
 
 const RIM = 'rgba(214,208,200,.55)'
 
-const crow = (ctx: Ctx, flap: number) => {
+export const crow = (ctx: Ctx, flap: number) => {
   for (const s of [-1, 1]) {
     ctx.save()
     ctx.scale(1, s * (s > 0 ? 0.72 : 1) * flap)

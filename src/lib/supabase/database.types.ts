@@ -229,6 +229,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"trial_scores": {
+                  Row: {
+                    "blade": string,"created_at": string,"id": string,"level": number,"name": string,"player": string,"rules": number,"score": number,"seed": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "blade": string,"created_at"?: string,"id"?: string,"level": number,"name": string,"player": string,"rules": number,"score": number,"seed": number
+                  }
+                  Update: {
+                    "blade"?: string,"created_at"?: string,"id"?: string,"level"?: number,"name"?: string,"player"?: string,"rules"?: number,"score"?: number,"seed"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 }
           }
           Views: {
@@ -261,7 +275,13 @@ isOneToOne: false
         to: "posts"
         isOneToOne: true
         isSetofReturn: false
-      } }
+      } },
+"trial_admit":
+{ Args: { "who": string }; Returns: boolean
+                           },
+"trial_post":
+{ Args: { "blade": string,"key": string,"level": number,"name": string,"rules": number,"score": number,"seed": number }; Returns: number
+                           }
           }
           Enums: {
             [_ in never]: never
