@@ -188,24 +188,52 @@ const daze = (after: number) => {
 }
 const slosh = (after: number) => Math.cos(after * 4.4)
 
-/** Blurs and sways the section's text through the SVG filter in Contact.tsx. */
-const tipsy = (after: number) => {
-  const text = document.querySelector<HTMLElement>('[data-tipsy]')
-  const filter = document.getElementById('tipsy')
-  if (!text || !filter) return
-  const strength = daze(after)
-  if (strength < 0.004) {
-    text.style.filter = ''
-    return
-  }
-  filter.querySelector('feDisplacementMap')?.setAttribute('scale', (strength ** 1.6 * slosh(after) * 90).toFixed(2))
-  filter.querySelector('feGaussianBlur')?.setAttribute('stdDeviation', (strength * 9).toFixed(2))
-  text.style.filter = 'url(#tipsy)'
+const tipsyText = () => document.querySelector<HTMLElement>('[data-tipsy]')
+
+/** Leaves the text exactly as the page had it. */
+const sober = () => {
+  const text = tipsyText()
+  if (text?.style.opacity) text.style.opacity = ''
 }
 
-/** Draws the scene soft and swaying, along with the text. Drawing it small and stretching it is a cheap blur. */
+interface Word {
+  text: string
+  font: string
+  spacing: string
+  color: string
+  /** From the top left of the text block. */
+  x: number
+  y: number
+}
+
+/** Every word in the block with its font and place, so the haze can draw a copy. */
+const readWords = (block: HTMLElement) => {
+  const words: Word[] = []
+  const origin = block.getBoundingClientRect()
+  const range = document.createRange()
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) {
+    const node = walker.currentNode
+    const { fontWeight, fontSize, fontFamily, letterSpacing, color } = getComputedStyle(node.parentElement!)
+    for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+      range.setStart(node, match.index)
+      range.setEnd(node, match.index + match[0].length)
+      const { left, top } = range.getBoundingClientRect()
+      words.push({ text: match[0], font: `${fontWeight} ${fontSize} ${fontFamily}`, spacing: letterSpacing === 'normal' ? '0px' : letterSpacing, color, x: left - origin.left, y: top - origin.top })
+    }
+  }
+  return words
+}
+
+/**
+ * Draws the scene and a copy of the section's text, soft and swaying. Drawing them small and
+ * stretching the result is a cheap blur, where a CSS filter on the text would cost far more.
+ * The real text fades back in as the room steadies.
+ */
 const createHaze = (party: (frame: Frame) => void) => {
   const tiny = document.createElement('canvas')
+  let words: Word[] = []
+  let last = Infinity
   return (frame: Frame, after: number) => {
     const { ctx, box, w, h } = frame
     const strength = daze(after)
@@ -218,12 +246,27 @@ const createHaze = (party: (frame: Frame) => void) => {
     lens.scale(small, small)
     lens.translate(0, -from)
     party({ ...frame, ctx: lens })
+    const block = tipsyText()
+    if (block) {
+      // Read once per opening, not for every frame
+      if (after < last) words = readWords(block)
+      const { left, top } = block.getBoundingClientRect()
+      for (const { text, font, spacing, color, x, y } of words) {
+        lens.font = font
+        lens.letterSpacing = spacing
+        lens.fillStyle = color
+        lens.fillText(text, left + x, top + y + lens.measureText(text).fontBoundingBoxAscent)
+      }
+      block.style.opacity = (1 - clamp((strength - 0.04) / 0.2)).toFixed(3)
+    }
+    last = after
     // The room leans back and forth in double vision, and the copies slide together as it steadies
     const sway = strength ** 1.6
     const [cx, cy] = [w / 2, (from + to) / 2]
     ctx.imageSmoothingQuality = 'high'
-    for (let i = 0; i < 4; i++) {
-      const turn = after * 4.4 + i * 1.5
+    const copies = strength < 0.12 ? 1 : 3
+    for (let i = 0; i < copies; i++) {
+      const turn = after * 4.4 + i * 2
       ctx.save()
       ctx.globalAlpha = 1 / (i + 1)
       ctx.translate(cx + Math.sin(turn) * 26 * sway, cy + Math.cos(turn * 0.8) * 10 * sway)
@@ -268,7 +311,6 @@ export const createBanquet = (): Power => {
         at(ctx, 0, 0, (1 - spin) * -4, size, () => hat(ctx, t))
       })
     }
-    tipsy(after)
     const flash = clamp((age - CUT + 0.12) / 0.12) * clamp((CUT + 0.4 - age) / 0.4)
     if (flash > 0) at(ctx, cx, cy, tilt, 1, () => paint(ctx, crescent((w + h) * 1.3, 15 * flash, 0), '#fffdf5'))
   }
@@ -364,11 +406,10 @@ export const createBanquet = (): Power => {
   const scene = (frame: Frame) => {
     const after = frame.age - CUT
     if (after > 0 && daze(after) > 0.02) haze(frame, after)
-    else party(frame)
+    else {
+      sober()
+      party(frame)
+    }
   }
-  const rest = () => {
-    const text = document.querySelector<HTMLElement>('[data-tipsy]')
-    if (text?.style.filter) text.style.filter = ''
-  }
-  return { scene, opening, rest, lasts: CUT + DAZE }
+  return { scene, opening, rest: sober, lasts: CUT + DAZE }
 }

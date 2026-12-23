@@ -100,8 +100,8 @@ test('each opening covers its section, then clears completely', async ({ page })
     await expect.poll(() => covered(page), { message: `${id} is covered`, intervals: [30] }).toBeGreaterThan(0.6)
     await expect.poll(() => covered(page), { message: `${id} is clear`, timeout: 10_000 }).toBe(0)
   }
-  // Contact's opening also blurs its text, which must end up sharp
-  await expect(page.locator('[data-tipsy]')).toHaveCSS('filter', 'none')
+  // Contact's opening swaps its text for a blurred copy, and must give the real text back
+  await expect(page.locator('[data-tipsy]')).toHaveCSS('opacity', '1')
 })
 
 test('steps down by itself when the system cannot keep up', async ({ page }) => {
