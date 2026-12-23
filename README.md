@@ -57,6 +57,8 @@ them the site builds and works, and has no blog link.
   Until then a cover hides the section. It is an element of its own, so it scrolls with the page.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
+- `src/components/Header.tsx`: the navigation bar every page shares, with links to the portfolio's sections, the blog, The Forge and
+  The Endless Trial. Below the `lg` width it is a Menu button.
 - `src/features/forge/`: The Forge. `questions.ts` holds the questions and what each answer is worth,
   `scoring.ts` the rules that turn answers into a blade, `results.ts` the result texts, and
   `result.ts` the saved result, which the game reads too.
@@ -64,7 +66,9 @@ them the site builds and works, and has no blog link.
   levels, as data. `sim/` is the fight itself, with no drawing: fixed steps of 1/60 second, driven only by the buttons
   held and seeded random numbers, so a run always replays the same. `view/` draws it with Phaser, from pictures made in
   code (`figure.ts` and `poses.ts` for the fighters, `art.ts` for the rest). Phaser and `view/start.ts` download only
-  when a visitor presses start. `saves.ts` keeps the run and best score in the browser.
+  when a visitor presses start. `moves.ts` blends the fighter's poses into motion, and `TrialScene.ts` adds the camera and
+  effects. Neither can change a fight. `controls.ts` holds the default keys and refuses to give two actions the same one, and
+  `Controls.tsx` lets players change them. `saves.ts` keeps the run, the best score and the keys in the browser.
 - `src/content/techniques.ts`: technique names from the series, per blade.
 - `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
 - `src/components/Screenshots.tsx`: FormFix's screenshots, a row on wide screens and a self-turning carousel on narrow ones.
@@ -124,14 +128,14 @@ own code and stores the score it gets.
 
 - **Rules version:** raise `RULES` in `tape.ts` with any change that affects fights, and deploy the function together with
   the site. A unit test fails as a reminder. Older tapes are then turned away, and scores already on the board stay.
-- **Names** are the usernames from The Forge (see above). Someone who skipped The Forge picks one before posting. The
+- **Names** are the usernames from The Forge (see above). Someone who skipped The Forge picks one before the first run. The
   browser sends the name's key along, and `trial_post` refuses a name that isn't theirs.
 - **One row for each player**, with their best run.
 - **Stored:** name, blade, level, score, date, the run's random seed (not readable by visitors) and the rules version. For the
   limit of 10 posts an hour per visitor and 300 in total, a keyed hash of the day and the IP address. A hash over
   a day old is deleted when the next run is posted.
 - **Access:** visitors can only read. Only the function can write (`supabase/migrations/20261223220000_trial_scores.sql`).
-- **Without Supabase** the leaderboard is hidden. When it can't be reached, the game says so, and the best run
+- **Without Supabase** the page says the leaderboard isn't open yet. When it can't be reached, the game says so, and the best run
   stays in the browser to be posted later.
 
 What it can't stop: a program that plays the game, someone starting a level again by reloading the page, or two people
@@ -177,7 +181,8 @@ The tests refuse to run against anything but a local stack.
 2. Under **Authentication > URL Configuration**, set the Site URL to the site's address and add
    `https://<site>/admin/blog/account` as a redirect URL, for password resets.
 3. Review the migrations, then apply them: `npx supabase link`, then `npx supabase db push`. Deploy the leaderboard's
-   function with `npx supabase functions deploy trial-scores`.
+   function with `npx supabase functions deploy trial-scores`, and again whenever `RULES` in
+   `src/features/game/sim/tape.ts` changes. Until then the function turns new runs away.
 4. **Blog owner setup:** add your user under **Authentication > Users**, then run this in the SQL editor:
 
    ```sql
@@ -216,8 +221,8 @@ every check passes.
 ## Decisions that differ from the specification
 
 - **The game has a dash (Shift)**, which the specification's controls don't list. `W` and the up arrow also jump.
-- **The game has a parry and True Realms**, both added at the owner's request. `S`, `U` or the down arrow parries, and
-  blocks while held. A True Realm card changes one of the blade's techniques for the rest of a run. It is very rare,
+- **The game has a parry and True Realms**, both added at the owner's request. `F` parries, and
+  blocks while held. Players can move any action to another key. A True Realm card changes one of the blade's techniques for the rest of a run. It is very rare,
   except that five held techniques make the next offers include one until the run has one.
 - **The game steps the fight itself** instead of using Phaser's physics, so it can be tested without a browser and
   replayed exactly. Phaser does the drawing.

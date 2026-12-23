@@ -10,12 +10,13 @@ test.beforeEach(async ({ page }) => {
 })
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)
 
-/** Fights a little, then stands still until the run is over. */
-const lose = async (page: Page) => {
+/** Picks a username, fights a little, then stands still until the run is over. */
+const lose = async (page: Page, name: string) => {
   // Without a graphics card a large picture slows the fight down several times over, so it is fought small
   const size = page.viewportSize()!
   await page.setViewportSize({ width: 480, height: 270 })
   await page.goto('/trial')
+  await page.getByLabel('Pick a username').fill(name)
   await page.getByRole('button', { name: /Start with/ }).click()
   await expect(page.getByRole('progressbar', { name: 'Health' })).toBeVisible({ timeout: 20_000 })
   for (const key of ['d', 'j', 'j', 'k', 'a', 'j', ' ', 'j', 'l', 'd', 'j']) await page.keyboard.press(key, { delay: 90 })
@@ -27,15 +28,14 @@ test('a run played in the browser is replayed to the same score, and posted', as
   test.setTimeout(150_000)
   await page.goto('/trial')
   await expect(page.getByText('Nobody has posted a run yet.')).toBeVisible()
-  await lose(page)
-  const score = await page.locator('.trial-totals dd').first().innerText()
-  // Without a visit to The Forge, the name is asked for here
+  // Without a visit to The Forge, the name is asked for before the first run
   const name = 'Quiet_Heron'
   await sql(`insert into private.players (name, key_hash) values ('Late_Fox', '\\x00')`)
   await page.getByLabel('Pick a username').fill('late_fox')
-  await page.getByRole('button', { name: 'Post to the leaderboard' }).click()
+  await page.getByRole('button', { name: /Start with/ }).click()
   await expect(page.getByRole('alert')).toContainText('That username is taken')
-  await page.getByLabel('Pick a username').fill(name)
+  await lose(page, name)
+  const score = await page.locator('.trial-totals dd').first().innerText()
   await page.getByText('What gets stored').click()
   expect(await violations(page)).toEqual([])
   await page.getByRole('button', { name: 'Post to the leaderboard' }).click()
@@ -53,8 +53,7 @@ test('a run played in the browser is replayed to the same score, and posted', as
 test('without a connection the game still works, and the run can be posted later', async ({ page }) => {
   test.setTimeout(150_000)
   await page.route('**/{rest,functions}/v1/**', (route) => route.abort())
-  await lose(page)
-  await page.getByLabel('Pick a username').fill('Quiet_Heron')
+  await lose(page, 'Quiet_Heron')
   await page.getByRole('button', { name: 'Post to the leaderboard' }).click()
   await expect(page.getByText(/can’t be reached right now. If this is your best run/)).toBeVisible()
   await page.getByRole('button', { name: 'Choose another blade' }).click()

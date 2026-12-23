@@ -8,8 +8,9 @@ const address = `${process.env.VITE_SUPABASE_URL}/functions/v1/trial-scores`
 const post = (body: unknown, method = 'POST') => fetch(address, { method, headers: { 'Content-Type': 'application/json' }, ...(method === 'POST' && { body: typeof body === 'string' ? body : JSON.stringify(body) }) })
 const outcome = async (response: Response) => [response.status, await response.json()] as const
 
-const good = playTape('enten', 11)
-const better = playTape('kuregumo', 5, 0.95)
+// Seeds whose runs end well before the longest the function accepts
+const good = playTape('enten', 12)
+const better = playTape('kuregumo', 6)
 
 const heron = { name: 'Quiet_Heron', key: '1'.repeat(32) }
 const fox = { name: 'Late_Fox', key: '2'.repeat(32) }
