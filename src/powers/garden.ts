@@ -1,4 +1,4 @@
-import { shape, at, brushed, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, brushed, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, type Box, type Cover, type Ctx, type Frame, type Power, type Range } from './kit'
 
 /* Magatsumi: black liquid spreads, a field of flowers drinks from it, and pure
    black insects move through it. It opens with Centipede slashing the section apart. */
@@ -127,8 +127,30 @@ const webCorner = (ctx: Ctx, x: number, y: number, size: number, grown: number, 
 const lerpPoint = (x: number, y: number, a: readonly [number, number], b: readonly [number, number]) =>
   [lerp(x, (a[0] + b[0]) / 2, 0.88), lerp(y, (a[1] + b[1]) / 2, 0.88)] as const
 
+/** How many positions the centipede's legs have. */
+const STRIDE = 10
+
+/** One segment of the centipede in every position of its legs. The head comes last. */
+const segmentSprites = () =>
+  Array.from({ length: STRIDE + 1 }, (_, step) =>
+    sprite(84, (ctx) => {
+      const swing = Math.sin((step / STRIDE) * TAU) * 6
+      for (const s of [-1, 1]) {
+        const leg = new Path2D(`M0 ${s * 7} Q${4 + swing} ${s * 15} ${-7 + swing} ${s * 24}`)
+        paint(ctx, leg, undefined, RIM, 3.6)
+        paint(ctx, leg, undefined, INK, 2)
+      }
+      paint(ctx, shape('M-8 -8 C-2 -12 6 -12 9 -7 C12 -2 12 2 9 7 C6 12 -2 12 -8 8z'), INK, RIM, 1.3)
+      if (step < STRIDE) return
+      paint(ctx, shape('M10 -4 C26 -10 34 -24 32 -34 M10 4 C26 10 34 24 32 34'), undefined, RIM, 1.8)
+      ctx.fillStyle = '#e8cf62'
+      ctx.fillRect(4, -6, 3, 3)
+      ctx.fillRect(4, 3, 3, 3)
+    }),
+  )
+
 /** Crawls round and round the frame of the skills grid. */
-const centipede = (ctx: Ctx, frame: Box, t: number, scale: number) => {
+const centipede = (ctx: Ctx, segments: HTMLCanvasElement[], frame: Box, t: number, scale: number, view: Range) => {
   const { x, y, w, h } = frame
   const around = 2 * (w + h)
   const r = 34
@@ -157,21 +179,9 @@ const centipede = (ctx: Ctx, frame: Box, t: number, scale: number) => {
     const d = head - i * 13 * scale
     const [cx, cy] = soft(d)
     const [nx, ny] = soft(d + 4)
-    at(ctx, cx, cy, Math.atan2(ny - cy, nx - cx), scale * (i > count - 5 ? 1 - (i - count + 5) * 0.09 : 1), () => {
-      const swing = Math.sin(t * 13 - i * 0.9) * 6
-      for (const s of [-1, 1]) {
-        const leg = new Path2D(`M0 ${s * 7} Q${4 + swing} ${s * 15} ${-7 + swing} ${s * 24}`)
-        paint(ctx, leg, undefined, RIM, 3.6)
-        paint(ctx, leg, undefined, INK, 2)
-      }
-      paint(ctx, shape('M-8 -8 C-2 -12 6 -12 9 -7 C12 -2 12 2 9 7 C6 12 -2 12 -8 8z'), INK, RIM, 1.3)
-      if (i === 0) {
-        paint(ctx, shape('M10 -4 C26 -10 34 -24 32 -34 M10 4 C26 10 34 24 32 34'), undefined, RIM, 1.8)
-        ctx.fillStyle = '#e8cf62'
-        ctx.fillRect(4, -6, 3, 3)
-        ctx.fillRect(4, 3, 3, 3)
-      }
-    })
+    if (cy < view.top - 40 || cy > view.bottom + 40) continue
+    const step = i ? Math.floor(mod((t * 13 - i * 0.9) / TAU, 1) * STRIDE) : STRIDE
+    stamp(ctx, segments[step]!, cx, cy, 84 * scale * (i > count - 5 ? 1 - (i - count + 5) * 0.09 : 1), Math.atan2(ny - cy, nx - cx))
   }
 }
 
@@ -185,8 +195,10 @@ const slashPath = ({ w, top, bottom }: Cover, k: number) => {
 /** The moment Centipede's last and largest segment lands. Everything breaks from here. */
 const IMPACT = 0.62
 
-const centipedeSlash = (cover: Cover) => {
-  const { ctx, age, w, h } = cover
+const WALL = 700
+
+const centipedeSlash = (cover: Cover, wall: HTMLCanvasElement) => {
+  const { ctx, age, w, h, cx, cy, view } = cover
   const since = age - IMPACT
   const small = clamp(w / 1200, 0.55, 1)
   // The blow holds for a beat, then the halves are blown apart
@@ -198,19 +210,27 @@ const centipedeSlash = (cover: Cover) => {
   }
   if (fall < 0.8) {
     for (const s of [-1, 1]) {
+      if (since <= 0 && s > 0) break
       ctx.save()
       const gap = since > 0 ? 16 * small * ease(since / 0.05) : 0
-      ctx.translate(-s * (gap + fall ** 1.7 * w * 1.9), s * (gap * 0.5 + fall ** 1.9 * h * 1.7))
+      const drop = s * (gap * 0.5 + fall ** 1.9 * h * 1.7)
+      ctx.translate(cx - s * (gap + fall ** 1.7 * w * 1.9), cy + drop)
       ctx.rotate(-s * fall * 0.2)
+      ctx.translate(-cx, -cy)
       const side = new Path2D()
       for (let i = 0; i <= 40; i++) side.lineTo(...slashPath(cover, i / 40))
-      side.lineTo(s > 0 ? -w : w * 2, s > 0 ? h * 2 : -h)
+      // From where the cut leaves the page, round everything above or below it
+      const [far, start, end] = [s > 0 ? 1e4 : -1e4, slashPath(cover, 0)[1], slashPath(cover, 1)[1]]
+      for (const point of [[w * 3, end], [w * 3, far], [-w * 2, far], [-w * 2, start]] as const) side.lineTo(...point)
       side.closePath()
       // Whole until it is cut, so nothing gives the line away
       if (since > 0) ctx.clip(side)
+      // Enough of the wall to fill the window wherever this half has got to
+      const lean = 40 + w * 0.12 * fall
+      const shown = { top: view.top - drop - lean, bottom: view.bottom - drop + lean }
       ctx.fillStyle = '#4b2f86'
-      ctx.fillRect(-w, -h, w * 3, h * 3)
-      brushed(ctx, w, h, 'rgba(176,150,230,.28)')
+      ctx.fillRect(-w, shown.top, w * 3, shown.bottom - shown.top)
+      tileDown(ctx, wall, w, WALL, shown)
       if (since > 0) {
         // Cracks run back from the cut
         const rand = seeded(s + 61)
@@ -252,7 +272,7 @@ const centipedeSlash = (cover: Cover) => {
   if (since > 0 && since < 1.1) {
     // Ink and broken pieces are thrown clear of the cut
     const rand = seeded(97)
-    for (let i = 0; i < 24 + 36 * cover.density; i++) {
+    for (let i = 0; i < 18 + 22 * cover.density; i++) {
       const [x, y] = slashPath(cover, 0.1 + rand() * 0.85)
       const a = (i % 2 ? 2.4 : -0.75) + (rand() - 0.5) * 1.7
       const reach = (60 + rand() ** 2 * 760) * small * ease(since / 0.9)
@@ -292,13 +312,26 @@ export const createGarden = (): Power => {
     ctx.arc(0, 0, 11, 0, TAU)
     ctx.fill()
   })
+  const segments = segmentSprites()
+  // The wall Centipede breaks through, drawn once for each window width
+  const wall = document.createElement('canvas')
+  const paintWall = (w: number) => {
+    if (wall.width === Math.round(w)) return
+    wall.width = Math.round(w)
+    wall.height = WALL
+    const once = wall.getContext('2d')!
+    once.fillStyle = '#4b2f86'
+    once.fillRect(0, 0, w, WALL)
+    brushed(once, w, WALL, 'rgba(176,150,230,.28)', 80)
+  }
+  paintWall(document.documentElement.clientWidth)
   const blooms = [iris, lily, iris, gold, iris, lily]
 
   // The big butterfly: where it is, how fast it goes, and how settled it is on the pointer
   const wings = { x: 0, y: 0, vx: 0, vy: 0, size: 0, rest: 0, beat: 0, lost: true }
   const last = { x: 0, y: 0 }
 
-  const visit = ({ ctx, t, dt, box, grown, still, pointer }: Frame, heart: Box) => {
+  const visit = ({ ctx, t, dt, box, grown, still, view, pointer }: Frame, heart: Box) => {
     const home = [heart.x + heart.w / 2 - box.x, heart.y + heart.h / 2 - box.y] as const
     const [px, py] = [pointer.x - box.x, pointer.y - box.y]
     const called = !still && px > 0 && px < box.w && py > 0 && py < box.h
@@ -326,13 +359,16 @@ export const createGarden = (): Power => {
     wings.beat += dt * lerp(1.5, 13, flying)
     const flap = still ? 1 : 0.24 + 0.76 * Math.abs(Math.cos(wings.beat))
     const hover = still || wings.rest > 0.5 ? 0 : Math.sin(t * 3) * 6
-    at(ctx, box.x + wings.x, box.y + wings.y + hover, clamp(wings.vx / 700, -0.6, 0.6) + Math.sin(t * 0.5) * 0.08, wings.size * ease(grown * 1.3), () => drawButterfly(ctx, flap))
+    const y = box.y + wings.y + hover
+    if (y > view.top - 160 && y < view.bottom + 160) at(ctx, box.x + wings.x, y, clamp(wings.vx / 700, -0.6, 0.6) + Math.sin(t * 0.5) * 0.08, wings.size * ease(grown * 1.3), () => drawButterfly(ctx, flap))
   }
 
   const scene = (frame: Frame) => {
     const { ctx, t, box, floor, grown, density, view, pointer, anchor } = frame
     const scale = clamp(box.w / 1200, 0.6, 1)
+    const inView = (y: number, room: number) => y > view.top - room && y < view.bottom + room
 
+    if (box.y + 400 * scale > view.top) {
     webCorner(ctx, box.w, box.y + 10, 330 * scale, grown, t)
     const drop = box.y + 150 * scale + 46 * Math.sin(t * 0.7)
     ctx.strokeStyle = 'rgba(205,190,235,.6)'
@@ -341,11 +377,12 @@ export const createGarden = (): Power => {
     ctx.lineTo(box.w - 104 * scale, drop)
     ctx.stroke()
     at(ctx, box.w - 104 * scale, drop + 14, Math.sin(t * 1.1) * 0.12, scale, () => spider(ctx, t))
+    }
 
     // Flowers, back row first
     const rand = seeded(88)
     // None of the bed is worth working out while it is below the window
-    const bedded = Math.min(floor(0), floor(box.w)) - 330 * scale < view.bottom
+    const bedded = Math.min(floor(0), floor(box.w)) - 330 * scale < view.bottom && Math.max(floor(0), floor(box.w)) > view.top
     const count = bedded ? Math.round(box.w / 15) : 0
     const stems = new Path2D()
     const heads: [HTMLCanvasElement, number, number, number, number][] = []
@@ -368,19 +405,23 @@ export const createGarden = (): Power => {
     for (const [bloom, x, y, size, turn] of heads) stamp(ctx, bloom, x, y, size, turn, 1, 0.8)
 
     // The black liquid they grow from
+    if (bedded) {
     const pool = new Path2D()
     pool.moveTo(-10, floor(-10) + 8)
     for (let x = -10; x <= box.w + 20; x += 24)
       pool.lineTo(x, floor(x) - (13 + 7 * Math.sin(x * 0.013 + t * 0.9) + 5 * Math.sin(x * 0.031 - t * 1.3)) * grown)
     pool.lineTo(box.w + 20, floor(box.w + 20) + 8)
     paint(ctx, pool, INK, 'rgba(205,190,235,.4)', 1.4)
+    }
 
     // Life drawn out as drifting petals
-    for (let i = 0; i < 26 * density; i++) {
+    for (let i = 0; i < 20 * density; i++) {
       const life = mod(rand() + t * (0.05 + rand() * 0.05), 1)
       const x = rand() * box.w + Math.sin(t * 0.8 + i) * 30
+      const [y, size] = [floor(x) - life * box.h * 0.85, 0.5 + rand() * 0.5]
+      if (!inView(y, 20)) continue
       ctx.globalAlpha = Math.sin(life * Math.PI) * grown
-      at(ctx, x, floor(x) - life * box.h * 0.85, t * 0.8 + i, 0.5 + rand() * 0.5, () =>
+      at(ctx, x, y, t * 0.8 + i, size, () =>
         paint(ctx, shape('M0 10 C-9 2 -8 -8 0 -13 C8 -8 9 2 0 10z'), ['#8d68d6', '#f3f0ea', '#5b3a9e', '#f0cf5a'][i % 4]!),
       )
     }
@@ -389,7 +430,7 @@ export const createGarden = (): Power => {
     const grid = anchor('grid')
     if (grid) {
       const pad = Math.min(34, grid.x - 14)
-      centipede(ctx, { x: grid.x - pad, y: grid.y - 26, w: grid.w + pad * 2, h: grid.h + 44 }, t, scale)
+      centipede(ctx, segments, { x: grid.x - pad, y: grid.y - 26, w: grid.w + pad * 2, h: grid.h + 44 }, t, scale, view)
     }
 
     const heart = anchor('butterfly')
@@ -397,7 +438,7 @@ export const createGarden = (): Power => {
     for (let i = 0; i < 3 * density; i++) {
       const x = box.w * (0.5 + 0.48 * Math.sin(t * (0.13 + i * 0.02) + i * 2.3))
       const y = box.y + box.h * (0.5 + 0.4 * Math.sin(t * (0.21 + i * 0.03) + i * 1.3))
-      at(ctx, x, y, Math.sin(t * 0.8 + i) * 0.6, 0.17 + (i % 3) * 0.05, () => drawButterfly(ctx, 0.2 + 0.8 * Math.abs(Math.cos(t * 6 + i))))
+      if (inView(y, 40)) at(ctx, x, y, Math.sin(t * 0.8 + i) * 0.6, 0.17 + (i % 3) * 0.05, () => drawButterfly(ctx, 0.2 + 0.8 * Math.abs(Math.cos(t * 6 + i))))
     }
 
     // Dragonflies hover, then dart
@@ -410,18 +451,22 @@ export const createGarden = (): Power => {
       const [ax, ay] = spot(Math.floor(hop))
       const [bx, by] = spot(Math.floor(hop) + 1)
       const k = ease((mod(hop, 1) - 0.62) / 0.38)
-      at(ctx, lerp(ax, bx, k), lerp(ay, by, k) + Math.sin(t * 3 + i) * 5, Math.atan2(by - ay, bx - ax), 0.8 * scale, () => dragonfly(ctx, t + i))
+      if (inView(lerp(ay, by, k), 100)) at(ctx, lerp(ax, bx, k), lerp(ay, by, k) + Math.sin(t * 3 + i) * 5, Math.atan2(by - ay, bx - ax), 0.8 * scale, () => dragonfly(ctx, t + i))
     }
 
     // Bees, busy over the flowers
     for (let i = 0; i < 5 * density; i++) {
       const x = box.w * (0.08 + i * 0.14) + Math.sin(t * 2.2 + i * 4) * 40 + Math.sin(t * 7 + i) * 7
       const y = floor(x) - (90 + (i % 3) * 34) * scale + Math.cos(t * 2.9 + i * 2) * 20
-      at(ctx, x, y, Math.cos(t * 2.2 + i * 4) > 0 ? 0 : Math.PI, 0.9, () => {
+      if (inView(y, 30)) at(ctx, x, y, Math.cos(t * 2.2 + i * 4) > 0 ? 0 : Math.PI, 0.9, () => {
         paint(ctx, shape('M0 -5 C-6 -18 -14 -16 -8 -4z M4 -5 C2 -18 -6 -20 -2 -5z'), 'rgba(235,231,223,.55)')
         paint(ctx, shape('M10 0 C8 -7 -8 -8 -13 0 C-8 8 8 7 10 0z'), INK, '#e8cf62', 1.3)
       })
     }
   }
-  return { scene, opening: centipedeSlash, lasts: 2.2 }
+  const opening = (cover: Cover) => {
+    paintWall(cover.w)
+    centipedeSlash(cover, wall)
+  }
+  return { scene, opening, lasts: 2.2, solid: IMPACT, settles: 0.16 }
 }

@@ -18,7 +18,7 @@ const screens = [
 export function Projects() {
   return (
     <section id="projects" data-blade="tobimune" aria-labelledby="projects-title" className="bg-ground">
-      <CutEdge blade="tobimune" after="kuregumo" flip />
+      <CutEdge after="kuregumo" flip />
       <div className="above-powers wrap section-pad">
         <div className="flex items-center justify-between gap-8 max-md:flex-col max-md:items-start">
           <div>

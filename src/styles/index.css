@@ -110,14 +110,14 @@
 }
 
 .name {
-  font-size: clamp(5.25rem, 25vw, 15rem);
+  font-size: clamp(5.25rem, min(25vw, 20svh), 15rem);
   line-height: 0.93;
   letter-spacing: -0.015em;
 }
 
 .portrait {
+  border: 4px solid var(--text);
   background: var(--tint);
-  clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
 }
 
 /* The page-sized frame the powers canvases travel in. It makes no layer of its own,

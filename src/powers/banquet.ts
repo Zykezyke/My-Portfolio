@@ -316,34 +316,35 @@ const createHaze = (party: (frame: Frame) => void) => {
 export const createBanquet = (): Power => {
   const colors = ['#d8412f', '#2f9c94', '#e08a2e', '#8a5bc0', '#d65a86', '#3d78b8']
 
-  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy }: Cover) => {
+  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy, view }: Cover) => {
     const tilt = -0.14
     const after = Math.max(0, age - CUT)
     const spin = ease(age / 0.6)
     const size = (Math.min(w, bottom - top) / 190) * (0.55 + 0.45 * spin)
     const slide = 10 * clamp(after * 12) + Math.max(0, after - 0.12) ** 2 * h * 2.2
     for (const s of [-1, 1]) {
-      if (slide > h * 1.6) break
+      // Whole until it is cut, so nothing gives the line away
+      if (after === 0 && s > 0) break
+      if (slide > Math.max(h * 1.6, view.bottom - view.top)) break
       at(ctx, cx, cy, tilt, 1, () => {
         ctx.translate(s * slide * 0.25, s * slide)
         ctx.rotate(s * after * 0.16)
-        const far = w + h
+        const far = w + h * 2
         ctx.beginPath()
         ctx.rect(-far, s > 0 ? 0 : -far, far * 2, far)
-        // Whole until it is cut, so nothing gives the line away
         if (after > 0) ctx.clip()
         ctx.fillStyle = '#8e231b'
         ctx.fillRect(-far, -far, far * 2, far * 2)
         // Stage-curtain rays behind the hat
         ctx.fillStyle = '#a8301f'
+        ctx.beginPath()
         for (let i = 0; i < 16; i++) {
           const a = (i / 16) * TAU + t * 0.08
-          ctx.beginPath()
           ctx.moveTo(0, 0)
           ctx.lineTo(Math.cos(a) * far * 2, Math.sin(a) * far * 2)
           ctx.lineTo(Math.cos(a + 0.2) * far * 2, Math.sin(a + 0.2) * far * 2)
-          ctx.fill()
         }
+        ctx.fill()
         at(ctx, 0, 0, (1 - spin) * -4, size, () => hat(ctx, t))
       })
     }
@@ -360,6 +361,7 @@ export const createBanquet = (): Power => {
     const rand = seeded(34)
 
     // A string of lanterns
+    if (box.y + 220 > view.top) {
     const rope = (k: number) => [k * box.w, box.y + 36 + Math.sin(k * Math.PI) * 58 * small] as const
     ctx.strokeStyle = 'rgba(235,231,223,.45)'
     ctx.lineWidth = 1.5
@@ -372,8 +374,10 @@ export const createBanquet = (): Power => {
       at(ctx, x, y + 28 * small, 0, small * ease(grown * 2 - i / count), () => lantern(ctx, colors[i % colors.length]!, Math.sin(t * 1.2 + i * 0.9) * 0.17))
     }
 
+    }
+
     // Maple leaves and blossom, falling
-    for (let i = 0; i < 12 * density; i++) {
+    for (let i = 0; i < 10 * density; i++) {
       const y = box.y + mod(rand() * box.h + t * (28 + rand() * 50), box.h)
       const x = mod(rand() * box.w + Math.sin(t * 0.9 + i) * 60, box.w)
       const [spin, size] = [rand() - 0.5, (0.7 + rand() * 0.8) * small]
@@ -387,7 +391,7 @@ export const createBanquet = (): Power => {
     }
 
     const stage = anchor('stage')
-    if (!stage || stage.w === 0) return
+    if (!stage || stage.w === 0 || stage.y - 160 > view.bottom || stage.y + stage.h + 160 < view.top) return
     const cx = stage.x + stage.w / 2
     const cy = stage.y + stage.h / 2
     const size = clamp(stage.w / 800, 0.42, 1.05)
@@ -453,5 +457,5 @@ export const createBanquet = (): Power => {
       party(frame)
     }
   }
-  return { scene, opening, rest: sober, lasts: CUT + DAZE }
+  return { scene, opening, rest: sober, lasts: CUT + DAZE, solid: CUT }
 }

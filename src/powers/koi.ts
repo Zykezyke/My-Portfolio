@@ -276,27 +276,29 @@ export const createPond = (): Power => {
   const frames = [-0.5, -0.2, 0.15, 0.5].map(swimmer)
 
   const opening = (cover: Cover) => {
-    const { ctx, age, w, h, cx, cy, from } = cover
+    const { ctx, age, w, h, cx, cy, view } = cover
     // The dark is a packed shoal. Their outlines surface first, then they swim off and take it with them
     const cell = clamp(w / 11, 90, 140)
-    const rand = seeded(29)
     const [sin, cos] = [Math.sin(CUT), Math.cos(CUT)]
     const black = school[0]
-    const home: Point = black ? [black.head[0], black.head[1] - from] : [cx, cy]
-    const shoal: { x: number; y: number; a: number; k: number; size: number; away: number }[] = []
-    for (let gy = -1; gy * cell < h + cell; gy++)
+    const home: Point = black ? [black.head[0], black.head[1]] : [cx, cy]
+    const shoal: { x: number; y: number; a: number; k: number; size: number; away: number; id: number }[] = []
+    for (let gy = Math.floor(view.top / cell) - 1; gy * cell < view.bottom + cell; gy++) {
+      // Each row keeps its fish as others scroll in and out
+      const rand = seeded(29 + gy * 131)
       for (let gx = -1; gx * cell < w + cell; gx++) {
         const x = (gx + rand() * 0.3) * cell
         const y = (gy + rand() * 0.3) * cell
         const off = (y - cy) * cos - (x - cx) * sin
         // Those beside the cut leave first, each heading away from it
-        const k = clamp((age - PART - (Math.abs(off) / h) * 0.55 - rand() * 0.12) / (1.25 + rand() * 0.3))
+        const k = clamp((age - PART - Math.min(0.6, Math.abs(off) / h) * 0.55 - rand() * 0.12) / (1.25 + rand() * 0.3))
         const a = CUT + (off < 0 ? -1 : 1) * (Math.PI / 2) + (rand() - 0.5) * 2
-        shoal.push({ x, y, a, k, size: cell * (1.3 + rand() * 1.5), away: Math.hypot(x - home[0], y - home[1]) })
+        shoal.push({ x, y, a, k, size: cell * (1.3 + rand() * 1.5), away: Math.hypot(x - home[0], y - home[1]), id: gx * 7 + gy * 13 + 90 })
       }
+    }
     const staying = shoal.reduce((a, b) => (a.away < b.away ? a : b))
-    const fish = shoal.map((one, i) => {
-      const { x, y, a, k, size } = one
+    const fish = shoal.map((one) => {
+      const { x, y, a, k, size, id: i } = one
       const idle = Math.sin(age * 2.4 + i) * 5
       const glide = k * k * (3 - 2 * k)
       if (one === staying && black) {
@@ -305,11 +307,11 @@ export const createPond = (): Power => {
         const long = black.length * (170 / 150)
         const angle = a + turn * ease(k)
         const middle = black.length * 0.44
-        return { x: lerp(x, home[0] - Math.cos(angle) * middle, glide), y: lerp(y, home[1] - Math.sin(angle) * middle, glide), a: angle, k, size: lerp(size, long, glide), fade: clamp((1 - k) * 5) }
+        return { x: lerp(x, home[0] - Math.cos(angle) * middle, glide), y: lerp(y, home[1] - Math.sin(angle) * middle, glide), a: angle, k, size: lerp(size, long, glide), fade: clamp((1 - k) * 5), id: i }
       }
       const swim = k ** 1.8 * (w * 0.5 + h * 0.5) + idle
       const angle = a + Math.sin(k * 6 + i) * 0.25 * k
-      return { x: x + Math.cos(angle) * swim, y: y + Math.sin(angle) * swim, a: angle, k, size, fade: clamp((1 - k) * 2.6) }
+      return { x: x + Math.cos(angle) * swim, y: y + Math.sin(angle) * swim, a: angle, k, size, fade: clamp((1 - k) * 2.6), id: i }
     })
     ctx.fillStyle = INK
     ctx.beginPath()
@@ -322,9 +324,9 @@ export const createPond = (): Power => {
     }
     ctx.fill()
     const surfaced = clamp((age - 0.1) / 0.6) ** 1.5
-    for (const [i, { x, y, a, k, size, fade }] of fish.entries()) {
+    for (const { x, y, a, k, size, fade, id } of fish) {
       if (k >= 1) continue
-      stamp(ctx, frames[Math.floor(age * (3 + 9 * k) + i) % 4]!, x, y, size, a, Math.max(surfaced * 0.4, clamp(k * 10)) * fade)
+      stamp(ctx, frames[Math.floor(age * (3 + 9 * k) + id) % 4]!, x, y, size, a, Math.max(surfaced * 0.4, clamp(k * 10)) * fade)
     }
     // The cut itself
     const across = clamp((age - 0.4) / 0.2)
@@ -344,7 +346,7 @@ export const createPond = (): Power => {
   }
 
   const scene = (frame: Frame) => {
-    const { ctx, t, dt, box, pointer, anchor } = frame
+    const { ctx, t, dt, box, view, pointer, anchor } = frame
     ctx.translate(box.x, box.y)
     bubbles(frame)
     const local = { x: pointer.x - box.x, y: pointer.y - box.y }
@@ -356,7 +358,8 @@ export const createPond = (): Power => {
     }
     for (const koi of school) {
       if (dt > 0) koi.swim({ t, dt, w: box.w, h: box.h, pointer: local }, shade, school)
-      koi.draw(ctx)
+      const y = box.y + koi.head[1]
+      if (y > view.top - koi.length * 1.4 && y < view.bottom + koi.length * 1.4) koi.draw(ctx)
     }
   }
   return { scene, opening, lasts: 2.9 }

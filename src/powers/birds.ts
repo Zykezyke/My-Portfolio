@@ -1,4 +1,4 @@
-import { shape, at, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, clamp, ease, INK, lerp, merge, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Tobimune: crow feathers and crows, the owl's watching eyes, and Suzaku's fire.
    It opens under a mass of black feathers that a spreading fire burns away. */
@@ -190,28 +190,34 @@ export const createBirds = (): Power => {
   const face = sprite(800, (ctx) => owlFace(ctx, 800))
   const pall = document.createElement('canvas')
 
-  /** The screen packed with feathers, drawn once for each window size. */
-  const packFeathers = (w: number, h: number) => {
-    if (pall.width === Math.round(w) && pall.height >= Math.round(h)) return
+  /** A band packed with feathers, drawn once for each window width and repeated down the section. */
+  const BAND = 760
+  const packFeathers = (w: number) => {
+    if (pall.width === Math.round(w)) return
+    const h = BAND
     pall.width = Math.round(w)
-    pall.height = Math.round(h)
+    pall.height = h
     const ctx = pall.getContext('2d')!
     ctx.fillStyle = INK
     ctx.fillRect(0, 0, w, h)
     const rand = seeded(71)
     const count = Math.round((w * h) / 2400)
-    for (let i = 0; i < count; i++) stamp(ctx, feather, rand() * w, rand() * h, 90 + rand() * 110, rand() * TAU, 0.45 + rand() * 0.55, 0.7)
+    for (let i = 0; i < count; i++) {
+      const [x, y, size, turn, alpha] = [rand() * w, rand() * h, 90 + rand() * 110, rand() * TAU, 0.45 + rand() * 0.55]
+      // Those over one edge come in again at the other, so the bands join without a seam
+      for (const lap of y < 100 ? [0, h] : y > h - 100 ? [0, -h] : [0]) stamp(ctx, feather, x, y + lap, size, turn, alpha, 0.7)
+    }
   }
 
   // Ahead of time, so the opening doesn't start with a stutter
-  packFeathers(document.documentElement.clientWidth, window.innerHeight + document.documentElement.clientWidth * 0.04)
+  packFeathers(document.documentElement.clientWidth)
 
-  const opening = ({ ctx, t, age, w, h, top, bottom, density }: Cover) => {
-    packFeathers(w, h)
-    ctx.drawImage(pall, 0, 0)
+  const opening = ({ ctx, t, age, w, top, bottom, view, density }: Cover) => {
+    packFeathers(w)
+    tileDown(ctx, pall, w, BAND, view)
     const rand = seeded(6)
     for (let i = 0; i < 12; i++) {
-      const y = mod(rand() * h + t * (30 + rand() * 60), h + 160) - 80
+      const y = view.top + mod(rand() * 1200 + t * (30 + rand() * 60) - view.top, 1200) - 80
       stamp(ctx, feather, rand() * w, y, 120 + rand() * 90, Math.sin(t + i) * 0.6 + i, 1, 0.7)
     }
     const tall = clamp((bottom - top) * 0.34, 150, 300)
@@ -226,9 +232,10 @@ export const createBirds = (): Power => {
     // Behind the flames nothing of the feathers is left
     ctx.globalCompositeOperation = 'destination-out'
     ctx.beginPath()
-    ctx.moveTo(0, h + 10)
+    const under = Math.max(view.bottom, bottom) + tall
+    ctx.moveTo(0, under)
     for (let x = 0; x <= w + 12; x += 12) ctx.lineTo(x, line(x) + tall * 0.1)
-    ctx.lineTo(w + 12, h + 10)
+    ctx.lineTo(w + 12, under)
     ctx.fill()
     ctx.globalCompositeOperation = 'source-over'
     for (const [layer, color] of FIRE.entries()) {
@@ -239,15 +246,17 @@ export const createBirds = (): Power => {
       for (let x = w + 12; x >= -12; x -= 12) bed.lineTo(x, line(x) + tall * (0.05 + 0.13 * part * Math.abs(Math.sin(x * 0.028 + t * 2.2))))
       paint(ctx, bed, color)
       const spots = seeded(31)
+      const tongues: Path2D[] = []
       for (let i = -1; i * step < w + step; i++) {
         const x = (i + spots()) * step
         const high = tall * (0.4 + 0.75 * spots() ** 1.4) * part
         const wide = step * (0.55 + spots() * 0.5) * (0.35 + 0.65 * part)
-        paint(ctx, tongue(x, line(x) + tall * 0.04, high, wide, t, i, 0.12), color)
+        tongues.push(tongue(x, line(x) + tall * 0.04, high, wide, t, i, 0.12))
       }
+      paint(ctx, merge(tongues), color)
     }
     // Embers ride up ahead of the fire
-    for (let i = 0; i < 16 + 34 * density; i++) {
+    for (let i = 0; i < 12 + 18 * density; i++) {
       const x = rand() * w
       const life = mod(t * (0.5 + rand() * 0.5) + rand(), 1)
       ctx.globalAlpha = (1 - life) * clamp((bottom - line(x)) / 60)
@@ -314,11 +323,11 @@ export const createBirds = (): Power => {
     }
     // Others have caught fire, and are gone before they land
     const lasting = 9
-    for (let i = 0; i < Math.round(4 * screens * density); i++) {
+    for (let i = 0; i < Math.round(3 * screens * density); i++) {
       const life = t / lasting + i * 0.37
       const spot = seeded(Math.floor(life) * 31 + i * 7)
       const k = mod(life, 1)
-      const y = box.y + 60 + ((i + spot()) / (4 * screens * density)) * (box.h - 420) + k * 330
+      const y = box.y + 60 + ((i + spot()) / (3 * screens * density)) * (box.h - 420) + k * 330
       const x = box.w * (0.04 + spot() * 0.92) + Math.sin(t * 0.7 + i) * 40
       if (!inView(y, 200)) continue
       const turn = Math.sin(t * 0.6 + i * 2) * 0.9 + i
@@ -337,7 +346,7 @@ export const createBirds = (): Power => {
         const x = lerp(-160, box.w + 160, lag)
         const lane = [0, -46, 40, -96, 84, -18, 132][i]!
         const y = box.y + box.h * lerp(0.52, 0.1, clamp(lag)) + lane + Math.sin(t * 2 + i) * 10
-        at(ctx, x, y, -0.35, 0.62 + (i % 3) * 0.14, () => crow(ctx, 0.35 + 0.65 * Math.sin(t * 9 + i * 1.7)))
+        if (inView(y, 80)) at(ctx, x, y, -0.35, 0.62 + (i % 3) * 0.14, () => crow(ctx, 0.35 + 0.65 * Math.sin(t * 9 + i * 1.7)))
       }
     }
 
@@ -349,7 +358,7 @@ export const createBirds = (): Power => {
     const path = (k: number) =>
       [lerp(box.w + 420, -520, k), box.y + clamp((sky ?? 0) + h * lerp(0.86, 0.2, k), 190, box.h - 120) + Math.sin(k * 9) * 26] as const
     const scale = clamp(box.w / 1250, 0.5, 1.05)
-    for (let i = 0; i < 36 * density; i++) {
+    for (let i = 0; i < 22 * density; i++) {
       const born = rand() * 0.95
       const life = (lap - born) * 7.5
       if (life < 0 || life > 2.6) continue
@@ -362,7 +371,7 @@ export const createBirds = (): Power => {
       ctx.fill()
     }
     ctx.globalAlpha = 1
-    if (lap < 1 && !still) {
+    if (lap < 1 && !still && inView(path(lap)[1], 420)) {
       const [x, y] = path(lap)
       const [nx, ny] = path(lap + 0.01)
       ctx.save()
@@ -379,5 +388,5 @@ export const createBirds = (): Power => {
       ctx.restore()
     }
   }
-  return { scene, opening, lasts: LASTS }
+  return { scene, opening, lasts: LASTS, solid: 0.12, settles: 0.12 }
 }

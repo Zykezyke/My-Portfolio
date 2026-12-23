@@ -3,7 +3,7 @@ import { createBanquet } from './banquet'
 import { createBirds } from './birds'
 import { createBloom } from './bloom'
 import { createGarden } from './garden'
-import { AWAY, type Box, type Power } from './kit'
+import { AWAY, type Box, type Power, type Range } from './kit'
 import { createPond } from './koi'
 import type { Motion } from './motion'
 import { createStorm } from './storm'
@@ -34,17 +34,40 @@ const SETTLED = 60
 /** Matches the slant of `.cut-edge` in index.css. */
 const SLANT = Math.tan((3.6 * Math.PI) / 180)
 
-const toBox = (el: Element): Box => {
+/** Where an element lies on the page, however far it is scrolled. */
+const onPage = (el: Element): Box => {
   const { left, top, width, height } = el.getBoundingClientRect()
-  return { x: left, y: top, w: width, h: height }
+  return { x: left, y: top + window.scrollY, w: width, h: height }
+}
+
+/** A blade's section with its power, and how far along its visit is. */
+interface Item {
+  el: HTMLElement
+  /** The slanted cut above it, unless it begins flat. */
+  edge: HTMLElement | null
+  blade: Blade
+  power: Power | null
+  /** Seconds since its opening began, and on its own clock. Both stop while it is out of sight. */
+  age: number
+  t: number
+  playing: boolean
+  stage: Range
+}
+
+/** The page's layout, measured only when it changes rather than for every drawing. */
+interface Layout {
+  boxes: { box: Box; anchors: Map<string, Box> }[]
+  /** Where each section begins at x, and lastly where the final one ends. */
+  borders: ((x: number) => number)[]
 }
 
 /**
  * Runs all powers on two canvases: `canvas` behind the content, and `front` over it for the
  * openings that cover a section and then reveal it. Both lie on the page itself, a little
  * taller than the window, and move along with each drawing. The browser scrolls them with the
- * page, so the artwork never slips against the content. Only sections on screen are drawn,
- * and nothing runs while the tab is hidden or motion is off.
+ * page, so the artwork never slips against the content. Only sections on screen are drawn. The
+ * others are paused, and nothing runs while the tab is hidden or motion is off. Each opening
+ * plays once, the first time its section is seen.
  */
 export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void) => {
   const context = canvas.getContext('2d')
@@ -55,7 +78,6 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   let moving = motion !== 'none'
   let w = 0
   let h = 0
-  let t = 0
   let last = 0
   let frame = 0
   let covered = true
@@ -63,15 +85,44 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   let over = 0
   let drawnAt = 0
   const pointer = { ...AWAY }
-  const stage = sections.flatMap(({ id, blade }) => {
+  const stage = sections.flatMap(({ id, blade }): Item[] => {
     const el = document.getElementById(id)
-    return el ? [{ el, edge: el.querySelector<HTMLElement>('.cut-edge'), blade, power: null as Power | null, age: 0, stage: { from: 0, tall: 0, top: 0, bottom: 0 } }] : []
+    return el ? [{ el, edge: el.querySelector('.cut-edge'), blade, power: null, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }] : []
   })
+  const lastEdge = document.querySelector('footer .cut-edge')
+
+  let layout: Layout | null = null
+  const measure = (): Layout => {
+    const boxes = stage.map(({ el }) => ({
+      box: onPage(el),
+      anchors: new Map([...el.querySelectorAll<HTMLElement>('[data-power-anchor]')].map((spot) => [spot.dataset.powerAnchor!, onPage(spot)])),
+    }))
+    // Along a slanted cut, or flat where there is none
+    const border = (edge: Element | null, flat: number) => {
+      if (!edge) return () => flat
+      const { y, h: tall } = onPage(edge)
+      const slope = edge.parentElement?.dataset.flip === 'true' ? SLANT : -SLANT
+      return (x: number) => y + tall / 2 + slope * (x - w / 2)
+    }
+    const end = boxes.at(-1)?.box
+    return { boxes, borders: [...stage.map(({ edge }, i) => border(edge, boxes[i]!.box.y)), border(lastEdge, end ? end.y + end.h : 0)] }
+  }
+
+  /** The part of a section its visitor is looking at, or is about to be while it scrolls in. */
+  const lookingAt = (box: Box): Range => {
+    const slope = w * 0.04
+    const tall = h + slope
+    const from = Math.max(-slope, Math.min(-box.y, box.h + slope - tall))
+    const [first, last] = [Math.max(0, -box.y - from), Math.min(tall, h - box.y - from)]
+    return { top: from + first / 2, bottom: from + (Math.max(last, tall * 0.5) + tall) / 2 }
+  }
 
   const draw = (dt: number) => {
+    const scrolled = window.scrollY
+    const { boxes, borders } = (layout ??= measure())
     const ratio = canvas.width / w
-    drawnAt = window.scrollY
-    canvas.style.transform = front.style.transform = `translateY(${drawnAt - over}px)`
+    if (scrolled !== drawnAt) canvas.style.transform = front.style.transform = `translateY(${scrolled - over}px)`
+    drawnAt = scrolled
     context.setTransform(ratio, 0, 0, ratio, 0, over * ratio)
     context.clearRect(0, -over, w, h + over * 2)
     const thin = front.width / w
@@ -81,78 +132,77 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     const view = { top: -over, bottom: h + over }
     const pointerIn = (ctx: CanvasRenderingContext2D) =>
       pointer.x === AWAY.x ? AWAY : ctx.getTransform().inverse().transformPoint({ x: pointer.x * ratio, y: (pointer.y + over) * ratio })
-    const time = moving ? t : Math.max(t, STILL)
-    // Where a section begins at x: along its slanted cut, or its flat top if it has none
-    const borderOf = (item: (typeof stage)[number]) => {
-      const box = toBox(item.edge ?? item.el)
-      if (!item.edge) return () => box.y
-      const slope = item.edge.parentElement?.dataset.flip === 'true' ? SLANT : -SLANT
-      return (x: number) => box.y + box.h / 2 + slope * (x - w / 2)
-    }
+    const inWindow = (place: Box): Box => ({ ...place, y: place.y - scrolled })
     for (const [i, item] of stage.entries()) {
-      const box = toBox(item.el)
-      if (box.y - w * 0.04 > h + over || box.y + box.h + w * 0.04 < -over) {
-        // Out of sight: the next visit gets the opening again
-        item.age = 0
-        item.power?.rest?.()
+      const box = inWindow(boxes[i]!.box)
+      const top = (x: number) => borders[i]!(x) - scrolled
+      const floor = (x: number) => borders[i + 1]!(x) - scrolled
+      const [high, low] = [Math.min(top(0), top(w)), Math.max(floor(0), floor(w))]
+      if (high > view.bottom || low < view.top) {
+        // Paused. An opening that was cut short in its first half plays again
+        if (item.playing) {
+          item.age = item.age < item.power!.lasts / 2 ? 0 : item.power!.lasts
+          item.playing = false
+          item.power!.rest?.()
+        }
         continue
       }
-      if (item.age === 0) {
-        // Until it plays, the opening is laid out for where the visitor is heading
-        const slope = w * 0.04
-        const tall = h + slope
-        const from = Math.max(-slope, Math.min(-box.y, box.h + slope - tall))
-        const seen = [Math.max(0, -box.y - from), Math.min(tall, h - box.y - from)] as const
-        item.stage = { from, tall, top: seen[0] / 2, bottom: (Math.max(seen[1], tall * 0.5) + tall) / 2 }
-      }
+      item.power ??= makers[item.blade]()
+      const { scene, opening, rest, lasts, solid = 0, settles = 0 } = item.power
+      if (item.age <= settles) item.stage = lookingAt(box)
       // It waits until enough of the section is on screen to see it
       if (box.y < h * 0.55 || box.y + box.h <= h) item.age += dt
       if (!moving) item.age = SETTLED
-      const age = item.age
-      item.power ??= makers[item.blade]()
-      const next = stage[i + 1]
-      const top = borderOf(item)
-      const floor = next ? borderOf(next) : () => box.y + box.h
+      else item.t += dt
+      const { age } = item
+      const time = moving ? item.t : Math.max(item.t, STILL)
       const inSection = (ctx: CanvasRenderingContext2D, paint: () => void) => {
         ctx.save()
-        ctx.beginPath()
-        ctx.moveTo(0, top(0))
-        ctx.lineTo(w, top(w))
-        ctx.lineTo(w, floor(w))
-        ctx.lineTo(0, floor(0))
-        ctx.clip()
+        // A slanted clip is slow, and pointless while neither border is on the canvas
+        if (Math.max(top(0), top(w)) > view.top || Math.min(floor(0), floor(w)) < view.bottom) {
+          ctx.beginPath()
+          ctx.moveTo(0, top(0))
+          ctx.lineTo(w, top(w))
+          ctx.lineTo(w, floor(w))
+          ctx.lineTo(0, floor(0))
+          ctx.clip()
+        }
         paint()
         ctx.restore()
       }
-      const { scene, opening, rest, lasts } = item.power
-      inSection(context, () => scene({
-        ctx: context,
-        t: time,
-        dt,
-        w,
-        h,
-        box,
-        floor,
-        age,
-        still: !moving,
-        density: DENSITY[motion],
-        view,
-        pointerIn,
-        grown: Math.min(1, age / GROW_SECONDS),
-        pointer,
-        anchor: (name) => {
-          const el = item.el.querySelector(`[data-power-anchor="${name}"]`)
-          return el && toBox(el)
-        },
-      }))
+      if (age >= solid)
+        inSection(context, () => scene({
+          ctx: context,
+          t: time,
+          dt,
+          w,
+          h,
+          box,
+          floor,
+          age,
+          still: !moving,
+          density: DENSITY[motion],
+          view,
+          pointerIn,
+          grown: Math.min(1, age / GROW_SECONDS),
+          pointer,
+          anchor: (name) => {
+            const spot = boxes[i]!.anchors.get(name)
+            return spot ? inWindow(spot) : null
+          },
+        }))
       if (age < lasts) {
-        covered = true
-        const { from, tall, top, bottom } = item.stage
+        covered = item.playing = true
+        const { top: from, bottom: to } = item.stage
+        const seen = { top: Math.max(view.top, high) - box.y, bottom: Math.min(view.bottom, low) - box.y }
         inSection(cover, () => {
-          cover.translate(0, box.y + from)
-          opening({ ctx: cover, t: time, age, w, h: tall, top, bottom, cx: w / 2, cy: (top + bottom) / 2, from, density: DENSITY[motion] })
+          cover.translate(0, box.y)
+          opening({ ctx: cover, t: time, age, w, h: h + w * 0.04, top: from, bottom: to, cx: w / 2, cy: (from + to) / 2, view: seen, density: DENSITY[motion] })
         })
-      } else rest?.()
+      } else if (item.playing) {
+        item.playing = false
+        rest?.()
+      }
     }
     // An empty layer the size of the window still costs the browser work
     front.style.display = covered ? '' : 'none'
@@ -184,7 +234,6 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     if (++beat % every && Math.abs(window.scrollY - drawnAt) < over * 0.4) return
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
-    t += dt
     draw(dt)
   }
   const drawOnce = () => {
@@ -214,6 +263,8 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       layer.height = Math.round(tall * sharp)
       layer.style.height = `${tall}px`
     }
+    layout = null
+    drawnAt = NaN
     if (!moving) drawOnce()
   }
   // A still picture scrolls with the page, and is only drawn again near its edge
@@ -226,11 +277,13 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     pointer.y = event.clientY
   }
   const leave = () => Object.assign(pointer, AWAY)
-  // Text can move after the still picture is drawn, when fonts or images arrive
+  // Text moves when fonts or images arrive
   const settle = new ResizeObserver(() => {
+    layout = null
     if (!moving) drawOnce()
   })
   settle.observe(document.body)
+  stage.forEach(({ el }) => settle.observe(el))
 
   resize()
   play()
