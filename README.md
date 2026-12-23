@@ -1,2 +1,70 @@
 # My-Portfolio
- Portfolio Website showcase
+
+Personal website of Zyke R. Victoria. The full specification is in
+[PROJECT_INSTRUCTIONS.md](PROJECT_INSTRUCTIONS.md).
+
+## Status
+
+| Step | Scope | State |
+|---|---|---|
+| 1 | Portfolio: intro, about, projects, skills, experience, contact | Built |
+| 2 | The Forge (blade questionnaire) | Not started |
+| 3 | The Endless Trial (game), Supabase, leaderboard | Not started |
+| 4 | Private blog, final security and performance pass | Not started |
+
+## Stack
+
+React, TypeScript, Vite, Tailwind CSS, Vitest, React Testing Library, Playwright,
+ESLint, GitHub Actions. Cloudflare Pages is the planned host.
+
+## Local setup
+
+Needs Node.js 22.22.2 or newer.
+
+```sh
+npm ci
+npm run dev        # development server
+npm run lint
+npm run typecheck
+npm test           # unit and component tests
+npm run build      # production build in dist/
+npm run e2e        # browser tests; run the build first
+```
+
+The first browser test run on a new machine needs `npx playwright install chromium`.
+No environment variables are needed yet.
+
+## Where things are
+
+- `src/content/`: all text and facts shown on the site. Edit these files to change wording.
+- `src/sections/`: one component per section.
+- `src/components/motifs.tsx`: the original line artwork for each section.
+- `src/styles/blades.css`: neutral colors and one accent palette per blade.
+- `src/styles/motion.css`: all animation, applied only when the visitor allows motion.
+- `public/_headers`: security headers. `npm run preview` serves them too, so the browser
+  tests run under the real Content-Security-Policy.
+
+## CI/CD
+
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `main`: lint, type check,
+unit tests, build, then browser tests on desktop and mobile sizes.
+
+The deploy job is skipped until it is configured:
+
+1. Create a Cloudflare Pages project with production branch `main`.
+2. Create a Cloudflare API token with only the **Cloudflare Pages: Edit** permission.
+3. In the GitHub repository settings, add the secrets `CLOUDFLARE_API_TOKEN` and
+   `CLOUDFLARE_ACCOUNT_ID`, and the variable `CLOUDFLARE_PROJECT_NAME`.
+
+After that, pull requests get a preview deployment, and `main` deploys to production once
+every check passes.
+
+## Decisions that differ from the specification
+
+- **Supabase comes with the leaderboard**, not before The Forge, because nothing earlier needs it.
+- **The opening slash has no skip button.** It plays over content that is already visible and
+  usable, and lasts about 1.6 seconds, so there is nothing to wait for.
+- **The CI/CD showcase section is not built yet.** It must describe a real deployment and link
+  to a public repository, and neither exists yet.
+- **The project documentation links are left out** until the owner confirms they hold no
+  personal information about other people.

@@ -1,0 +1,141 @@
+@import 'tailwindcss';
+@import './blades.css';
+@import './motion.css';
+
+@theme inline {
+  --color-*: initial;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-divider: var(--divider);
+  --color-control: var(--control-border);
+  --color-text: var(--text);
+  --color-muted: var(--text-muted);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-tint: var(--tint);
+
+  --font-sans: 'Sofia Sans Variable', system-ui, sans-serif;
+  --font-display: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
+  --font-mono: 'Spline Sans Mono Variable', ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    background: var(--canvas);
+    color: var(--text);
+    color-scheme: dark;
+    scroll-padding-top: 5rem;
+  }
+  body {
+    @apply font-sans text-lg leading-relaxed;
+    overflow-x: clip;
+  }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 4px;
+    border-radius: 2px;
+  }
+  h2,
+  h3 {
+    @apply font-display font-extrabold;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: clamp(3.5rem, 2.5rem + 4vw, 6rem);
+    line-height: 0.9;
+  }
+}
+
+@utility wrap {
+  width: min(100% - 2.5rem, 72rem);
+  margin-inline: auto;
+}
+
+@utility section-pad {
+  padding-block: clamp(5rem, 3rem + 8vw, 9rem);
+}
+
+@utility text-link {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+  transition: color 150ms;
+  &:hover {
+    color: var(--accent);
+  }
+}
+
+@utility button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding-inline: 1.5rem;
+  border-radius: 4px;
+  border: 1px solid var(--control-border);
+  font-weight: 650;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    translate 150ms;
+  &:hover {
+    border-color: var(--accent);
+    background: var(--tint);
+  }
+  &:active {
+    translate: 0 1px;
+  }
+}
+
+@utility button-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--canvas);
+  &:hover {
+    background: color-mix(in srgb, var(--accent) 88%, var(--text));
+  }
+}
+
+/* The name is drawn twice and split along one line; the slash follows that line. */
+.cut-name {
+  position: relative;
+  display: grid;
+  width: max-content;
+  max-width: 100%;
+  font-size: clamp(5.5rem, 26vw, 15rem);
+  line-height: 0.93;
+  letter-spacing: -0.015em;
+}
+.cut-half {
+  grid-area: 1 / 1;
+  padding: 0.06em 0.04em 0.06em 0;
+}
+.cut-top {
+  clip-path: polygon(-10% -10%, 110% -10%, 110% 35.6%, -10% 64.4%);
+  translate: 0.045em -0.011em;
+}
+.cut-bottom {
+  clip-path: polygon(-10% 64.4%, 110% 35.6%, 110% 110%, -10% 110%);
+}
+.cut-slash {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.portrait {
+  background: var(--tint);
+  clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+}
+
+/* Feather edge between projects */
+.feather {
+  display: block;
+  width: 100%;
+  height: 2.5rem;
+  color: var(--accent-2);
+}

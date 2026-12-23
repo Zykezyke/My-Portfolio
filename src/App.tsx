@@ -1,0 +1,32 @@
+import { Header } from './components/Header'
+import { useActiveSection } from './hooks/useActiveSection'
+import { About } from './sections/About'
+import { Contact, Footer } from './sections/Contact'
+import { Experience } from './sections/Experience'
+import { Intro } from './sections/Intro'
+import { Projects } from './sections/Projects'
+import { Skills } from './sections/Skills'
+
+export function App() {
+  const active = useActiveSection()
+  return (
+    <>
+      <a
+        href="#main"
+        className="button button-primary fixed top-2 left-2 z-30 not-focus:sr-only"
+      >
+        Skip to content
+      </a>
+      <Header activeId={active.id} />
+      <main id="main" tabIndex={-1} className="outline-none">
+        <Intro />
+        <About />
+        <Projects />
+        <Skills />
+        <Experience />
+        <Contact />
+      </main>
+      <Footer />
+    </>
+  )
+}
