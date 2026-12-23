@@ -148,7 +148,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
         continue
       }
       item.power ??= makers[item.blade]()
-      const { scene, opening, rest, lasts, solid = 0, settles = 0 } = item.power
+      const { scene, opening, rest, solid = 0, settles = 0 } = item.power
       if (item.age <= settles) item.stage = lookingAt(box)
       // It waits until enough of the section is on screen to see it
       if (box.y < h * 0.55 || box.y + box.h <= h) item.age += dt
@@ -191,13 +191,13 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
             return spot ? inWindow(spot) : null
           },
         }))
-      if (age < lasts) {
+      if (age < item.power.lasts) {
         covered = item.playing = true
         const { top: from, bottom: to } = item.stage
         const seen = { top: Math.max(view.top, high) - box.y, bottom: Math.min(view.bottom, low) - box.y }
         inSection(cover, () => {
           cover.translate(0, box.y)
-          opening({ ctx: cover, t: time, age, w, h: h + w * 0.04, top: from, bottom: to, cx: w / 2, cy: (from + to) / 2, view: seen, density: DENSITY[motion] })
+          opening({ ctx: cover, t: time, age, w, h: h + w * 0.04, top: from, bottom: to, cx: w / 2, cy: (from + to) / 2, start: (x) => top(x) - box.y, end: (x) => floor(x) - box.y, view: seen, density: DENSITY[motion] })
         })
       } else if (item.playing) {
         item.playing = false

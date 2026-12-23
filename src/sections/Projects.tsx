@@ -3,7 +3,8 @@ import feedback from '../assets/formfix/feedback.webp'
 import journal from '../assets/formfix/journal.webp'
 import planner from '../assets/formfix/planner.webp'
 import timer from '../assets/formfix/timer.webp'
-import { CutEdge, InspiredBy } from '../components/SectionParts'
+import { Screenshots } from '../components/Screenshots'
+import { CutEdge } from '../components/SectionParts'
 import { Feather } from '../components/motifs'
 import { formfix, otherProjects } from '../content/profile'
 
@@ -23,7 +24,6 @@ export function Projects() {
         <div className="flex items-center justify-between gap-8 max-md:flex-col max-md:items-start">
           <div>
             <h2 id="projects-title">Projects</h2>
-            <InspiredBy blade="tobimune" className="mt-3" />
           </div>
           <div data-power-anchor="owl" className="h-56 w-[30rem] shrink max-md:h-36 max-md:w-full" />
         </div>
@@ -58,20 +58,7 @@ export function Projects() {
             </div>
           </div>
 
-          <ul
-            aria-label="FormFix screenshots"
-            tabIndex={0}
-            className="mt-14 flex snap-x lg:pb-14 gap-6 overflow-x-auto max-lg:pb-4 max-lg:-mx-5 max-lg:px-5 lg:grid lg:grid-cols-5"
-          >
-            {screens.map(({ src, alt, caption }) => (
-              <li key={caption} className="w-52 shrink-0 snap-center lg:w-auto lg:even:translate-y-10">
-                <figure>
-                  <img src={src} alt={alt} width={480} height={932} loading="lazy" className="w-full rounded-2xl border border-divider" />
-                  <figcaption className="mt-3 text-base text-muted">{caption}</figcaption>
-                </figure>
-              </li>
-            ))}
-          </ul>
+          <Screenshots label="FormFix screenshots" screens={screens} />
         </article>
 
         {otherProjects.map((project) => (

@@ -39,7 +39,8 @@ interface SwordProps {
 
 export function Sword({ blade, length: end = 1500, frame = end + 10, className = '' }: SwordProps) {
   const id = useId()
-  const steel = `M470 -19 H${end - 90} C${end - 40} -17 ${end - 12} -8 ${end} 4 C${end - 40} 14 ${end - 80} 19 ${end - 110} 20 H470z`
+  // A katana's point: the spine runs on to the tip, and the edge curves up to meet it
+  const steel = `M470 -19 H${end - 14} L${end} -17 C${end - 14} 2 ${end - 42} 18 ${end - 88} 20 H470z`
   // The temper line: slow waves running down the edge
   const waves = steps(560, end - 260, 130)
     .map((x, i) => `Q${x + 65} ${i % 2 ? 3 : 10} ${x + 130} 7`)
@@ -55,8 +56,10 @@ export function Sword({ blade, length: end = 1500, frame = end + 10, className =
         </clipPath>
       </defs>
       <path d={steel} fill="var(--steel)" stroke="var(--canvas)" strokeWidth="3" />
-      <path d={`M470 7 H560 ${waves} L${end} 4 V24 H470z`} fill="var(--steel-light)" clipPath={`url(#${id}blade)`} />
-      <path d={`M470 -11 H${end - 90}`} stroke="var(--steel-light)" strokeWidth="1.5" opacity=".7" />
+      <path d={`M470 7 H560 ${waves} L${end - 92} 8 C${end - 56} 8 ${end - 30} -2 ${end - 10} -16 L${end} -17 V24 H470z`} fill="var(--steel-light)" clipPath={`url(#${id}blade)`} />
+      <path d={`M470 -11 H${end - 88} L${end - 12} -17 M${end - 88} -18 V19`} fill="none" stroke="var(--steel-light)" strokeWidth="1.5" opacity=".7" />
+      {/* The tang, so nothing shows through between grip, guard and blade */}
+      <path d="M398 -20 H480 V20 H398z" fill="var(--metal-dark)" />
       <path d="M432 -22 H484 V23 H432z" fill="var(--metal)" stroke="var(--metal-dark)" strokeWidth="3" />
       <g transform="translate(436 0) scale(.72 1.14)" className="guard-edge">
         {guards[blade]}
