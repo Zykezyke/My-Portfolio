@@ -19,6 +19,26 @@ const start = async (page: Page, name: RegExp) => {
   await expect(page.getByRole('progressbar', { name: 'Health' })).toBeVisible({ timeout: 20_000 })
 }
 
+// Someone who has already picked a username
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => {
+    if (!localStorage.getItem('player')) localStorage.setItem('player', JSON.stringify({ v: 1, name: 'Tester', key: 'a'.repeat(32), claimed: true }))
+  }),
+)
+
+test('every page leads to every other, on any screen', async ({ page, isMobile }) => {
+  const go = async (link: string, address: RegExp) => {
+    if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
+    await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: link }).click()
+    await expect(page).toHaveURL(address)
+  }
+  await page.goto('/')
+  for (const [link, address] of [['Blog', /\/blog$/], ['The Forge', /\/forge$/], ['The Endless Trial', /\/trial$/], ['Portfolio', /:\d+\/$/]] as const) {
+    await go(link, address)
+    if (link !== 'Portfolio') await expect(page.locator('nav[aria-label=Site] [aria-current=page]')).toHaveText(link)
+  }
+})
+
 test('the portfolio never downloads the game', async ({ page }) => {
   const scripts: string[] = []
   page.on('request', (request) => request.resourceType() === 'script' && scripts.push(request.url()))

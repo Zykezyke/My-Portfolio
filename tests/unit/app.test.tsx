@@ -7,9 +7,10 @@ import { sections } from '../../src/content/sections'
 it('has every section in order, and a nav link for each one after the intro, then The Forge and the game', () => {
   const { container } = render(<App />)
   expect([...container.querySelectorAll('main > section')].map((s) => s.id)).toEqual(sections.map((s) => s.id))
-  const nav = screen.getByRole('navigation', { name: 'Sections' })
+  const nav = screen.getByRole('navigation', { name: 'Site' })
   expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
     ...sections.slice(1).map((s) => `#${s.id}`),
+    '/blog',
     '/forge',
     '/trial',
   ])

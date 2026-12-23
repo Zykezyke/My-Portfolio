@@ -32,12 +32,12 @@ export function Result({ result, onAgain }: { result: ForgeResult; onAgain: () =
         In The Endless Trial, your {bladeNames[blade]} starts every run with {giftText(blade)}.
       </p>
       <div className="mt-8 flex flex-wrap gap-4">
-        <button type="button" className="button button-primary" onClick={onAgain}>
+        <a className="button button-primary" href={`/trial?blade=${blade}`}>
+          Play The Endless Trial with {bladeNames[blade]}
+        </a>
+        <button type="button" className="button bg-ground" onClick={onAgain}>
           Forge another
         </button>
-        <a className="button bg-ground" href={`/trial?blade=${blade}`}>
-          Fight with {bladeNames[blade]}
-        </a>
         <a className="button bg-ground" href="/">
           Go to the portfolio
         </a>

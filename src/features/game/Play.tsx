@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useControls } from './controls'
+import { useControls, type Keys } from './controls'
 import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
 import type { Kit } from './rules/blades'
 import { kitWith } from './rules/realms'
@@ -36,7 +36,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   const kit = kitWith(run.blade, run.realms)
 
   const pause = useCallback(() => setOver((now) => (now.name === 'none' ? { name: 'paused' } : now)), [])
-  const { held, touch } = useControls(playing, pause)
+  const { held, touch } = useControls(settings.keys, playing, pause)
 
   // What the running game calls. Kept current without restarting it
   const calls = useRef({ held, onStruggle, onWon: () => {}, onOver: () => {} })
@@ -179,7 +179,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
           </>
         )}
       </div>
-      <Buttons kit={kit} hud={hud} touch={touch} />
+      <Buttons kit={kit} hud={hud} keys={settings.keys} touch={touch} />
 
       {over.name === 'paused' && <Pause run={run} settings={settings} onResume={() => setOver({ name: 'none' })} onQuit={onLeave} />}
       {over.name === 'cards' &&
@@ -198,7 +198,7 @@ export const newSeed = () => crypto.getRandomValues(new Int32Array(1))[0]!
 type Touch = (button: number, down: boolean) => void
 
 /** The techniques with their cooldowns, which are also the buttons on touch screens. */
-function Buttons({ kit, hud, touch }: { kit: Kit; hud: Hud | null; touch: Touch }) {
+function Buttons({ kit, hud, keys, touch }: { kit: Kit; hud: Hud | null; keys: Keys; touch: Touch }) {
   const hold = (button: number) => ({
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -239,13 +239,13 @@ function Buttons({ kit, hud, touch }: { kit: Kit; hud: Hud | null; touch: Touch 
       </div>
       <ul className="trial-skills">
         {kit.abilities.map((ability, i) => {
-          const [key, button] = ([['K', PRIMARY], ['L', SECONDARY], ['I', SPECIAL]] as const)[i]!
+          const [key, button] = ([[keys.primary, PRIMARY], [keys.secondary, SECONDARY], [keys.special, SPECIAL]] as const)[i]!
           const ready = left[i]! <= 0
           return (
             <li key={ability.name}>
               <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} data-realm={ability.realm} {...hold(button)}>
                 <progress aria-hidden="true" value={1 - left[i]!} max={1} />
-                <kbd>{key}</kbd>
+                <kbd>{key.label}</kbd>
                 <span>{ability.name}</span>
                 {ability.realm && <span className="sr-only">, True Realm</span>}
                 <span className="sr-only">{ready ? ' ready' : ' not ready'}</span>

@@ -86,6 +86,9 @@ function Gate() {
           <a href="/blog" className="text-link py-3 text-base sm:ml-auto">
             See the blog
           </a>
+          <a href="/" className="text-link py-3 text-base">
+            Portfolio
+          </a>
         </div>
       </header>
       <main id="main" tabIndex={-1} className="wrap py-10 pb-24 outline-none">

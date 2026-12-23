@@ -1,18 +1,22 @@
 import { useEffect, useState } from 'react'
+import { Header } from '../../components/Header'
+import { NameForm } from '../../components/NameForm'
 import { Sword } from '../../components/blades/Sword'
 import { bladeNames, type Blade } from '../../content/sections'
+import { usePlayer } from '../../hooks/usePlayer'
 import { loadChoice, pickMotion, readSpecs, saveChoice, stepDown } from '../../powers/motion'
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/trial.css'
 import { loadForgeResult } from '../forge/result'
 import { Leaderboard, PostScore } from './Board'
 import { boardEnabled } from './scores'
-import { Controls, SettingsRow, type Settings } from './Panels'
+import { SettingsRow, type Settings } from './Panels'
+import { Controls } from './Controls'
 import { newSeed, Play } from './Play'
 import { Preview } from './Preview'
 import { giftText } from './rules/forged'
 import { kits } from './rules/blades'
-import { loadBest, loadBestTape, loadMuted, loadRun, saveMuted } from './saves'
+import { loadBest, loadBestTape, loadKeys, loadMuted, loadRun, saveKeys, saveMuted } from './saves'
 import type { Run } from './sim/types'
 import { startRun } from './sim/world'
 
@@ -30,6 +34,7 @@ export default function TrialPage() {
   const [choice, setChoice] = useState(loadChoice)
   const [fitting, setFitting] = useState(() => pickMotion(readSpecs()))
   const [muted, setMuted] = useState(loadMuted)
+  const [keys, setKeys] = useState(loadKeys)
   const motion = choice === 'auto' ? fitting : choice
 
   useEffect(() => {
@@ -54,6 +59,11 @@ export default function TrialPage() {
       setMuted(next)
       saveMuted(next)
     },
+    keys,
+    onKeys: (next) => {
+      setKeys(next)
+      saveKeys(next)
+    },
   }
 
   if (run) return <Play first={run} motion={motion} settings={settings} onStruggle={() => setFitting(stepDown)} onLeave={() => setRun(null)} />
@@ -75,25 +85,19 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
   const [posts, setPosts] = useState(0)
   const [forged] = useState(() => loadForgeResult()?.blade)
   const kit = kits[blade]
+  const { player, lost, claim } = usePlayer()
+  const start = () => onStart(startRun(blade, newSeed(), blade === forged))
+  const resume = saved && (
+    <button type="button" className="button bg-ground" onClick={() => onStart(saved)}>
+      Continue: level {saved.level}, {bladeNames[saved.blade]}
+    </button>
+  )
   return (
     <>
       <a href="#main" className="button button-primary fixed top-2 left-2 z-30 not-focus:sr-only">
         Skip to content
       </a>
-      <header className="fixed inset-x-0 top-0 z-20 border-b border-divider bg-canvas">
-        <div className="wrap flex h-16 items-center justify-between gap-4">
-          <a href="/" className="font-display text-2xl font-extrabold">
-            Zyke R. Victoria
-          </a>
-          <nav aria-label="Site" className="flex gap-6">
-            {[['/', 'Portfolio'], ['/forge', 'The Forge']].map(([href, label]) => (
-              <a key={href} href={href} className="flex h-16 items-center text-base text-muted transition-colors duration-150 hover:text-text">
-                {label}
-              </a>
-            ))}
-          </nav>
-        </div>
-      </header>
+      <Header page="/trial" />
       <main id="main" tabIndex={-1} className="overflow-x-clip pt-16 outline-none" data-blade={blade}>
         <section className="trial-hero" aria-labelledby="page-title">
           <Preview blade={blade} motion={motion} />
@@ -111,30 +115,37 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
                   <input type="radio" name="blade" value={id} checked={id === blade} onChange={() => onBlade(id)} />
                   <span className="trial-rack-name">{bladeNames[id]}</span>
                   <Sword blade={id} length={id === 'koyoi' ? 1150 : 1500} frame={1520} className="trial-rack-sword" />
-                  <span className="trial-rack-note">{id === forged ? 'Forged by you' : kits[id].style}</span>
+                  <span className="trial-rack-note">{id === forged ? 'Forged by you: boosted' : kits[id].style}</span>
                 </label>
               ))}
             </fieldset>
             <div className="trial-start">
-              <button type="button" className="button button-primary" onClick={() => onStart(startRun(blade, newSeed(), blade === forged))}>
-                Start with {bladeNames[blade]}
-              </button>
-              {saved && (
-                <button type="button" className="button bg-ground" onClick={() => onStart(saved)}>
-                  Continue: level {saved.level}, {bladeNames[saved.blade]}
-                </button>
+              {player ? (
+                <>
+                  <button type="button" className="button button-primary" onClick={start}>
+                    Start with {bladeNames[blade]}
+                  </button>
+                  {resume}
+                  <p className="trial-who">
+                    Playing as <strong>{player.name}</strong>. <a className="text-link" href="#leaderboard">See the leaderboard</a>
+                  </p>
+                </>
+              ) : (
+                <NameForm claim={claim} onNamed={start} action={`Start with ${bladeNames[blade]}`} lost={lost}>
+                  {resume}
+                </NameForm>
               )}
             </div>
             {blade === forged && (
               <p className="trial-gift">
-                <strong>You forged this blade.</strong> It starts every run with {giftText(blade)}.
+                <strong>Your forged blade is boosted.</strong> It starts every run with {giftText(blade)}.
               </p>
             )}
             <dl className="trial-kit">
               {kit.abilities.map((ability, i) => (
                 <div key={ability.name}>
                   <dt>
-                    <kbd>{'KLI'[i]}</kbd> {ability.name}
+                    <kbd>{settings.keys[(['primary', 'secondary', 'special'] as const)[i]!].label}</kbd> {ability.name}
                     {ability.original && <span className="trial-original">Original to this game</span>}
                   </dt>
                   <dd>{ability.does}</dd>
@@ -143,16 +154,19 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
             </dl>
           </div>
         </section>
+        <Leaderboard version={posts} best={best}>
+          {boardEnabled && best && unposted && <PostScore tape={unposted} onPosted={() => setPosts((n) => n + 1)} />}
+        </Leaderboard>
         <section aria-label="How to play" className="wrap grid gap-x-16 gap-y-10 py-16 md:grid-cols-2">
           <div>
             <h2 className="trial-heading">Controls</h2>
-            <Controls />
+            <Controls keys={settings.keys} onKeys={settings.onKeys} />
             <p className="mt-4 text-muted">On a touch screen, buttons appear under or over the fight.</p>
           </div>
           <div>
             <h2 className="trial-heading">Good to know</h2>
             <ul className="mt-4 grid max-w-[52ch] list-disc gap-3 pl-5">
-              <li>A pale mark over an enemy means it is about to attack. Dash through it, jump, or parry.</li>
+              <li>A pale mark over an enemy means it is about to attack. Dash through it, jump, or parry with {settings.keys.parry.label}.</li>
               <li>Parry just as an attack lands and it does nothing: attackers are stunned and arrows fly back. Too early, and you only block part of it.</li>
               <li>After each level you take one card. Stats stack for as long as you last. You can hold five techniques.</li>
               <li>A True Realm card is very rare, and turns one of your blade’s techniques into something else. Hold five techniques, and the next cards are sure to have one.</li>
@@ -162,18 +176,11 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
               <li>Technique names come from Kagurabachi, but what they do here is this game’s own version. The enemies, bosses and cards are original.</li>
               <li>{boardEnabled ? 'Your run and best score stay in this browser, unless you post one.' : 'Your run and best score stay in this browser.'}</li>
             </ul>
-            {best && (
-              <p className="mt-5">
-                Your best: <strong>{best.score.toLocaleString('en')}</strong> points, level {best.level}, with {bladeNames[best.blade]}.
-              </p>
-            )}
-            {boardEnabled && best && unposted && <PostScore tape={unposted} onPosted={() => setPosts((n) => n + 1)} />}
             <div className="mt-6">
               <SettingsRow {...settings} />
             </div>
           </div>
         </section>
-        {boardEnabled && <Leaderboard version={posts} />}
       </main>
       <footer>
         <Disclaimer />

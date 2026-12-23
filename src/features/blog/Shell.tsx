@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
-import { Link, useLocation, useNavigationType } from 'react-router'
+import { useLocation, useNavigationType } from 'react-router'
+import { Header } from '../../components/Header'
 import { Disclaimer } from '../../sections/Contact'
 
 export function usePageTitle(title: string | undefined) {
@@ -25,25 +26,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <a href="#main" className="button button-primary fixed top-2 left-2 z-30 not-focus:sr-only">
         Skip to content
       </a>
-      <header className="fixed inset-x-0 top-0 z-20 border-b border-divider bg-canvas">
-        <div className="wrap flex h-16 items-center justify-between gap-4">
-          <a href="/" className="font-display text-2xl font-extrabold">
-            Zyke R. Victoria
-          </a>
-          <nav aria-label="Site" className="flex gap-6 text-base sm:gap-8">
-            <a href="/" className="flex h-16 items-center text-muted transition-colors duration-150 hover:text-text">
-              Portfolio
-            </a>
-            <Link
-              to="/blog"
-              aria-current={pathname === '/blog' ? 'page' : 'true'}
-              className="flex h-16 items-center border-b-3 border-accent pt-[3px] text-text"
-            >
-              Blog
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <Header page="/blog" />
       <main id="main" tabIndex={-1} className="overflow-x-clip outline-none">
         {children}
       </main>

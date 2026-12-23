@@ -1,29 +1,67 @@
 import { useEffect, useRef } from 'react'
 import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL } from './sim/types'
 
-/** By position on the keyboard, so other layouts work too. */
-const keys: Record<string, number> = {
-  KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT,
-  Space: JUMP, KeyW: JUMP, ArrowUp: JUMP,
-  KeyJ: SLASH, KeyK: PRIMARY, KeyL: SECONDARY, KeyI: SPECIAL,
-  KeyS: PARRY, ArrowDown: PARRY, KeyU: PARRY,
-  ShiftLeft: DASH, ShiftRight: DASH,
+/** Everything a key can be set to, in the order it is listed. */
+export const actions = {
+  left: { name: 'Move left', button: LEFT },
+  right: { name: 'Move right', button: RIGHT },
+  jump: { name: 'Jump', does: 'Hold to go higher', button: JUMP },
+  slash: { name: 'Slash', does: 'Three in a row make a combo', button: SLASH },
+  parry: { name: 'Parry', does: 'Press just as an attack lands. Hold to block', button: PARRY },
+  dash: { name: 'Dash', does: 'Nothing can hit you while you dash', button: DASH },
+  primary: { name: 'First technique', button: PRIMARY },
+  secondary: { name: 'Second technique', button: SECONDARY },
+  special: { name: 'Special', does: 'Once the gauge is full', button: SPECIAL },
+} as const satisfies Record<string, { name: string; does?: string; button: number }>
+export type Action = keyof typeof actions
+export const actionIds = Object.keys(actions) as Action[]
+
+/** A key by its position on the keyboard, so other layouts work too, and what is printed on it. */
+export interface Key {
+  code: string
+  label: string
+}
+export type Keys = Record<Action, Key>
+
+export const defaultKeys: Keys = {
+  left: { code: 'KeyA', label: 'A' },
+  right: { code: 'KeyD', label: 'D' },
+  jump: { code: 'Space', label: 'Space' },
+  slash: { code: 'KeyJ', label: 'J' },
+  parry: { code: 'KeyF', label: 'F' },
+  dash: { code: 'Shift', label: 'Shift' },
+  primary: { code: 'KeyK', label: 'K' },
+  secondary: { code: 'KeyL', label: 'L' },
+  special: { code: 'KeyI', label: 'I' },
 }
 
-export const controlList = [
-  ['A D or arrow keys', 'Move'],
-  ['Space', 'Jump (hold to go higher)'],
-  ['J', 'Slash. Three in a row make a combo'],
-  ['S or U', 'Parry, if pressed just as an attack lands. Hold it to block'],
-  ['K and L', 'Your blade’s two techniques'],
-  ['I', 'Special, once the gauge is full'],
-  ['Shift', 'Dash. Nothing can hit you while you dash'],
-  ['Esc', 'Pause'],
-] as const
+/** These also work, for as long as nothing else is set to them. */
+const spare: Record<string, number> = { ArrowLeft: LEFT, ArrowRight: RIGHT, ArrowUp: JUMP, KeyW: JUMP }
+
+/** Both Shift keys count as one. */
+const codeOf = (event: KeyboardEvent) => event.code.replace(/^Shift(Left|Right)$/, 'Shift')
+
+/** The key that was pressed, or null for one the browser or the game needs for itself. */
+export const keyFrom = (event: KeyboardEvent): Key | null => {
+  const code = codeOf(event)
+  if (!code || event.ctrlKey || event.metaKey || event.altKey || /^(Escape|Tab|Control|Alt|Meta|OS|Context|CapsLock|F\d)/.test(code)) return null
+  const printed = event.key.length === 1 && event.key.trim() ? event.key.toUpperCase() : code.replace(/^Arrow(.*)/, '$1 arrow')
+  return { code, label: printed }
+}
+
+/** What already uses this key. No key can do two things. */
+export const takenBy = (keys: Keys, action: Action, { code }: Key) => actionIds.find((other) => other !== action && keys[other].code === code)
+
+/** Checks stored keys, which visitors can edit. */
+export const parseKeys = (value: unknown): Keys => {
+  const keys = value as Keys | null
+  const fine = keys && typeof keys === 'object' && actionIds.every((id) => typeof keys[id]?.code === 'string' && typeof keys[id].label === 'string' && keys[id].label.length <= 16)
+  return fine && new Set(actionIds.map((id) => keys[id].code)).size === actionIds.length ? keys : defaultKeys
+}
 
 /** The buttons held now, from keyboard and touch together. Keys only count while `active`. */
-export const useControls = (active: boolean, onPause: () => void) => {
-  const typed = useRef(new Set<string>())
+export const useControls = (keys: Keys, active: boolean, onPause: () => void) => {
+  const typed = useRef(new Map<string, number>())
   const touched = useRef(0)
   const pause = useRef(onPause)
   useEffect(() => {
@@ -32,21 +70,23 @@ export const useControls = (active: boolean, onPause: () => void) => {
 
   useEffect(() => {
     if (!active) return
+    const buttons = new Map([...Object.entries(spare), ...actionIds.map((id) => [keys[id].code, actions[id].button] as const)])
+    const held = typed.current
     const down = (event: KeyboardEvent) => {
       if (event.code === 'Escape') {
         if (!event.repeat) pause.current()
         return
       }
+      const button = buttons.get(codeOf(event))
       // Leave browser shortcuts alone
-      if (!(event.code in keys) || event.ctrlKey || event.metaKey || event.altKey) return
+      if (button === undefined || event.ctrlKey || event.metaKey || event.altKey) return
       event.preventDefault()
-      typed.current.add(event.code)
+      held.set(event.code, button)
     }
-    const up = (event: KeyboardEvent) => typed.current.delete(event.code)
+    const up = (event: KeyboardEvent) => held.delete(event.code)
     const leave = () => {
       if (document.hidden || !document.hasFocus()) pause.current()
     }
-    const held = typed.current
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', leave)
@@ -59,12 +99,12 @@ export const useControls = (active: boolean, onPause: () => void) => {
       window.removeEventListener('blur', leave)
       document.removeEventListener('visibilitychange', leave)
     }
-  }, [active])
+  }, [active, keys])
 
   return {
     held: () => {
       let bits = touched.current
-      for (const code of typed.current) bits |= keys[code]!
+      for (const button of typed.current.values()) bits |= button
       return bits
     },
     touch: (button: number, down: boolean) => {

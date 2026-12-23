@@ -1,11 +1,11 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { NameForm } from '../../components/NameForm'
 import { bladeNames } from '../../content/sections'
 import { useLoad } from '../../hooks/useLoad'
 import { usePlayer } from '../../hooks/usePlayer'
 import { loadPlayer } from '../../lib/player'
-import { loadBoard, postRun, tooLong, unreachable } from './scores'
-import { markPosted } from './saves'
+import { boardEnabled, loadBoard, postRun, tooLong, unreachable } from './scores'
+import { markPosted, type Best } from './saves'
 import type { Tape } from './sim/tape'
 
 const places = new Intl.PluralRules('en', { type: 'ordinal' })
@@ -85,14 +85,34 @@ export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => voi
   )
 }
 
-/** The ten best runs. */
-export function Leaderboard({ version }: { version: number }) {
-  const { data, failed, reload } = useLoad(`board ${version}`, loadBoard)
+/** The ten best runs, or a note while the site has no database to keep them in. */
+export function Leaderboard({ version, best, children }: { version: number; best: Best | null; children?: ReactNode }) {
   return (
-    <section aria-labelledby="board-title" className="wrap pb-16">
+    <section id="leaderboard" aria-labelledby="board-title" className="wrap scroll-mt-16 pt-16">
       <h2 id="board-title" className="trial-heading">
         Leaderboard
       </h2>
+      {boardEnabled ? (
+        <Rows version={version} />
+      ) : (
+        <p className="mt-4 max-w-[60ch]">
+          The shared leaderboard isn’t open yet. Your runs are kept in this browser{best ? ', and the best one can be posted when it opens' : ''}.
+        </p>
+      )}
+      {best && (
+        <p className="mt-4">
+          Your best: <strong>{best.score.toLocaleString('en')}</strong> points, level {best.level}, with {bladeNames[best.blade]}.
+        </p>
+      )}
+      {children}
+    </section>
+  )
+}
+
+function Rows({ version }: { version: number }) {
+  const { data, failed, reload } = useLoad(`board ${version}`, loadBoard)
+  return (
+    <>
       {failed ? (
         <div className="mt-4 grid justify-items-start gap-4">
           <p role="alert">The leaderboard can’t be reached right now. The game works without it, and your best run stays in this browser.</p>
@@ -131,6 +151,6 @@ export function Leaderboard({ version }: { version: number }) {
         </table>
       )}
       <p className="mt-4 max-w-[60ch] text-sm text-muted">Everyone is listed once, with their best run. Every posted run is replayed on the server before it counts. That stops made-up scores, but not a program that plays the game for someone.</p>
-    </section>
+    </>
   )
 }

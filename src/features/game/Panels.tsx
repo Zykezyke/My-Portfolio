@@ -2,7 +2,8 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { choices, type Choice, type Motion } from '../../powers/motion'
 import { PostScore } from './Board'
 import { boardEnabled } from './scores'
-import { controlList } from './controls'
+import { Controls } from './Controls'
+import type { Keys } from './controls'
 import { realmCard } from './rules/realms'
 import { deriveStats, MAX_TECHNIQUES, statCards, statIds, techniqueCards, type Card } from './rules/cards'
 import type { Tape } from './sim/tape'
@@ -117,28 +118,17 @@ export function Replace({ run, card, onReplace, onBack }: { run: Run; card: Card
   )
 }
 
-export function Controls() {
-  return (
-    <dl className="trial-keys">
-      {controlList.map(([key, does]) => (
-        <div key={key}>
-          <dt>{key}</dt>
-          <dd>{does}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
 export interface Settings {
   choice: Choice
   fitting: Motion
   onChoice: (choice: Choice) => void
   muted: boolean
   onMuted: (muted: boolean) => void
+  keys: Keys
+  onKeys: (keys: Keys) => void
 }
 
-export function SettingsRow({ choice, fitting, onChoice, muted, onMuted }: Settings) {
+export function SettingsRow({ choice, fitting, onChoice, muted, onMuted }: Omit<Settings, 'keys' | 'onKeys'>) {
   return (
     <div className="flex flex-wrap gap-3">
       <label className="trial-setting">
@@ -173,7 +163,7 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
       </div>
       <p className="mt-3 text-sm text-muted">If you leave, you can continue later from the start of level {run.level}.</p>
       <div className="mt-5 grid gap-x-12 gap-y-6 md:grid-cols-2">
-        <Controls />
+        <Controls keys={settings.keys} onKeys={settings.onKeys} />
         <div>
           <h3 className="text-2xl">Your cards</h3>
           {run.techniques.length + run.realms.length + stats.length === 0 ? (
