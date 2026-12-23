@@ -10,6 +10,7 @@ const lengths: Partial<Record<Blade, number>> = { koyoi: 1480 }
  * The slanted border under a section, whose ground fills the space over it. That section's own
  * sword lies along the cut, so each blade closes its section, and clicking its hilt plays the
  * section's transition again. Goes first in whatever follows.
+ * `label` names the transition, which on the portfolio is its section's.
  */
 export function CutEdge({ after, flip = false, label = sections.find(({ blade }) => blade === after)?.label }: { after: Blade; flip?: boolean; label?: string }) {
   return (

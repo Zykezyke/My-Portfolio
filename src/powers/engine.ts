@@ -108,8 +108,8 @@ interface Layout {
  * plays once, the first time its visitor slows down on the section, and then again when asked to.
  * Until then a cover hides the section. It is an element of its own that lies on the page, not
  * something drawn along with the visitor, so no scrolling is fast enough to see past it. An
- * opening that has begun plays to its end, wherever the visitor goes. `end` selects what
- * follows the last place and holds the cut between them.
+ * opening that has begun plays to its end, wherever the visitor goes.
+ * `end` selects what follows the last place and holds the cut between them.
  */
 export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections, end = 'footer') => {
   const context = canvas.getContext('2d')

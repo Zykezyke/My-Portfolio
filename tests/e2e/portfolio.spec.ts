@@ -113,6 +113,25 @@ test('each opening covers its section, then clears completely', async ({ page })
   await expect(page.locator('[data-tipsy]')).toHaveCSS('opacity', '1')
 })
 
+test("Contact's blurred text shows only what the page shows", async ({ page }) => {
+  await choose(page, 'full')
+  await page.addInitScript(() => {
+    const drawn = new Set<string>()
+    const { fillText } = CanvasRenderingContext2D.prototype
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      drawn.add(args[0])
+      fillText.apply(this, args)
+    }
+    Object.assign(window, { drawn })
+  })
+  await page.goto('/')
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
+  await page.evaluate(() => document.getElementById('contact')!.scrollIntoView({ behavior: 'instant' }))
+  const drawn = () => page.evaluate(() => [...(window as unknown as { drawn: Set<string> }).drawn])
+  await expect.poll(drawn, { timeout: 10_000 }).toContain('GitHub')
+  expect((await drawn()).join(' ')).not.toMatch(/opens|tab\)/)
+})
+
 test('sections stay hidden until their opening, however fast a visitor scrolls', async ({ page }) => {
   await choose(page, 'full')
   await page.goto('/')

@@ -41,6 +41,10 @@
 .below-hero {
   background: var(--canvas);
 }
+/* motion.css hides sections until their covers are ready. This one never gets a cover */
+#below-hero > * {
+  animation: none;
+}
 .below-hero h2,
 .below-hero h3 {
   text-shadow: none;

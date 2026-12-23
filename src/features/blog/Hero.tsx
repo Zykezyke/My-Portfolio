@@ -1,6 +1,6 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
 import { CutEdge } from '../../components/SectionParts'
-import type { Blade } from '../../content/sections'
+import { bladeNames, type Blade } from '../../content/sections'
 import type { Place } from '../../powers/engine'
 import { Powers } from '../../powers/Powers'
 
@@ -27,7 +27,7 @@ export function Hero({ blade, children, below }: { blade: Blade; children: React
         </div>
       </section>
       <section id="below-hero" data-blade={blade} className="below-hero">
-        <CutEdge after={blade} />
+        <CutEdge after={blade} label={bladeNames[blade]} />
         <div className="above-powers wrap pb-20">{below}</div>
       </section>
       <Powers key={blade} places={places} end="#below-hero" />
