@@ -84,6 +84,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       if (box.y > h || box.y + box.h + w * 0.08 < 0) {
         // Out of sight: the next visit gets the opening again
         item.age = 0
+        item.power?.rest?.()
         continue
       }
       // The opening waits until enough of the section is on screen to see it
@@ -105,7 +106,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
         paint()
         ctx.restore()
       }
-      const { scene, opening, lasts } = item.power
+      const { scene, opening, rest, lasts } = item.power
       inSection(context, () => scene({
         ctx: context,
         t: time,
@@ -129,7 +130,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
         const from = Math.max(0, box.y)
         const to = Math.min(h, box.y + box.h)
         inSection(over, () => opening({ ctx: over, t: time, age, w, h, top: from, bottom: to, cx: w / 2, cy: (from + to) / 2 }))
-      }
+      } else rest?.()
     }
   }
 
@@ -210,6 +211,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     stop() {
       warming.forEach((id) => window.clearTimeout(id))
       cancelAnimationFrame(frame)
+      stage.forEach(({ power }) => power?.rest?.())
       window.removeEventListener('resize', resize)
       window.removeEventListener('scroll', scroll)
       window.removeEventListener('pointermove', point)

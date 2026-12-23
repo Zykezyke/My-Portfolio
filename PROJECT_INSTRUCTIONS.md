@@ -145,16 +145,16 @@ Dynamic means responsive and intentional, not constant.
 Where this differs from sections 3.1 to 3.5, this wins.
 
 - The powers are the main visual. The swords divide the sections: each section's own sword lies along the slanted border above it, with its unique hilt in full view. Enten's sits in the intro.
-- One ink style everywhere: dark outlines, flat color and hatching. No blurs or soft glows.
+- One ink style everywhere: dark outlines, flat color and hatching. No blurs or soft glows, except Koyoi's smoke and Kumeyuri's drunken haze.
 - Keep the background calm. Openings can be flashy; what stays afterwards should not be noisy.
 - Each section has an opening that covers it and then reveals the content, like a scene transition. The power then stays and keeps moving in that section only.
 - Three motion modes: none (still artwork, nothing animates), reduced and full. The site picks one from the visitor's system and steps down if it struggles. Visitors can choose their own.
-- Enten: a cut splits a black screen, which scatters into black fish; one stays. Three koi roam: one black, one red, one tricolor, with bulging eyes, slim bodies and long curling tails. The name is not cut.
-- Kuregumo: opens with an inked lightning strike that sends the clouds rolling apart, then sparks, rain and clouds; blue lightning, white smoke, frosty cyan ice. The dragon is a stream of outlined smoke.
-- Tobimune: black feathers cover the section. Flames gather into a phoenix that burns them away. An owl with yellow eyes stays in the sky, and black feathers fall slowly with a few of Suzaku's among them.
-- Magatsumi: Centipede slashes the section open with a heavy impact. A bed of purple, white-lily and yellow flowers lines the bottom, petals rise from it, and the insects are pure black.
+- Enten: the opening's black screen is a packed shoal of black fish. A cut parts them and they swim off, taking the dark with them; one stays. Three koi roam: one black, one red, one tricolor, with bulging eyes, slim bodies and long curling tails. The name is not cut.
+- Kuregumo: one inked line of lightning strikes, splitting only near its end, and the clouds part the moment it lands. Then sparks, rain and clouds; blue lightning, white smoke, frosty cyan ice. The dragon is a stream of outlined smoke.
+- Tobimune: black feathers cover the section. Plain fire catches low down, spreads and burns them away. An owl with yellow eyes stays in the sky. Black feathers fall slowly, and some are on fire and burn up on the way down.
+- Magatsumi: Centipede slashes the section open with a heavy impact and is crushed into the cut as it opens. A bed of purple, white-lily and yellow flowers lines the bottom, petals rise from it, and the insects are pure black.
 - Koyoi: a pink mimosa pops into smoke to reveal the section, under a giant white lily. The guard is not symmetrical, and the sword is a slightly long wakizashi.
-- Kumeyuri: its wielder's strapped hat is sliced open to reveal a colorful banquet.
+- Kumeyuri: its wielder's strapped hat is sliced open. The banquet behind it is blurred and wobbling, then steadies into focus. No confetti.
 - Hilts are based on the owner's reference photos, redrawn from scratch rather than traced.
 
 ## 4. Kagurabachi inspiration and IP boundaries

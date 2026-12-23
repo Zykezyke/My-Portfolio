@@ -1,7 +1,7 @@
 import { at, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Tobimune: crow feathers and crows, the owl's watching eyes, and Suzaku's fire.
-   It opens under a mass of black feathers that burns away in the shape of a phoenix. */
+   It opens under a mass of black feathers that a spreading fire burns away. */
 
 const RIM = 'rgba(214,208,200,.55)'
 
@@ -143,53 +143,23 @@ const owlEyes = (ctx: Ctx, cx: number, cy: number, size: number, t: number, poin
   }
 }
 
-type Point = [number, number]
 const FIRE = ['#8f1f12', '#d63d1e', '#f2782c', '#ffc35c'] as const
 
-/** Where Suzaku's flames burn: root, direction, length, thickness, and how late they catch. */
-const plumage = (() => {
-  const plumes: { x: number; y: number; a: number; long: number; wide: number; late: number }[] = []
-  for (const s of [-1, 1])
-    for (let i = 0; i < 9; i++) {
-      // Along each wing, from the shoulder out to its tip
-      const k = i / 8
-      const a = lerp(0.35, -1.05, k)
-      const [x, y] = [14 + k * 62, -34 - k * 34 + Math.sin(k * Math.PI) * -14]
-      plumes.push({ x: s * x, y, a: s > 0 ? a : Math.PI - a, long: 92 + Math.sin(k * 2.6) * 62, wide: 17 - k * 5, late: 0.16 + k * 0.5 })
-    }
-  for (let i = -2; i <= 2; i++) plumes.push({ x: i * 7, y: 30, a: Math.PI / 2 - i * 0.23, long: 165 - Math.abs(i) * 22, wide: 12, late: 0.3 + Math.abs(i) * 0.1 })
-  plumes.push({ x: 0, y: 60, a: -Math.PI / 2, long: 150, wide: 30, late: 0 })
-  plumes.push({ x: 0, y: -52, a: -Math.PI / 2 - 0.12, long: 74, wide: 13, late: 0.24 })
-  for (let i = 0; i < 3; i++) plumes.push({ x: 2, y: -108, a: -1.5 + i * 0.5, long: 42 - i * 6, wide: 5, late: 0.45 + i * 0.05 })
-  return plumes
-})()
-
-/**
- * The phoenix as tongues of flame, about 330 across. They catch from the heart outwards
- * as `lit` goes from 0 to 1, and never stop licking.
- */
-const flames = (t: number, lit: number, thick: number, smooth: number) => {
-  const heart = new Path2D()
-  for (let i = 0; i < 40; i++) {
-    const a = (i / 40) * TAU
-    const r = (1 + 0.07 * Math.sin(a * 5 - t * 7) + 0.05 * Math.sin(a * 9 + t * 5)) * ease(lit * 3) * (0.55 + 0.45 * thick)
-    heart.lineTo(Math.cos(a) * 25 * r, -14 + Math.sin(a) * 48 * r)
-  }
-  heart.closePath()
-  return [heart, ...plumage.flatMap(({ x, y, a, long, wide, late }, i) => {
-    const grown = ease((lit - late * 0.85) / 0.4)
-    if (grown <= 0) return []
-    const reach = long * grown * (1 + 0.09 * Math.sin(t * 9 + i * 1.9)) * (0.82 + thick * 0.18)
-    const line = Array.from({ length: smooth + 1 }, (_, j): Point => {
-      const k = j / smooth
-      const sway = Math.sin(k * 5.2 - t * 8 + i * 1.3) * wide * 0.62 * k
-      // Fire leans upwards the further it gets from its root
-      const rise = k * k * reach * 0.12
-      return [x + Math.cos(a) * reach * k - Math.sin(a) * sway, y + Math.sin(a) * reach * k + Math.cos(a) * sway - rise]
-    })
-    return [ribbon(line, (k) => wide * thick * grown * Math.sin(Math.min(1, k * 2.4 + 0.42) * Math.PI * 0.5) * (1 - k) ** 0.75)]
-  })]
+/** One lick of flame standing on (x, y): it sways more towards its tip and never holds still. */
+const tongue = (x: number, y: number, tall: number, wide: number, t: number, seed: number, lean = 0) => {
+  const reach = tall * (0.82 + 0.18 * Math.sin(t * 9 + seed * 1.9))
+  const line = Array.from({ length: 10 }, (_, j) => {
+    const k = j / 9
+    return [x + (Math.sin(k * 4.4 - t * 8 + seed * 1.3) * wide * 0.75 + lean * tall) * k, y - reach * k] as const
+  })
+  return ribbon(line, (k) => wide * Math.sin(Math.min(1, k * 2 + 0.5) * Math.PI * 0.5) * (1 - k) ** 0.8)
 }
+
+/** Steps a feather goes through as it burns from its tip down to the quill. */
+const STAGES = 24
+
+/** Length of the opening in seconds. */
+const LASTS = 2.5
 
 export const createBirds = (): Power => {
   const quill = (fill: string, line: string) =>
@@ -200,7 +170,23 @@ export const createBirds = (): Power => {
       ctx.stroke(new Path2D('M-59 7 C-30 2 20 -4 54 0 M-20 2 L-8 -12 M0 -1 L14 -15 M-6 0 L4 10 M20 -2 L30 8'))
     })
   const feather = quill(INK, RIM)
-  const plume = quill('#d63d1e', '#ffc35c')
+  // The same feather with more and more of it burnt off, the edge still glowing
+  const burning = Array.from({ length: STAGES }, (_, stage) => {
+    const edge = lerp(62, -58, stage / STAGES)
+    const rand = seeded(90)
+    const line = Array.from({ length: 13 }, (_, i) => [edge + (rand() - 0.5) * 13, -24 + i * 4] as const)
+    return sprite(120, (ctx) => {
+      ctx.drawImage(feather, -60, -60, 120, 120)
+      const burnt = new Path2D()
+      burnt.moveTo(70, -30)
+      for (const point of line) burnt.lineTo(...point)
+      burnt.lineTo(70, 30)
+      ctx.globalCompositeOperation = 'source-atop'
+      for (const [width, color] of [[26, '#8f1f12'], [15, '#f2782c'], [7, '#ffc35c']] as const) paint(ctx, burnt, undefined, color, width)
+      ctx.globalCompositeOperation = 'destination-out'
+      paint(ctx, burnt, '#000')
+    })
+  })
   const face = sprite(800, (ctx) => owlFace(ctx, 800))
   const pall = document.createElement('canvas')
 
@@ -220,45 +206,79 @@ export const createBirds = (): Power => {
   // Ahead of time, so the opening doesn't start with a stutter
   packFeathers(document.documentElement.clientWidth, window.innerHeight)
 
-  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy }: Cover) => {
+  const opening = ({ ctx, t, age, w, h, top, bottom }: Cover) => {
     packFeathers(w, h)
-    const lit = clamp((age - 0.15) / 0.85)
-    const spread = clamp((age - 0.95) / 0.95)
-    const base = Math.min(w, bottom - top) / 400
-    const size = base * (0.9 + 0.2 * ease(lit) + spread ** 2.3 * 36)
     ctx.drawImage(pall, 0, 0, w, h)
     const rand = seeded(6)
     for (let i = 0; i < 20; i++) {
       const y = mod(rand() * h + t * (30 + rand() * 60), h + 160) - 80
       stamp(ctx, feather, rand() * w, y, 120 + rand() * 90, Math.sin(t + i) * 0.6 + i, 1, 0.7)
     }
-    if (lit === 0) return
-    // Embers are drawn in from all over the feathers, then thrown out once the bird burns
-    for (let i = 0; i < 80; i++) {
-      const [a, far, start] = [rand() * TAU, 0.35 + rand() * 0.65, rand() * 0.45]
-      const near = clamp((age - start) / 0.5)
-      const reach = age < 0.95 ? (1 - ease(near)) * far * w * 0.55 + 30 : size * (80 + far * 80)
-      const drift = Math.sin(age * 6 + i) * 14
-      ctx.globalAlpha = clamp(near * 4) * clamp((2 - age) * 3)
+    const tall = clamp((bottom - top) * 0.34, 150, 300)
+    const run = bottom - top + tall * 1.7
+    /** How high the fire has climbed at x. It catches low on the left and spreads unevenly. */
+    const line = (x: number) => {
+      const late = 0.12 + (x / w) * 0.4 + 0.09 * Math.sin((x / w) * 9 + 1) + 0.05 * Math.sin((x / w) * 23)
+      const k = clamp((age - late) / (LASTS - 0.72))
+      return bottom + tall * 0.25 - run * (0.35 * k + 0.65 * k * k) + Math.sin(x * 0.021 + t * 3) * 9
+    }
+    const step = clamp(w / 30, 22, 44)
+    // Behind the flames nothing of the feathers is left
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.beginPath()
+    ctx.moveTo(0, h + 10)
+    for (let x = 0; x <= w + 12; x += 12) ctx.lineTo(x, line(x) + tall * 0.1)
+    ctx.lineTo(w + 12, h + 10)
+    ctx.fill()
+    ctx.globalCompositeOperation = 'source-over'
+    for (const [layer, color] of FIRE.entries()) {
+      const part = 1 - layer * 0.23
+      const bed = new Path2D()
+      for (let x = -12; x <= w + 12; x += 12) bed.lineTo(x, line(x) - tall * 0.12 * part)
+      // Its underside breaks up into scallops as the fuel runs out
+      for (let x = w + 12; x >= -12; x -= 12) bed.lineTo(x, line(x) + tall * (0.05 + 0.13 * part * Math.abs(Math.sin(x * 0.028 + t * 2.2))))
+      paint(ctx, bed, color)
+      const spots = seeded(31)
+      for (let i = -1; i * step < w + step; i++) {
+        const x = (i + spots()) * step
+        const high = tall * (0.4 + 0.75 * spots() ** 1.4) * part
+        const wide = step * (0.55 + spots() * 0.5) * (0.35 + 0.65 * part)
+        paint(ctx, tongue(x, line(x) + tall * 0.04, high, wide, t, i, 0.12), color)
+      }
+    }
+    // Embers ride up ahead of the fire
+    for (let i = 0; i < 70; i++) {
+      const x = rand() * w
+      const life = mod(t * (0.5 + rand() * 0.5) + rand(), 1)
+      ctx.globalAlpha = (1 - life) * clamp((bottom - line(x)) / 60)
       ctx.fillStyle = FIRE[1 + (i % 3)]!
       ctx.beginPath()
-      ctx.arc(cx + Math.cos(a) * reach + drift, cy + Math.sin(a) * reach * 0.8 - (age > 0.95 ? (age - 0.95) * 90 : 0), 1.6 + far * 3.2, 0, TAU)
+      ctx.arc(x + Math.sin(life * 7 + i) * 18, line(x) - tall * (0.2 + life * 1.5), (1.4 + rand() * 3) * (1 - life * 0.6), 0, TAU)
       ctx.fill()
     }
     ctx.globalAlpha = 1
-    const hole = ease((age - 0.92) / 0.5)
-    const eaten = 0.6 * hole + clamp(spread * 1.6 - 0.2) * 0.32
-    const burn = (thick: number, color: string) =>
-      at(ctx, cx, cy, 0, size, () => {
-        for (const flame of flames(t, lit, thick, spread > 0 ? 34 : 14)) paint(ctx, flame, color)
-      })
-    // As it grows, the rim of fire stays a rim instead of filling the screen
-    for (const [i, thick] of [1.5, 1.22, 0.96, 0.66].entries()) burn(lerp(thick, eaten + 0.16 - i * 0.045, clamp(spread * 1.5)), FIRE[i]!)
-    // Then it burns through from the heart, the edge still licking
-    if (hole > 0) {
-      ctx.globalCompositeOperation = 'destination-out'
-      burn(eaten, '#000')
-      ctx.globalCompositeOperation = 'source-over'
+  }
+
+  /** A falling feather on fire: `burnt` runs from 0, just caught, to 1, all gone. */
+  const burningFeather = (ctx: Ctx, x: number, y: number, size: number, turn: number, squash: number, burnt: number, t: number, seed: number) => {
+    stamp(ctx, burning[Math.min(STAGES - 1, Math.floor(burnt * STAGES))]!, x, y, size, turn, clamp((1 - burnt) * 8), squash)
+    const unit = size / 120
+    const edge = lerp(58, -56, burnt) * unit
+    const [ex, ey] = [x + Math.cos(turn) * edge, y + Math.sin(turn) * edge]
+    const strength = clamp(burnt * 8) * clamp((1 - burnt) * 6)
+    for (const [layer, color] of FIRE.slice(1).entries())
+      for (let i = -1; i <= 1; i++) {
+        const spread = i * 8 * unit
+        paint(ctx, tongue(ex - Math.sin(turn) * spread, ey + Math.cos(turn) * spread * squash + 4 * unit, (i ? 25 : 40) * unit * strength * (1 - layer * 0.26), 7.5 * unit * strength * (1 - layer * 0.24), t, seed * 3 + i), color)
+      }
+    // Sparks drift up from the burning edge
+    for (let i = 0; i < 5; i++) {
+      const life = mod(t * 0.55 + i / 5 + seed * 0.13, 1)
+      ctx.globalAlpha = (1 - life) * strength
+      ctx.fillStyle = FIRE[1 + (i % 3)]!
+      ctx.beginPath()
+      ctx.arc(ex + Math.sin(life * 6 + i * 2 + seed) * 14 * unit, ey - life * 92 * unit, 2.6 * unit * (1 - life * 0.5), 0, TAU)
+      ctx.fill()
     }
     ctx.globalAlpha = 1
   }
@@ -278,7 +298,7 @@ export const createBirds = (): Power => {
       ctx.globalAlpha = 1
     }
 
-    // Crow feathers sink slowly. Among them, now and then, one of Suzaku's own
+    // Crow feathers sink slowly. Some have caught fire, and are gone before they land
     const rand = seeded(23)
     const count = Math.round(clamp(box.w / 72, 8, 19) * density)
     // With no motion they belong to the page; otherwise they fall past the window
@@ -288,7 +308,11 @@ export const createBirds = (): Power => {
       const fall = mod(rand() + (t * (14 + rand() * 18)) / h, 1)
       const y = from + lerp(-80, span + 80, fall)
       const x = mod(rand() * box.w - t * (6 + rand() * 14) + Math.sin(t * 0.7 + i) * 40, box.w + 120) - 60
-      stamp(ctx, i % 5 === 2 ? plume : feather, x, y, size, Math.sin(t * 0.6 + i * 2) * 0.9 + i, 1, 0.45 + 0.55 * Math.abs(Math.cos(t * 0.8 + i)))
+      const turn = Math.sin(t * 0.6 + i * 2) * 0.9 + i
+      const squash = 0.45 + 0.55 * Math.abs(Math.cos(t * 0.8 + i))
+      const burnt = i % 5 === 2 || i % 5 === 4 ? clamp((fall - 0.14) / 0.8) : 0
+      if (burnt === 0) stamp(ctx, feather, x, y, size, turn, 1, squash)
+      else if (burnt < 1) burningFeather(ctx, x, y, size * 1.2 + 34, turn, squash, burnt, t, i)
     }
 
     // A murder of crows crosses every so often
@@ -332,5 +356,5 @@ export const createBirds = (): Power => {
       ctx.restore()
     }
   }
-  return { scene, opening, lasts: 2.05 }
+  return { scene, opening, lasts: LASTS }
 }

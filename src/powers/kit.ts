@@ -55,6 +55,8 @@ export interface Cover {
 export interface Power {
   scene: Scene
   opening: (cover: Cover) => void
+  /** Undoes anything the opening did to the page itself. Runs whenever the opening isn't playing. */
+  rest?: () => void
   /** Seconds until the opening has fully cleared. */
   lasts: number
 }
