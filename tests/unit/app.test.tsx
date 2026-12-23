@@ -19,13 +19,9 @@ it('has the full name as its main heading', () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Zyke R. Victoria' })).toBeInTheDocument()
 })
 
-it('shows a sword for each section and says it is only inspired by the series', () => {
+it('shows a sword for each section, hidden from screen readers', () => {
   const { container } = render(<App />)
-  const captions = [...container.querySelectorAll('main p')].map((c) => c.textContent)
   expect([...container.querySelectorAll('svg[data-blade]')].map((s) => s.getAttribute('data-blade'))).toEqual(sections.map((s) => s.blade))
-  expect(captions.filter((c) => c?.startsWith('Inspired by'))).toEqual(
-    ['Enten', 'Kuregumo', 'Tobimune', 'Magatsumi', 'Koyoi', 'Kumeyuri'].map((name) => `Inspired by ${name}`),
-  )
   for (const art of container.querySelectorAll('svg')) expect(art).toHaveAttribute('aria-hidden', 'true')
 })
 

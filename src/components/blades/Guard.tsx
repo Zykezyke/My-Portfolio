@@ -8,6 +8,9 @@ import { turns } from './shapes'
 
 const thick = { fill: 'none', stroke: 'var(--metal)', strokeLinejoin: 'round', strokeLinecap: 'round' } as const
 
+/** The solid middle of an openwork guard, which the blade passes through. */
+const seat = <ellipse rx="34" ry="31" fill="var(--metal)" stroke="var(--metal-dark)" strokeWidth="4" />
+
 /** Solid gold oval, engraved with running water. */
 const enten = (
   <>
@@ -28,11 +31,14 @@ const magatsumi = (
     {turns(4, 45).map((deg) => (
       <path key={deg} d="M-9 -28 C-20 -42 -16 -58 0 -68 C16 -58 20 -42 9 -28" transform={`rotate(${deg})`} {...thick} strokeWidth="8" />
     ))}
+    {seat}
   </>
 )
 
 /** Black openwork: four pairs of folded wings, edged so they show on dark ground. */
-const tobimune = turns(4, 45).map((deg) => (
+const tobimune = (
+  <>
+  {turns(4, 45).map((deg) => (
   <g key={deg} transform={`rotate(${deg})`} strokeLinecap="round">
     {[
       { stroke: 'var(--metal-dark)', strokeWidth: 14 },
@@ -46,16 +52,24 @@ const tobimune = turns(4, 45).map((deg) => (
       />
     ))}
   </g>
-))
+  ))}
+  {seat}
+  </>
+)
 
 /** Silver openwork: rolled clouds joined into a ring. */
-const kuregumo = turns(4, 45).map((deg) => (
+const kuregumo = (
+  <>
+  {turns(4, 45).map((deg) => (
   <g key={deg} transform={`rotate(${deg})`} {...thick} strokeWidth="11">
     <path d="M-62 -62 C-60 -92 -26 -104 -6 -84 C10 -108 54 -100 62 -62" />
     <path d="M-8 -84 C-2 -64 -26 -54 -32 -68 C-34 -78 -22 -80 -20 -72 M10 -82 C6 -62 32 -54 36 -68" strokeWidth="7" />
     <path d="M0 -26 V-58" strokeWidth="9" />
   </g>
-))
+  ))}
+  {seat}
+  </>
+)
 
 /** Aged gold plate, cut in steps. */
 const kumeyuri = (

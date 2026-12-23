@@ -52,6 +52,7 @@ No environment variables are needed yet.
   `result.ts` the saved result, which the game reads too.
 - `src/content/techniques.ts`: technique names from the series, per blade.
 - `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
+- `src/components/Screenshots.tsx`: FormFix's screenshots, a row on wide screens and a self-turning carousel on narrow ones.
 - `src/components/motifs.tsx`: the feather between projects and the lily beside milestones.
 - `src/styles/blades.css`: neutral colors and one accent palette per blade.
 - `src/styles/motion.css`: CSS animation, on only while motion is allowed.

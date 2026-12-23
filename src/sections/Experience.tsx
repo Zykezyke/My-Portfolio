@@ -1,4 +1,4 @@
-import { CutEdge, InspiredBy } from '../components/SectionParts'
+import { CutEdge } from '../components/SectionParts'
 import { Lily } from '../components/motifs'
 import { milestones } from '../content/profile'
 
@@ -12,7 +12,6 @@ export function Experience() {
             <h2 id="experience-title" className="max-w-[12ch]">
               Experience and achievements
             </h2>
-            <InspiredBy blade="koyoi" className="mt-3" />
           </div>
           <div data-power-anchor="lily" className="size-96 shrink max-md:h-64 max-md:w-full" />
         </div>
