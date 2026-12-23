@@ -176,6 +176,29 @@
     border-color: var(--accent);
   }
 }
+/* Beside the motion menu, or on its own on pages without one */
+.sound-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border-right: 1px solid var(--control-border);
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 650;
+  cursor: pointer;
+  &:only-child {
+    border-right: 0;
+  }
+  &[data-on='true'] {
+    color: var(--accent);
+  }
+  span {
+    min-width: 1.8em;
+    text-align: left;
+  }
+}
 
 /* A soft veil of the section's ground, so text stays readable over the artwork */
 .quiet {

@@ -2,6 +2,9 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import type { Blade } from '../../content/sections'
 import type { Place } from '../../powers/engine'
 import type { Power } from '../../powers/kit'
+import type { Surroundings } from '../../sound/ambience'
+import { setAmbience } from '../../sound/sound'
+import type { Cue } from '../../sound/studio'
 import { Powers } from '../../powers/Powers'
 
 /** Where each power puts its largest figure. The others need no spot of their own. */
@@ -13,6 +16,9 @@ interface StageProps {
   power?: () => Power
   /** What that artwork's opening starts from. */
   ground?: string
+  /** Heard as it opens, and quietly from then on. */
+  sound?: Cue
+  ambience?: Surroundings
   anchor?: string
   edge: ReactNode
   /** Shares the figure's column, above it. */
@@ -22,11 +28,15 @@ interface StageProps {
 }
 
 /** An opening and a living power behind `children`, closed off by `edge`, with `below` on plain ground. */
-export function Stage({ blade, power, ground, anchor = anchors[blade], edge, aside, below, children }: StageProps) {
-  const places = useMemo((): readonly Place[] => [{ id: 'forge', blade, power, ground }], [blade, power, ground])
+export function Stage({ blade, power, ground, sound, ambience = blade, anchor = anchors[blade], edge, aside, below, children }: StageProps) {
+  const places = useMemo((): readonly Place[] => [{ id: 'forge', blade, power, ground, sound }], [blade, power, ground, sound])
   useEffect(() => {
     document.documentElement.dataset.blade = blade
   }, [blade])
+  useEffect(() => {
+    setAmbience(ambience)
+    return () => setAmbience(null)
+  }, [ambience])
   // The artwork measures the page again, since the figure can move without the section changing size
   const crowded = Boolean(aside)
   useEffect(() => {

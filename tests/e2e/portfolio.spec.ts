@@ -132,6 +132,40 @@ test("Contact's blurred text shows only what the page shows", async ({ page }) =
   expect((await drawn()).join(' ')).not.toMatch(/opens|tab\)/)
 })
 
+test('sound stays off until it is asked for, and is remembered', async ({ page }) => {
+  await choose(page, 'full')
+  await page.addInitScript(() => {
+    Object.assign(window, { sounds: 0 })
+    const { start } = AudioBufferSourceNode.prototype
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      ;(window as unknown as { sounds: number }).sounds++
+      start.apply(this, args)
+    }
+  })
+  const sounds = () => page.evaluate(() => (window as unknown as { sounds: number }).sounds)
+  await page.goto('/')
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
+  await page.getByRole('heading', { level: 1 }).click()
+  expect(await sounds()).toBe(0)
+
+  await page.getByRole('button', { name: 'Sound: off' }).click()
+  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
+  // Water behind the intro, then the opening replayed from the hilt
+  await expect.poll(sounds).toBeGreaterThan(1)
+  const before = await sounds()
+  await page.getByRole('button', { name: 'Replay the Intro transition' }).click()
+  await expect.poll(sounds).toBeGreaterThan(before + 2)
+
+  // Remembered, but browsers wait for a click or key before they let a page make sound
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
+  expect(await sounds()).toBe(0)
+  await page.keyboard.press('Shift')
+  await expect.poll(sounds).toBeGreaterThan(1)
+  await page.getByRole('button', { name: 'Sound: on' }).click()
+  await expect(page.getByRole('button', { name: 'Sound: off' })).toBeVisible()
+})
+
 test('sections stay hidden until their opening, however fast a visitor scrolls', async ({ page }) => {
   await choose(page, 'full')
   await page.goto('/')
