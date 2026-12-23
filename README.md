@@ -42,6 +42,10 @@ them the site builds and works, and has no blog link.
 
 - `src/content/`: all text and facts shown on the site. Edit these files to change wording.
 - `src/sections/`: one component per section.
+- `src/sound/`: the site's sound, off until the visitor turns it on. Every sound is made in the
+  browser as it plays, so there are no audio files. `sound.ts` is what the rest of the site uses:
+  `play(name)` for the short sounds in `cues.ts`, `setAmbience(blade)` for the quiet background in
+  `ambience.ts`. `SoundToggle.tsx` is the button.
 - `src/powers/`: the moving artwork behind each section, plus the opening that covers and
   reveals it (a second canvas, in front of the content). Each blade has its
   own file (`koi.ts` Enten, `storm.ts` Kuregumo, `birds.ts` Tobimune, `garden.ts` Magatsumi,
