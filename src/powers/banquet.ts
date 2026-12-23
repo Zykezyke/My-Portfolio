@@ -238,7 +238,7 @@ interface Word {
   y: number
 }
 
-/** Every word in the block with its font and place, so the haze can draw a copy. */
+/** Every visible word in the block with its font and place, so the haze can draw a copy. */
 const readWords = (block: HTMLElement) => {
   const words: Word[] = []
   const origin = block.getBoundingClientRect()
@@ -246,6 +246,8 @@ const readWords = (block: HTMLElement) => {
   const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT)
   while (walker.nextNode()) {
     const node = walker.currentNode
+    // Text for screen readers has a place on the page, but isn't meant to be seen
+    if (node.parentElement!.closest('.sr-only')) continue
     const { fontWeight, fontSize, fontFamily, letterSpacing, color } = getComputedStyle(node.parentElement!)
     for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
       range.setStart(node, match.index)

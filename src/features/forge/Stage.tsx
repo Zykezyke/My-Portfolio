@@ -11,6 +11,8 @@ interface StageProps {
   blade: Blade
   /** Replaces the blade's own power, with its largest figure at `anchor`. Has to keep its identity between renders. */
   power?: () => Power
+  /** What that artwork's opening starts from. */
+  ground?: string
   anchor?: string
   edge: ReactNode
   /** Shares the figure's column, above it. */
@@ -20,8 +22,8 @@ interface StageProps {
 }
 
 /** An opening and a living power behind `children`, closed off by `edge`, with `below` on plain ground. */
-export function Stage({ blade, power, anchor = anchors[blade], edge, aside, below, children }: StageProps) {
-  const places = useMemo((): readonly Place[] => [{ id: 'forge', blade, power }], [blade, power])
+export function Stage({ blade, power, ground, anchor = anchors[blade], edge, aside, below, children }: StageProps) {
+  const places = useMemo((): readonly Place[] => [{ id: 'forge', blade, power, ground }], [blade, power, ground])
   useEffect(() => {
     document.documentElement.dataset.blade = blade
   }, [blade])

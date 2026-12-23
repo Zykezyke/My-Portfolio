@@ -65,6 +65,8 @@ export interface Place {
   blade: Blade
   /** Drawn in place of the blade's own power. */
   power?: () => Power
+  /** What its opening starts from, in place of the blade's own. */
+  ground?: string
 }
 
 /** A blade's section with its power, and how far along its visit is. */
@@ -108,8 +110,8 @@ interface Layout {
  * plays once, the first time its visitor slows down on the section, and then again when asked to.
  * Until then a cover hides the section. It is an element of its own that lies on the page, not
  * something drawn along with the visitor, so no scrolling is fast enough to see past it. An
- * opening that has begun plays to its end, wherever the visitor goes. `end` selects what
- * follows the last place and holds the cut between them.
+ * opening that has begun plays to its end, wherever the visitor goes.
+ * `end` selects what follows the last place and holds the cut between them.
  */
 export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections, end = 'footer') => {
   const context = canvas.getContext('2d')
@@ -136,14 +138,14 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   /** Seconds since the page last scrolled. */
   let resting = 0
   const pointer = { ...AWAY }
-  const stage = places.flatMap(({ id, blade, power: make = makers[blade] }: Place): Item[] => {
+  const stage = places.flatMap(({ id, blade, power: make = makers[blade], ground = GROUNDS[blade] }: Place): Item[] => {
     const el = document.getElementById(id)
     if (!el) return []
     const veil = document.createElement('canvas')
     veil.className = 'powers-cover'
     veil.dataset.covers = id
     veil.ariaHidden = 'true'
-    veil.style.background = GROUNDS[blade]
+    veil.style.background = ground
     front.before(veil)
     return [{ el, edge: el.querySelector('.cut-edge'), blade, make, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }]
   })
@@ -231,7 +233,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     const at = (x: number, y: number) => `${x ? '100%' : '0'} ${(y - high).toFixed(1)}px`
     const edge = [at(0, top(0)), at(w, top(w)), at(w, floor(w)), at(0, floor(0)), at(0, top(0))]
     const [from, to] = [drawnAt - over, drawnAt + h + over]
-    const taken = how === 'around' ? [at(0, from), at(0, to), at(w, to), at(w, from), at(0, from)] : []
+    // Kept inside the section, since whatever only one of the two shapes holds is covered
+    const within = (x: number, y: number) => at(x, Math.min(Math.max(y, top(x)), floor(x)))
+    const taken = how === 'around' ? [within(0, from), within(0, to), within(w, to), within(w, from), within(0, from)] : []
     const clip = `polygon(evenodd, ${[...edge, ...taken].join(', ')})`
     if (veil.style.clipPath !== clip) veil.style.clipPath = clip
   }

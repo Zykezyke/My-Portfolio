@@ -1,4 +1,5 @@
 import { useSyncExternalStore, type CSSProperties } from 'react'
+import { Hilt } from '../../components/SectionParts'
 
 /* The sword being forged, lying along the cut where the finished one will be. A dashed outline shows
    the whole sword. The steel fills it from the tang on, one length for each answer, and the end that
@@ -55,6 +56,7 @@ export function Blank({ done, of }: { done: number; of: number }) {
           </svg>
         ))}
       </div>
+      <Hilt blade="kumeyuri" label="Forge" />
     </div>
   )
 }

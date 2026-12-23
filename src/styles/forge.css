@@ -110,6 +110,9 @@ html:is([data-motion='full'], [data-motion='reduced']) .forge-question {
 .blank {
   width: max(103vw, 44rem);
 }
+.blank ~ .hilt {
+  --long: max(103vw, 44rem);
+}
 .blank svg {
   display: block;
   width: 100%;

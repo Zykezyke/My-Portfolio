@@ -106,6 +106,29 @@ test('a post opens with its blade’s power, then clears for reading', async ({ 
   expect(await painted('.powers:not(.powers-front)')).toBeGreaterThan(0.01)
 })
 
+test('the hilt under a post’s title replays its opening', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('motion', 'full'))
+  await publish()
+  await page.goto('/blog/a-test-post')
+  const opening = page.locator('.powers-front')
+  await expect(opening).toBeVisible()
+  await expect(opening).toBeHidden({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Replay the Koyoi transition' }).click()
+  await expect(opening).toBeVisible()
+  await expect(opening).toBeHidden({ timeout: 10_000 })
+  await expect(page.locator('.powers-cover')).toBeHidden()
+})
+
+test('a post can be read while the artwork is still loading', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('motion', 'full'))
+  await page.route('**/assets/engine-*.js', () => {})
+  await publish()
+  await page.goto('/blog/a-test-post')
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'full')
+  await expect(page.locator('#below-hero > :last-child')).toHaveCSS('animation-name', 'none')
+  await expect(page.getByText('First paragraph.')).toBeVisible()
+})
+
 test('a Kumeyuri post’s text gives way to its blurred copy, as on the portfolio, then comes back', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('motion', 'full'))
   await publish({ blade: 'kumeyuri' })
