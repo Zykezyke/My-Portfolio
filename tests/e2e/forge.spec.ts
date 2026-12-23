@@ -57,7 +57,7 @@ const covered = (page: Page) =>
     return hidden / (data.length / 44)
   })
 
-// Kumeyuri too: it is also the blade behind the questions, so its result has to start afresh
+// Kumeyuri too: it shares its palette with the questions, so its result has to start afresh
 for (const blade of ['tobimune', 'kumeyuri'])
   test(`a ${blade} result opens with its power, then clears and shows its text`, async ({ page }) => {
     await page.addInitScript((name) => {

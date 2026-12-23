@@ -42,14 +42,15 @@ export function Result({ result, onAgain }: { result: ForgeResult; onAgain: () =
 export function Reasons({ result }: { result: ForgeResult }) {
   const { blade, traits: scores } = result
   const deciding = bladeTraits[blade]
-  const next = rank(scores)[1]!
+  const [first, second, third] = deciding.map((trait) => traitNames[trait].toLowerCase())
+  const next = rank(scores).find((other) => other.blade !== blade)!
   return (
     <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[1fr_1.35fr]">
       <div>
         <h2 className="forge-heading">Why {bladeNames[blade]}</h2>
         <p className="mt-4 max-w-[46ch]">
-          Every answer adds points to two of seven traits, and each blade is tied to two traits. You got the blade whose
-          pair came out highest: {traitNames[deciding[0]].toLowerCase()} and {traitNames[deciding[1]].toLowerCase()}.
+          Every answer adds points to three of seven traits, and each blade is tied to three. You got the blade whose three
+          came out highest together: {first}, {second} and {third}.
         </p>
         <p className="mt-4 max-w-[46ch]">
           {bladeNames[next.blade]} came second. The same answers always forge the same blade.

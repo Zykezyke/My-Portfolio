@@ -44,6 +44,8 @@ const onPage = (el: Element): Box => {
 export interface Place {
   id: string
   blade: Blade
+  /** Drawn in place of the blade's own power. */
+  power?: () => Power
 }
 
 /** A blade's section with its power, and how far along its visit is. */
@@ -51,7 +53,7 @@ interface Item {
   el: HTMLElement
   /** The slanted cut above it, unless it begins flat. */
   edge: HTMLElement | null
-  blade: Blade
+  make: () => Power
   power: Power | null
   /** Seconds since its opening began, and on its own clock. Both stop while it is out of sight. */
   age: number
@@ -96,9 +98,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   /** Whether an opening was playing in the last drawing, and not just waiting to. */
   let busy = false
   const pointer = { ...AWAY }
-  const stage = places.flatMap(({ id, blade }): Item[] => {
+  const stage = places.flatMap(({ id, blade, power: make = makers[blade] }: Place): Item[] => {
     const el = document.getElementById(id)
-    return el ? [{ el, edge: el.querySelector('.cut-edge'), blade, power: null, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }] : []
+    return el ? [{ el, edge: el.querySelector('.cut-edge'), make, power: null, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }] : []
   })
   const lastEdge = document.querySelector(`${end} .cut-edge`)
 
@@ -163,7 +165,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
         }
         continue
       }
-      item.power ??= makers[item.blade]()
+      item.power ??= item.make()
       const { scene, opening, rest, solid = 0, settles = 0 } = item.power
       if (item.age <= settles) item.stage = lookingAt(box)
       // It waits until most of the window shows the section. Between two of them, only the one that
@@ -308,7 +310,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   resize()
   play()
   // Prepare the other sections one at a time, so scrolling to them doesn't stutter
-  const warming = stage.map((item, i) => window.setTimeout(() => (item.power ??= makers[item.blade]()), 2800 + i * 250))
+  const warming = stage.map((item, i) => window.setTimeout(() => (item.power ??= item.make()), 2800 + i * 250))
   window.addEventListener('resize', resize)
   window.addEventListener('scroll', scroll, { passive: true })
   window.addEventListener('pointermove', point, { passive: true })

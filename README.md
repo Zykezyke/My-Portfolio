@@ -61,18 +61,21 @@ No environment variables are needed yet.
 
 ## How The Forge picks a blade
 
-Each answer gives 2 points to one trait and 1 to another. Every trait is then scaled from 0 to 100
-by the most points it could have got. Each blade has two traits, and the blade with the highest
-sum wins. On a tie, the higher single trait wins, then the order in `scoring.ts`. The technique
-follows from which of the two traits is higher, or whether they are within 8 points. The unit
-tests go through all 65,536 ways to answer: each blade comes up in 13% to 20% of them.
+Each answer gives 3, 2 and 1 points to three of the seven traits. Every trait is then scaled from
+0 to 100 by the most points it could have got. Each blade has three traits, and the blade with the
+highest sum wins. On a tie, the higher single trait wins, then the order in `scoring.ts`. The
+technique follows from which of the blade's traits is strongest, and for some from the second
+strongest as well. The unit tests go through all 65,536 ways to answer: each blade comes up in 12%
+to 19% of them, and every technique can be reached.
 
 Which traits suit a blade is this site's own idea. What the techniques do was checked on
 2026-12-23 against the Kagurabachi Wiki ([Enchanted Blade](https://kagurabachi.fandom.com/wiki/Enchanted_Blade),
 [Tobimune](https://kagurabachi.fandom.com/wiki/Tobimune)) and
-[Moegirlpedia](https://zh.moegirl.org.cn/en/%E7%A5%9E%E4%B9%90%E9%92%B5) (Kumeyuri). Koyoi's Yuri follows
-the owner's description. Tonbo, Chou, Hachi, Kodoku, Mimosa and the Type 0 techniques are never
-given, because no source we could open describes them well enough.
+[Moegirlpedia](https://zh.moegirl.org.cn/en/%E7%A5%9E%E4%B9%90%E9%92%B5) (Kumeyuri). Tonbo, Chou, Kodoku
+and Koyoi's techniques follow the owner's descriptions.
+
+`anvil.ts` draws the Forge's own opening and background: an ingot goes into the furnace, and the
+view dives in and pulls back out to a hammer and anvil. The hammer also falls with each answer.
 
 The last result stays in the visitor's browser (`localStorage`, key `forge-result`). Nothing is sent anywhere.
 
