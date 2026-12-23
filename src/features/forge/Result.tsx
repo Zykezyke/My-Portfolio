@@ -30,6 +30,9 @@ export function Result({ result, onAgain }: { result: ForgeResult; onAgain: () =
         <button type="button" className="button button-primary" onClick={onAgain}>
           Forge another
         </button>
+        <a className="button bg-ground" href={`/trial?blade=${blade}`}>
+          Fight with {bladeNames[blade]}
+        </a>
         <a className="button bg-ground" href="/">
           Go to the portfolio
         </a>

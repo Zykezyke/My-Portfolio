@@ -45,7 +45,7 @@ export function Header({ activeId }: { activeId: string }) {
           aria-label="Sections"
           className={`${open ? 'block' : 'hidden'} absolute inset-x-0 top-full border-b border-divider bg-raised md:static md:block md:border-0 md:bg-transparent`}
         >
-          <ul className="wrap py-2 md:flex md:w-auto md:gap-8 md:py-0">
+          <ul className="wrap py-2 md:flex md:w-auto md:gap-4 lg:gap-8 md:py-0">
             {sections.slice(1).map(({ id, label }) => (
               <li key={id}>
                 <a
@@ -64,6 +64,14 @@ export function Header({ activeId }: { activeId: string }) {
                 className="flex h-12 items-center border-l-3 border-transparent pl-4 text-base text-muted transition-colors duration-150 hover:text-text md:h-16 md:border-b-3 md:border-l-0 md:pt-[3px] md:pl-0"
               >
                 The Forge
+              </a>
+            </li>
+            <li>
+              <a
+                href="/trial"
+                className="flex h-12 items-center border-l-3 border-transparent pl-4 text-base text-muted transition-colors duration-150 hover:text-text md:h-16 md:border-b-3 md:border-l-0 md:pt-[3px] md:pl-0"
+              >
+                The Endless Trial
               </a>
             </li>
           </ul>

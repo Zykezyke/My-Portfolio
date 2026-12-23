@@ -158,6 +158,15 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
   const stats = statIds.filter((id) => run.stats[id] > 0)
   return (
     <Panel title="Paused" onEscape={onResume} wide>
+      <div className="mt-5 flex flex-wrap gap-3">
+        <button type="button" className="button button-primary" onClick={onResume}>
+          Resume
+        </button>
+        <button type="button" className="button" onClick={onQuit}>
+          Leave the trial
+        </button>
+      </div>
+      <p className="mt-3 text-sm text-muted">If you leave, you can continue later from the start of level {run.level}.</p>
       <div className="mt-5 grid gap-x-12 gap-y-6 md:grid-cols-2">
         <Controls />
         <div>
@@ -179,15 +188,6 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
       <div className="mt-6">
         <SettingsRow {...settings} />
       </div>
-      <div className="mt-6 flex flex-wrap gap-3">
-        <button type="button" className="button button-primary" onClick={onResume}>
-          Resume
-        </button>
-        <button type="button" className="button" onClick={onQuit}>
-          Leave the trial
-        </button>
-      </div>
-      <p className="mt-3 text-sm text-muted">If you leave, you can continue later from the start of level {run.level}.</p>
     </Panel>
   )
 }

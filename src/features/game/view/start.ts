@@ -16,6 +16,7 @@ export interface TrialOptions {
   onWon: () => void
   onOver: () => void
   onStruggle: () => void
+  onFail: () => void
 }
 
 /** Starts the game inside `parent`. This file and everything it pulls in load only when a visitor presses play. */

@@ -34,6 +34,7 @@ export interface SceneOptions {
   onWon: () => void
   onOver: () => void
   onStruggle: () => void
+  onFail: () => void
 }
 
 /** World units the view is tall, when the screen's shape allows it. */
@@ -87,6 +88,15 @@ export class TrialScene extends Scene {
   }
 
   create() {
+    try {
+      this.build()
+    } catch (error) {
+      console.error(error)
+      this.options.onFail()
+    }
+  }
+
+  private build() {
     const { blade } = this.options.run
     const add = (key: string, canvas: HTMLCanvasElement, detail: number) => {
       this.textures.addCanvas(key, canvas)
@@ -102,7 +112,7 @@ export class TrialScene extends Scene {
     this.near = this.add.tileSprite(0, 0, 100, LAYER.h, 'sun').setDepth(2).setOrigin(0.5, 1)
     this.ground = this.add.graphics().setDepth(3)
     this.lines = this.add.graphics().setDepth(12)
-    this.player = this.add.image(0, 0, 'player', 0).setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11).setScale(0.5)
+    this.player = this.add.image(0, 0, 'who-player', 0).setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11).setScale(0.5)
     this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
     this.fx = createEffects(this, (key) => this.details.get(key) ?? 1)
     this.scale.on(Scale.Events.RESIZE, this.resize, this)
@@ -142,7 +152,7 @@ export class TrialScene extends Scene {
   }
 
   private addSheet(key: string, sheet: Sheet) {
-    const texture = this.textures.addCanvas(key, sheet.canvas)!
+    const texture = this.textures.addCanvas(`who-${key}`, sheet.canvas)!
     sheet.frames.forEach(({ x, y, w, h }, i) => texture.add(i, 0, x, y, w, h))
     this.sheets.set(key, sheet)
   }
@@ -314,7 +324,7 @@ export class TrialScene extends Scene {
     for (const foe of foes) {
       let image = this.foeImages.get(foe.key)
       if (!image) {
-        image = this.add.image(0, 0, foe.id, 0).setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(foe.boss ? 9 : 10)
+        image = this.add.image(0, 0, `who-${foe.id}`, 0).setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(foe.boss ? 9 : 10)
         this.foeImages.set(foe.key, image)
       }
       const { x, y } = this.spot(foe.key, foe.x, foe.y)
@@ -533,6 +543,13 @@ export class TrialScene extends Scene {
     camera.centerOn(x, y)
     this.sun.setPosition(x + w * 0.2 - (this.cameraX - STAGE / 2) * 0.03, y - h * 0.12)
     for (const [layer, speed] of [[this.far, 0.18], [this.near, 0.45]] as const) layer.setPosition(x, 0).setSize(w + 4, LAYER.h).setTilePosition(this.cameraX * speed - w / 2 + 2048, 0)
+    // Points to enemies out of view, which matters most on a narrow screen
+    for (const foe of this.world.foes) {
+      const side = foe.x < x - w / 2 - 10 ? -1 : foe.x > x + w / 2 + 10 ? 1 : 0
+      if (!side || !alive(foe)) continue
+      const at = x + side * (w / 2 - 10)
+      this.lines.fillStyle(0xebe7df, foe.state === 'windup' ? 1 : 0.55).fillTriangle(at, -foe.y - 50, at - side * 16, -foe.y - 62, at - side * 16, -foe.y - 38)
+    }
     this.flash.setPosition(x, y).setSize(w + 20, h + 20)
     if (this.flash.alpha > 0) this.flash.alpha = Math.max(0, this.flash.alpha - dt * 2.4)
   }

@@ -66,6 +66,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
               onWon: () => calls.current.onWon(),
               onOver: () => calls.current.onOver(),
               onStruggle: () => calls.current.onStruggle(),
+              onFail: () => setFailed(true),
             }),
       )
       .then((game) => {

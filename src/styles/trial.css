@@ -468,6 +468,8 @@
     align-items: end;
     gap: 0.5rem;
     button {
+      display: grid;
+      place-items: center;
       width: 4.25rem;
       height: 4.25rem;
       border: 1px solid var(--control-border);
@@ -528,6 +530,11 @@
 }
 
 /* Dialogs */
+@media (hover: none) and (pointer: coarse) {
+  .trial-panel .trial-keys {
+    display: none;
+  }
+}
 .trial-panel {
   margin: auto;
   width: min(34rem, calc(100% - 1.5rem));
