@@ -57,7 +57,7 @@ export function Sword({ blade, length: end = 1500, frame = end + 10, className =
       </defs>
       <path d={steel} fill="var(--steel)" stroke="var(--canvas)" strokeWidth="3" />
       <path d={`M470 7 H560 ${waves} L${end - 92} 8 C${end - 56} 8 ${end - 30} -2 ${end - 10} -16 L${end} -17 V24 H470z`} fill="var(--steel-light)" clipPath={`url(#${id}blade)`} />
-      <path d={`M470 -11 H${end - 88} L${end - 12} -17 M${end - 88} -18 V19`} fill="none" stroke="var(--steel-light)" strokeWidth="1.5" opacity=".7" />
+      <path d={`M470 -11 H${end - 88} L${end - 12} -17`} fill="none" stroke="var(--steel-light)" strokeWidth="1.5" opacity=".7" />
       {/* The tang, so nothing shows through between grip, guard and blade */}
       <path d="M398 -20 H480 V20 H398z" fill="var(--metal-dark)" />
       <path d="M432 -22 H484 V23 H432z" fill="var(--metal)" stroke="var(--metal-dark)" strokeWidth="3" />

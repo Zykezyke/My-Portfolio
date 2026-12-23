@@ -91,6 +91,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   /** How far the canvases reach past the window, above and below. */
   let over = 0
   let drawnAt = 0
+  /** Seconds since the page last scrolled. */
+  let resting = 0
+  /** Whether an opening was playing in the last drawing, and not just waiting to. */
+  let busy = false
   const pointer = { ...AWAY }
   const stage = places.flatMap(({ id, blade }): Item[] => {
     const el = document.getElementById(id)
@@ -128,18 +132,23 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     const scrolled = window.scrollY
     const { boxes, borders } = (layout ??= measure())
     const ratio = canvas.width / w
+    resting = scrolled === drawnAt ? resting + dt : 0
     if (scrolled !== drawnAt) canvas.style.transform = front.style.transform = `translateY(${scrolled - over}px)`
     drawnAt = scrolled
     context.setTransform(ratio, 0, 0, ratio, 0, over * ratio)
     context.clearRect(0, -over, w, h + over * 2)
     const thin = front.width / w
     cover.setTransform(thin, 0, 0, thin, 0, over * thin)
-    if (covered) cover.clearRect(0, -over, w, h + over * 2)
-    covered = false
+    // Openings that only wait for their visitor keep the picture they have
+    const hold = covered && !busy && resting > 0.1
+    if (covered && !hold) cover.clearRect(0, -over, w, h + over * 2)
+    covered = busy = false
     const view = { top: -over, bottom: h + over }
     const pointerIn = (ctx: CanvasRenderingContext2D) =>
       pointer.x === AWAY.x ? AWAY : ctx.getTransform().inverse().transformPoint({ x: pointer.x * ratio, y: (pointer.y + over) * ratio })
     const inWindow = (place: Box): Box => ({ ...place, y: place.y - scrolled })
+    const shownOf = ({ y, h: tall }: Box) => Math.min(h, y + tall) - Math.max(0, y)
+    const most = Math.max(...boxes.map(({ box }) => shownOf(inWindow(box))))
     for (const [i, item] of stage.entries()) {
       const box = inWindow(boxes[i]!.box)
       const top = (x: number) => borders[i]!(x) - scrolled
@@ -157,8 +166,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       item.power ??= makers[item.blade]()
       const { scene, opening, rest, solid = 0, settles = 0 } = item.power
       if (item.age <= settles) item.stage = lookingAt(box)
-      // It waits until enough of the section is on screen to see it
-      if (box.y < h * 0.55 || box.y + box.h <= h) item.age += dt
+      // It waits until most of the window shows the section. Between two of them, only the one that
+      // shows more may start, and only once the visitor has stopped there
+      const shown = shownOf(box)
+      if (item.age > 0 || shown >= Math.min(h * 0.65, box.h * 0.9) || (resting > 0.6 && shown === most)) item.age += dt
       if (!moving) item.age = SETTLED
       else item.t += dt
       const { age } = item
@@ -200,6 +211,8 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
         }))
       if (age < item.power.lasts) {
         covered = item.playing = true
+        busy ||= age > 0
+        if (hold) continue
         const { top: from, bottom: to } = item.stage
         const seen = { top: Math.max(view.top, high) - box.y, bottom: Math.min(view.bottom, low) - box.y }
         inSection(cover, () => {

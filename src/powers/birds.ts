@@ -1,7 +1,8 @@
-import { shape, at, clamp, ease, INK, lerp, merge, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, clamp, crescent, ease, INK, lerp, merge, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, type Cover, type Ctx, type Frame, type Power } from './kit'
 
-/* Tobimune: crow feathers and crows, the owl's watching eyes, and Suzaku's fire.
-   It opens under a mass of black feathers that a spreading fire burns away. */
+/* Tobimune: crow feathers and crows, the owl's watching eyes, and Suzaku's fire, known only by
+   its embers. It opens under a mass of black feathers. A flaming slash cuts across them, and
+   its flames burn them away to either side. */
 
 const RIM = 'rgba(214,208,200,.55)'
 
@@ -14,54 +15,6 @@ const crow = (ctx: Ctx, flap: number) => {
   }
   paint(ctx, shape('M46 -1 L30 -7 C14 -13 -14 -9 -30 -3 L-62 -11 L-56 0 L-62 11 L-30 5 C-12 11 16 9 30 4z'), INK, RIM, 1.4)
 }
-
-/** One feathered fire wing, root at the origin, sweeping up and back. */
-const fireWing = (ctx: Ctx, flap: number, colors: readonly string[]) => {
-  colors.forEach((color, layer) => {
-    const size = 1 - layer * 0.24
-    for (let i = 0; i < 9; i++) {
-      const k = i / 8
-      const a = -Math.PI / 2 - 0.62 + k * 2.05 * (0.75 + 0.25 * flap) - (1 - flap) * 0.7
-      const reach = (330 - 150 * k) * size
-      const x = Math.cos(a + Math.PI * 0) * -reach * 0.82
-      const y = Math.sin(a) * reach
-      const plume = new Path2D()
-      plume.moveTo(26 - k * 34, 0)
-      plume.bezierCurveTo(x * 0.1 + 30, y * 0.5, x * 0.55 + 14, y * 0.95, x, y)
-      plume.bezierCurveTo(x * 0.6 - 24, y * 0.62, x * 0.3 - 26, y * 0.3, -6 - k * 34, 6)
-      paint(ctx, plume, color)
-    }
-  })
-}
-
-const suzaku = (ctx: Ctx, t: number, x: number, y: number, tilt: number, scale: number) =>
-  at(ctx, x, y, tilt, scale, () => {
-    const flap = 0.5 + 0.5 * Math.sin(t * 4.2)
-    const fire = ['#b3261a', '#ec5a22', '#ffb14a'] as const
-    // Tail streamers
-    for (let i = 0; i < 7; i++) {
-      const lane = (i - 3) * 13
-      const color = fire[i % 3]!
-      ctx.beginPath()
-      const point = (k: number, off: number) =>
-        [-40 - k * (330 - Math.abs(lane) * 2), lane * (0.5 + k * 1.6) + Math.sin(t * 5 - k * 6 + i) * 22 * k + off * (1 - k) * 9] as const
-      for (let j = 0; j <= 14; j++) ctx.lineTo(...point(j / 14, -1))
-      for (let j = 14; j >= 0; j--) ctx.lineTo(...point(j / 14, 1))
-      ctx.fillStyle = color
-      ctx.fill()
-    }
-    ctx.save()
-    ctx.scale(0.9, 0.55)
-    ctx.globalAlpha *= 0.85
-    ctx.scale(1, -1)
-    fireWing(ctx, flap, fire)
-    ctx.restore()
-    fireWing(ctx, flap, fire)
-    paint(ctx, shape('M104 -34 L84 -42 C74 -52 58 -50 52 -38 C44 -22 24 -20 -6 -16 C-34 -10 -52 0 -58 6 C-30 20 14 20 42 4 C58 -4 68 -16 76 -26z'), '#ec5a22')
-    paint(ctx, shape('M84 -36 C72 -44 62 -40 58 -30 C50 -14 26 -10 0 -8 C-16 -4 -30 2 -36 6 C-10 12 20 8 40 -4 C54 -12 62 -22 84 -30z'), '#ffb14a')
-    paint(ctx, shape('M66 -48 C58 -66 42 -72 30 -70 C44 -62 48 -54 52 -42z M74 -50 C72 -70 60 -82 48 -84 C58 -74 60 -62 60 -46z'), '#ffb14a')
-    paint(ctx, shape('M72 -38 L82 -36 L74 -32z'), INK)
-  })
 
 /** The owl's face without its eyes: brows swept up from the beak and ruffs around each eye. */
 const owlFace = (ctx: Ctx, size: number) => {
@@ -158,10 +111,15 @@ const tongue = (x: number, y: number, tall: number, wide: number, t: number, see
 /** Steps a feather goes through as it burns from its tip down to the quill. */
 const STAGES = 24
 
-/** When the feathers catch fire. */
-const IGNITES = 0.12
+/** When the flaming slash begins, and how long it takes to cross. */
+const SLASH = 0.22
+const CROSSES = 0.16
+/** When the feathers start to burn away from it. */
+const IGNITES = SLASH + CROSSES
+/** How steeply it rises to the right. */
+const RISE = -0.26
 /** About how long the opening takes, in seconds. */
-const LASTS = 2.5
+const LASTS = 2.2
 
 export const createBirds = (): Power => {
   const quill = (fill: string, line: string) =>
@@ -214,10 +172,10 @@ export const createBirds = (): Power => {
   // Ahead of time, so the opening doesn't start with a stutter
   packFeathers(document.documentElement.clientWidth)
 
-  /** How high the fire has climbed, and when it was last seen climbing. */
-  const blaze = { front: 0, age: 0, out: false }
+  /** How far the fire has eaten up and down from the slash, and when it was last seen burning. */
+  const blaze = { up: 0, down: 0, age: 0, out: false }
 
-  const opening = ({ ctx, t, age, w, h, top, bottom, view, density }: Cover) => {
+  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy: middle, view, start, density }: Cover) => {
     packFeathers(w)
     tileDown(ctx, pall, w, BAND, view)
     const rand = seeded(6)
@@ -225,52 +183,94 @@ export const createBirds = (): Power => {
       const y = view.top + mod(rand() * 1200 + t * (30 + rand() * 60) - view.top, 1200) - 80
       stamp(ctx, feather, rand() * w, y, 120 + rand() * 90, Math.sin(t + i) * 0.6 + i, 1, 0.7)
     }
-    const tall = clamp((bottom - top) * 0.34, 150, 300)
-    if (age <= IGNITES) Object.assign(blaze, { front: bottom + tall * 0.25, out: false })
+    const tall = clamp((bottom - top) * 0.3, 130, 260)
+    const cy = Math.max(middle, start(cx) + (bottom - top) * 0.36)
+    const cut = (x: number) => cy + (x - cx) * RISE
+    const [highest, lowest] = [cut(w), cut(0)]
+    if (age <= IGNITES) Object.assign(blaze, { up: 0, down: 0, out: false })
     else {
-      // Faster as it takes hold. It never falls behind a visitor who scrolls up, so every feather they see burns
-      const climb = h * lerp(0.55, 1.65, clamp((age - IGNITES) / 1.6)) * (age - blaze.age)
-      blaze.front = Math.min(blaze.front, view.bottom + tall * 0.1) - climb
+      // Faster as it takes hold. It never falls behind a visitor who scrolls away, so every feather they see burns
+      const eaten = h * lerp(0.3, 1.45, clamp((age - IGNITES) / 1.4)) * (age - blaze.age)
+      blaze.up = Math.max(blaze.up, highest - view.bottom - tall * 0.2) + eaten
+      blaze.down = Math.max(blaze.down, view.top - lowest - tall * 0.2) + eaten
     }
     blaze.age = age
-    blaze.out = blaze.front < view.top - tall * 2.9
-    /** The edge of the fire at x. It catches low on the left and spreads unevenly. */
-    const line = (x: number) => blaze.front + tall * (0.35 + (0.95 * x) / w + 0.22 * Math.sin((x / w) * 9 + 1) + 0.12 * Math.sin((x / w) * 23)) + Math.sin(x * 0.021 + t * 3) * 9
-    const step = clamp(w / 30, 22, 44)
-    // Behind the flames nothing of the feathers is left
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.beginPath()
-    const under = Math.max(view.bottom, bottom) + tall
-    ctx.moveTo(0, under)
-    for (let x = 0; x <= w + 12; x += 12) ctx.lineTo(x, line(x) + tall * 0.1)
-    ctx.lineTo(w + 12, under)
-    ctx.fill()
-    ctx.globalCompositeOperation = 'source-over'
-    for (const [layer, color] of FIRE.entries()) {
-      const part = 1 - layer * 0.23
-      const bed = new Path2D()
-      for (let x = -12; x <= w + 12; x += 12) bed.lineTo(x, line(x) - tall * 0.12 * part)
-      // Its underside breaks up into scallops as the fuel runs out
-      for (let x = w + 12; x >= -12; x -= 12) bed.lineTo(x, line(x) + tall * (0.05 + 0.13 * part * Math.abs(Math.sin(x * 0.028 + t * 2.2))))
-      paint(ctx, bed, color)
-      const spots = seeded(31)
-      const tongues: Path2D[] = []
-      for (let i = -1; i * step < w + step; i++) {
-        const x = (i + spots()) * step
-        const high = tall * (0.4 + 0.75 * spots() ** 1.4) * part
-        const wide = step * (0.55 + spots() * 0.5) * (0.35 + 0.65 * part)
-        tongues.push(tongue(x, line(x) + tall * 0.04, high, wide, t, i, 0.12))
+    blaze.out = lowest - blaze.up < view.top - tall * 2.2 && highest + blaze.down > view.bottom + tall * 2.2
+    /** It eats unevenly, and starts later where the slash arrived later. */
+    const uneven = (x: number, n: number) => tall * (0.3 + (0.35 * x) / w + 0.2 * Math.sin((x / w) * 9 + n) + 0.1 * Math.sin((x / w) * 23 + n))
+    const above = (x: number) => cut(x) - Math.max(0, blaze.up - uneven(x, 1)) + Math.sin(x * 0.021 + t * 3) * Math.min(9, blaze.up * 0.1)
+    const below = (x: number) => cut(x) + Math.max(0, blaze.down - uneven(x, 4)) + Math.sin(x * 0.019 - t * 3) * Math.min(9, blaze.down * 0.1)
+
+    if (age > IGNITES) {
+      // Between the two edges nothing of the feathers is left
+      const gone = new Path2D()
+      for (let x = 0; x <= w + 16; x += 16) gone.lineTo(x, above(x))
+      for (let x = w + 16; x >= 0; x -= 16) gone.lineTo(x, below(x))
+      ctx.globalCompositeOperation = 'destination-out'
+      paint(ctx, gone, '#000')
+      ctx.globalCompositeOperation = 'source-over'
+      const step = clamp(w / 24, 24, 56)
+      const caught = clamp((age - IGNITES) / 0.25)
+      for (const [side, line] of [above, below].entries()) {
+        const middleY = line(cx)
+        if (middleY < view.top - w * 0.2 - tall * 2 || middleY > view.bottom + w * 0.2 + tall * 2) continue
+        const size = tall * (side ? 0.72 : 1) * (0.35 + 0.65 * caught)
+        for (const [layer, color] of FIRE.entries()) {
+          const part = 1 - layer * 0.23
+          const bed = new Path2D()
+          for (let x = -16; x <= w + 16; x += 16) bed.lineTo(x, line(x) - size * 0.12 * part)
+          // Its underside breaks up into scallops as the fuel runs out
+          for (let x = w + 16; x >= -16; x -= 16) bed.lineTo(x, line(x) + size * (0.05 + 0.13 * part * Math.abs(Math.sin(x * 0.028 + t * 2.2))))
+          paint(ctx, bed, color)
+          const spots = seeded(31 + side)
+          const tongues: Path2D[] = []
+          for (let i = -1; i * step < w + step; i++) {
+            const x = (i + spots()) * step
+            const high = size * (0.4 + 0.75 * spots() ** 1.4) * part
+            const wide = step * (0.5 + spots() * 0.45) * (0.35 + 0.65 * part)
+            tongues.push(tongue(x, line(x) + size * 0.04, high, wide, t, i, 0.12))
+          }
+          paint(ctx, merge(tongues), color)
+        }
       }
-      paint(ctx, merge(tongues), color)
     }
-    // Embers ride up ahead of the fire
-    for (let i = 0; i < 12 + 18 * density; i++) {
+
+    // The slash itself: a blade of fire that sweeps across, trailing flames, and burns down to nothing
+    const since = age - SLASH
+    const swept = ease(since / CROSSES)
+    const left = 1 - clamp((since - CROSSES - 0.06) / 0.34)
+    if (since > 0 && left > 0) {
+      const long = Math.hypot(w, w * RISE) * 1.25
+      const reach = long * swept
+      // Grows from its left end, coming to a point wherever it has got to
+      at(ctx, cx, cy, Math.atan(RISE), 1, () => {
+        ctx.translate((reach - long) / 2, 0)
+        const thick = tall * 0.34 * left
+        for (const [layer, color] of FIRE.entries()) {
+          const part = 1 - layer * 0.23
+          const licks: Path2D[] = []
+          for (let i = 0; i < 26; i++) {
+            const x = (i / 25 - 0.5) * reach * 0.94
+            const swell = Math.sin((i / 25) * Math.PI)
+            licks.push(tongue(x, 0, thick * 2.6 * swell * part * (0.6 + 0.4 * Math.sin(i * 2.3)), 20 * part * left, t * 1.6, i, 0.55))
+          }
+          paint(ctx, merge(licks), color)
+          paint(ctx, crescent(reach, thick * 2 * part, -thick * 0.3), color)
+        }
+        paint(ctx, crescent(reach, thick * 0.55, 0), '#fff6dc')
+      })
+    }
+
+    // Embers fly off the cut, then ride up ahead of the fire
+    for (let i = 0; i < 14 + 20 * density; i++) {
       const x = rand() * w
       const life = mod(t * (0.5 + rand() * 0.5) + rand(), 1)
-      ctx.globalAlpha = (1 - life) * clamp((bottom - line(x)) / 60)
+      const size = 1.4 + rand() * 3
+      if (since < (x / w) * CROSSES) continue
+      ctx.globalAlpha = 1 - life
       ctx.fillStyle = FIRE[1 + (i % 3)]!
       ctx.beginPath()
-      ctx.arc(x + Math.sin(life * 7 + i) * 18, line(x) - tall * (0.2 + life * 1.5), (1.4 + rand() * 3) * (1 - life * 0.6), 0, TAU)
+      ctx.arc(x + life * 60 + Math.sin(life * 7 + i) * 18, above(x) - tall * (0.1 + life * 1.5), size * (1 - life * 0.6), 0, TAU)
       ctx.fill()
     }
     ctx.globalAlpha = 1
@@ -300,7 +300,7 @@ export const createBirds = (): Power => {
     ctx.globalAlpha = 1
   }
 
-  const scene = ({ ctx, t, box, grown, age, still, density, view, w, h, pointer, anchor }: Frame) => {
+  const scene = ({ ctx, t, box, grown, still, density, view, w, h, pointer, anchor }: Frame) => {
     const inView = (y: number, room: number) => y > view.top - room && y < view.bottom + room
     // The owl fills the sky over the heading
     const perch = anchor('owl')
@@ -326,13 +326,15 @@ export const createBirds = (): Power => {
       const x = mod(rand() * box.w - t * (6 + rand() * 14) + Math.sin(t * 0.7 + i) * 40, box.w + 120) - 60
       if (inView(y, size)) stamp(ctx, feather, x, y, size, Math.sin(t * 0.6 + i * 2) * 0.9 + i, 1, 0.45 + 0.55 * Math.abs(Math.cos(t * 0.8 + i)))
     }
+    // The still picture shows some fire too
+    const fiery = still ? 0.6 : density
     // Others have caught fire, and are gone before they land
     const lasting = 9
-    for (let i = 0; i < Math.round(3 * screens * density); i++) {
+    for (let i = 0; i < Math.round(3 * screens * fiery); i++) {
       const life = t / lasting + i * 0.37
       const spot = seeded(Math.floor(life) * 31 + i * 7)
       const k = mod(life, 1)
-      const y = box.y + 60 + ((i + spot()) / (3 * screens * density)) * (box.h - 420) + k * 330
+      const y = box.y + 60 + ((i + spot()) / (3 * screens * fiery)) * (box.h - 420) + k * 330
       const x = box.w * (0.04 + spot() * 0.92) + Math.sin(t * 0.7 + i) * 40
       if (!inView(y, 200)) continue
       const turn = Math.sin(t * 0.6 + i * 2) * 0.9 + i
@@ -355,21 +357,18 @@ export const createBirds = (): Power => {
       }
     }
 
-    // Suzaku keeps to the sky beside the owl: small and far off, beating its wings slowly
-    if (perch && inView(perch.y, 300)) {
-      const wide = w > 900
-      const size = clamp(box.w / 1250, 0.5, 1.05) * (still ? 0.5 : 0.34)
-      ctx.globalAlpha = clamp(age - 1.6)
-      suzaku(
-        ctx,
-        still ? 0.35 : t * 0.4,
-        (wide ? perch.x - 20 : w * 0.72) + Math.sin(t * 0.3) * 16,
-        perch.y + perch.h * (wide ? 0.12 : -0.3) + Math.sin(t * 0.55) * 10,
-        -0.35 + Math.sin(t * 0.4) * 0.06,
-        size,
-      )
-      ctx.globalAlpha = 1
+    // Of Suzaku there is only a trace: small embers carried across on the wind
+    for (let i = 0; i < 16 * fiery; i++) {
+      const [gust, rise, size] = [46 + rand() * 60, 10 + rand() * 22, 1.3 + rand() * 2.4]
+      const x = mod(rand() * box.w + t * gust + Math.sin(t * 0.9 + i) * 30, box.w + 60) - 30
+      const y = box.y + mod(rand() * box.h - t * rise + Math.sin(t * 1.3 + i * 2) * 14, box.h)
+      if (!inView(y, 10)) continue
+      const heat = 0.55 + 0.45 * Math.sin(t * 5 + i * 1.7)
+      ctx.globalAlpha = heat * grown
+      // Drawn out along the wind
+      paint(ctx, new Path2D(`M${x - size * 4} ${y + size} Q${x} ${y - size} ${x + size * 1.6} ${y - size * 0.4} Q${x} ${y + size} ${x - size * 4} ${y + size}z`), FIRE[1 + (i % 3)]!)
     }
+    ctx.globalAlpha = 1
   }
   return {
     scene,
@@ -379,6 +378,6 @@ export const createBirds = (): Power => {
       return blaze.out ? blaze.age : Math.max(LASTS, blaze.age + 0.1)
     },
     solid: IGNITES,
-    settles: IGNITES,
+    settles: SLASH,
   }
 }
