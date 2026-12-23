@@ -40,7 +40,7 @@ const begin = (w: World, foe: Foe, move: number) => {
 /** Everything in an area gets hit: the player, and with a drunk attacker, its own friends too. */
 const strikeArea = (w: World, foe: Foe, x: number, y: number, halfW: number, halfH: number, damage: number) => {
   const p = w.player
-  if (!foe.struck && Math.abs(p.x - x) < halfW + 16 && p.y < y + halfH && p.y + PLAYER_TALL > y - halfH) foe.struck = hurtPlayer(w, damage * foe.strength, foe.x)
+  if (!foe.struck && Math.abs(p.x - x) < halfW + 16 && p.y < y + halfH && p.y + PLAYER_TALL > y - halfH) foe.struck = hurtPlayer(w, damage * foe.strength, foe.x, foe)
   if (foe.status.drunk > 0 && foe.t === 1)
     for (const other of living(w)) if (other !== foe && touches(other, x, y, halfW, halfH)) hurtFoe(w, other, { damage: damage * foe.strength * 1.6, push: foe.face * 6, stray: true })
 }
@@ -134,6 +134,8 @@ const strike = (w: World, foe: Foe, move: Move) => {
       quakes(w, foe, move.damage * 0.7, 5, 2)
     }
   }
+  // Parried
+  if (foe.state !== 'strike') return
   if (!done) return
   foe.vx = 0
   if (move.then !== undefined && foe.status.frozen === 0) begin(w, foe, move.then)
@@ -160,7 +162,7 @@ const moveFoe = (w: World, foe: Foe) => {
   if (status.burning > 0 && status.burning % 30 === 0) hurtFoe(w, foe, { damage: 3, quiet: true })
   if (!alive(foe)) return
   for (const s of statuses) if (status[s] > 0) status[s]--
-  if (status.frozen > 0) {
+  if (status.frozen > 0 || status.stunned > 0) {
     foe.vx = 0
     if (foe.y > 0 && foe.perch === null) foe.y = Math.max(0, foe.y - 8)
     return
@@ -252,7 +254,7 @@ export const moveFoes = (w: World) => {
     else foe.t++
   }
   // Standing apart keeps a crowd readable
-  const standing = w.foes.filter((foe) => foe.state === 'walk' && foe.perch === null && foe.status.frozen === 0)
+  const standing = w.foes.filter((foe) => foe.state === 'walk' && foe.perch === null && foe.status.frozen === 0 && foe.status.stunned === 0)
   for (const [i, a] of standing.entries())
     for (const b of standing.slice(i + 1)) {
       const gap = b.x - a.x
@@ -269,6 +271,8 @@ export const moveShots = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   for (const shot of [...w.shots]) {
+    // Under the owl's eyes, enemy shots only move every third tick
+    if (!shot.mine && p.hush > 0 && w.tick % 3) continue
     if (shot.wait > 0) {
       shot.wait--
       continue
@@ -293,7 +297,9 @@ export const moveShots = (w: World) => {
       if (shot.kind === 'fish' || shot.kind === 'return' || shot.kind === 'flood')
         for (const other of w.shots) if (!other.mine && other.wait === 0 && other.kind === 'arrow' && Math.abs(other.x - shot.x) < shot.w + 12 && Math.abs(other.y - shot.y) < shot.h) other.life = 0
     } else if (Math.abs(p.x - shot.x) < shot.w + 14 && p.y < shot.y + shot.h && p.y + PLAYER_TALL > shot.y - shot.h && !shot.struck.length) {
-      if (hurtPlayer(w, shot.damage, shot.x)) {
+      const met = hurtPlayer(w, shot.damage, shot.x, shot)
+      // Unless it was parried and is on its way back
+      if (met && !shot.mine) {
         shot.struck.push(0)
         if (!shot.pierce) shot.life = 0
       }

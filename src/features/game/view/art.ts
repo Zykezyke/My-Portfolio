@@ -131,6 +131,7 @@ const icons: Record<string, (ctx: Ctx) => void> = {
   soaked: (ctx) => paint(ctx, new Path2D('M0 -10 C5 -2 8 2 7 6 C5 12 -5 12 -7 6 C-8 2 -5 -2 0 -10z'), '#8fc3ee', INK, 1.4),
   drunk: (ctx) => paint(ctx, new Path2D('M1 1 C-3 -3 5 -7 7 0 C9 9 -7 10 -9 1 C-10 -8 2 -13 9 -8'), undefined, '#ea9f45', 2.6),
   marked: (ctx) => at(ctx, 0, 0, 0, 0.14, () => eye(ctx)),
+  stunned: (ctx) => paint(ctx, new Path2D('M0 -11 L3 -3 L11 -3 L5 2 L7 10 L0 5 L-7 10 L-5 2 L-11 -3 L-3 -3z'), '#f0d35e', INK, 1.6),
   blinded: (ctx) => paint(ctx, new Path2D('M-11 -3 C-6 5 6 5 11 -3 M-8 2 L-11 7 M-3 4 L-4 10 M3 4 L4 10 M8 2 L11 7'), undefined, '#f0a3c2', 2.4),
 }
 

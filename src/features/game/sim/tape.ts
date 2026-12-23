@@ -1,14 +1,14 @@
 import type { Blade } from '../../../content/sections.ts'
 import { kits } from '../rules/blades.ts'
 import { MAX_TECHNIQUES } from '../rules/cards.ts'
-import type { Run } from './types.ts'
+import { ALL_BUTTONS, type Run } from './types.ts'
 import { createWorld, nextLevel, offer, startRun, step } from './world.ts'
 
 /* A run as the buttons that were held. Playing them again gives the same run, so the leaderboard
    works out the score itself instead of believing the one it is told. */
 
 /** Raise this with any change to how a fight plays out. Tapes from other rules can't be posted. */
-export const RULES = 1
+export const RULES = 2
 
 /** An hour and a half of fighting. Replaying that takes about half a second. */
 export const MAX_TICKS = 90 * 60 * 60
@@ -59,7 +59,7 @@ export const parseTape = (value: unknown): Tape | null => {
   const levels: TapeLevel[] = []
   for (const [i, level] of tape.levels.entries()) {
     const done = i < tape.levels.length - 1
-    if (!level || !Array.isArray(level.keys) || level.keys.length % 2 || !level.keys.every((n, at) => (at % 2 ? isWhole(n, 1, MAX_TICKS) : isWhole(n, 0, 255)))) return null
+    if (!level || !Array.isArray(level.keys) || level.keys.length % 2 || !level.keys.every((n, at) => (at % 2 ? isWhole(n, 1, MAX_TICKS) : isWhole(n, 0, ALL_BUTTONS)))) return null
     if (done ? !isWhole(level.pick, -1, 2) : level.pick !== undefined) return null
     if (level.replaced !== undefined && !isWhole(level.replaced, 0, MAX_TECHNIQUES - 1)) return null
     levels.push({ keys: level.keys, ...(done && { pick: level.pick }), ...(level.replaced !== undefined && { replaced: level.replaced }) })

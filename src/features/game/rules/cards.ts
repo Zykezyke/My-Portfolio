@@ -1,8 +1,10 @@
 import { draw, roll, type Rng } from './rng.ts'
+import type { Blade } from '../../../content/sections.ts'
+import { realmsOf, type RealmId } from './realms.ts'
 import { power } from './steady.ts'
 
 /* Cards offered between levels. Stat cards stack without limit, each copy adding less than the
-   one before. Technique cards are unique, and five can be equipped. */
+   one before. Technique cards are unique, and five can be equipped. True Realms are in realms.ts. */
 
 export const MAX_TECHNIQUES = 5
 
@@ -37,12 +39,29 @@ export const techniqueCards = {
   'last-stand': { name: 'Last Stand', does: 'Below 30% health, you deal 40% more damage.' },
   'red-thread': { name: 'Red Thread', does: 'Every tenth hit in a combo heals you a little.' },
   'opening-cut': { name: 'Opening Cut', does: 'Hitting an enemy that is about to attack does 60% more damage.' },
+  'mirror-edge': { name: 'Mirror Edge', does: 'A parry cuts everyone close to you.', parry: true },
+  'open-palm': { name: 'Open Palm', does: 'You have 60% more time to parry.', parry: true },
+  'second-wind': { name: 'Second Wind', does: 'A parry heals you a little.', parry: true },
+  riposte: { name: 'Riposte', does: 'Slashes in the second after a parry do twice the damage.', parry: true },
+  'iron-stance': { name: 'Iron Stance', does: 'Blocking stops nearly all damage instead of most of it.', parry: true },
+  'turning-tide': { name: 'Turning Tide', does: 'A parry takes a second and a half off your cooldowns.', parry: true },
+  'still-water': { name: 'Still Water', does: 'A parry slows every enemy for 2 seconds.', parry: true },
+  'long-shadow': { name: 'Long Shadow', does: 'A dash leaves your shadow behind, which cuts a moment later.' },
+  crescendo: { name: 'Crescendo', does: 'Each hit of a combo adds 1% damage, up to 30%.' },
+  'final-cut': { name: 'Final Cut', does: 'Enemies below a quarter of their health take 50% more damage.' },
+  kindling: { name: 'Kindling', does: 'Burning enemies burst when beaten and set others on fire.' },
+  shatter: { name: 'Shatter', does: 'Frozen and stunned enemies take 40% more damage.' },
+  'first-breath': { name: 'First Breath', does: 'Every level starts with your special gauge at least half full.' },
+  'iron-will': { name: 'Iron Will', does: 'Once a level, a hit that would beat you leaves you standing.' },
+  'swallow-cut': { name: 'Swallow Cut', does: 'Slashes in the air do 50% more damage.' },
+  'back-cut': { name: 'Back Cut', does: 'Slashes from behind do 35% more damage.' },
+  'open-sleeve': { name: 'Open Sleeve', does: 'Your second technique is ready a third sooner.' },
   'heavy-hand': { name: 'Heavy Hand', does: 'Slashes push further and stagger bosses faster.' },
-} as const
+} as const satisfies Record<string, { name: string; does: string; parry?: true }>
 export type TechniqueCardId = keyof typeof techniqueCards
 export const techniqueCardIds = Object.keys(techniqueCards) as TechniqueCardId[]
 
-export type Card = { type: 'stat'; id: StatId } | { type: 'technique'; id: TechniqueCardId }
+export type Card = { type: 'stat'; id: StatId } | { type: 'technique'; id: TechniqueCardId } | { type: 'realm'; id: RealmId }
 
 export const noStats = (): StatCounts => ({ vigor: 0, edge: 0, stride: 0, mend: 0, guard: 0, focus: 0 })
 
@@ -69,11 +88,27 @@ export const deriveStats = (counts: StatCounts): Stats => ({
   cooldown: 1 - towards(0.5, counts.focus, 0.12),
 })
 
-/** Three different cards. Beating a boss makes them all techniques, while there are any left. */
-export const offerCards = (rng: Rng, owned: readonly TechniqueCardId[], afterBoss: boolean): Card[] => {
-  const left = techniqueCardIds.filter((id) => !owned.includes(id))
+/** How often an offer has a True Realm in it, after a normal level and after a boss. */
+const REALM_ODDS = [0.02, 0.07] as const
+
+export interface Owned {
+  blade: Blade
+  techniques: readonly TechniqueCardId[]
+  realms: readonly RealmId[]
+}
+
+/**
+ * Three different cards. Beating a boss makes them all techniques, while there are any left.
+ * One of them is now and then a True Realm, and always once five techniques are held and no realm is.
+ */
+export const offerCards = (rng: Rng, { blade, techniques, realms }: Owned, afterBoss: boolean): Card[] => {
+  const left = techniqueCardIds.filter((id) => !techniques.includes(id))
+  const asleep = realmsOf(blade).filter((id) => !realms.includes(id))
+  const lucky = roll(rng) < REALM_ODDS[afterBoss ? 1 : 0]
+  const due = techniques.length >= MAX_TECHNIQUES && realms.length === 0
+  const found: Card[] = asleep.length && (lucky || due) ? draw(rng, asleep, 1).map((id) => ({ type: 'realm', id })) : []
   let count = 0
-  for (let i = 0; i < 3; i++) if (afterBoss || roll(rng) < 0.34) count++
-  const found = draw(rng, left, count).map((id): Card => ({ type: 'technique', id }))
+  for (let i = found.length; i < 3; i++) if (afterBoss || roll(rng) < 0.38) count++
+  found.push(...draw(rng, left, count).map((id): Card => ({ type: 'technique', id })))
   return [...found, ...draw(rng, statIds, 3 - found.length).map((id): Card => ({ type: 'stat', id }))]
 }

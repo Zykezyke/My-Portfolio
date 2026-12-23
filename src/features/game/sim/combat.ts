@@ -1,11 +1,17 @@
+import type { Blade } from '../../../content/sections.ts'
 import type { TechniqueCardId } from '../rules/cards.ts'
 import { STAGE } from '../rules/levels.ts'
+import type { Slot } from '../rules/realms.ts'
 import type { Foe, GameEvent, Shot, Status, World, Zone } from './types.ts'
 
 export const COMBO_TICKS = 150
 export const PLAYER_TALL = 88
 
 export const has = (w: World, id: TechniqueCardId) => w.run.techniques.includes(id)
+/** Whether this blade's technique has turned into its True Realm. */
+export const realm = (w: World, blade: Blade, slot: Slot) => w.run.blade === blade && w.run.realms.includes(`${blade}-${slot}`)
+/** The blade whose first True Realm is running through the sword right now. */
+export const imbued = (w: World, blade: Blade) => w.player.imbue > 0 && w.run.blade === blade
 export const emit = (w: World, event: GameEvent) => void w.events.push(event)
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 /** The sides of the stretch being fought over. The right one moves on once it is clear. */
@@ -54,6 +60,14 @@ const beat = (w: World, foe: Foe) => {
   heal(w, w.stats.maxHp * (w.stats.mend - 0.14) * 0.12)
   if (foe.traits.includes('cinder'))
     addShot(w, { kind: 'drop', mine: false, x: foe.x, y: 24, w: 74, h: 54, damage: 10 * foe.strength, wait: 46, life: 5, pierce: true })
+  if (foe.status.burning > 0 && has(w, 'kindling')) {
+    emit(w, { type: 'burst', kind: 'cinder', x: foe.x, y: foe.y + 30, face: 1, r: 120 })
+    for (const near of living(w))
+      if (touches(near, foe.x, foe.y + 40, 120, 90)) {
+        afflict(near, 'burning', 150)
+        hurtFoe(w, near, { damage: 15, quiet: true })
+      }
+  }
   // Whatever a boss called in leaves with it
   if (foe.boss) {
     w.hold = 16
@@ -77,9 +91,19 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     if (p.cloak > 0) power *= 1.4
     if (p.pollen > 0) power *= 1.2
     if (has(w, 'last-stand') && w.run.hp < w.stats.maxHp * 0.3) power *= 1.4
-    if (slash && has(w, 'opening-cut') && foe.state === 'windup') power *= 1.6
+    if (has(w, 'crescendo')) power *= 1 + Math.min(w.combo, 30) * 0.01
+    if (has(w, 'final-cut') && foe.hp < foe.maxHp / 4) power *= 1.5
+    if (has(w, 'shatter') && (foe.status.frozen > 0 || foe.status.stunned > 0)) power *= 1.4
+    if (slash) {
+      if (has(w, 'opening-cut') && foe.state === 'windup') power *= 1.6
+      if (has(w, 'swallow-cut') && p.y > 0 && p.state === 'air') power *= 1.5
+      if (has(w, 'back-cut') && (p.x - foe.x) * foe.face < 0) power *= 1.35
+      if (has(w, 'riposte') && p.riposte > 0) power *= 2
+      if (imbued(w, 'kuregumo')) power *= 1.25
+      if (imbued(w, 'kumeyuri') && foe.status.drunk > 0) power *= 1.5
+    }
   }
-  if (foe.status.marked > 0) power *= 1.35
+  if (foe.status.marked > 0) power *= p.hush > 0 ? 1.7 : 1.35
   const amount = Math.max(1, Math.round(power))
   foe.hp -= amount
   emit(w, { type: 'hit', ...at, amount, strong: !quiet && damage >= 18, key: foe.key })
@@ -89,7 +113,9 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     w.comboT = COMBO_TICKS
     w.run.bestCombo = Math.max(w.run.bestCombo, w.combo)
     w.run.score += 5
-    p.gauge = Math.min(100, p.gauge + (slash ? 3.4 : 1.4) * (has(w, 'overflow') ? 1.35 : 1))
+    // The stronger Nishiki and Suzaku would otherwise pay for themselves and never end
+    const spent = (p.cloak > 0 && realm(w, 'enten', 2)) || (p.flames > 0 && realm(w, 'tobimune', 2)) ? 0.3 : 1
+    p.gauge = Math.min(100, p.gauge + (slash ? 3.4 : 1.4) * spent * (has(w, 'overflow') ? 1.35 : 1))
     if (has(w, 'red-thread') && w.combo % 10 === 0) heal(w, w.stats.maxHp * 0.03)
     if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || foe.status.frozen > 0)) {
       foe.status.burning = foe.status.slowed = foe.status.frozen = 0
@@ -97,6 +123,9 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       for (const near of living(w)) if (touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: 16, quiet: true })
     }
     if (slash) {
+      if (imbued(w, 'kumeyuri')) afflict(foe, 'drunk', 300)
+      if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'spark', x: p.x + p.face * 30, y: p.y + 50, face: p.face, r: 10, toX: at.x, toY: at.y })
+      if (p.cloak > 0 && realm(w, 'enten', 2)) heal(w, w.stats.maxHp * 0.004)
       if (has(w, 'ember-edge')) afflict(foe, 'burning', 180)
       if (has(w, 'frost-edge')) afflict(foe, 'slowed', 120)
       if (has(w, 'fifth-spark') && ++p.sparks % 5 === 0) {
@@ -127,8 +156,42 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   return true
 }
 
+/** Ticks after pressing the button in which it parries rather than blocks. */
+const PARRY_TICKS = 11
+
+/** Turns an attack back on whoever made it. */
+const parry = (w: World, by: Foe | Shot | undefined) => {
+  const p = w.player
+  // Another attack right behind this one can be parried too
+  p.t = 0
+  p.safe = Math.max(p.safe, 14)
+  p.riposte = 60
+  p.gauge = Math.min(100, p.gauge + 12 * (has(w, 'overflow') ? 1.35 : 1))
+  w.combo++
+  w.comboT = COMBO_TICKS
+  w.run.bestCombo = Math.max(w.run.bestCombo, w.combo)
+  w.run.score += 25
+  w.hold = Math.max(w.hold, 9)
+  emit(w, { type: 'burst', kind: 'parry', x: p.x + p.face * 30, y: p.y + 54, face: p.face, r: 90 })
+  if (by && 'mine' in by) {
+    // Arrows and the like fly back. What falls from above just breaks
+    if (by.kind === 'drop') by.life = 0
+    else Object.assign(by, { mine: true, vx: (by.vx > 0 ? -1 : 1) * Math.max(9, Math.abs(by.vx) * 1.3), vy: 0, gravity: 0, damage: by.damage * 2, life: 90, struck: [] })
+  } else if (by && alive(by)) {
+    by.state = 'flinch'
+    by.t = 0
+    by.vx = Math.sign(by.x - p.x) * 4
+    if (by.perch !== null) by.perch = null
+    afflict(by, 'stunned', 70)
+  }
+  if (has(w, 'second-wind')) heal(w, w.stats.maxHp * 0.04)
+  if (has(w, 'turning-tide')) p.cooldowns = p.cooldowns.map((c) => Math.max(0, c - 90)) as [number, number]
+  if (has(w, 'still-water')) for (const foe of living(w)) afflict(foe, 'slowed', 120)
+  if (has(w, 'mirror-edge')) for (const foe of living(w)) if (touches(foe, p.x, p.y + 45, 120, 80)) hurtFoe(w, foe, { damage: 22, push: Math.sign(foe.x - p.x) * 5 })
+}
+
 /** Hits the player, unless something stops it. Returns whether it was dealt with at all. */
-export const hurtPlayer = (w: World, damage: number, fromX: number) => {
+export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | Shot) => {
   const p = w.player
   if (p.state === 'dead' || w.phase !== 'fight') return false
   if (p.guard > 0) {
@@ -137,9 +200,36 @@ export const hurtPlayer = (w: World, damage: number, fromX: number) => {
     return true
   }
   if (p.safe > 0) return false
+  if (p.state === 'block') {
+    if (p.step === 1 && p.t <= PARRY_TICKS * (has(w, 'open-palm') ? 1.6 : 1)) {
+      parry(w, by)
+      return true
+    }
+    // Holding the block only helps against what comes from the front, and gives way when too little health is left
+    const through = Math.max(1, Math.round(damage * w.stats.taken * (has(w, 'iron-stance') ? 0.06 : 0.3)))
+    if ((fromX - p.x) * p.face > -10 && through < w.run.hp) {
+      w.run.hp -= through
+      w.tookDamage = true
+      p.safe = 10
+      p.vx = -p.face * 4
+      emit(w, { type: 'block', x: p.x + p.face * 24, y: p.y + 54 })
+      return true
+    }
+  }
   const sheltered = w.zones.some((zone) => zone.kind === 'lily' && Math.abs(zone.x - p.x) < zone.w)
   const amount = Math.max(1, Math.round(damage * w.stats.taken * (sheltered ? 0.65 : 1)))
   w.run.hp = Math.max(0, w.run.hp - amount)
+  if (w.run.hp === 0) {
+    if (p.flames > 0 && p.ashes) {
+      p.ashes = false
+      w.run.hp = Math.round(w.stats.maxHp / 3)
+      emit(w, { type: 'burst', kind: 'flames', x: p.x, y: p.y, face: p.face, r: 200 })
+    } else if (has(w, 'iron-will') && !p.will) {
+      p.will = true
+      w.run.hp = 1
+      emit(w, { type: 'burst', kind: 'parry', x: p.x, y: p.y + 50, face: p.face, r: 120 })
+    }
+  }
   w.tookDamage = true
   w.combo = 0
   p.gauge = Math.min(100, p.gauge + 5)

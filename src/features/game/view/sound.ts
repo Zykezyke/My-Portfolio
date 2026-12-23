@@ -1,6 +1,6 @@
 /* Small synthesized sounds, made on the spot. Nothing is downloaded. */
 
-type Sound = 'slash' | 'hit' | 'heavy' | 'hurt' | 'block' | 'cast' | 'special' | 'jump' | 'dash' | 'beaten' | 'clear' | 'warn'
+type Sound = 'slash' | 'hit' | 'heavy' | 'hurt' | 'block' | 'parry' | 'realm' | 'cast' | 'special' | 'jump' | 'dash' | 'beaten' | 'clear' | 'warn'
 
 export const createSound = () => {
   let audio: AudioContext | null = null
@@ -64,6 +64,8 @@ export const createSound = () => {
     heavy: () => (hiss(0.9, 0.16, 900, 200), tone('sine', 1, 0.22, 140, 40)),
     hurt: () => (hiss(0.8, 0.2, 500, 160), tone('sawtooth', 0.25, 0.18, 160, 60)),
     block: () => tone('triangle', 0.6, 0.25, 1250, 980),
+    parry: () => (hiss(0.5, 0.06, 6000, 3000), tone('triangle', 0.9, 0.5, 1760, 1720), tone('sine', 0.5, 0.7, 2637, 2600)),
+    realm: () => (hiss(0.9, 0.9, 200, 3200), tone('sine', 0.9, 1, 82, 41), [294, 440, 587].forEach((f, i) => tone('triangle', 0.35, 0.9, f, f, 0.08 * i))),
     cast: () => (hiss(0.4, 0.25, 700, 2600), tone('sine', 0.35, 0.3, 330, 520)),
     special: () => (hiss(0.8, 0.6, 300, 2400), tone('sine', 0.7, 0.7, 110, 55), tone('triangle', 0.3, 0.6, 440, 660)),
     jump: () => hiss(0.22, 0.1, 600, 1300),

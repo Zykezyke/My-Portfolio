@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { DASH, JUMP, LEFT, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL } from './sim/types'
+import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL } from './sim/types'
 
 /** By position on the keyboard, so other layouts work too. */
 const keys: Record<string, number> = {
   KeyA: LEFT, ArrowLeft: LEFT, KeyD: RIGHT, ArrowRight: RIGHT,
   Space: JUMP, KeyW: JUMP, ArrowUp: JUMP,
   KeyJ: SLASH, KeyK: PRIMARY, KeyL: SECONDARY, KeyI: SPECIAL,
+  KeyS: PARRY, ArrowDown: PARRY, KeyU: PARRY,
   ShiftLeft: DASH, ShiftRight: DASH,
 }
 
@@ -13,6 +14,7 @@ export const controlList = [
   ['A D or arrow keys', 'Move'],
   ['Space', 'Jump (hold to go higher)'],
   ['J', 'Slash. Three in a row make a combo'],
+  ['S or U', 'Parry, if pressed just as an attack lands. Hold it to block'],
   ['K and L', 'Your blade’s two techniques'],
   ['I', 'Special, once the gauge is full'],
   ['Shift', 'Dash. Nothing can hit you while you dash'],

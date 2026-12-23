@@ -46,6 +46,7 @@ const casting = [
   p({ hip: 38, shift: 4, lean: 6, front: [40, 2], back: [-34, -40], arm: [96, 92], off: [-50, -70], blade: 92, wind: 1 }),
 ]
 const dash = [p({ hip: 30, shift: 10, lean: 56, front: [66, -8], back: [-60, -80], arm: [-50, -60], off: [-30, -40], blade: -84, wind: 1 })]
+const block = [p({ hip: 37, shift: -3, lean: 2, front: [34, 6], back: [-30, -38], arm: [62, 118], off: [40, 108], blade: 176, wind: 0.3 })]
 const hurt = [p({ hip: 40, lean: -26, front: [34, 14], back: [-4, -26], arm: [60, 100], off: [50, 90], blade: 130, wind: 0.1 })]
 const downed = [
   p({ hip: 34, lean: -30, front: [50, 0], back: [10, -40], arm: [80, 120], off: [70, 100], blade: 150, wind: 0.2, turn: -20 }),
@@ -55,7 +56,7 @@ const downed = [
 const loop = (poses: readonly Pose[], between: number) =>
   poses.flatMap((pose, i) => Array.from({ length: between }, (_, j) => blend(pose, poses[(i + 1) % poses.length]!, j / between)))
 
-export type Strip = 'idle' | 'run' | 'rise' | 'fall' | 'cut1' | 'cut2' | 'cut3' | 'air' | 'plunge' | 'cast' | 'dash' | 'hurt' | 'down'
+export type Strip = 'idle' | 'run' | 'rise' | 'fall' | 'cut1' | 'cut2' | 'cut3' | 'air' | 'plunge' | 'cast' | 'dash' | 'block' | 'hurt' | 'down'
 export const playerStrips: Record<Strip, readonly Pose[]> = {
   idle: loop([stand, breathe], 3),
   run: stride,
@@ -68,6 +69,7 @@ export const playerStrips: Record<Strip, readonly Pose[]> = {
   plunge,
   cast: casting,
   dash,
+  block,
   hurt,
   down: downed,
 }

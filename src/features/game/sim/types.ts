@@ -3,6 +3,7 @@ import type { Kit } from '../rules/blades.ts'
 import type { StatCounts, Stats, TechniqueCardId } from '../rules/cards.ts'
 import type { BossId, FoeId, FoeType, Move, Trait } from '../rules/foes.ts'
 import type { LevelPlan } from '../rules/levels.ts'
+import type { RealmId } from '../rules/realms.ts'
 import type { Rng } from '../rules/rng.ts'
 
 /* The fight, without any drawing. It moves in fixed steps of 1/60 second and uses only the
@@ -18,6 +19,9 @@ export const PRIMARY = 16
 export const SECONDARY = 32
 export const SPECIAL = 64
 export const DASH = 128
+export const PARRY = 256
+/** Every button at once. */
+export const ALL_BUTTONS = 511
 
 export type Facing = 1 | -1
 
@@ -29,7 +33,7 @@ export interface Body {
   face: Facing
 }
 
-export type PlayerState = 'free' | 'slash' | 'air' | 'plunge' | 'cast' | 'dash' | 'hurt' | 'dead'
+export type PlayerState = 'free' | 'slash' | 'air' | 'plunge' | 'cast' | 'dash' | 'block' | 'hurt' | 'dead'
 
 export interface Player extends Body {
   gauge: number
@@ -59,10 +63,24 @@ export interface Player extends Body {
   /** Primary to repeat for the Echo card. */
   echo: number
   sparks: number
+  /** Ticks until a new press can parry again, and left of the stronger slashes after one. */
+  parryRest: number
+  riposte: number
+  /** Whether Iron Will has been used up this level. */
+  will: boolean
+  /** True Realms. Ticks left of: an imbued sword, the centipede's coil, the flock, the owl's hush, the dance, the extra rounds. */
+  imbue: number
+  coil: number
+  flock: number
+  hush: number
+  dance: number
+  rounds: number
+  /** Whether the fire can still bring the player back. */
+  ashes: boolean
 }
 
 export type FoeState = 'arrive' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'dead'
-export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drunk', 'marked', 'blinded'] as const
+export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drunk', 'marked', 'blinded', 'stunned'] as const
 export type Status = (typeof statuses)[number]
 
 export interface Foe extends Body {
@@ -125,13 +143,14 @@ export interface Zone {
   damage: number
 }
 
-export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap'
+export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry'
 
 export type GameEvent =
   | { type: 'slash'; step: number; x: number; y: number; face: Facing; reach: number }
   | { type: 'hit'; x: number; y: number; amount: number; strong: boolean; key: number }
   | { type: 'hurt'; x: number; y: number; amount: number }
   | { type: 'ward' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'heal' | 'jump' | 'dash'; x: number; y: number; key?: number; big?: boolean }
+  | { type: 'realm'; slot: number; x: number; y: number }
   | { type: 'burst'; kind: Burst; x: number; y: number; face: Facing; r: number; toX?: number; toY?: number }
 
 /** What carries over from level to level. Saved between levels, so a run can be continued. */
@@ -145,6 +164,7 @@ export interface Run {
   gauge: number
   stats: StatCounts
   techniques: TechniqueCardId[]
+  realms: RealmId[]
   score: number
   beaten: number
   bestCombo: number

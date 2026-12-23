@@ -1,7 +1,7 @@
 import { cast } from './abilities.ts'
 import { STAGE } from '../rules/levels.ts'
-import { bounds, clamp, emit, has, hurtFoe, living, touches } from './combat.ts'
-import { DASH, JUMP, LEFT, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Facing, type Player, type World } from './types.ts'
+import { addShot, afflict, bounds, clamp, emit, has, hurtFoe, imbued, living, realm, touches } from './combat.ts'
+import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Facing, type Player, type World } from './types.ts'
 
 const RUN = 4.7
 const JUMP_SPEED = 12.6
@@ -28,6 +28,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, coyote: 0,
   guard: 0, absorbed: 0, cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
+  parryRest: 0, riposte: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
 })
 
 const enter = (p: Player, state: Player['state'], step = 0) => {
@@ -49,7 +50,7 @@ const tryAbility = (w: World) => {
     if (slot === 2 ? p.gauge < 100 : p.cooldowns[slot] > 0) continue
     take(w, button)
     if (slot === 2) p.gauge = 0
-    else p.cooldowns[slot] = Math.round(w.kit.abilities[slot].cooldown * w.stats.cooldown)
+    else p.cooldowns[slot] = Math.round(w.kit.abilities[slot].cooldown * w.stats.cooldown * (slot === 1 && has(w, 'open-sleeve') ? 0.67 : 1))
     enter(p, 'cast', slot)
     return true
   }
@@ -64,10 +65,24 @@ const tryDash = (w: World) => {
   if (way) p.face = way as Facing
   p.dashes++
   p.dashRest = DASH_REST
-  p.guard = 0
+  if (!realm(w, 'enten', 1)) p.guard = 0
+  if (has(w, 'long-shadow')) addShot(w, { kind: 'wave', mine: true, x: p.x, y: p.y + 48, vx: p.face * 2, w: 60, h: 46, damage: 17, wait: 20, life: 12, pierce: true })
+  if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'bolt', x: p.x, y: p.y, face: p.face, r: 30 })
   enter(p, 'dash')
   p.safe = Math.max(p.safe, DASH_TICKS + 3)
   emit(w, { type: 'dash', x: p.x, y: p.y })
+  return true
+}
+
+/** Pressing it parries for a moment. Holding it on blocks. */
+const tryBlock = (w: World) => {
+  const p = w.player
+  if (!(w.held & PARRY)) return false
+  const fresh = wants(w, PARRY) && p.parryRest === 0
+  take(w, PARRY)
+  const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
+  if (way) p.face = way as Facing
+  enter(p, 'block', fresh ? 1 : 0)
   return true
 }
 
@@ -101,8 +116,14 @@ const trySlash = (w: World, grounded: boolean, step = 0) => {
 
 const swing = (w: World, reach: number, damage: number, push: number, lift: number, low: number, high: number) => {
   const p = w.player
-  const far = reach * w.kit.reach * (has(w, 'long-cut') ? 1.25 : 1)
+  const far = reach * w.kit.reach * (has(w, 'long-cut') ? 1.25 : 1) * (imbued(w, 'kuregumo') ? 1.35 : 1)
   if (p.t === low) emit(w, { type: 'slash', step: p.state === 'air' ? 3 : p.step, x: p.x, y: p.y, face: p.face, reach: far })
+  if (p.t === low && imbued(w, 'enten')) addShot(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 12, w: 28, h: 40, damage: 12, life: 40, pierce: true })
+  if (p.t === low && imbued(w, 'koyoi')) {
+    const x = p.x + p.face * 70
+    emit(w, { type: 'burst', kind: 'lily', x, y: p.y + 48, face: p.face, r: 95 })
+    for (const foe of living(w)) if (touches(foe, x, p.y + 48, 95, 80)) hurtFoe(w, foe, { damage: 13, push: p.face * 2 })
+  }
   if (p.t < low || p.t > high) return
   for (const foe of living(w)) {
     if (p.struck.includes(foe.key) || !touches(foe, p.x + (p.face * far) / 2 - p.face * 8, p.y + 46, far / 2 + 8, 52)) continue
@@ -115,13 +136,17 @@ export const movePlayer = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   const grounded = p.y <= 0 || standing(w)
-  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? 1.18 : 1) * (p.slowed > 0 ? 0.45 : 1)
+  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? 1.18 : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.slowed > 0 ? 0.45 : 1)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
 
   p.t++
   if (p.safe > 0) p.safe--
   if (p.slowed > 0) p.slowed--
-  for (const i of [0, 1] as const) if (p.cooldowns[i] > 0) p.cooldowns[i]--
+  const recovers = p.cloak > 0 && realm(w, 'enten', 2) ? 2 : 1
+  // A shield still up doesn't recover
+  for (const i of [0, 1] as const) if (i === 0 || p.guard === 0) p.cooldowns[i] = Math.max(0, p.cooldowns[i] - recovers)
+  if (p.parryRest > 0) p.parryRest--
+  if (p.riposte > 0) p.riposte--
   if (p.dashRest > 0 && --p.dashRest === 0) p.dashes = 0
   if (grounded) {
     p.coyote = 0
@@ -133,15 +158,22 @@ export const movePlayer = (w: World) => {
     case 'free':
       p.vx = way * speed
       if (way) p.face = way as Facing
-      if (!tryDash(w) && !tryAbility(w) && !trySlash(w, grounded)) tryJump(w, grounded)
+      if (!tryDash(w) && !tryBlock(w) && !tryAbility(w) && !trySlash(w, grounded)) tryJump(w, grounded)
       break
     case 'slash': {
       const s = slashes[p.step]!
       p.vx = p.t < s.to ? p.face * s.step : p.vx * 0.7
-      swing(w, s.reach, s.damage, s.push, s.lift, s.from, s.to)
-      if (p.t === s.to && p.step === 2 && has(w, 'third-wave'))
-        w.shots.push({ key: w.nextKey++, kind: 'wave', mine: true, x: p.x + p.face * 50, y: p.y + 48, vx: p.face * 10, vy: 0, w: 20, h: 40, gravity: 0, damage: 12, life: 40, wait: 0, pierce: true, struck: [] })
-      if (p.t > s.to && (tryDash(w) || tryAbility(w) || tryJump(w, grounded))) break
+      const cut = () => {
+        swing(w, s.reach, s.damage, s.push, s.lift, s.from, s.to)
+        if (p.t === s.to && p.step === 2 && has(w, 'third-wave')) addShot(w, { kind: 'wave', mine: true, x: p.x + p.face * 50, y: p.y + 48, vx: p.face * 10, w: 20, h: 40, damage: 12, life: 40, pierce: true })
+      }
+      cut()
+      // Lightning in the sword: two ticks of the slash for every one that passes
+      if (imbued(w, 'kuregumo') && p.t < s.next) {
+        p.t++
+        cut()
+      }
+      if (p.t > s.to && (tryDash(w) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded))) break
       if (p.t >= s.next && trySlash(w, grounded, (p.step + 1) % 3)) break
       if (p.t >= s.end || (p.t >= s.next && way)) enter(p, 'free')
       break
@@ -149,7 +181,7 @@ export const movePlayer = (w: World) => {
     case 'air':
       p.vx = way * speed
       swing(w, airSlash.reach, airSlash.damage, 3, 3, airSlash.from, airSlash.to)
-      if (p.t > airSlash.to && (tryDash(w) || tryAbility(w) || tryJump(w, grounded))) break
+      if (p.t > airSlash.to && (tryDash(w) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded))) break
       if (grounded || p.t >= airSlash.end) enter(p, 'free')
       break
     case 'plunge':
@@ -171,15 +203,27 @@ export const movePlayer = (w: World) => {
       if (p.t >= lasts) enter(p, 'free')
       break
     }
+    case 'block':
+      p.vx = grounded ? p.vx * 0.75 : way * speed * 0.5
+      if (tryDash(w) || trySlash(w, grounded) || tryAbility(w)) break
+      if (!(w.held & PARRY) && p.t >= 8) {
+        // A missed parry has to be paid for, so tapping it all the time doesn't work
+        if (p.riposte === 0) p.parryRest = 22
+        enter(p, 'free')
+      }
+      break
     case 'dash':
-      p.vx = p.face * DASH_SPEED
+      p.vx = p.face * DASH_SPEED * (imbued(w, 'kuregumo') ? 1.45 : 1)
       p.vy = 0
       gravity = false
-      if (has(w, 'ghost-step'))
+      if (has(w, 'ghost-step') || imbued(w, 'kuregumo'))
         for (const foe of living(w))
           if (!p.struck.includes(foe.key) && touches(foe, p.x, p.y + 45, 26, 45)) {
             p.struck.push(foe.key)
-            hurtFoe(w, foe, { damage: 13, push: p.face * 2 })
+            hurtFoe(w, foe, { damage: (has(w, 'ghost-step') ? 13 : 0) + (imbued(w, 'kuregumo') ? 22 : 0), push: p.face * 2 })
+            if (!imbued(w, 'kuregumo')) continue
+            afflict(foe, 'stunned', 80)
+            emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: p.face, r: 40 })
           }
       if (p.t >= DASH_TICKS) {
         p.vx = p.face * speed

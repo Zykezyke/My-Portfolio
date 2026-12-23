@@ -1,5 +1,6 @@
 import { bladeNames, type Blade } from '../../content/sections'
 import { MAX_TECHNIQUES, statIds, techniqueCardIds } from './rules/cards'
+import { realmsOf } from './rules/realms'
 import { isName } from './rules/names'
 import { parseTape, RULES, startTape, type Tape } from './sim/tape'
 import type { Run } from './sim/types'
@@ -48,7 +49,10 @@ export const parseRun = (value: unknown): Run | null => {
   if (!Number.isInteger(run.rng?.state) || !Number.isFinite(run.hp) || run.hp <= 0 || !Number.isFinite(run.gauge)) return null
   if (!run.stats || !statIds.every((id) => isCount(run.stats[id]))) return null
   if (!Array.isArray(run.techniques) || run.techniques.length > MAX_TECHNIQUES || !run.techniques.every((id) => techniqueCardIds.includes(id))) return null
-  return run
+  // Runs saved before True Realms existed have none
+  const realms = run.realms ?? []
+  if (!Array.isArray(realms) || new Set(realms).size !== realms.length || !realms.every((id) => realmsOf(run.blade).includes(id))) return null
+  return { ...run, realms }
 }
 
 export const loadRun = () => parseRun(read(RUN))

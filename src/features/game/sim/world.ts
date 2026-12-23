@@ -1,28 +1,28 @@
 import type { Blade } from '../../../content/sections.ts'
-import { kits } from '../rules/blades.ts'
 import { deriveStats, MAX_TECHNIQUES, noStats, offerCards, type Card } from '../rules/cards.ts'
 import { levelKind, planLevel, STAGE } from '../rules/levels.ts'
+import { kitWith } from '../rules/realms.ts'
 import { sustain } from './abilities.ts'
-import { living } from './combat.ts'
+import { has, living } from './combat.ts'
 import { addFoe, moveFoes, moveShots } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
-import { DASH, JUMP, PRIMARY, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
+import { DASH, JUMP, PARRY, PRIMARY, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
 
 export const TICK = 1 / 60
-const BUTTONS = [JUMP, SLASH, PRIMARY, SECONDARY, SPECIAL, DASH]
+const BUTTONS = [JUMP, SLASH, PRIMARY, SECONDARY, SPECIAL, DASH, PARRY]
 
 export const startRun = (blade: Blade, seed: number): Run => ({
   v: 1, blade, seed, rng: { state: seed | 0 }, level: 1, hp: 100, gauge: 0,
-  stats: noStats(), techniques: [], score: 0, beaten: 0, bestCombo: 0, ticks: 0,
+  stats: noStats(), techniques: [], realms: [], score: 0, beaten: 0, bestCombo: 0, ticks: 0,
 })
 
 /** Sets up the run's current level. Changes the run as it is played. */
 export const createWorld = (run: Run): World => {
   const stats = deriveStats(run.stats)
   run.hp = Math.min(run.hp, stats.maxHp)
-  return {
+  const world: World = {
     run,
-    kit: kits[run.blade],
+    kit: kitWith(run.blade, run.realms),
     stats,
     plan: planLevel(run.rng, run.level),
     phase: 'fight',
@@ -43,6 +43,8 @@ export const createWorld = (run: Run): World => {
     comboT: 0,
     tookDamage: false,
   }
+  if (has(world, 'first-breath')) world.player.gauge = Math.max(50, world.player.gauge)
+  return world
 }
 
 const go = (w: World, phase: Phase) => {
@@ -140,7 +142,8 @@ export const nextLevel = (run: Run, card: Card | null, replace?: number) => {
     if (run.techniques.length < MAX_TECHNIQUES) run.techniques.push(card.id)
     else if (replace !== undefined && replace < run.techniques.length) run.techniques[replace] = card.id
   }
+  if (card?.type === 'realm') run.realms.push(card.id)
   run.level++
 }
 
-export const offer = (run: Run) => offerCards(run.rng, run.techniques, levelKind(run.level) !== 'normal')
+export const offer = (run: Run) => offerCards(run.rng, run, levelKind(run.level) !== 'normal')

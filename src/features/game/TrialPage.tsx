@@ -146,8 +146,10 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
           <div>
             <h2 className="trial-heading">Good to know</h2>
             <ul className="mt-4 grid max-w-[52ch] list-disc gap-3 pl-5">
-              <li>A pale mark over an enemy means it is about to attack. Dash through it, or jump.</li>
+              <li>A pale mark over an enemy means it is about to attack. Dash through it, jump, or parry.</li>
+              <li>Parry just as an attack lands and it does nothing: attackers are stunned and arrows fly back. Too early, and you only block part of it.</li>
               <li>After each level you take one card. Stats stack for as long as you last. You can hold five techniques.</li>
+              <li>A True Realm card is very rare, and turns one of your blade’s techniques into something else. Hold five techniques, and the next cards are sure to have one.</li>
               <li>
                 Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>.
               </li>

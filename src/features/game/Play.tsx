@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useControls } from './controls'
 import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
-import { kits } from './rules/blades'
+import type { Kit } from './rules/blades'
+import { kitWith } from './rules/realms'
 import { MAX_TECHNIQUES, type Card } from './rules/cards'
 import { bossFor } from './rules/levels'
 import { keepBest, saveRun, tapeFor } from './saves'
 import { record, rewound, startTape, turnTape, type Tape } from './sim/tape'
-import { DASH, JUMP, LEFT, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Run } from './sim/types'
+import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Run } from './sim/types'
 import { nextLevel, offer, startRun } from './sim/world'
 import type { Motion } from '../../powers/motion'
 import type { Hud, Trial } from './view/start'
@@ -32,7 +33,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   const [over, setOver] = useState<Over>({ name: 'none' })
   const [failed, setFailed] = useState(false)
   const playing = over.name === 'none' && !failed
-  const kit = kits[run.blade]
+  const kit = kitWith(run.blade, run.realms)
 
   const pause = useCallback(() => setOver((now) => (now.name === 'none' ? { name: 'paused' } : now)), [])
   const { held, touch } = useControls(playing, pause)
@@ -169,6 +170,11 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
                 {hud.combo} <span>hits</span>
               </p>
             )}
+            {hud.realm && (
+              <p key={hud.realm} className="trial-realm">
+                <span>True Realm</span> {hud.realm}
+              </p>
+            )}
             {hud.phase === 'open' && <p className="trial-go">Go right</p>}
           </>
         )}
@@ -192,7 +198,7 @@ export const newSeed = () => crypto.getRandomValues(new Int32Array(1))[0]!
 type Touch = (button: number, down: boolean) => void
 
 /** The techniques with their cooldowns, which are also the buttons on touch screens. */
-function Buttons({ kit, hud, touch }: { kit: (typeof kits)[keyof typeof kits]; hud: Hud | null; touch: Touch }) {
+function Buttons({ kit, hud, touch }: { kit: Kit; hud: Hud | null; touch: Touch }) {
   const hold = (button: number) => ({
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -237,10 +243,11 @@ function Buttons({ kit, hud, touch }: { kit: (typeof kits)[keyof typeof kits]; h
           const ready = left[i]! <= 0
           return (
             <li key={ability.name}>
-              <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} {...hold(button)}>
+              <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} data-realm={ability.realm} {...hold(button)}>
                 <progress aria-hidden="true" value={1 - left[i]!} max={1} />
                 <kbd>{key}</kbd>
                 <span>{ability.name}</span>
+                {ability.realm && <span className="sr-only">, True Realm</span>}
                 <span className="sr-only">{ready ? ' ready' : ' not ready'}</span>
               </button>
             </li>
@@ -248,6 +255,7 @@ function Buttons({ kit, hud, touch }: { kit: (typeof kits)[keyof typeof kits]; h
         })}
       </ul>
       <div className="trial-acts" aria-hidden="true">
+        <button type="button" tabIndex={-1} {...hold(PARRY)}>Parry</button>
         <button type="button" tabIndex={-1} {...hold(DASH)}>Dash</button>
         <button type="button" tabIndex={-1} {...hold(JUMP)}>Jump</button>
         <button type="button" tabIndex={-1} className="trial-slash" {...hold(SLASH)}>Slash</button>

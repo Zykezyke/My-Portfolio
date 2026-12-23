@@ -3,9 +3,10 @@ import { bladeNames, type Blade } from '../../src/content/sections'
 import { deriveStats, MAX_TECHNIQUES, noStats, offerCards, statIds, techniqueCardIds } from '../../src/features/game/rules/cards'
 import { bosses } from '../../src/features/game/rules/foes'
 import { bossFor, levelKind, planLevel } from '../../src/features/game/rules/levels'
+import { realmsOf } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe } from '../../src/features/game/sim/foes'
-import { DASH, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type World } from '../../src/features/game/sim/types'
+import { DASH, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type World } from '../../src/features/game/sim/types'
 import { createWorld, nextLevel, offer, startRun, step } from '../../src/features/game/sim/world'
 import { botInput } from '../support/bot'
 
@@ -63,10 +64,39 @@ describe('cards', () => {
   it('offers three different cards, never a technique already held', () => {
     const owned = techniqueCardIds.slice(0, 5)
     for (let seed = 0; seed < 200; seed++) {
-      const cards = offerCards({ state: seed }, owned, seed % 2 === 0)
+      const cards = offerCards({ state: seed }, { blade: 'enten', techniques: owned, realms: [] }, seed % 2 === 0)
       expect(new Set(cards.map(({ id }) => id)).size).toBe(3)
       expect(cards.some((card) => card.type === 'technique' && owned.includes(card.id))).toBe(false)
     }
+  })
+
+  it('makes True Realms very rare, and certain once five techniques are held without one', () => {
+    const share = (techniques: typeof techniqueCardIds, realms: ReturnType<typeof realmsOf>, afterBoss = false) => {
+      let found = 0
+      for (let seed = 0; seed < 2000; seed++) {
+        const met = offerCards({ state: seed * 7919 }, { blade: 'koyoi', techniques, realms }, afterBoss).filter(({ type }) => type === 'realm')
+        expect(met.length).toBeLessThanOrEqual(1)
+        for (const { id } of met) expect(realmsOf('koyoi').filter((realm) => !realms.includes(realm))).toContain(id)
+        found += met.length
+      }
+      return found / 2000
+    }
+    const five = techniqueCardIds.slice(0, MAX_TECHNIQUES)
+    expect(share([], [])).toBeLessThan(0.04)
+    expect(share([], [], true)).toBeLessThan(0.1)
+    expect(share(five.slice(1), [])).toBeLessThan(0.04)
+    expect(share(five, [])).toBe(1)
+    expect(share(five, ['koyoi-1'])).toBeLessThan(0.04)
+    expect(share(five, realmsOf('koyoi'))).toBe(0)
+  })
+
+  it('keeps a True Realm outside the five technique slots', () => {
+    const run = startRun('kuregumo', 1)
+    run.techniques = techniqueCardIds.slice(0, MAX_TECHNIQUES)
+    nextLevel(run, { type: 'realm', id: 'kuregumo-0' })
+    expect(run.techniques).toHaveLength(MAX_TECHNIQUES)
+    expect(run.realms).toEqual(['kuregumo-0'])
+    expect(createWorld(run).kit.abilities.map(({ realm }) => !!realm)).toEqual([true, false, false])
   })
 
   it('holds five techniques, then replaces or declines', () => {
@@ -129,6 +159,109 @@ describe('the fight', () => {
     }
   })
 
+  describe('the parry', () => {
+    const arrow = (w: World, from = 60) =>
+      w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + from, y: 45, vx: from > 0 ? -8 : 8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, struck: [] })
+    /** Lets the enemy attack, pressing parry this many ticks before it lands. */
+    const attacked = (early: number, change?: Parameters<typeof duel>[1]) => {
+      const fight = duel('enten', change)
+      const { w, foe } = fight
+      foe.x = w.player.x + 60
+      Object.assign(foe, { state: 'windup', t: 0, move: 0, face: -1 })
+      const lands = foe.type.moves[0]!.windup
+      for (let i = 0; i < lands + 12; i++) step(w, i >= lands - early ? PARRY : 0)
+      return fight
+    }
+
+    it('turns away an attack and stuns whoever made it', () => {
+      const { run, w, foe } = attacked(4)
+      expect(run.hp).toBe(100)
+      expect(foe.status.stunned).toBeGreaterThan(0)
+      expect(w.player.gauge).toBeGreaterThanOrEqual(12)
+    })
+
+    it('only blocks when it is pressed too early', () => {
+      const { run, foe } = attacked(30)
+      expect(run.hp).toBeLessThan(100)
+      expect(run.hp).toBeGreaterThan(85)
+      expect(foe.status.stunned).toBe(0)
+    })
+
+    it('sends an arrow back', () => {
+      const { run, w, foe } = duel('enten')
+      arrow(w)
+      wait(w, 40, PARRY)
+      expect(run.hp).toBe(100)
+      expect(foe.hp).toBeLessThan(foe.maxHp)
+    })
+
+    it("doesn't block from behind", () => {
+      const { run, w } = duel('enten')
+      wait(w, 25, PARRY)
+      arrow(w, -60)
+      wait(w, 20, PARRY)
+      expect(run.hp).toBe(80)
+    })
+
+    it("can't be had by tapping all the time", () => {
+      const { w } = duel('enten')
+      let open = 0
+      for (let i = 0; i < 600; i++) {
+        step(w, i % 6 < 3 ? PARRY : 0)
+        if (w.player.state === 'block' && w.player.step === 1 && w.player.t <= 11) open++
+      }
+      expect(open / 600).toBeLessThan(0.45)
+    })
+
+    it('sets off its cards', () => {
+      const { run, w, foe } = attacked(4, (r) => {
+        r.hp = 50
+        r.techniques = ['mirror-edge', 'second-wind', 'riposte', 'still-water']
+      })
+      expect(run.hp).toBeGreaterThan(50)
+      expect(foe.hp).toBeLessThan(foe.maxHp)
+      expect(foe.status.slowed).toBeGreaterThan(0)
+      expect(w.player.riposte).toBeGreaterThan(0)
+      expect(attacked(13).foe.status.stunned).toBe(0)
+      expect(attacked(13, (r) => void (r.techniques = ['open-palm'])).foe.status.stunned).toBeGreaterThan(0)
+    })
+  })
+
+  it('stands back up once a level with Iron Will', () => {
+    const { run, w } = duel('enten', (r) => void (r.techniques = ['iron-will']))
+    const hit = () => {
+      w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 20, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 500, life: 50, wait: 0, pierce: false, struck: [] })
+      wait(w, 80)
+    }
+    hit()
+    expect(run.hp).toBeGreaterThanOrEqual(1)
+    hit()
+    expect(w.phase).toBe('over')
+  })
+
+  it.each(blades.flatMap(realmsOf))('True Realm %s does more than the technique it replaces', (id) => {
+    const slot = Number(id.split('-')[1])
+    const button = [PRIMARY, SECONDARY, SPECIAL][slot]!
+    const dealt = (owned: boolean) => {
+      const { run, w } = duel(id.split('-')[0] as Blade, (r) => {
+        r.gauge = 100
+        r.hp = 60
+        if (owned) r.realms = [id]
+      })
+      addFoe(w, 'brute', w.player.x + 420)
+      for (const foe of w.foes) Object.assign(foe, { state: 'walk', rest: 9999, hp: 5000, maxHp: 5000, x: w.player.x + (foe.x > w.player.x + 200 ? 420 : 90) })
+      const arrow = () => w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 90, y: 45, vx: -2, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 90, wait: 0, pierce: false, struck: [] })
+      let held = 0
+      for (let i = 0; i < 540; i++) {
+        if (slot === 1 && (i === 0 || i === 200)) arrow()
+        step(w, i < 3 ? button : i > 60 && i % 6 < 3 ? SLASH : 0)
+        held += w.foes.filter(({ status }) => status.frozen + status.stunned + status.blinded > 0).length
+      }
+      return held + w.foes.reduce((sum, foe) => sum + 5000 - foe.hp, 0) + run.hp * 2
+    }
+    expect(dealt(true)).toBeGreaterThan(dealt(false))
+  })
+
   it('gives back what Aka swallowed', () => {
     const { run, w, foe } = duel('enten')
     foe.x = w.player.x + 300
@@ -172,9 +305,13 @@ describe('a saved run', () => {
     expect(parseRun(JSON.parse(JSON.stringify(run)))).toEqual(run)
   })
 
+  it('still opens when it is from before True Realms', () => {
+    expect(parseRun({ ...startRun('koyoi', 12), realms: undefined })?.realms).toEqual([])
+  })
+
   it('is refused when it is broken', () => {
     const run = startRun('koyoi', 12)
-    for (const bad of [null, 5, {}, { ...run, v: 2 }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
+    for (const bad of [null, 5, {}, { ...run, v: 2 }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
       expect(parseRun(bad)).toBeNull()
     expect(statIds).toHaveLength(6)
   })

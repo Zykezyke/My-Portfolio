@@ -44,7 +44,7 @@ describe('a tape', () => {
     const { tape } = played
     for (const bad of [
       null, 7, {}, { ...tape, blade: 'toString' }, { ...tape, seed: 1.5 }, { ...tape, seed: 2 ** 31 }, { ...tape, levels: [] }, { ...tape, levels: [null] },
-      { ...tape, levels: [{ keys: [1] }] }, { ...tape, levels: [{ keys: [256, 1] }] }, { ...tape, levels: [{ keys: [1, 0] }] }, { ...tape, levels: [{ keys: [1, -5] }] },
+      { ...tape, levels: [{ keys: [1] }] }, { ...tape, levels: [{ keys: [512, 1] }] }, { ...tape, levels: [{ keys: [1, 0] }] }, { ...tape, levels: [{ keys: [1, -5] }] },
       { ...tape, levels: [{ keys: [1, 1], pick: 0 }] }, { ...tape, levels: [{ keys: [1, 1] }, { keys: [] }] }, { ...tape, levels: [{ keys: [1, 1], pick: 3 }, { keys: [] }] },
     ])
       expect(parseTape(bad), JSON.stringify(bad)?.slice(0, 80)).toBeNull()
@@ -55,13 +55,13 @@ describe('a tape', () => {
     const results = Object.fromEntries(blades.map((blade) => [blade, playTape(blade, 5).run.score]))
     expect({ RULES, ...results }).toMatchInlineSnapshot(`
       {
-        "RULES": 1,
-        "enten": 134582,
-        "koyoi": 65101,
-        "kumeyuri": 131561,
-        "kuregumo": 38727,
-        "magatsumi": 124356,
-        "tobimune": 149157,
+        "RULES": 2,
+        "enten": 282912,
+        "koyoi": 72773,
+        "kumeyuri": 277374,
+        "kuregumo": 67693,
+        "magatsumi": 1109257,
+        "tobimune": 1019892,
       }
     `)
   })

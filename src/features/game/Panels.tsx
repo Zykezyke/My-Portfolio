@@ -3,6 +3,7 @@ import { choices, type Choice, type Motion } from '../../powers/motion'
 import { PostScore } from './Board'
 import { boardEnabled } from './scores'
 import { controlList } from './controls'
+import { realmCard } from './rules/realms'
 import { deriveStats, MAX_TECHNIQUES, statCards, statIds, techniqueCards, type Card } from './rules/cards'
 import type { Tape } from './sim/tape'
 import type { Run } from './sim/types'
@@ -36,7 +37,7 @@ export function Panel({ title, children, onEscape, wide = false }: { title: stri
   )
 }
 
-const text = (card: Card) => (card.type === 'stat' ? statCards[card.id] : techniqueCards[card.id])
+const text = (card: Card) => (card.type === 'stat' ? statCards[card.id] : card.type === 'realm' ? realmCard(card.id) : techniqueCards[card.id])
 
 /** What a stat card would change, in numbers. */
 const change = (run: Run, card: Card) => {
@@ -64,9 +65,10 @@ function CardFace({ card, run }: { card: Card; run: Run }) {
   const { name, does } = text(card)
   return (
     <>
-      <span className="trial-card-type">{card.type === 'stat' ? 'Stat' : 'Technique'}</span>
+      <span className="trial-card-type">{card.type === 'realm' ? 'Very rare' : card.type === 'stat' ? 'Stat' : 'parry' in techniqueCards[card.id] ? 'Parry technique' : 'Technique'}</span>
       <span className="trial-card-name">{name}</span>
       <span>{does}</span>
+      {card.type === 'realm' && <span className="text-sm">Changes {realmCard(card.id).move} for the rest of the run. Takes no technique slot.</span>}
       {card.type === 'stat' && <span className="text-sm text-muted">{change(run, card)}</span>}
     </>
   )
@@ -174,10 +176,15 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
         <Controls />
         <div>
           <h3 className="text-2xl">Your cards</h3>
-          {run.techniques.length + stats.length === 0 ? (
+          {run.techniques.length + run.realms.length + stats.length === 0 ? (
             <p className="mt-2 text-muted">None yet. You choose one after each level.</p>
           ) : (
             <ul className="mt-2 grid gap-1">
+              {run.realms.map((id) => (
+                <li key={id}>
+                  <strong className="text-accent">{realmCard(id).name}.</strong> <span className="text-muted">{realmCard(id).does}</span>
+                </li>
+              ))}
               {run.techniques.map((id) => (
                 <li key={id}>
                   <strong>{techniqueCards[id].name}.</strong> <span className="text-muted">{techniqueCards[id].does}</span>

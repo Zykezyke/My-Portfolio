@@ -56,8 +56,15 @@ const traitFrom: Record<Trait, number> = { swift: 8, warded: 12, cinder: 18 }
 /** How much a level spends on enemies. Rises quickly at first, then slowly forever. */
 export const budget = (level: number) => 4 + 9 * (1 - power(0.913, level)) + level * 0.04
 
-/** Enemies get tougher slowly. Most of the difficulty is in who comes, how many, and their traits. */
-export const toughness = (level: number) => ({ hp: 1 + 0.05 * (level - 1), damage: 1 + 0.028 * (level - 1) })
+/**
+ * Enemies get tougher slowly. Most of the difficulty is in who comes, how many, and their traits.
+ * From level 40 on their attacks grow by a share each level, since the cards' help has its caps:
+ * otherwise a strong enough run would never end.
+ */
+export const toughness = (level: number) => ({
+  hp: 1 + 0.05 * (level - 1),
+  damage: (1 + 0.028 * (level - 1)) * power(1.014, Math.max(0, level - 40)),
+})
 
 /** How many enemies may be attacking at once. */
 export const attackers = (level: number) => Math.min(4, 1 + Math.floor(level / 6))

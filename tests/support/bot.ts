@@ -1,7 +1,7 @@
 import type { Blade } from '../../src/content/sections'
 import { MAX_TECHNIQUES } from '../../src/features/game/rules/cards'
 import { alive } from '../../src/features/game/sim/combat'
-import { DASH, JUMP, LEFT, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type World } from '../../src/features/game/sim/types'
+import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type World } from '../../src/features/game/sim/types'
 import { createWorld, nextLevel, offer, startRun, step } from '../../src/features/game/sim/world'
 import { record, startTape, turnTape } from '../../src/features/game/sim/tape'
 
@@ -20,6 +20,8 @@ export const botInput = (w: World, skill: number) => {
   const danger =
     (foe.state === 'windup' && move && move.kind !== 'lob' && foe.t > move.windup - 9 && Math.abs(d) < (move.reach ?? 160) + 30 && alert(foe.key)) ||
     w.shots.some((s) => !s.mine && s.wait === 0 && Math.abs(s.x + s.vx * 8 - p.x) < 40 && s.y < 100 && alert(s.key))
+  // Close enough to stand and parry, some of the time
+  if (danger && Math.floor(w.tick / 90) % 2) return PARRY | (d > 0 ? RIGHT : LEFT)
   if (danger) {
     if (p.dashes === 0) return DASH | (d > 0 ? LEFT : RIGHT)
     if (tap) return JUMP | (d > 0 ? LEFT : RIGHT)
