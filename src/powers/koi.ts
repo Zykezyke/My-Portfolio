@@ -169,6 +169,10 @@ class Koi {
     ])
   }
 
+  get heading() {
+    return this.angle
+  }
+
   get head(): Point {
     return this.spine[0]!
   }
@@ -263,7 +267,8 @@ const swimmer = (bend: number) =>
   })
 
 const CUT = -0.3
-const SCATTER = 0.8
+/** When the blade passes and the dark starts to part. */
+const PART = 0.62
 
 export const createPond = (): Power => {
   let school: Koi[] = []
@@ -271,69 +276,59 @@ export const createPond = (): Power => {
   let origin: Point = [0, 0]
   const frames = [-0.5, -0.2, 0.15, 0.5].map(swimmer)
 
-  /** The black screen on one side of the cut, slid `gap` away from it. */
-  const half = ({ cx, cy, w, h }: Cover, side: number, gap: number) => {
-    const far = w + h
-    const [c, s] = [Math.cos(CUT), Math.sin(CUT)]
-    const point = (x: number, y: number): Point => [cx + x * c - y * s, cy + x * s + y * c]
-    const path = new Path2D()
-    path.moveTo(...point(-far, side * gap))
-    path.lineTo(...point(far, side * gap))
-    path.lineTo(...point(far, side * far))
-    path.lineTo(...point(-far, side * far))
-    return path
-  }
-
   const opening = (cover: Cover) => {
     const { ctx, age, w, h, cx, cy, top } = cover
-    const gap = 16 * ease((age - 0.55) / 0.3)
-    const screen = new Path2D()
-    for (const side of [-1, 1]) screen.addPath(half(cover, side, gap))
-    if (age < SCATTER) {
-      paint(ctx, screen, INK)
-    } else {
-      // Every patch of the black screen shrinks into a fish that swims off
-      const cell = clamp(w / 11, 100, 140)
-      const rand = seeded(29)
-      const [sin, cos] = [Math.sin(CUT), Math.cos(CUT)]
-      const patches: { x: number; y: number; a: number; k: number; size: number }[] = []
-      for (let gy = -1; gy * cell < h + cell; gy++)
-        for (let gx = -1; gx * cell < w + cell; gx++) {
-          const x = (gx + rand() * 0.3) * cell
-          const y = (gy + rand() * 0.3) * cell
-          const from = Math.abs((y - cy) * cos - (x - cx) * sin) / h
-          const k = clamp((age - SCATTER - from * 0.5 - rand() * 0.16) / 1.15)
-          patches.push({ x, y, a: Math.atan2(y - cy, x - cx) + (rand() - 0.5) * 1.5, k, size: cell * (0.7 + rand() * 1.1) })
-        }
-      ctx.save()
-      ctx.clip(screen)
-      ctx.fillStyle = INK
-      ctx.beginPath()
-      for (const { x, y, k } of patches) {
-        const r = cell * 1.12 * (1 - ease(k * 1.7))
-        ctx.moveTo(x + r, y)
-        ctx.arc(x, y, r, 0, TAU)
+    // The dark is a packed shoal. Their outlines surface first, then they swim off and take it with them
+    const cell = clamp(w / 11, 90, 140)
+    const rand = seeded(29)
+    const [sin, cos] = [Math.sin(CUT), Math.cos(CUT)]
+    const black = school[0]
+    const home: Point = black ? [origin[0] + black.head[0], origin[1] + black.head[1]] : [cx, cy]
+    const shoal: { x: number; y: number; a: number; k: number; size: number; away: number }[] = []
+    for (let gy = -1; gy * cell < h + cell; gy++)
+      for (let gx = -1; gx * cell < w + cell; gx++) {
+        const x = (gx + rand() * 0.3) * cell
+        const y = (gy + rand() * 0.3) * cell
+        const off = (y - cy) * cos - (x - cx) * sin
+        // Those beside the cut leave first, each heading away from it
+        const k = clamp((age - PART - (Math.abs(off) / h) * 0.55 - rand() * 0.12) / (1.25 + rand() * 0.3))
+        const a = CUT + (off < 0 ? -1 : 1) * (Math.PI / 2) + (rand() - 0.5) * 2
+        shoal.push({ x, y, a, k, size: cell * (1.3 + rand() * 1.5), away: Math.hypot(x - home[0], y - home[1]) })
       }
-      ctx.fill()
-      ctx.restore()
-      const black = school[0]
-      const home: Point = black ? [origin[0] + black.head[0], origin[1] + black.head[1]] : [cx, cy]
-      const nearest = patches.reduce((a, b) => (Math.hypot(a.x - home[0], a.y - home[1]) < Math.hypot(b.x - home[0], b.y - home[1]) ? a : b))
-      for (const [i, patch] of patches.entries()) {
-        const { x, y, a, k, size } = patch
-        if (k <= 0 || k >= 1) continue
-        const frame = frames[Math.floor(age * 11 + i) % 4]!
-        if (patch === nearest) {
-          stamp(ctx, frame, lerp(x, home[0], ease(k)), lerp(y, home[1], ease(k)), size * 1.6, a, clamp(k * 6) * clamp((1 - k) * 4))
-          continue
-        }
-        const swim = k ** 1.7 * w * 0.62
-        const turn = a + Math.sin(k * 7 + i) * 0.22
-        stamp(ctx, frame, x + Math.cos(a) * swim, y + Math.sin(a) * swim, size * 1.75, turn, clamp(k * 6) * clamp((1 - k) * 3))
+    const staying = shoal.reduce((a, b) => (a.away < b.away ? a : b))
+    const fish = shoal.map((one, i) => {
+      const { x, y, a, k, size } = one
+      const idle = Math.sin(age * 2.4 + i) * 5
+      const glide = k * k * (3 - 2 * k)
+      if (one === staying && black) {
+        // This one crosses to where the black koi swims, and becomes it
+        const turn = Math.atan2(Math.sin(black.heading - a), Math.cos(black.heading - a))
+        const long = black.length * (170 / 150)
+        const angle = a + turn * ease(k)
+        const middle = black.length * 0.44
+        return { x: lerp(x, home[0] - Math.cos(angle) * middle, glide), y: lerp(y, home[1] - Math.sin(angle) * middle, glide), a: angle, k, size: lerp(size, long, glide), fade: clamp((1 - k) * 5) }
       }
+      const swim = k ** 1.8 * (w * 0.5 + h * 0.5) + idle
+      const angle = a + Math.sin(k * 6 + i) * 0.25 * k
+      return { x: x + Math.cos(angle) * swim, y: y + Math.sin(angle) * swim, a: angle, k, size, fade: clamp((1 - k) * 2.6) }
+    })
+    ctx.fillStyle = INK
+    ctx.beginPath()
+    for (const { x, y, a, k } of fish) {
+      // The dark each one carries thins to its own body
+      const r = cell * 1.2 * (1 - ease(k * 1.9))
+      if (r < 1) continue
+      ctx.moveTo(x + Math.cos(a) * r * (1 + k), y + Math.sin(a) * r * (1 + k))
+      ctx.ellipse(x, y, r * (1 + k), r, a, 0, TAU)
+    }
+    ctx.fill()
+    const surfaced = clamp((age - 0.1) / 0.6) ** 1.5
+    for (const [i, { x, y, a, k, size, fade }] of fish.entries()) {
+      if (k >= 1) continue
+      stamp(ctx, frames[Math.floor(age * (3 + 9 * k) + i) % 4]!, x, y, size, a, Math.max(surfaced * 0.4, clamp(k * 10)) * fade)
     }
     // The cut itself
-    const across = clamp((age - 0.3) / 0.2)
+    const across = clamp((age - 0.4) / 0.2)
     const fade = clamp((1.15 - age) / 0.5)
     if (across > 0 && fade > 0) {
       const long = (w + h) * 1.2
@@ -366,5 +361,5 @@ export const createPond = (): Power => {
       koi.draw(ctx)
     }
   }
-  return { scene, opening, lasts: 2.7 }
+  return { scene, opening, lasts: 2.9 }
 }

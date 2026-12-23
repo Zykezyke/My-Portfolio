@@ -190,7 +190,7 @@ const centipedeSlash = (cover: Cover) => {
   const since = age - IMPACT
   const small = clamp(w / 1200, 0.55, 1)
   // The blow holds for a beat, then the halves are blown apart
-  const fall = Math.max(0, since - 0.16)
+  const fall = Math.max(0, since - 0.18)
   ctx.save()
   if (since > 0 && since < 0.5) {
     const jolt = 26 * small * (1 - since / 0.5) ** 2
@@ -235,12 +235,15 @@ const centipedeSlash = (cover: Cover) => {
     const k = (i + 0.5) / count
     // Each segment comes down faster than the one before
     const land = clamp((age - 0.16 - (1 - (1 - k) ** 1.8) * (IMPACT - 0.24)) / 0.08)
-    const gone = clamp((age - 1.15 - k * 0.5) / 0.35)
-    if (land === 0 || gone === 1) continue
-    const [x, y] = slashPath(cover, k)
-    const [nx, ny] = slashPath(cover, k + 0.01)
+    // As the cut opens, the whole body is crushed along it into nothing
+    const crush = clamp((since - 0.02) / 0.3) ** 1.5
+    if (land === 0 || crush === 1) continue
+    const along = lerp(k, 0.56, crush)
+    const [x, y] = slashPath(cover, along)
+    const [nx, ny] = slashPath(cover, along + 0.01)
     const punch = since > 0 ? 1 + 0.22 * Math.max(0, 1 - since / 0.25) : 1
-    at(ctx, x, y, Math.atan2(ny - y, nx - x), lerp(0.18, 1.75, k ** 1.5) * small * (2.4 - 1.4 * land) * punch * (1 - gone), () => {
+    at(ctx, x, y, Math.atan2(ny - y, nx - x), lerp(0.18, 1.75, k ** 1.5) * small * (2.4 - 1.4 * land) * punch, () => {
+      ctx.scale(1 - 0.75 * crush, 1 - crush)
       paint(ctx, new Path2D('M-74 0 C-70 -52 40 -62 82 0 C40 62 -70 52 -74 0z'), INK, '#cbb6f7', 3)
       paint(ctx, new Path2D('M-52 -12 Q0 -40 58 -8 M-50 2 Q0 -16 64 2 M-44 16 Q4 6 52 14'), undefined, 'rgba(203,182,247,.35)', 2)
       for (const s of [-1, 1]) paint(ctx, new Path2D(`M-10 ${s * 66} Q26 ${s * 84} 34 ${s * 150} Q-4 ${s * 112} -10 ${s * 66}z`), INK, '#cbb6f7', 2.4)
@@ -267,7 +270,7 @@ const centipedeSlash = (cover: Cover) => {
     // One pale flash along the cut, which only fades
     const fade = 1 - clamp(since / 0.3)
     const line = Array.from({ length: 41 }, (_, i) => slashPath(cover, i / 40))
-    paint(ctx, ribbon(line, (k) => (10 + 60 * k) * small * fade ** 2), '#f6f1ff')
+    paint(ctx, ribbon(line, (k) => (7 + 32 * k) * small * fade ** 2), '#f6f1ff')
   }
 }
 

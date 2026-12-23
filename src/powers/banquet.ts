@@ -2,7 +2,7 @@ import { at, clamp, crescent, ease, INK, lerp, mod, paint, PAPER, seeded, TAU, t
 
 /* Kumeyuri: a colourful banquet. Two faceless oiran drift through pouring sake,
    everything sways as if tipsy, and a pagoda comes apart and back together at a whim.
-   It opens on Uruha's hat, which is sliced in two and lets the party out. */
+   It opens on Uruha's hat, which is sliced in two. The room behind it swims, then steadies. */
 
 const GOLD = '#e0b04c'
 
@@ -178,6 +178,61 @@ const shamisen = (ctx: Ctx) => {
 }
 
 const CUT = 0.75
+/** How long the room keeps swimming after the cut. */
+const DAZE = 2.4
+
+/** 1 at the cut, sinking gently to 0 as the eyes find their focus. */
+const daze = (after: number) => {
+  const k = clamp(after / DAZE)
+  return 1 - k * k * (3 - 2 * k)
+}
+const slosh = (after: number) => Math.cos(after * 4.4)
+
+/** Blurs and sways the section's text through the SVG filter in Contact.tsx. */
+const tipsy = (after: number) => {
+  const text = document.querySelector<HTMLElement>('[data-tipsy]')
+  const filter = document.getElementById('tipsy')
+  if (!text || !filter) return
+  const strength = daze(after)
+  if (strength < 0.004) {
+    text.style.filter = ''
+    return
+  }
+  filter.querySelector('feDisplacementMap')?.setAttribute('scale', (strength ** 1.6 * slosh(after) * 90).toFixed(2))
+  filter.querySelector('feGaussianBlur')?.setAttribute('stdDeviation', (strength * 9).toFixed(2))
+  text.style.filter = 'url(#tipsy)'
+}
+
+/** Draws the scene soft and swaying, along with the text. Drawing it small and stretching it is a cheap blur. */
+const createHaze = (party: (frame: Frame) => void) => {
+  const tiny = document.createElement('canvas')
+  return (frame: Frame, after: number) => {
+    const { ctx, box, w, h } = frame
+    const strength = daze(after)
+    const [from, to] = [Math.max(0, Math.floor(box.y)), Math.min(h, Math.ceil(box.y + box.h))]
+    if (to <= from) return
+    const small = 1 / (1 + strength * 6)
+    tiny.width = Math.ceil(w * small)
+    tiny.height = Math.ceil((to - from) * small)
+    const lens = tiny.getContext('2d')!
+    lens.scale(small, small)
+    lens.translate(0, -from)
+    party({ ...frame, ctx: lens })
+    // The room leans back and forth in double vision, and the copies slide together as it steadies
+    const sway = strength ** 1.6
+    const [cx, cy] = [w / 2, (from + to) / 2]
+    ctx.imageSmoothingQuality = 'high'
+    for (let i = 0; i < 4; i++) {
+      const turn = after * 4.4 + i * 1.5
+      ctx.save()
+      ctx.globalAlpha = 1 / (i + 1)
+      ctx.translate(cx + Math.sin(turn) * 26 * sway, cy + Math.cos(turn * 0.8) * 10 * sway)
+      ctx.transform(1 + 0.05 * sway, Math.sin(after * 3.1) * 0.03 * sway, slosh(after) * 0.16 * sway, 1 + 0.05 * sway, 0, 0)
+      ctx.drawImage(tiny, -cx, from - cy, tiny.width / small, tiny.height / small)
+      ctx.restore()
+    }
+  }
+}
 
 export const createBanquet = (): Power => {
   const colors = ['#d8412f', '#2f9c94', '#e08a2e', '#8a5bc0', '#d65a86', '#3d78b8']
@@ -213,21 +268,12 @@ export const createBanquet = (): Power => {
         at(ctx, 0, 0, (1 - spin) * -4, size, () => hat(ctx, t))
       })
     }
-    if (after > 0) {
-      const r = seeded(9)
-      for (let i = 0; i < 130; i++) {
-        const a = r() * TAU
-        const reach = (80 + r() * 0.7 * w) * ease(after / 1.2)
-        ctx.globalAlpha = clamp((1.5 - after) * 1.6)
-        at(ctx, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach * 0.7 + after ** 2 * 130, a + after * 6, 1 + r(), () => paint(ctx, new Path2D('M-4 -8 H4 V8 H-4z'), colors[i % colors.length]!))
-      }
-      ctx.globalAlpha = 1
-    }
+    tipsy(after)
     const flash = clamp((age - CUT + 0.12) / 0.12) * clamp((CUT + 0.4 - age) / 0.4)
     if (flash > 0) at(ctx, cx, cy, tilt, 1, () => paint(ctx, crescent((w + h) * 1.3, 15 * flash, 0), '#fffdf5'))
   }
 
-  const scene = ({ ctx, t, box, grown, density, anchor }: Frame) => {
+  const party = ({ ctx, t, box, grown, density, anchor }: Frame) => {
     const small = clamp(box.w / 1200, 0.55, 1)
     const rand = seeded(34)
 
@@ -244,7 +290,7 @@ export const createBanquet = (): Power => {
       at(ctx, x, y + 28 * small, 0, small * ease(grown * 2 - i / count), () => lantern(ctx, colors[i % colors.length]!, Math.sin(t * 1.2 + i * 0.9) * 0.17))
     }
 
-    // Maple leaves, blossom and paper, thrown and falling
+    // Maple leaves and blossom, falling
     for (let i = 0; i < 20 * density; i++) {
       const y = box.y + mod(rand() * box.h + t * (28 + rand() * 50), box.h)
       const x = mod(rand() * box.w + Math.sin(t * 0.9 + i) * 60, box.w)
@@ -252,8 +298,7 @@ export const createBanquet = (): Power => {
         ctx.scale(1, 0.4 + 0.6 * Math.abs(Math.sin(t * 1.6 + i)))
         const color = colors[i % colors.length]!
         if (i % 3 === 0) paint(ctx, new Path2D('M0 -14 L4 -5 L13 -8 L8 1 L12 9 L3 7 L0 15 L-3 7 L-12 9 L-8 1 L-13 -8 L-4 -5z'), color)
-        else if (i % 3 === 1) for (let p = 0; p < 5; p++) at(ctx, 0, 0, (p / 5) * TAU, 1, () => paint(ctx, new Path2D('M0 0 C-7 -5 -5 -12 0 -10 C5 -12 7 -5 0 0z'), color))
-        else paint(ctx, new Path2D('M-5 -8 H5 V8 H-5z'), GOLD)
+        else for (let p = 0; p < 5; p++) at(ctx, 0, 0, (p / 5) * TAU, 1, () => paint(ctx, new Path2D('M0 0 C-7 -5 -5 -12 0 -10 C5 -12 7 -5 0 0z'), color))
       })
     }
 
@@ -315,5 +360,15 @@ export const createBanquet = (): Power => {
       }
     })
   }
-  return { scene, opening, lasts: 2.3 }
+  const haze = createHaze(party)
+  const scene = (frame: Frame) => {
+    const after = frame.age - CUT
+    if (after > 0 && daze(after) > 0.02) haze(frame, after)
+    else party(frame)
+  }
+  const rest = () => {
+    const text = document.querySelector<HTMLElement>('[data-tipsy]')
+    if (text?.style.filter) text.style.filter = ''
+  }
+  return { scene, opening, rest, lasts: CUT + DAZE }
 }

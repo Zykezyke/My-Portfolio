@@ -72,7 +72,7 @@ every check passes.
   has three modes: full, reduced (fewer particles, half the frame rate, lower resolution) and
   none (still artwork). "Auto" picks one from processor threads, memory, data saver and the
   reduced-motion setting, then steps down if frames keep arriving late.
-- **The openings have no skip button.** Each covers its section for 2 to 3 seconds; the "none"
+- **The openings have no skip button.** Each plays over its section for 2 to 3 seconds; the "none"
   motion mode has no openings at all.
 - **Contact uses Kumeyuri**, not Enten, so all six blades appear on the page.
 - **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the

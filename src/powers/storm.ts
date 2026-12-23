@@ -12,12 +12,11 @@ const BOLT_CORE = '#f4faff'
 
 type Point = readonly [number, number]
 
-/** Jagged strokes of one bolt: a trunk, and forks that taper off it. `width` is the trunk's half thickness. */
-const boltStrokes = (seed: number, from: Point, to: Point, width: number, forks: number) => {
+/** One jagged line that only splits near its end, into `splits` tapering tips. `width` is its half thickness. */
+const boltStrokes = (seed: number, from: Point, to: Point, width: number, splits: number) => {
   const rand = seeded(seed)
-  const strokes: { points: Point[]; width: number }[] = []
-  const run = (a: Point, b: Point, thick: number, depth: number) => {
-    const long = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const jag = (a: Point, b: Point, kink: number) => {
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
     const steps = Math.max(3, Math.round(long / 62))
     const [nx, ny] = [-(b[1] - a[1]) / long, (b[0] - a[0]) / long]
     let side = rand() > 0.5 ? 1 : -1
@@ -25,29 +24,29 @@ const boltStrokes = (seed: number, from: Point, to: Point, width: number, forks:
     for (let i = 1; i < steps; i++) {
       // Long runs one way, short kinks back
       const k = (i + (rand() - 0.5) * 0.7) / steps
-      const off = side * (8 + rand() * 26) * (depth ? 0.6 : 1)
+      const off = side * (8 + rand() * 26) * kink
       side = -side
       points.push([lerp(a[0], b[0], k) + nx * off, lerp(a[1], b[1], k) + ny * off])
     }
     points.push(b)
-    strokes.push({ points, width: thick })
-    if (depth === 2) return
-    const count = depth ? 1 : forks
-    for (let i = 0; i < count; i++) {
-      const start = points[1 + Math.floor(((i + rand() * 0.7) / count) * (points.length - 2))]!
-      const way = i % 2 ? 1 : -1
-      const reach = (depth ? 70 : 130) + rand() * 130
-      run(start, [start[0] + way * reach * 0.75, start[1] + reach * (0.5 + rand() * 0.5)], thick * 0.45, depth + 1)
-    }
+    return points
   }
-  run(from, to, width, 0)
+  const [dx, dy] = [to[0] - from[0], to[1] - from[1]]
+  const long = Math.hypot(dx, dy)
+  const knot: Point = [from[0] + dx * 0.66, from[1] + dy * 0.66]
+  const strokes = [{ points: jag(from, knot, clamp(long / 400, 0.3, 1)), width, tip: 0.72 }]
+  for (let i = 0; i < splits; i++) {
+    const a = Math.atan2(dy, dx) + (splits > 1 ? i / (splits - 1) - 0.5 : 0) * 1.5 + (rand() - 0.5) * 0.2
+    const reach = long * (0.28 + rand() * 0.1)
+    strokes.push({ points: jag(knot, [knot[0] + Math.cos(a) * reach, knot[1] + Math.sin(a) * reach], clamp(long / 700, 0.2, 0.6)), width: width * 0.66, tip: 0.06 })
+  }
   return strokes
 }
 
 /** Lightning inked like the rest of the page: dark edge, blue body, white core. */
 const inkBolt = (ctx: Ctx, strokes: ReturnType<typeof boltStrokes>, thin = 1) => {
   if (thin <= 0) return
-  const shapes = (scale: number) => strokes.map(({ points, width }) => ribbon(points, (k) => width * scale * thin * (1 - k * 0.85)))
+  const shapes = (scale: number) => strokes.map(({ points, width, tip }) => ribbon(points, (k) => width * scale * thin * lerp(1, tip, k)))
   ctx.lineJoin = 'miter'
   const body = shapes(1)
   for (const shape of body) paint(ctx, shape, undefined, BOLT_EDGE, 5)
@@ -167,7 +166,7 @@ const sparks = (ctx: Ctx, box: Box, t: number, count: number) => {
     const r = seeded(beat * 17 + i)
     if (r() < 0.5) continue
     const a = r() * TAU
-    inkBolt(ctx, boltStrokes(beat * 7 + i, [x, y], [x + Math.cos(a) * 90, y + Math.sin(a) * 90], 2.2, 1))
+    inkBolt(ctx, boltStrokes(beat * 7 + i, [x, y], [x + Math.cos(a) * 90, y + Math.sin(a) * 90], 2.2, 2))
   }
 }
 
@@ -184,15 +183,12 @@ const greatStrike = (ctx: Ctx, x: number, top: number, bottom: number, w: number
   ctx.beginPath()
   ctx.rect(0, 0, w, top + (bottom - top) * clamp(age / 0.09))
   ctx.clip()
-  inkBolt(ctx, boltStrokes(age < 0.2 ? 908 : 921, [x - 40 * size, top - 20], [x, ground], 15 * size, 6), thin)
-  // Where it lands, short bolts leap outwards
-  for (let i = 0; i < 6; i++) {
-    const a = -0.25 - (i / 5) * 2.64
-    const reach = (90 + (i % 3) * 60) * size
-    if (age > 0.09) inkBolt(ctx, boltStrokes(40 + i, [x, ground], [x + Math.cos(a) * reach, ground + Math.sin(a) * reach * 0.7], 5 * size, 1), thin)
-  }
+  inkBolt(ctx, boltStrokes(921, [x - 40 * size, top - 20], [x, ground], 15 * size, 4), thin)
   ctx.restore()
 }
+
+/** When the opening's bolt lands. */
+const STRIKE = 0.3
 
 export const createStorm = (): Power => {
   const clouds = [3, 8, 21].map((seed) => sprite(200, (ctx) => smokePuff(ctx, seed, SMOKE, LINE)))
@@ -207,11 +203,11 @@ export const createStorm = (): Power => {
     for (let y = -cell / 2; y < h + cell; y += cell * 0.62)
       for (let x = -cell / 2; x < w + cell; x += cell * 0.9) {
         const [px, py] = [x + rand() * cell * 0.5, y + rand() * cell * 0.3]
-        // Clouds by the bolt are thrown first; the rest are drawn along after them
-        const wait = 0.42 + (Math.abs(px - split) / w) * 0.75 + rand() * 0.16
+        // The strike throws them all at once, those beside it a touch sooner
+        const wait = STRIKE + 0.05 + (Math.abs(px - split) / w) * 0.3 + rand() * 0.06
         const k = clamp((age - wait) / (0.75 + rand() * 0.3))
         const side = px < split ? -1 : 1
-        const push = k ** 1.6
+        const push = lerp(k ** 1.6, ease(k), 0.45)
         bank.push({
           x: px + side * push * w * (0.24 + rand() * 0.2) + Math.sin(t * 0.6 + y) * 6,
           y: py - push * h * (0.05 + rand() * 0.2) + Math.sin(k * 5 + x) * 14 * k,
@@ -231,7 +227,7 @@ export const createStorm = (): Power => {
     }
     ctx.fill()
     for (const { x, y, size, turn, k, image } of bank) stamp(ctx, image, x, y, size * (1 - 0.45 * k), turn, clamp((1 - k) * 3))
-    greatStrike(ctx, split, top, bottom, w, age - 0.25)
+    greatStrike(ctx, split, top, bottom, w, age - STRIKE)
   }
 
   const scene = ({ ctx, t, box, floor, grown, age, still, density }: Frame) => {
@@ -256,7 +252,7 @@ export const createStorm = (): Power => {
     if (!still && age > 5 && since < 0.6) {
       const r = seeded(strike * 13 + 5)
       const x = box.w * (r() > 0.5 ? 0.66 + r() * 0.3 : 0.04 + r() * 0.2)
-      inkBolt(ctx, boltStrokes(strike + 3, [x, box.y + 40], [x + (r() - 0.5) * 200, box.y + box.h * 0.8], 5, 4), 1 - (since / 0.6) ** 2)
+      inkBolt(ctx, boltStrokes(strike + 3, [x, box.y + 40], [x + (r() - 0.5) * 200, box.y + box.h * 0.8], 5, 3), 1 - (since / 0.6) ** 2)
     }
 
     const fly = (s: number): Point => {
@@ -267,5 +263,5 @@ export const createStorm = (): Power => {
     // A still picture shows it clear of the heading
     dragon(ctx, fly, still ? 7.6 : t, clamp(box.w / 1150, 0.5, 1))
   }
-  return { scene, opening, lasts: 2.4 }
+  return { scene, opening, lasts: 2 }
 }

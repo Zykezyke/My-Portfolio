@@ -1,4 +1,4 @@
-import { at, brushed, clamp, ease, mod, paint, seeded, smokePuff, sprite, stamp, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { at, clamp, ease, mod, paint, seeded, sprite, stamp, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Koyoi: one giant white lily opening, petals on the wind, and pink mimosa whose
    leaves fold shut. It opens with a pink mimosa that swells, pops, and clears as smoke. */
@@ -110,29 +110,37 @@ const POP = 0.75
 export const createBloom = (): Power => {
   const puff = sprite(120, drawPuff)
   const bigPuff = sprite(120, drawPuff, 7)
-  const smoke = (['#f3b3cc', '#fbdfe9', '#e893b6'] as const).map((color, i) => sprite(200, (ctx) => smokePuff(ctx, i * 7 + 4, color, '#a8507a'), 3))
+  const smoke = ['247,198,218', '253,238,244', '240,163,194'].map((color, n) =>
+    sprite(200, (ctx) => {
+      const rand = seeded(n + 40)
+      for (let i = 0; i < 12; i++) {
+        const [x, y, r] = [(rand() - 0.5) * 95, (rand() - 0.5) * 80, 26 + rand() * 24]
+        const g = ctx.createRadialGradient(x - r * 0.25, y - r * 0.3, 0, x, y, r)
+        g.addColorStop(0, `rgba(${color},.85)`)
+        g.addColorStop(0.55, `rgba(${color},.5)`)
+        g.addColorStop(1, `rgba(${color},0)`)
+        ctx.fillStyle = g
+        ctx.fillRect(x - r, y - r, r * 2, r * 2)
+      }
+    }),
+  )
 
   const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy }: Cover) => {
     const far = Math.hypot(w, h) / 2
     const burst = Math.max(0, age - POP)
     const clear = ease(burst / 1.1) * far * 1.7
-    ctx.fillStyle = '#562641'
+    const night = ctx.createRadialGradient(cx, cy, 0, cx, cy, far)
+    night.addColorStop(0, '#7c3557')
+    night.addColorStop(1, '#2a1522')
+    ctx.fillStyle = night
     ctx.fillRect(0, 0, w, h)
-    brushed(ctx, w, h, 'rgba(240,163,194,.2)')
     if (burst > 0) {
-      // Smoke eats the cover away in rounded bites
-      const bites = seeded(12)
+      const hole = ctx.createRadialGradient(cx, cy, clear * 0.45, cx, cy, clear)
+      hole.addColorStop(0, '#000')
+      hole.addColorStop(1, 'rgba(0,0,0,0)')
       ctx.globalCompositeOperation = 'destination-out'
-      ctx.beginPath()
-      ctx.arc(cx, cy, clear * 0.8, 0, TAU)
-      for (let i = 0; i < 26; i++) {
-        const a = (i / 26) * TAU
-        const r = clear * (0.16 + bites() * 0.16)
-        const [x, y] = [cx + Math.cos(a) * clear * 0.8, cy + Math.sin(a) * clear * 0.8]
-        ctx.moveTo(x + r, y)
-        ctx.arc(x, y, r, 0, TAU)
-      }
-      ctx.fill()
+      ctx.fillStyle = hole
+      ctx.fillRect(0, 0, w, h)
       ctx.globalCompositeOperation = 'source-over'
     }
     const size = Math.min(w, bottom - top) * 0.92
@@ -143,12 +151,12 @@ export const createBloom = (): Power => {
       return
     }
     const rand = seeded(83)
-    for (let i = 0; i < 44; i++) {
+    for (let i = 0; i < 64; i++) {
       const a = rand() * TAU
-      const reach = size * 0.12 + ease(burst / 1.4) * far * (0.25 + rand() * 1.05)
-      const grow = size * (0.3 + rand() * 0.42) * (0.6 + burst * 0.6) * (0.3 + 0.7 * clamp((1.5 - burst) * 1.6))
-      const fade = clamp((1.45 - burst) / (0.25 + rand() * 0.55))
-      stamp(ctx, smoke[i % 3]!, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach * 0.8 - burst ** 2 * 50, grow, burst * (rand() - 0.5), fade, 0.95)
+      const reach = size * 0.12 + ease(burst / 1.4) * far * (0.15 + rand() * 1.05)
+      const grow = size * (0.4 + rand() * 0.45) * (0.5 + burst * 0.9)
+      const fade = clamp((1.45 - burst) / (0.6 + rand() * 0.7))
+      stamp(ctx, smoke[i % 3]!, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach * 0.8 - burst ** 2 * 50, grow, burst * (rand() - 0.5), fade * 0.92, 0.85)
     }
     // The flower's threads fly out like a firework
     for (let i = 0; i < 130; i++) {
