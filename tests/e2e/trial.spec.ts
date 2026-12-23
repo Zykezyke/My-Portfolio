@@ -75,22 +75,25 @@ test('clearing a level offers cards, and the next level starts with the one take
   await page.setViewportSize(isMobile ? { width: 360, height: 480 } : { width: 480, height: 300 })
   await start(page, /Continue: level 1/)
   const cards = page.getByRole('dialog', { name: 'Level 1 cleared' })
+  // Turns round each time, to face enemies on either side
+  let turn = false
   const press = isMobile
     ? async () => {
         // The on-screen pad and buttons, held and let go like a thumb would
         const pad = (await page.locator('.trial-pad').boundingBox())!
-        await page.mouse.move(pad.x + pad.width * 0.8, pad.y + pad.height / 2)
+        await page.mouse.move(pad.x + pad.width * (turn ? 0.2 : 0.8), pad.y + pad.height / 2)
         await page.mouse.down()
-        await page.waitForTimeout(300)
+        await page.waitForTimeout(120)
         await page.mouse.up()
         for (const button of ['.trial-slash', '.trial-skill >> nth=0', '.trial-skill >> nth=2']) await page.locator(button).click({ delay: 60, timeout: 1000 }).catch(() => {})
       }
     : async () => {
-        await page.keyboard.press('d', { delay: 250 })
+        await page.keyboard.press(turn ? 'a' : 'd', { delay: 120 })
         for (const key of ['j', 'k', 'j', 'i']) await page.keyboard.press(key, { delay: 50 })
       }
   await expect(async () => {
     if (!(await cards.isVisible())) await press()
+    turn = !turn
     expect(await cards.isVisible()).toBe(true)
   }).toPass({ timeout: 70_000, intervals: [50] })
   await cards.locator('.trial-card').first().click()

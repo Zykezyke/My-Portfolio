@@ -9,13 +9,14 @@ Personal website of Zyke R. Victoria. The full specification is in
 |---|---|---|
 | 1 | Portfolio: intro, about, projects, skills, experience, contact | Built |
 | 2 | The Forge (blade questionnaire), at `/forge` | Built |
-| 3 | The Endless Trial (game), Supabase, leaderboard | Not started |
+| 3 | The Endless Trial (game), at `/trial` | Built, with progress saved in the browser |
+| 3b | Supabase and the leaderboard | Not started |
 | 4 | Private blog, final security and performance pass | Not started |
 
 ## Stack
 
 React, TypeScript, Vite, Tailwind CSS, Vitest, React Testing Library, Playwright,
-ESLint, GitHub Actions. Cloudflare Pages is the planned host.
+ESLint, GitHub Actions. Phaser 3 draws the game. Cloudflare Pages is the planned host.
 
 ## Local setup
 
@@ -50,6 +51,11 @@ No environment variables are needed yet.
 - `src/features/forge/`: The Forge. `questions.ts` holds the questions and what each answer is worth,
   `scoring.ts` the rules that turn answers into a blade, `results.ts` the result texts, and
   `result.ts` the saved result, which the game reads too.
+- `src/features/game/`: The Endless Trial. `rules/` holds everything to tune: blades, cards, enemies, bosses and
+  levels, as data. `sim/` is the fight itself, with no drawing: fixed steps of 1/60 second, driven only by the buttons
+  held and seeded random numbers, so a run always replays the same. `view/` draws it with Phaser, from pictures made in
+  code (`figure.ts` and `poses.ts` for the fighters, `art.ts` for the rest). Phaser and `view/start.ts` download only
+  when a visitor presses start. `saves.ts` keeps the run and best score in the browser.
 - `src/content/techniques.ts`: technique names from the series, per blade.
 - `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
 - `src/components/Screenshots.tsx`: FormFix's screenshots, a row on wide screens and a self-turning carousel on narrow ones.
@@ -93,6 +99,11 @@ every check passes.
 
 ## Decisions that differ from the specification
 
+- **The game has a dash (Shift)**, which the specification's controls don't list. `W` and the up arrow also jump.
+- **The game steps the fight itself** instead of using Phaser's physics, so it can be tested without a browser and
+  replayed exactly. Phaser does the drawing.
+- **Techniques in the game are its own versions** of the named ones, and the page says so. Kumeyuri's third is
+  unrevealed in the series, so its special, Last Call, is original and labeled that way.
 - **Supabase comes with the leaderboard**, not before The Forge, because nothing earlier needs it.
 - **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). It
   has three modes: full, reduced (40% of the particles, half the frame rate, lower resolution)
