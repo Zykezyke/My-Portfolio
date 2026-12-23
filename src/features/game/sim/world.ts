@@ -17,29 +17,33 @@ export const startRun = (blade: Blade, seed: number): Run => ({
 })
 
 /** Sets up the run's current level. Changes the run as it is played. */
-export const createWorld = (run: Run): World => ({
-  run,
-  kit: kits[run.blade],
-  stats: deriveStats(run.stats),
-  plan: planLevel(run.rng, run.level),
-  phase: 'fight',
-  phaseT: 0,
-  tick: 0,
-  hold: 0,
-  stretch: 0,
-  wave: -1,
-  player: createPlayer(STAGE * 0.3, run.gauge),
-  foes: [],
-  shots: [],
-  zones: [],
-  events: [],
-  nextKey: 1,
-  held: 0,
-  pressed: {},
-  combo: 0,
-  comboT: 0,
-  tookDamage: false,
-})
+export const createWorld = (run: Run): World => {
+  const stats = deriveStats(run.stats)
+  run.hp = Math.min(run.hp, stats.maxHp)
+  return {
+    run,
+    kit: kits[run.blade],
+    stats,
+    plan: planLevel(run.rng, run.level),
+    phase: 'fight',
+    phaseT: 0,
+    tick: 0,
+    hold: 0,
+    stretch: 0,
+    wave: -1,
+    player: createPlayer(STAGE * 0.3, run.gauge),
+    foes: [],
+    shots: [],
+    zones: [],
+    events: [],
+    nextKey: 1,
+    held: 0,
+    pressed: {},
+    combo: 0,
+    comboT: 0,
+    tookDamage: false,
+  }
+}
 
 const go = (w: World, phase: Phase) => {
   w.phase = phase
@@ -58,7 +62,7 @@ const sendWave = (w: World) => {
     // Archers take the high ground when there is some
     const ledge = id === 'bow' ? free.shift() : undefined
     if (ledge) addFoe(w, id, base + ledge.x, traits, ledge.y)
-    else addFoe(w, id, (i % 3 === 2 && w.stretch + w.wave > 0) || (w.wave > 0 && i % 2) ? base - 40 - i * 26 : base + STAGE + 40 + i * 26, traits)
+    else addFoe(w, id, (i % 3 === 2 && w.stretch + w.wave > 0) || (w.wave > 0 && i % 2) ? base - 40 - i * 55 : base + STAGE + 40 + i * 55, traits)
   }
 }
 
