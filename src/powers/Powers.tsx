@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { startPowers } from './engine'
+import { SoundToggle } from '../sound/SoundToggle'
 import { choices, loadChoice, pickMotion, readSpecs, saveChoice, stepDown, type Choice, type Motion } from './motion'
 
 const labels: Record<Motion, string> = { full: 'full', reduced: 'reduced', none: 'none' }
@@ -48,7 +49,8 @@ export function Powers() {
         {/* Black until the artwork loads, so the intro's opening starts from a black screen */}
         <canvas ref={front} className="powers powers-front" data-waiting="" aria-hidden="true" />
       </div>
-      <aside aria-label="Motion settings" className="motion-control">
+      <aside aria-label="Motion and sound settings" className="motion-control">
+        <SoundToggle />
         <select
           aria-label="Motion"
           value={choice}
