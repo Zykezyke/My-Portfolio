@@ -158,6 +158,7 @@ Where this differs from sections 3.1 to 3.5, this wins.
 - Sound: each opening has its own effects and each section a subtle ambience, all made in code. Off until the visitor turns it on, and the choice is remembered.
 - No "Inspired by" labels in the sections: the disclaimer in the footer covers it.
 - On mobile, FormFix's screenshots are a carousel that turns by itself and can be swiped, stepped through or paused.
+- The Forge has its own opening and background instead of Kumeyuri's, whose palette it keeps while asking: an ingot goes into a furnace, the view zooms in, then out to a hammer forging the hot ingot on an anvil, together with the content. Each blade is tied to at least three traits.
 - The hero photo is a plain square with a solid border.
 - Hilts are based on the owner's reference photos, redrawn from scratch rather than traced.
 
@@ -171,7 +172,7 @@ The inspiration guides visual and interaction direction. It does not permit repr
 - **Kuregumo / Cloud Gouger:** Mei, Yui, Kou
 - **Tobimune:** Karasu, Fukuro, Suzaku
 - **Kumeyuri:** En, Yu; the third technique is unrevealed
-- **Magatsumi / Shin'uchi:** Kumo, Tonbo, Mukade, Chou, Hachi, Kodoku
+- **Magatsumi / Shin'uchi:** Kumo, Tonbo, Mukade, Chou, Kodoku
 - **Koyoi** (prototype blade): Yuri, Yuri: Type 0, Mimosa, Mimosa: Type 0
 - **True Realm / Honryō** terminology
 
@@ -215,12 +216,16 @@ Content must be scannable. Each project states its purpose, role, technologies, 
 
 A functional questionnaire that assigns a blade from the visitor's answers.
 
-- Deterministic, transparent, test-covered scoring; no randomness. Define a fixed tie-break rule.
+- Each round draws 10 questions from a pool of about 50. An answer raises three traits, or one or two by more, and no two answers to a question raise the same set.
+- Deterministic, transparent, test-covered scoring: only the draw is random. Define a fixed tie-break rule.
+- Optional switches show what each answer raises, and the visitor's traits as they change.
 - Trait dimensions: Precision, Adaptability, Aggression, Control, Resilience, Versatility, Instinct.
 - Map scores to a curated set of known blades/techniques. Where canon is insufficient, use a clearly labeled original concept or omit the result.
 - No sensitive, intrusive, or identifying questions.
 - Explain results in an entertaining, non-diagnostic way; make no claims about real personality or mental health.
 - Allow replay without an account.
+- Before the first round, ask for a username. No two visitors may have the same one, whatever its capitals. It stays with the visitor until they clear the site's data.
+- The Forge is connected to the game: see "Forged blade" in section 7.
 - Keyboard-accessible, responsive, and fully usable without motion.
 
 ## 7. The Endless Trial: playable game
@@ -252,8 +257,14 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - Scale difficulty through mechanics and encounter variety, not only HP.
 - Keep effects stylized and non-graphic; offer effect/motion settings where practical.
 
+### Forged blade
+
+- The blade a visitor forged in The Forge starts the game with bonus stats and a free ability card when they choose it.
+- The blade selection highlights the forged blade.
+
 ### Scores and leaderboard
 
+- Runs are listed under the username picked in The Forge. Someone who opens the game first is asked for one there.
 - Supabase-backed, pseudonymous; never expose emails or account identifiers.
 - Validate and rate-limit submissions server-side; never trust client scores. Server checks reduce cheating but cannot fully prevent it in a browser game, so document this limitation.
 - Local/offline mode when the backend is unavailable.

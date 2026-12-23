@@ -235,7 +235,10 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "is_blog_owner":
+            "claim_name":
+{ Args: { "key": string,"name": string }; Returns: string
+                           },
+"is_blog_owner":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "save_post":

@@ -1,23 +1,28 @@
 import '@fontsource-variable/sofia-sans'
 import '@fontsource-variable/sofia-sans-extra-condensed'
 import '@fontsource-variable/spline-sans-mono'
-import { lazy, StrictMode, Suspense } from 'react'
+import { lazy, StrictMode, Suspense, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
 import { PageError } from './components/PageError'
 import './styles/index.css'
 
-// Separate downloads, so the portfolio never carries the blog
-const Blog = lazy(() => import('./features/blog/BlogApp'))
-const BlogAdmin = lazy(() => import('./features/blog-admin/AdminApp'))
+/** Pages besides the portfolio. Each is a separate download, so the portfolio never carries them. */
+const pages: Record<string, ComponentType> = {
+  '/forge': lazy(() => import('./features/forge/ForgeApp')),
+  '/blog': lazy(() => import('./features/blog/BlogApp')),
+  '/admin/blog': lazy(() => import('./features/blog-admin/AdminApp')),
+}
 
-const within = (base: string) => `${location.pathname}/`.startsWith(`${base}/`)
+const Page = Object.entries(pages).find(([base]) => `${location.pathname}/`.startsWith(`${base}/`))?.[1]
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {within('/blog') || within('/admin/blog') ? (
+    {Page ? (
       <PageError>
-        <Suspense>{within('/blog') ? <Blog /> : <BlogAdmin />}</Suspense>
+        <Suspense>
+          <Page />
+        </Suspense>
       </PageError>
     ) : (
       <App />

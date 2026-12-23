@@ -8,7 +8,7 @@ Personal website of Zyke R. Victoria. The full specification is in
 | Step | Scope | State |
 |---|---|---|
 | 1 | Portfolio: intro, about, projects, skills, experience, contact | Built |
-| 2 | The Forge (blade questionnaire) | Not started |
+| 2 | The Forge (blade questionnaire), at `/forge` | Built |
 | 3 | The Endless Trial (game), Supabase, leaderboard | Not started |
 | 4 | Blog: public posts, private admin | Built, not connected to a Supabase project |
 | 5 | Final security and performance pass | Not started |
@@ -55,6 +55,10 @@ them the site builds and works, and has no blog link.
   Until then a cover hides the section. It is an element of its own, so it scrolls with the page.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
+- `src/features/forge/`: The Forge. `questions.ts` holds the questions and what each answer is worth,
+  `scoring.ts` the rules that turn answers into a blade, `results.ts` the result texts, and
+  `result.ts` the saved result, which the game reads too.
+- `src/content/techniques.ts`: technique names from the series, per blade.
 - `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
 - `src/components/Screenshots.tsx`: FormFix's screenshots, a row on wide screens and a self-turning carousel on narrow ones.
 - `src/components/motifs.tsx`: the feather between projects and the lily beside milestones.
@@ -62,6 +66,47 @@ them the site builds and works, and has no blog link.
 - `src/styles/motion.css`: CSS animation, on only while motion is allowed.
 - `public/_headers`: security headers. `npm run preview` serves them too, so the browser
   tests run under the real Content-Security-Policy.
+
+## How The Forge picks a blade
+
+Each round asks 10 questions drawn from the 50 in `questions.ts`, none of them from the round before.
+An answer is worth 6 points: 3, 2 and 1 to three of the seven traits, 4 and 2 to two, or all 6 to one.
+No two answers to a question raise the same set of traits. Every trait is then scaled from 0 to 100 by
+the most points those 10 questions could have given it, so the draw is random but the scoring isn't. Each blade has
+three traits, and the blade with the highest sum wins. On a tie, the higher single trait wins, then the order in `scoring.ts`. The
+technique follows from which of the blade's traits is strongest, and for some from the second
+strongest as well. Magatsumi gives Kodoku when its three traits are within 18 of each other. Over
+200,000 random rounds each blade came up in 12% to 19%, Kodoku in 5%, and every technique in at least
+1.7%. The unit tests check this on a smaller, repeatable sample.
+
+Which traits suit a blade is this site's own idea. What the techniques do was checked on
+2026-12-23 against the Kagurabachi Wiki ([Enchanted Blade](https://kagurabachi.fandom.com/wiki/Enchanted_Blade),
+[Tobimune](https://kagurabachi.fandom.com/wiki/Tobimune)) and
+[Moegirlpedia](https://zh.moegirl.org.cn/en/%E7%A5%9E%E4%B9%90%E9%92%B5) (Kumeyuri). Tonbo, Chou, Kodoku
+and Koyoi's techniques follow the owner's descriptions.
+
+`anvil.ts` draws the Forge's own opening and background: an ingot goes into the furnace, and the
+view dives in and pulls back out to a hammer and anvil. The hammer also falls with each answer.
+With sound on, `anvil.ts` also makes the furnace and the hammer heard. Clicking the hilt of the unfinished
+blade plays the opening again, as on the portfolio.
+
+The last result stays in the visitor's browser (`localStorage`, key `forge-result`), as do the two switches on
+the question screen (`forge-hints`, `forge-live`).
+
+### Usernames
+
+The Forge asks for a username before the first round, and the game uses the same one. There is no
+account and no way to change it. It lasts until the visitor clears the site's data.
+
+- `src/lib/player.ts` keeps `{ v, name, key, claimed }` in `localStorage` under `player`. The key is
+  random and proves the name is theirs. The rules for names are in `src/lib/playerName.ts`.
+- `claim_name` in `supabase/migrations/` sets the name aside, whatever its capitals, and stores only a
+  hash of the key. It allows 20 tries an hour for each visitor. `private.holds_name` lets other
+  database functions check a name and key.
+- Without a Supabase project, or while it can't be reached, the name is kept unclaimed and duplicates
+  can't be noticed. It is claimed on a later visit. If someone was faster, the visitor picks another.
+- A cleared browser has lost its key, so its old name stays taken. To free one, delete its row from
+  `private.players`. The word filter is short, so delete rude names there too.
 
 ## Blog
 

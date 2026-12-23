@@ -62,6 +62,14 @@ export function Header({ activeId }: { activeId: string }) {
                 </a>
               </li>
             ))}
+            <li>
+              <a
+                href="/forge"
+                className={linkStyle}
+              >
+                The Forge
+              </a>
+            </li>
             {blogEnabled && (
               <li>
                 <a href="/blog" className={linkStyle}>
