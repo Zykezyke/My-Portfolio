@@ -150,10 +150,12 @@ Where this differs from sections 3.1 to 3.5, this wins.
 - The artwork reacts to the cursor: the koi avoid it, mimosa leaves close near it, the large butterfly comes to rest on it, the cloud dragon follows it, and it pushes the pagoda's pieces away.
 - Enten: the opening's black screen is a packed shoal of black fish. A cut parts them and they swim off, taking the dark with them; one stays. Three koi roam: one black, one red, one tricolor, with bulging eyes, slim bodies and long curling tails. The name is not cut.
 - Kuregumo: one inked line of lightning strikes, splitting only near its end, and the clouds part the moment it lands. Then clouds, light rain and an occasional spark; blue lightning, white smoke, frosty cyan ice. The dragon is a stream of outlined smoke.
-- Tobimune: black feathers cover the section. Plain fire catches low down, spreads and burns them away. An owl with yellow eyes stays in the sky. Black feathers fall slowly, and some are on fire and burn up on the way down.
+- Tobimune: black feathers cover the section. Plain fire catches low down, spreads and burns them away. An owl with yellow eyes stays in the sky, with Suzaku small and far off beside it; Suzaku does not fly across the page. Black feathers fall slowly, and some are on fire and burn up on the way down.
 - Magatsumi: Centipede slashes the section open with a heavy impact and is crushed into the cut as it opens. A bed of purple, white-lily and yellow flowers lines the bottom, petals rise from it, and the insects are pure black.
 - Koyoi: a pink mimosa pops into smoke to reveal the section, under a giant white lily. The guard is not symmetrical, and the sword is a slightly long wakizashi.
 - Kumeyuri: its wielder's strapped hat is sliced open. The banquet behind it is blurred and drifts slightly, then steadies into focus; it must not be dizzying. No confetti.
+- No "Inspired by" labels in the sections: the disclaimer in the footer covers it.
+- On mobile, FormFix's screenshots are a carousel that turns by itself and can be swiped, stepped through or paused.
 - The hero photo is a plain square with a solid border.
 - Hilts are based on the owner's reference photos, redrawn from scratch rather than traced.
 

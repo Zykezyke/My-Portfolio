@@ -158,10 +158,12 @@ export const createBloom = (): Power => {
   /** The furthest corner the clearing has had to reach, so it only ever grows. */
   let furthest = 0
 
-  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy, view, density }: Cover) => {
+  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy: middle, view, start, end, density }: Cover) => {
     const far = Math.hypot(w, h) / 2
     const burst = Math.max(0, age - POP)
-    const size = Math.min(w, bottom - top) * 0.92
+    // The whole flower fits between the sword above and the foot of the window
+    const size = Math.min(w * 0.92, (bottom - top) * 0.78)
+    const cy = Math.max(middle, start(cx) + size * 0.5 + 40)
     // Starts on a whole pixel of the small picture, so scrolling doesn't make it crawl
     const from = Math.floor(view.top * SMALL) / SMALL
     const [sw, sh] = [Math.ceil(w * SMALL), Math.ceil((view.bottom - from) * SMALL)]
@@ -193,7 +195,11 @@ export const createBloom = (): Power => {
         const reach = size * 0.12 + ease(burst / 1.4) * far * (0.15 + rand() * 1.05)
         const grow = size * (0.5 + rand() * 0.5) * (0.5 + burst * 0.9)
         const fade = clamp((1.45 - burst) / (0.6 + rand() * 0.7))
-        stamp(haze, smoke[i % 3]!, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach * 0.8 - burst ** 2 * 50, grow, burst * (rand() - 0.5), fade * 0.92, 0.85)
+        const x = cx + Math.cos(a) * reach
+        // It rolls along the borders rather than being cut off by them
+        const [high, low] = [start(x) + grow * 0.4, end(x) - grow * 0.4]
+        const y = Math.max(high, Math.min(low, cy + Math.sin(a) * reach * 0.8 - burst ** 2 * 50))
+        stamp(haze, smoke[i % 3]!, x, y, grow, burst * (rand() - 0.5), fade * 0.92, 0.85)
       }
     }
     ctx.drawImage(soft, 0, 0, sw, sh, 0, from, sw / SMALL, sh / SMALL)
@@ -212,6 +218,8 @@ export const createBloom = (): Power => {
       const tail = 60 * clamp(1 - burst)
       const [c, s] = [Math.cos(a), Math.sin(a)]
       const drop = burst ** 2 * 90
+      const tip = [cx + c * reach, cy + s * reach + drop] as const
+      if (tip[1] < start(tip[0]) + 24 || tip[1] > end(tip[0]) - 24) continue
       threads[i % 3]!.moveTo(cx + c * (reach - tail), cy + s * (reach - tail) + drop * 0.8)
       threads[i % 3]!.lineTo(cx + c * reach, cy + s * reach + drop)
       tips.moveTo(cx + c * reach + 3, cy + s * reach + drop)

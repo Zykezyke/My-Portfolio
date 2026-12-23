@@ -1,4 +1,4 @@
-import { CutEdge, InspiredBy } from '../components/SectionParts'
+import { CutEdge } from '../components/SectionParts'
 import { profile } from '../content/profile'
 
 const facts = [
@@ -14,7 +14,6 @@ export function About() {
       <div className="above-powers wrap section-pad grid gap-12 md:grid-cols-[1.4fr_1fr] md:gap-20">
         <div>
           <h2 id="about-title">About</h2>
-          <InspiredBy blade="kuregumo" className="mt-3" />
           <div className="quiet mt-8 max-w-[58ch] space-y-5 text-xl">
             <p>
               I studied Information Technology at the University of Santo Tomas and graduated Cum Laude in

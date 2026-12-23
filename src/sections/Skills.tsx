@@ -1,4 +1,4 @@
-import { CutEdge, InspiredBy } from '../components/SectionParts'
+import { CutEdge } from '../components/SectionParts'
 import { skillGroups } from '../content/profile'
 
 export function Skills() {
@@ -7,7 +7,6 @@ export function Skills() {
       <CutEdge after="tobimune" />
       <div className="above-powers wrap section-pad">
         <h2 id="skills-title">Skills</h2>
-        <InspiredBy blade="magatsumi" className="mt-3" />
         <div data-power-anchor="grid" className="relative mt-20 mb-64">
   
           <div aria-hidden="true" className="max-md:hidden">

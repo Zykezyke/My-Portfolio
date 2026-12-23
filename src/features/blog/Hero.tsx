@@ -1,5 +1,5 @@
 import { useEffect, useMemo, type ReactNode } from 'react'
-import { CutEdge, InspiredBy } from '../../components/SectionParts'
+import { CutEdge } from '../../components/SectionParts'
 import type { Blade } from '../../content/sections'
 import type { Place } from '../../powers/engine'
 import { Powers } from '../../powers/Powers'
@@ -22,7 +22,6 @@ export function Hero({ blade, children, below }: { blade: Blade; children: React
         <div className="above-powers wrap grid min-h-[min(44rem,calc(100svh-6rem))] items-center gap-x-10 py-12 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
           <div className="min-w-0" data-tipsy={blade === 'kumeyuri' ? '' : undefined}>
             {children}
-            <InspiredBy blade={blade} className="mt-10" />
           </div>
           {anchors[blade] && <div data-power-anchor={anchors[blade]} data-figure={blade} className="hero-figure" />}
         </div>
