@@ -20,7 +20,7 @@ html:is([data-motion='full'], [data-motion='reduced']) {
   &:not([data-powers]) main > section > * {
     animation: wait 1500ms;
   }
-  &[data-powers] .sword-button {
+  &[data-powers] .hilt {
     display: flex;
   }
 

@@ -85,7 +85,7 @@
 
 .editor-bar {
   position: sticky;
-  /* Over a preview's opening, sword and replay button */
+  /* Over a preview's opening, sword and hilt */
   z-index: 13;
   top: 0;
   display: flex;

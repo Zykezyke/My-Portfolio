@@ -106,7 +106,7 @@ test('a post opens with its blade’s power, then clears for reading', async ({ 
   expect(await painted('.powers:not(.powers-front)')).toBeGreaterThan(0.01)
 })
 
-test('the sword under a post’s title replays its opening', async ({ page }) => {
+test('the hilt under a post’s title replays its opening', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('motion', 'full'))
   await publish()
   await page.goto('/blog/a-test-post')
