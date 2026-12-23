@@ -68,8 +68,8 @@ them the site builds and works, and has no blog link.
 Each round asks 10 questions drawn from the 50 in `questions.ts`, none of them from the round before.
 An answer is worth 6 points: 3, 2 and 1 to three of the seven traits, 4 and 2 to two, or all 6 to one.
 No two answers to a question raise the same set of traits. Every trait is then scaled from 0 to 100 by
-the most points those 10 questions could have given it, so the draw is random but the scoring isn't. Each blade has three traits, and the blade with the
-highest sum wins. On a tie, the higher single trait wins, then the order in `scoring.ts`. The
+the most points those 10 questions could have given it, so the draw is random but the scoring isn't. Each blade has
+three traits, and the blade with the highest sum wins. On a tie, the higher single trait wins, then the order in `scoring.ts`. The
 technique follows from which of the blade's traits is strongest, and for some from the second
 strongest as well. Magatsumi gives Kodoku when its three traits are within 18 of each other. Over
 200,000 random rounds each blade came up in 12% to 19%, Kodoku in 5%, and every technique in at least
@@ -85,7 +85,22 @@ and Koyoi's techniques follow the owner's descriptions.
 view dives in and pulls back out to a hammer and anvil. The hammer also falls with each answer.
 
 The last result stays in the visitor's browser (`localStorage`, key `forge-result`), as do the two switches on
-the question screen (`forge-hints`, `forge-live`). Nothing is sent anywhere.
+the question screen (`forge-hints`, `forge-live`).
+
+### Usernames
+
+The Forge asks for a username before the first round, and the game uses the same one. There is no
+account and no way to change it. It lasts until the visitor clears the site's data.
+
+- `src/lib/player.ts` keeps `{ v, name, key, claimed }` in `localStorage` under `player`. The key is
+  random and proves the name is theirs. The rules for names are in `src/lib/playerName.ts`.
+- `claim_name` in `supabase/migrations/` sets the name aside, whatever its capitals, and stores only a
+  hash of the key. It allows 20 tries an hour for each visitor. `private.holds_name` lets other
+  database functions check a name and key.
+- Without a Supabase project, or while it can't be reached, the name is kept unclaimed and duplicates
+  can't be noticed. It is claimed on a later visit. If someone was faster, the visitor picks another.
+- A cleared browser has lost its key, so its old name stays taken. To free one, delete its row from
+  `private.players`. The word filter is short, so delete rude names there too.
 
 ## Blog
 

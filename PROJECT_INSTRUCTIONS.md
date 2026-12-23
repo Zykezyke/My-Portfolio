@@ -223,6 +223,8 @@ A functional questionnaire that assigns a blade from the visitor's answers.
 - No sensitive, intrusive, or identifying questions.
 - Explain results in an entertaining, non-diagnostic way; make no claims about real personality or mental health.
 - Allow replay without an account.
+- Before the first round, ask for a username. No two visitors may have the same one, whatever its capitals. It stays with the visitor until they clear the site's data.
+- The Forge is connected to the game: see "Forged blade" in section 7.
 - Keyboard-accessible, responsive, and fully usable without motion.
 
 ## 7. The Endless Trial: playable game
@@ -254,8 +256,14 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - Scale difficulty through mechanics and encounter variety, not only HP.
 - Keep effects stylized and non-graphic; offer effect/motion settings where practical.
 
+### Forged blade
+
+- The blade a visitor forged in The Forge starts the game with bonus stats and a free ability card when they choose it.
+- The blade selection highlights the forged blade.
+
 ### Scores and leaderboard
 
+- Runs are listed under the username picked in The Forge. Someone who opens the game first is asked for one there.
 - Supabase-backed, pseudonymous; never expose emails or account identifiers.
 - Validate and rate-limit submissions server-side; never trust client scores. Server checks reduce cheating but cannot fully prevent it in a browser game, so document this limitation.
 - Local/offline mode when the backend is unavailable.
