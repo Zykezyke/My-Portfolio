@@ -4,10 +4,12 @@ import { at, clamp, ease, INK, lerp, mod, paint, PAPER, seeded, shape, shutters,
    steel fills the screen, then pulls back out to find that ingot on an anvil, under the hammer. */
 
 /** The ground of the Forge's section, which is `--ground` for Kumeyuri. The opening has to match it. */
-const GROUND = '#27211d'
+export const GROUND = '#27211d'
 const HOT = '#f9cf6f'
 const FLAME = ['#8f2415', '#d9562a', '#f2a63c'] as const
 
+/** Seconds until the furnace has come out of the dark. */
+const LIT = 0.3
 /** Seconds: the ingot is in, the dive begins, steel fills the view, the hammer lands, the last pull back. */
 const IN = 0.95
 const DIVE = 0.9
@@ -284,6 +286,13 @@ export const createForge = (): Power => {
         ingot(ctx, heated(heat), heat > 0.95 ? HOT : heat < 0.12 ? '#b4b8c2' : heated(heat * 0.8 + 0.2))
       })
     })
+    // Comes out of the dark, so a cover that waits over the section looks the same wherever it is
+    if (age < LIT) {
+      ctx.globalAlpha = 1 - smooth(age / LIT)
+      ctx.fillStyle = GROUND
+      ctx.fillRect(0, view.top, w, view.bottom - view.top)
+      ctx.globalAlpha = 1
+    }
   }
 
   const comingOut = ({ ctx, w, h, cx, cy, view, age, density }: Cover) => {

@@ -89,6 +89,16 @@ for (const blade of ['tobimune', 'kumeyuri'])
     await expect(page.locator('#page-title').locator('..')).toHaveCSS('opacity', '1')
   })
 
+test('the hilt of the unfinished blade replays the furnace', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('motion', 'full'))
+  await page.goto('/forge')
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
+  await page.getByRole('button', { name: 'Replay the Forge transition' }).click()
+  await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.3)
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+})
+
 test('the portfolio links to it and never downloads it', async ({ page, isMobile }) => {
   const files: string[] = []
   page.on('request', (request) => files.push(request.url()))

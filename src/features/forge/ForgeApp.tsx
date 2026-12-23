@@ -7,7 +7,7 @@ import { usePlayer } from '../../hooks/usePlayer'
 import { supabaseUrl } from '../../lib/supabase/config'
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/forge.css'
-import { createForge, strike } from './anvil'
+import { createForge, GROUND, strike } from './anvil'
 import { Blank } from './Blank'
 import { loadOptions, saveOption, type Option } from './options'
 import { draw, pool, ROUND } from './questions'
@@ -76,6 +76,7 @@ export default function ForgeApp() {
             key="quiz"
             blade="kumeyuri"
             power={createForge}
+            ground={GROUND}
             anchor="anvil"
             edge={<Blank done={step.name === 'quiz' ? step.at : 0} of={ROUND} />}
             aside={step.name === 'quiz' && options.live && <Tracker questions={questions} answers={answers} />}
