@@ -58,6 +58,14 @@ export function Header({ activeId }: { activeId: string }) {
                 </a>
               </li>
             ))}
+            <li>
+              <a
+                href="/forge"
+                className="flex h-12 items-center border-l-3 border-transparent pl-4 text-base text-muted transition-colors duration-150 hover:text-text md:h-16 md:border-b-3 md:border-l-0 md:pt-[3px] md:pl-0"
+              >
+                The Forge
+              </a>
+            </li>
           </ul>
         </nav>
       </div>
