@@ -212,7 +212,25 @@ test("clicking the hilt of a section's sword plays its opening again", async ({ 
   await page.goto('/')
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
   await page.getByRole('button', { name: 'Replay the Intro transition' }).click()
+  // The cover standing in around the opening must stay inside the section, left and right
+  const spills = page.locator('[data-covers="intro"]').evaluate(async (veil: HTMLElement) => {
+    const found: string[] = []
+    let holes = 0
+    for (const start = performance.now(); performance.now() - start < 3000; await new Promise(requestAnimationFrame)) {
+      const points = [...veil.style.clipPath.matchAll(/(0|100)(?:%|px)? (-?[\d.]+)px/g)].map(([, x, y]) => [x, Number(y)] as const)
+      const [edge, hole] = [points.slice(0, 5), points.slice(5)]
+      if (veil.style.display === 'none' || !hole.length) continue
+      holes++
+      for (const [x, y] of hole) {
+        const sides = edge.filter(([side]) => side === x).map(([, at]) => at)
+        if (y < Math.min(...sides) - 0.2 || y > Math.max(...sides) + 0.2) found.push(veil.style.clipPath)
+      }
+    }
+    return { holes, found }
+  })
   await expect.poll(() => covered(page, 'intro'), { intervals: [30] }).toBeGreaterThan(0.6)
+  expect((await spills).holes).toBeGreaterThan(0)
+  expect((await spills).found).toEqual([])
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
   await expect(page.locator('[data-covers="intro"]')).toBeHidden()
 })
