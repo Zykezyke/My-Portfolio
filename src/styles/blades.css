@@ -4,12 +4,12 @@
 @property --accent {
   syntax: '<color>';
   inherits: true;
-  initial-value: #db7a7c;
+  initial-value: #eb6f66;
 }
 @property --accent-2 {
   syntax: '<color>';
   inherits: true;
-  initial-value: #c9a66b;
+  initial-value: #d9b45f;
 }
 
 :root {
@@ -23,28 +23,28 @@
 }
 
 [data-blade='enten'] {
-  --accent: #db7a7c;
-  --accent-2: #c9a66b;
+  --accent: #eb6f66;
+  --accent-2: #d9b45f;
 }
 [data-blade='kuregumo'] {
-  --accent: #85b4cc;
-  --accent-2: #a99fd0;
+  --accent: #8fc3ee;
+  --accent-2: #bfe5ea;
 }
 [data-blade='tobimune'] {
-  --accent: #d9966c;
-  --accent-2: #b5a48f;
+  --accent: #f27f4b;
+  --accent-2: #ecc44a;
 }
 [data-blade='magatsumi'] {
-  --accent: #ac97cc;
-  --accent-2: #93b08c;
+  --accent: #b096e6;
+  --accent-2: #e6cc66;
 }
 [data-blade='koyoi'] {
-  --accent: #d3bb72;
-  --accent-2: #d4a5b0;
+  --accent: #f0a3c2;
+  --accent-2: #dcbb68;
 }
 [data-blade='kumeyuri'] {
-  --accent: #cc8ba6;
-  --accent-2: #7daea6;
+  --accent: #ea9f45;
+  --accent-2: #ee7f74;
 }
 
 [data-blade] {
@@ -52,11 +52,4 @@
   /* Each section's own dark ground. Always darker than --tint, so text that is
      readable on --tint is readable here too. */
   --ground: color-mix(in srgb, var(--accent) 9%, var(--canvas));
-
-  /* Materials for the sword artwork */
-  --iron: color-mix(in srgb, var(--accent) 12%, #2b2c35);
-  --iron-light: color-mix(in srgb, var(--accent) 24%, #6f6e7b);
-  --steel-dark: color-mix(in srgb, var(--accent) 12%, #5b5c68);
-  --steel: color-mix(in srgb, var(--accent) 12%, #a3a3ac);
-  --steel-light: color-mix(in srgb, var(--accent) 10%, var(--text));
 }

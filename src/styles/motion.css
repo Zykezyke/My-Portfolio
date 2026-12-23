@@ -1,90 +1,23 @@
-/* One short motif per section, played once. Without motion, everything below
-   simply shows its finished state. */
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-    transition:
-      --accent 400ms ease,
-      --accent-2 400ms ease;
-  }
+/* Motion outside the powers canvas. Powers.tsx sets data-motion on <html> from the
+   visitor's system setting and the pause button. Without it, everything below
+   shows its finished state. */
+html[data-motion='on'] {
+  scroll-behavior: smooth;
+  transition:
+    --accent 400ms ease,
+    --accent-2 400ms ease;
 
-  /* The sword drives through the name, which parts around it */
-  .cut-top,
+  /* Kuro: the slash crosses, the name parts, then snaps shut. Repeats now and then. */
+  .cut-top {
+    animation: part-up 9s 300ms infinite both;
+  }
   .cut-bottom {
-    animation: cut-part 600ms cubic-bezier(0.2, 0.8, 0.2, 1) 480ms backwards;
+    animation: part-down 9s 300ms infinite both;
   }
-  .hero-sword .sword-slide {
-    animation: sword-thrust 700ms cubic-bezier(0.3, 0.9, 0.3, 1) 100ms backwards;
-  }
-  .hero-sword .glint {
-    animation: glint-pass 900ms ease-in-out 800ms both;
-  }
-  .hero-fish {
-    animation: swim-in 1800ms cubic-bezier(0.2, 0.7, 0.2, 1) 500ms backwards;
+  .kuro {
+    animation: kuro-cross 9s 300ms infinite both;
   }
 
-  .opener[data-seen] .sword-slide {
-    translate: -1500px 0;
-  }
-  .opener[data-seen='true'] .sword-slide {
-    translate: 0 0;
-    transition: translate 900ms cubic-bezier(0.2, 0.85, 0.25, 1);
-  }
-  .opener[data-seen='true'] .glint {
-    animation: glint-pass 1100ms ease-in-out 850ms both;
-  }
-  .opener[data-seen] .sword-sheathing {
-    translate: -300px 0;
-  }
-  .opener[data-seen='true'] .sword-sheathing {
-    translate: 0 0;
-    transition: translate 700ms cubic-bezier(0.5, 0, 0.2, 1) 900ms;
-  }
-  .guard[data-seen] .guard-turn {
-    rotate: -120deg;
-    scale: 0.8;
-  }
-  .guard[data-seen='true'] .guard-turn {
-    rotate: 0deg;
-    scale: 1;
-    transition:
-      rotate 1200ms cubic-bezier(0.2, 0.8, 0.2, 1),
-      scale 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-  [data-seen] .fall {
-    translate: -60px -90px;
-    rotate: -8deg;
-    opacity: 0;
-  }
-  [data-seen='true'] .fall {
-    translate: 0 0;
-    rotate: 0deg;
-    opacity: 1;
-    transition:
-      translate 1500ms ease-out var(--delay, 0ms),
-      rotate 1500ms ease-out var(--delay, 0ms),
-      opacity 400ms ease-out var(--delay, 0ms);
-  }
-
-  [data-seen] .draw {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-  }
-  [data-seen='true'] .draw {
-    stroke-dashoffset: 0;
-    transition: stroke-dashoffset 900ms ease-out var(--delay, 0ms);
-  }
-  [data-seen] .cloud {
-    translate: -6% 0;
-    opacity: 0;
-  }
-  [data-seen='true'] .cloud {
-    translate: 0 0;
-    opacity: 1;
-    transition:
-      translate 1600ms ease-out var(--delay, 0ms),
-      opacity 700ms ease-out var(--delay, 0ms);
-  }
   .feather[data-seen] {
     clip-path: inset(0 100% 0 0);
   }
@@ -108,32 +41,62 @@
   }
 }
 
-/* Out of sight at rest, so the glint only shows while it passes */
-.glint {
-  translate: 1400px 0;
-}
-
-@keyframes cut-part {
-  from {
-    translate: 0 0;
+@keyframes kuro-cross {
+  0% {
+    opacity: 1;
+    clip-path: inset(-300% 100% -300% 0);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.1, 1);
   }
-}
-@keyframes sword-thrust {
-  from {
-    translate: 1700px 0;
+  3% {
+    opacity: 1;
+    clip-path: inset(-300% 0 -300% 0);
   }
-}
-@keyframes glint-pass {
-  from {
-    translate: -100px 0;
+  7% {
+    opacity: 1;
+    clip-path: inset(-300% 0 -300% 0);
   }
-  to {
-    translate: 1400px 0;
-  }
-}
-@keyframes swim-in {
-  from {
-    translate: 40% 12%;
+  10% {
     opacity: 0;
+    clip-path: inset(-300% 0 -300% 70%);
+  }
+  100% {
+    opacity: 0;
+    clip-path: inset(-300% 0 -300% 100%);
+  }
+}
+@keyframes part-up {
+  0%,
+  1.5% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1);
+  }
+  4.5%,
+  7% {
+    translate: 0.09em -0.12em;
+    rotate: -1.4deg;
+    animation-timing-function: cubic-bezier(0.8, 0, 0.3, 1.25);
+  }
+  9.5%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
+  }
+}
+@keyframes part-down {
+  0%,
+  1.5% {
+    translate: 0 0;
+    animation-timing-function: cubic-bezier(0.1, 0.9, 0.2, 1);
+  }
+  4.5%,
+  7% {
+    translate: -0.06em 0.12em;
+    rotate: 0.9deg;
+    animation-timing-function: cubic-bezier(0.8, 0, 0.3, 1.25);
+  }
+  9.5%,
+  100% {
+    translate: 0 0;
+    rotate: 0deg;
   }
 }

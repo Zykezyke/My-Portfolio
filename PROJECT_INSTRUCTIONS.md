@@ -139,6 +139,21 @@ Dynamic means responsive and intentional, not constant.
 - No persistent particles, constant background effects, full-screen transitions between sections, or rapid flashing.
 - With reduced motion enabled, show the same content and colors without motion effects.
 
+### 3.6 Owner direction, 2026-12-23
+
+Where this differs from sections 3.1 to 3.5, this wins.
+
+- The powers are the main visual; the swords stay small and subtle.
+- Each section opens with its blade's strike, then the power stays and keeps moving in that section only.
+- Flashy animation is welcome and will be tuned later. Reduced motion is still respected, and visitors can pause.
+- Enten: koi in black, white and red; a slash cuts the name, which reforms quickly.
+- Kuregumo: a big lightning strike, then sparks, rain and clouds; blue lightning, white smoke, frosty cyan ice.
+- Tobimune: black crow feathers, an owl with yellow eyes, a fiery orange-red Suzaku.
+- Magatsumi: purple, white-lily and yellow flowers; pure black insects.
+- Koyoi: a giant white lily and pink mimosa.
+- Kumeyuri: a colorful banquet, with a nod to its wielder's strapped decoy being sliced.
+- Hilts are based on the owner's reference photos, redrawn from scratch rather than traced.
+
 ## 4. Kagurabachi inspiration and IP boundaries
 
 The inspiration guides visual and interaction direction. It does not permit reproducing protected work.

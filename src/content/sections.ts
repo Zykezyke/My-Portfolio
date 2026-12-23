@@ -13,5 +13,5 @@ export const sections = [
   { id: 'projects', label: 'Projects', blade: 'tobimune' },
   { id: 'skills', label: 'Skills', blade: 'magatsumi' },
   { id: 'experience', label: 'Experience', blade: 'koyoi' },
-  { id: 'contact', label: 'Contact', blade: 'enten' },
+  { id: 'contact', label: 'Contact', blade: 'kumeyuri' },
 ] as const satisfies readonly SectionInfo[]

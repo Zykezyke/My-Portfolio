@@ -1,5 +1,6 @@
 import { Header } from './components/Header'
 import { useActiveSection } from './hooks/useActiveSection'
+import { Powers } from './powers/Powers'
 import { About } from './sections/About'
 import { Contact, Footer } from './sections/Contact'
 import { Experience } from './sections/Experience'
@@ -27,6 +28,7 @@ export function App() {
         <Contact />
       </main>
       <Footer />
+      <Powers />
     </>
   )
 }

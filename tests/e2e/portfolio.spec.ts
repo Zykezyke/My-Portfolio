@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright'
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 
 test('loads cleanly under the production security headers', async ({ page }) => {
   const problems: string[] = []
@@ -38,7 +38,7 @@ test('navigation moves to a section, marks it active and changes the palette', a
   for (const [name, blade] of [
     ['Skills', 'magatsumi'],
     ['About', 'kuregumo'],
-    ['Contact', 'enten'],
+    ['Contact', 'kumeyuri'],
   ] as const) {
     if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
     const link = page.getByRole('navigation').getByRole('link', { name })
@@ -49,17 +49,33 @@ test('navigation moves to a section, marks it active and changes the palette', a
   }
 })
 
-test('every hilt is on screen when its section opens', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' })
+/** A cheap fingerprint of what the powers canvas currently shows. */
+const picture = (page: Page) =>
+  page.locator('canvas.powers').evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    let painted = 0
+    let hash = 0
+    for (let i = 3; i < data.length; i += 44) {
+      if (data[i]) painted++
+      hash = (hash * 31 + data[i]! + data[i - 1]!) | 0
+    }
+    return { painted, hash }
+  })
+
+test('every section draws its power, and pausing holds it still', async ({ page }) => {
   await page.goto('/')
-  const width = page.viewportSize()!.width
-  const guards = page.locator('.opener .guard-edge')
-  await expect(guards).toHaveCount(5)
-  for (const guard of await guards.all()) {
-    const box = (await guard.boundingBox())!
-    expect(box.x).toBeGreaterThanOrEqual(0)
-    expect(box.x + box.width).toBeLessThanOrEqual(width)
+  for (const id of ['intro', 'about', 'projects', 'skills', 'experience', 'contact']) {
+    await page.evaluate((target) => document.getElementById(target)!.scrollIntoView({ behavior: 'instant' }), id)
+    await expect.poll(async () => (await picture(page)).painted, { message: id }).toBeGreaterThan(300)
   }
+  const before = await picture(page)
+  await expect.poll(async () => (await picture(page)).hash).not.toBe(before.hash)
+
+  await page.getByRole('button', { name: 'Pause motion' }).click()
+  await page.waitForTimeout(300)
+  const held = await picture(page)
+  await page.waitForTimeout(400)
+  expect(await picture(page)).toEqual(held)
 })
 
 test('reduced motion shows finished artwork without animating', async ({ page }) => {
@@ -67,5 +83,6 @@ test('reduced motion shows finished artwork without animating', async ({ page })
   await page.goto('/')
   const running = await page.evaluate(() => document.getAnimations().length)
   expect(running).toBe(0)
+  await expect.poll(async () => (await picture(page)).painted).toBeGreaterThan(300)
   await expect(page.locator('#experience .petal').first()).toHaveCSS('opacity', '1')
 })

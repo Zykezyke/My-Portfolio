@@ -11,4 +11,8 @@ vi.stubGlobal(
   },
 )
 
+// ...nor matchMedia, nor a canvas to draw on
+vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+HTMLCanvasElement.prototype.getContext = () => null
+
 afterEach(cleanup)

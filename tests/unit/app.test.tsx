@@ -18,14 +18,23 @@ it('announces the name once, despite drawing it twice', () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Zyke R. Victoria' })).toBeInTheDocument()
 })
 
-it('draws a sword for every section and names each hilt as an interpretation', () => {
+it('shows a sword for each section and says it is only inspired by the series', () => {
   const { container } = render(<App />)
-  const captions = [...container.querySelectorAll('figure.opener figcaption')].map((c) => c.textContent)
-  expect(captions).toEqual(
-    ['Kuregumo', 'Tobimune', 'Magatsumi', 'Koyoi', 'Enten'].map((name) => `Hilt inspired by ${name}`),
+  const captions = [...container.querySelectorAll('main figure figcaption')].map((c) => c.textContent)
+  expect(captions.filter((c) => c?.startsWith('Inspired by'))).toEqual(
+    ['Enten', 'Kuregumo', 'Tobimune', 'Magatsumi', 'Koyoi', 'Kumeyuri'].map((name) => `Inspired by ${name}`),
   )
-  expect(container.querySelector('#intro .hero-sword')).toBeInTheDocument()
   for (const art of container.querySelectorAll('svg')) expect(art).toHaveAttribute('aria-hidden', 'true')
+})
+
+it('can stop and restart the motion', async () => {
+  const user = userEvent.setup()
+  render(<App />)
+  expect(document.documentElement).toHaveAttribute('data-motion', 'on')
+  await user.click(screen.getByRole('button', { name: 'Pause motion' }))
+  expect(document.documentElement).toHaveAttribute('data-motion', 'off')
+  await user.click(screen.getByRole('button', { name: 'Play motion' }))
+  expect(document.documentElement).toHaveAttribute('data-motion', 'on')
 })
 
 it('publishes no phone number and no unconfirmed Drive links', () => {

@@ -1,0 +1,308 @@
+import { at, clamp, ease, INK, lerp, mod, paint, seeded, sprite, stamp, TAU, type Box, type Ctx, type Frame, type Scene } from './kit'
+
+/* Magatsumi: black liquid spreads, a field of flowers drinks from it, and pure
+   black insects move through it. It opens with a drop of that liquid: rings race out,
+   flowers burst up behind them, and a giant butterfly rises. */
+
+const RIM = 'rgba(205,190,235,.6)'
+
+const petalRing = (ctx: Ctx, count: number, length: number, width: number, fill: string, vein: string, offset = 0) => {
+  for (let i = 0; i < count; i++) {
+    at(ctx, 0, 0, offset + (i / count) * TAU, 1, () => {
+      const p = new Path2D()
+      p.moveTo(0, 0)
+      p.bezierCurveTo(-width, -length * 0.35, -width * 0.9, -length * 0.8, 0, -length)
+      p.bezierCurveTo(width * 0.9, -length * 0.8, width, -length * 0.35, 0, 0)
+      paint(ctx, p, fill, 'rgba(20,14,30,.55)', 1.2)
+      paint(ctx, new Path2D(`M0 -6 V${-length * 0.78}`), undefined, vein, 1.6)
+    })
+  }
+}
+
+export const lilySprite = () =>
+  sprite(150, (ctx) => {
+    petalRing(ctx, 3, 64, 19, '#d9d5cf', 'rgba(150,160,120,.7)', Math.PI / 3)
+    petalRing(ctx, 3, 70, 21, '#f3f0ea', 'rgba(150,160,120,.7)')
+    for (let i = 0; i < 6; i++)
+      at(ctx, 0, 0, (i / 6) * TAU + 0.5, 1, () => {
+        paint(ctx, new Path2D('M0 0 Q4 -16 1 -30'), undefined, '#b7bd7d', 1.6)
+        paint(ctx, new Path2D('M-4 -31 h9 v4 h-9z'), '#c4762b')
+      })
+  })
+
+const drawButterfly = (ctx: Ctx, flap: number) => {
+  for (const s of [-1, 1]) {
+    ctx.save()
+    ctx.scale(s * flap, 1)
+    const upper = new Path2D('M4 -8 C20 -70 74 -116 128 -112 C140 -84 126 -40 96 -18 C70 -4 28 0 4 2z')
+    const lower = new Path2D('M4 2 C36 2 80 10 94 34 C100 58 84 78 70 78 L66 104 L54 80 C32 74 12 40 4 12z')
+    paint(ctx, lower, INK, RIM, 2)
+    paint(ctx, upper, INK, RIM, 2)
+    ctx.strokeStyle = 'rgba(169,139,224,.75)'
+    ctx.lineWidth = 1.5
+    ctx.stroke(new Path2D('M8 -6 C36 -44 76 -84 118 -102 M8 -4 C44 -28 84 -48 122 -64 M8 -2 C44 -12 74 -22 104 -30 M8 6 C36 16 62 30 84 40 M8 8 C26 30 44 54 58 72'))
+    ctx.fillStyle = '#a98be0'
+    for (const [x, y, r] of [
+      [104, -84, 7],
+      [100, -58, 5],
+      [84, -36, 4],
+      [72, 48, 7],
+    ] as const) {
+      ctx.beginPath()
+      ctx.arc(x, y, r, 0, TAU)
+      ctx.fill()
+    }
+    ctx.restore()
+  }
+  paint(ctx, new Path2D('M0 -30 C7 -22 6 30 0 52 C-6 30 -7 -22 0 -30z'), INK, RIM, 1.6)
+  paint(ctx, new Path2D('M-1 -28 C-8 -52 -22 -62 -32 -60 M1 -28 C8 -52 22 -62 32 -60'), undefined, RIM, 1.8)
+}
+
+const dragonfly = (ctx: Ctx, t: number) => {
+  const beat = 0.75 + 0.25 * Math.sin(t * 40)
+  for (const s of [-1, 1])
+    for (const [a, l] of [
+      [1.15, 74],
+      [1.6, 66],
+    ] as const)
+      at(ctx, 14, 0, s * a * beat, 1, () => paint(ctx, new Path2D(`M0 -3 C${l * 0.4} -12 ${l * 0.9} -9 ${l} 0 C${l * 0.8} 7 ${l * 0.3} 5 0 3z`), 'rgba(8,8,11,.72)', RIM, 1.2))
+  paint(ctx, new Path2D('M36 0 C36 -9 24 -9 20 -5 C10 -8 2 -6 -2 -3 L-86 -2 L-88 2 L-2 3 C2 6 10 8 20 5 C24 9 36 9 36 0z'), INK, RIM, 1.4)
+}
+
+const spider = (ctx: Ctx, t: number) => {
+  for (const s of [-1, 1])
+    for (let i = 0; i < 4; i++) {
+      const a = -0.9 + i * 0.52 + Math.sin(t * 2.4 + i * 1.7 + s) * 0.07
+      const kx = Math.cos(a) * 36 * s
+      const ky = Math.sin(a) * 36 - 8
+      const leg = new Path2D()
+      leg.moveTo(0, 0)
+      leg.lineTo(kx, ky)
+      leg.lineTo(kx * 1.65, ky + 34 + i * 3)
+      paint(ctx, leg, undefined, RIM, 5)
+      paint(ctx, leg, undefined, INK, 3)
+    }
+  paint(ctx, new Path2D('M0 -2 C22 0 26 26 0 40 C-26 26 -22 0 0 -2z M0 -18 C12 -18 14 0 0 2 C-14 0 -12 -18 0 -18z'), INK, RIM, 1.5)
+  ctx.fillStyle = '#c9a8ff'
+  for (const [x, y, r] of [
+    [-5, -11, 2.4],
+    [5, -11, 2.4],
+    [-2, -14, 1.5],
+    [2, -14, 1.5],
+    [-7, 16, 3],
+    [7, 16, 3],
+    [0, 26, 3.4],
+  ] as const) {
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, TAU)
+    ctx.fill()
+  }
+}
+
+const webCorner = (ctx: Ctx, x: number, y: number, size: number, grown: number, t: number) => {
+  const threads = [0.02, 0.32, 0.64, 0.98, 1.3, 1.56]
+  const point = (i: number, r: number) => {
+    const a = Math.PI - threads[i]!
+    const wobble = 1 + 0.012 * Math.sin(t * 1.4 + i + r)
+    return [x + Math.cos(a) * r * wobble, y + Math.sin(a) * r * wobble] as const
+  }
+  ctx.strokeStyle = 'rgba(205,190,235,.5)'
+  ctx.lineWidth = 1.4
+  ctx.beginPath()
+  threads.forEach((_, i) => {
+    ctx.moveTo(x, y)
+    ctx.lineTo(...point(i, size * ease(grown * 1.6)))
+  })
+  for (let ring = 1; ring <= 7; ring++) {
+    if (grown * 9 < ring) break
+    const r = (size * ring) / 7.6
+    threads.slice(1).forEach((_, i) => {
+      const a = point(i, r)
+      const b = point(i + 1, r)
+      ctx.moveTo(...a)
+      ctx.quadraticCurveTo(...lerpPoint(x, y, a, b), ...b)
+    })
+  }
+  ctx.stroke()
+}
+const lerpPoint = (x: number, y: number, a: readonly [number, number], b: readonly [number, number]) =>
+  [lerp(x, (a[0] + b[0]) / 2, 0.88), lerp(y, (a[1] + b[1]) / 2, 0.88)] as const
+
+/** Crawls round and round the frame of the skills grid. */
+const centipede = (ctx: Ctx, frame: Box, t: number, scale: number) => {
+  const { x, y, w, h } = frame
+  const around = 2 * (w + h)
+  const r = 34
+  const on = (d: number): readonly [number, number] => {
+    let k = mod(d, around)
+    if (k < w) return [x + clamp(k, r * 0.3, w - r * 0.3), y]
+    k -= w
+    if (k < h) return [x + w, y + clamp(k, r * 0.3, h - r * 0.3)]
+    k -= h
+    if (k < w) return [x + w - clamp(k, r * 0.3, w - r * 0.3), y + h]
+    return [x, y + h - clamp(k - w, r * 0.3, h - r * 0.3)]
+  }
+  const soft = (d: number) => {
+    let sx = 0
+    let sy = 0
+    for (let j = -3; j <= 3; j++) {
+      const [px, py] = on(d + j * 11)
+      sx += px / 7
+      sy += py / 7
+    }
+    return [sx, sy + Math.sin(d * 0.03) * 5] as const
+  }
+  const head = t * 74
+  const count = 30
+  for (let i = count; i >= 0; i--) {
+    const d = head - i * 13 * scale
+    const [cx, cy] = soft(d)
+    const [nx, ny] = soft(d + 4)
+    at(ctx, cx, cy, Math.atan2(ny - cy, nx - cx), scale * (i > count - 5 ? 1 - (i - count + 5) * 0.09 : 1), () => {
+      const swing = Math.sin(t * 13 - i * 0.9) * 6
+      for (const s of [-1, 1]) {
+        const leg = new Path2D(`M0 ${s * 7} Q${4 + swing} ${s * 15} ${-7 + swing} ${s * 24}`)
+        paint(ctx, leg, undefined, RIM, 3.6)
+        paint(ctx, leg, undefined, INK, 2)
+      }
+      paint(ctx, new Path2D('M-8 -8 C-2 -12 6 -12 9 -7 C12 -2 12 2 9 7 C6 12 -2 12 -8 8z'), INK, RIM, 1.3)
+      if (i === 0) {
+        paint(ctx, new Path2D('M10 -4 C26 -10 34 -24 32 -34 M10 4 C26 10 34 24 32 34'), undefined, RIM, 1.8)
+        ctx.fillStyle = '#e8cf62'
+        ctx.fillRect(4, -6, 3, 3)
+        ctx.fillRect(4, 3, 3, 3)
+      }
+    })
+  }
+}
+
+export const createGarden = (): Scene => {
+  const lily = lilySprite()
+  const iris = sprite(150, (ctx) => {
+    petalRing(ctx, 3, 68, 26, '#5b3a9e', 'rgba(240,205,90,.9)', Math.PI / 3)
+    petalRing(ctx, 3, 58, 20, '#8d68d6', 'rgba(230,215,255,.7)')
+    ctx.fillStyle = '#ecc94f'
+    ctx.beginPath()
+    ctx.arc(0, 0, 8, 0, TAU)
+    ctx.fill()
+  })
+  const gold = sprite(150, (ctx) => {
+    petalRing(ctx, 9, 52, 12, '#c99a2a', 'rgba(110,70,10,.5)', 0.2)
+    petalRing(ctx, 9, 46, 11, '#f0cf5a', 'rgba(150,100,20,.5)')
+    ctx.fillStyle = '#6b4312'
+    ctx.beginPath()
+    ctx.arc(0, 0, 11, 0, TAU)
+    ctx.fill()
+  })
+  const blooms = [iris, lily, iris, gold, iris, lily]
+
+  return ({ ctx, t, box, floor, grown, age, h, pointer, anchor }: Frame) => {
+    const scale = clamp(box.w / 1200, 0.6, 1)
+
+    webCorner(ctx, box.w, box.y + 10, 330 * scale, grown, t)
+    const drop = box.y + 150 * scale + 46 * Math.sin(t * 0.7)
+    ctx.strokeStyle = 'rgba(205,190,235,.6)'
+    ctx.beginPath()
+    ctx.moveTo(box.w - 104 * scale, box.y + 60 * scale)
+    ctx.lineTo(box.w - 104 * scale, drop)
+    ctx.stroke()
+    at(ctx, box.w - 104 * scale, drop + 14, Math.sin(t * 1.1) * 0.12, scale, () => spider(ctx, t))
+
+    if (age > 0 && age < 2.4) {
+      const k = age / 2.4
+      const ground = Math.min(box.y + box.h, h) - 30
+      for (let i = 0; i < 4; i++) {
+        const reach = ease(k * 1.3 - i * 0.12)
+        ctx.globalAlpha = (1 - k) * (1 - i * 0.18)
+        ctx.beginPath()
+        ctx.ellipse(box.w / 2, ground, box.w * 0.62 * reach, 120 * reach, 0, 0, TAU)
+        ctx.fillStyle = 'rgba(8,8,11,.5)'
+        ctx.fill()
+        ctx.strokeStyle = i % 2 ? '#8d68d6' : '#f3f0ea'
+        ctx.lineWidth = 4 * (1 - k)
+        ctx.stroke()
+      }
+      ctx.globalAlpha = 0.9 * Math.sin(Math.PI * clamp(k * 1.1))
+      at(ctx, box.w / 2, lerp(ground, ground - h * 0.55, ease(k)), 0, scale * (1 + k * 3.4), () => drawButterfly(ctx, 0.35 + 0.65 * Math.abs(Math.cos(age * 5))))
+      ctx.globalAlpha = 1
+    }
+
+    // Flowers, back row first
+    const rand = seeded(88)
+    const count = Math.round(box.w / 15)
+    for (let i = 0; i < count; i++) {
+      const row = i / count
+      const x = rand() * box.w
+      const base = floor(x)
+      const edge = Math.abs((x / box.w) * 2 - 1) ** 2
+      const tall = (44 + edge * 150 + rand() * 62) * scale
+      const height = tall * ease(grown * 1.8 - rand() * 0.8)
+      const push = clamp(1 - Math.abs(pointer.x - x) / 130) * clamp(1 - Math.abs(pointer.y - (base - height)) / 170)
+      const sway = Math.sin(t * 1.1 + x * 0.012) * 11 + Math.sign(x - pointer.x) * push * 34
+      const stem = new Path2D(`M${x} ${base + 6} Q${x} ${base - height * 0.6} ${x + sway} ${base - height}`)
+      paint(ctx, stem, undefined, '#1d2a20', 4)
+      paint(ctx, stem, undefined, '#3f5a42', 2)
+      const size = (46 + rand() * 40) * scale * ease(grown * 2.2 - 0.6 - rand() * 0.5)
+      stamp(ctx, blooms[i % blooms.length]!, x + sway, base - height, size * (0.8 + row * 0.35), rand() * 6 + Math.sin(t + i) * 0.1, 1, 0.8)
+    }
+
+    // The black liquid they grow from
+    const pool = new Path2D()
+    pool.moveTo(-10, floor(-10) + 8)
+    for (let x = -10; x <= box.w + 20; x += 24)
+      pool.lineTo(x, floor(x) - (13 + 7 * Math.sin(x * 0.013 + t * 0.9) + 5 * Math.sin(x * 0.031 - t * 1.3)) * grown)
+    pool.lineTo(box.w + 20, floor(box.w + 20) + 8)
+    paint(ctx, pool, INK, 'rgba(205,190,235,.4)', 1.4)
+
+    // Life drawn out as drifting petals
+    for (let i = 0; i < 34; i++) {
+      const life = mod(rand() + t * (0.05 + rand() * 0.05), 1)
+      const x = rand() * box.w + Math.sin(t * 0.8 + i) * 30
+      ctx.globalAlpha = Math.sin(life * Math.PI) * grown
+      at(ctx, x, floor(x) - life * box.h * 0.85, t * 0.8 + i, 0.5 + rand() * 0.5, () =>
+        paint(ctx, new Path2D('M0 10 C-9 2 -8 -8 0 -13 C8 -8 9 2 0 10z'), ['#8d68d6', '#f3f0ea', '#5b3a9e', '#f0cf5a'][i % 4]!),
+      )
+    }
+    ctx.globalAlpha = 1
+
+    const grid = anchor('grid')
+    if (grid) {
+      const pad = Math.min(34, grid.x - 14)
+      centipede(ctx, { x: grid.x - pad, y: grid.y - 26, w: grid.w + pad * 2, h: grid.h + 44 }, t, scale)
+    }
+
+    const heart = anchor('butterfly')
+    if (heart && heart.w > 0) {
+      const flap = 0.28 + 0.72 * Math.abs(Math.cos(t * 1.5))
+      at(ctx, heart.x + heart.w / 2 + Math.sin(t * 0.6) * 8, heart.y + heart.h / 2 + Math.sin(t * 1.5 * 2) * 6, Math.sin(t * 0.5) * 0.1, (heart.w / 262) * ease(grown * 1.3), () => drawButterfly(ctx, flap))
+    }
+    for (let i = 0; i < 5; i++) {
+      const x = box.w * (0.5 + 0.48 * Math.sin(t * (0.13 + i * 0.02) + i * 2.3))
+      const y = box.y + box.h * (0.5 + 0.4 * Math.sin(t * (0.21 + i * 0.03) + i * 1.3))
+      at(ctx, x, y, Math.sin(t * 0.8 + i) * 0.6, 0.17 + (i % 3) * 0.05, () => drawButterfly(ctx, 0.2 + 0.8 * Math.abs(Math.cos(t * 6 + i))))
+    }
+
+    // Dragonflies hover, then dart
+    for (let i = 0; i < 3; i++) {
+      const hop = t / 2.6 + i * 0.37
+      const spot = (n: number) => {
+        const r = seeded(n * 7 + i * 101)
+        return [box.w * (0.06 + r() * 0.88), box.y + box.h * (0.1 + r() * 0.72)] as const
+      }
+      const [ax, ay] = spot(Math.floor(hop))
+      const [bx, by] = spot(Math.floor(hop) + 1)
+      const k = ease((mod(hop, 1) - 0.62) / 0.38)
+      at(ctx, lerp(ax, bx, k), lerp(ay, by, k) + Math.sin(t * 3 + i) * 5, Math.atan2(by - ay, bx - ax), 0.8 * scale, () => dragonfly(ctx, t + i))
+    }
+
+    // Bees, busy over the flowers
+    for (let i = 0; i < 7; i++) {
+      const x = box.w * (0.08 + i * 0.14) + Math.sin(t * 2.2 + i * 4) * 40 + Math.sin(t * 7 + i) * 7
+      const y = floor(x) - (90 + (i % 3) * 34) * scale + Math.cos(t * 2.9 + i * 2) * 20
+      at(ctx, x, y, Math.cos(t * 2.2 + i * 4) > 0 ? 0 : Math.PI, 0.9, () => {
+        paint(ctx, new Path2D('M0 -5 C-6 -18 -14 -16 -8 -4z M4 -5 C2 -18 -6 -20 -2 -5z'), 'rgba(235,231,223,.55)')
+        paint(ctx, new Path2D('M10 0 C8 -7 -8 -8 -13 0 C-8 8 8 7 10 0z'), INK, '#e8cf62', 1.3)
+      })
+    }
+  }
+}

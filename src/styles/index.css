@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './blades.css';
+@import './swords.css';
 @import './motion.css';
 
 @theme inline {
@@ -41,6 +42,14 @@
   h3 {
     @apply font-display font-extrabold;
     text-wrap: balance;
+  }
+  h1,
+  h2 {
+    /* Keeps headings clear of bright artwork passing behind them */
+    text-shadow:
+      0 0 0.08em var(--ground),
+      0 0 0.2em var(--ground),
+      0 0 0.4em var(--ground);
   }
   h2 {
     font-size: clamp(4.25rem, 2.5rem + 7vw, 8.5rem);
@@ -99,8 +108,8 @@
   }
 }
 
-/* The name is drawn twice and split along one line, and the sword lies in the cut.
-   Everything here is in em, so the cut and the sword scale with the name. */
+/* The name is drawn twice and split along one line. At rest it is whole; Enten's
+   slash parts it and it closes again. Sizes are in em so the cut scales with it. */
 .cut-name {
   position: relative;
   display: grid;
@@ -114,38 +123,22 @@
   grid-area: 1 / 1;
   padding: 0.06em 0.04em 0.06em 0;
 }
+/* The halves overlap by a hair so no seam shows while the name is whole */
 .cut-top {
-  clip-path: polygon(-10% -20%, 110% -20%, 110% 35.6%, -10% 64.4%);
-  translate: 0.02em -0.07em;
+  clip-path: polygon(-10% -20%, 110% -20%, 110% 36.6%, -10% 65.4%);
 }
 .cut-bottom {
   clip-path: polygon(-10% 64.4%, 110% 35.6%, 110% 120%, -10% 120%);
-  translate: 0 0.1em;
 }
-.hero-sword {
+.kuro {
   position: absolute;
-  z-index: 1;
   top: 50%;
   left: 50%;
-  width: var(--sword-width);
+  width: 7em;
   overflow: visible;
   pointer-events: none;
-  /* The guard end sits up and to the right; the point leaves past the V. */
-  transform-origin: 0 50%;
-  transform: translate(var(--sword-shift), -50%);
-  --sword-width: 4.5em;
-  --sword-shift: -1.5em;
-  @media (width >= 48rem) {
-    --sword-width: 5.5em;
-    --sword-shift: -1.72em;
-  }
-}
-.hero-pond {
-  position: absolute;
-  bottom: 1rem;
-  left: 41%;
-  width: 17.5rem;
-  overflow: visible;
+  transform: translate(-50%, -50%) rotate(-10.6deg);
+  opacity: 0;
 }
 
 .portrait {
@@ -153,65 +146,63 @@
   clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
 }
 
-/* A section's sword, and the cut between two grounds that it lies along */
-.opener {
-  --slope: 4deg;
-  --sword-height: clamp(10rem, 7rem + 10vw, 16.25rem);
-  --gutter: calc((100% - min(100% - 2.5rem, 72rem)) / 2);
+/* The powers canvas sits above every section's ground and below its content */
+.powers {
+  position: fixed;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100vh;
+  pointer-events: none;
+}
+.above-powers {
   position: relative;
-  height: calc(var(--sword-height) + 6vw + 1rem);
+  z-index: 2;
+}
+.motion-toggle {
+  position: fixed;
+  z-index: 20;
+  right: 1rem;
+  bottom: 1rem;
+  gap: 0.6rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  justify-content: center;
+  padding-inline: 0.9rem;
+  background: var(--raised);
+  font-size: 1rem;
+}
+
+/* A soft veil of the section's ground, so text stays readable over the artwork */
+.quiet {
+  --veil: color-mix(in srgb, var(--ground) 84%, transparent);
+  background: var(--veil);
+  box-shadow: 0 0 1.75rem 1.25rem var(--veil);
+}
+
+/* The slanted cut between two sections' grounds */
+.cut-edge {
+  position: relative;
+  height: calc(7vw + 1.5rem);
   overflow: clip;
 }
-.opener-axis {
+.cut-edge > div {
   position: absolute;
-  bottom: calc(var(--sword-height) / 2 + 1rem);
-  left: var(--gutter);
-  width: 100%;
-  height: 0;
-  transform-origin: 0 0;
-  rotate: calc(var(--slope) * -1);
-}
-.opener[data-flip='true'] .opener-axis {
-  left: calc(100% - var(--gutter));
-  transform: scaleX(-1);
-  rotate: var(--slope);
-}
-.opener-above {
-  position: absolute;
-  bottom: 0;
-  left: -100vw;
-  width: 300vw;
-  height: 60rem;
+  bottom: 50%;
+  left: -10%;
+  width: 120%;
+  height: 40rem;
   background: var(--ground);
+  border-bottom: 3px solid var(--text-muted);
+  transform-origin: 50% 100%;
+  rotate: -3.6deg;
 }
-.opener-sword {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: var(--sword-height);
-  width: auto;
-  max-width: none;
-  aspect-ratio: 1710 / 260;
-  translate: -3% -50%;
-  overflow: visible;
+.cut-edge[data-flip='true'] > div {
+  rotate: 3.6deg;
 }
-.opener-caption {
-  position: absolute;
-  bottom: calc(var(--sword-height) * 0.14);
-  left: var(--gutter);
-  font-size: 1rem;
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-.opener[data-flip='true'] .opener-caption {
-  left: auto;
-  right: var(--gutter);
-}
-.guard {
-  overflow: visible;
-}
+
 .guard-edge {
-  filter: brightness(0.5);
+  filter: brightness(0.55);
 }
 
 /* Feather edge between projects */

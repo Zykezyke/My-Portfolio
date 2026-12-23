@@ -3,8 +3,7 @@ import feedback from '../assets/formfix/feedback.webp'
 import journal from '../assets/formfix/journal.webp'
 import planner from '../assets/formfix/planner.webp'
 import timer from '../assets/formfix/timer.webp'
-import { BladeOpener } from '../components/blades/BladeOpener'
-import { Guard } from '../components/blades/Guard'
+import { CutEdge, SwordMark } from '../components/SectionParts'
 import { Feather } from '../components/motifs'
 import { formfix, otherProjects } from '../content/profile'
 
@@ -19,16 +18,19 @@ const screens = [
 export function Projects() {
   return (
     <section id="projects" data-blade="tobimune" aria-labelledby="projects-title" className="bg-ground">
-      <BladeOpener blade="tobimune" name="Tobimune" after="kuregumo" flip />
-      <div className="wrap section-pad">
-        <div className="flex items-center justify-between gap-8">
-          <h2 id="projects-title">Projects</h2>
-          <Guard blade="tobimune" className="w-72 shrink-0 max-lg:w-52 max-md:hidden" />
+      <CutEdge after="kuregumo" flip />
+      <div className="above-powers wrap section-pad">
+        <div className="flex items-center justify-between gap-8 max-md:flex-col max-md:items-start">
+          <div>
+            <h2 id="projects-title">Projects</h2>
+            <SwordMark blade="tobimune" className="mt-6" />
+          </div>
+          <div data-power-anchor="owl" className="h-56 w-[30rem] shrink max-md:h-36 max-md:w-full" />
         </div>
 
         <article aria-labelledby="formfix-title" className="mt-12">
           <div className="grid gap-x-16 gap-y-8 md:grid-cols-[1fr_1.2fr]">
-            <div>
+            <div className="quiet h-fit">
               <h3 id="formfix-title" className="text-6xl leading-none text-accent">
                 {formfix.name}
               </h3>
@@ -39,7 +41,7 @@ export function Projects() {
                 View FormFix on GitHub
               </a>
             </div>
-            <div>
+            <div className="quiet h-fit">
               <h4 className="text-xl font-bold">What I did</h4>
               <ul className="mt-4 space-y-4">
                 {formfix.contributions.map((item) => (
@@ -77,7 +79,7 @@ export function Projects() {
             <div className="py-14">
               <Feather />
             </div>
-            <article className="grid gap-x-16 gap-y-4 md:grid-cols-[1fr_1.2fr]">
+            <article className="quiet grid gap-x-16 gap-y-4 md:grid-cols-[1fr_1.2fr]">
               <div>
                 <h3 className="text-4xl leading-none">{project.name}</h3>
                 <p className="mt-3 font-semibold">{project.role}</p>

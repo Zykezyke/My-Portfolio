@@ -38,12 +38,14 @@ No environment variables are needed yet.
 
 - `src/content/`: all text and facts shown on the site. Edit these files to change wording.
 - `src/sections/`: one component per section.
-- `src/components/blades/`: the original sword artwork. `Guard.tsx` and `Grip.tsx` hold one
-  design per blade, `Sword.tsx` assembles them, and `BladeOpener.tsx` lays a sword across the
-  start of each section. Colors come from `blades.css`, so a palette change recolors the swords.
+- `src/powers/`: the moving artwork behind each section, drawn on one canvas. Each blade has its
+  own file (`koi.ts` Enten, `storm.ts` Kuregumo, `birds.ts` Tobimune, `garden.ts` Magatsumi,
+  `bloom.ts` Koyoi, `banquet.ts` Kumeyuri). `engine.ts` runs them, `Powers.tsx` holds the pause
+  button. Loaded after the page itself, and only sections on screen are drawn.
+- `src/components/blades/`: the small sword beside each heading. Colors are in `swords.css`.
 - `src/components/motifs.tsx`: the feather between projects and the lily beside milestones.
 - `src/styles/blades.css`: neutral colors and one accent palette per blade.
-- `src/styles/motion.css`: all animation, applied only when the visitor allows motion.
+- `src/styles/motion.css`: the name cut and other CSS animation, on only while motion is allowed.
 - `public/_headers`: security headers. `npm run preview` serves them too, so the browser
   tests run under the real Content-Security-Policy.
 
@@ -65,8 +67,10 @@ every check passes.
 ## Decisions that differ from the specification
 
 - **Supabase comes with the leaderboard**, not before The Forge, because nothing earlier needs it.
-- **The opening sword has no skip button.** It plays over content that is already visible and
-  usable, and lasts about 2.3 seconds, so there is nothing to wait for.
+- **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). A
+  "Pause motion" button stops it, and it starts paused for visitors who ask for reduced motion.
+- **The opening slash has no skip button.** It plays over content that is already usable.
+- **Contact uses Kumeyuri**, not Enten, so all six blades appear on the page.
 - **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the
   cut its sword makes is visible. This is darker than the tint the specification allows for panels.
 - **The CI/CD showcase section is not built yet.** It must describe a real deployment and link

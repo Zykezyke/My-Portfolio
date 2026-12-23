@@ -1,162 +1,71 @@
 import type { ReactNode } from 'react'
 import type { Blade } from '../../content/sections'
-import { useSeen } from '../../hooks/useSeen'
-import { Goldfish, petalPath, Plume } from './shapes'
+import { turns } from './shapes'
 
-/* Sword guards seen face on, centred on the origin with a radius of about 100. */
+/* Sword guards seen face on, centred on the origin with a radius of about 100.
+   Drawn from scratch in the spirit of each sword: same metals and general
+   character, but simplified, and not traced from any published artwork. */
 
-export type DrawnBlade = Exclude<Blade, 'kumeyuri'>
+const thick = { fill: 'none', stroke: 'var(--metal)', strokeLinejoin: 'round', strokeLinecap: 'round' } as const
 
-const turns = (count: number, offset = 0) => Array.from({ length: count }, (_, i) => offset + (i * 360) / count)
+/** Solid gold oval, engraved with running water. */
+const enten = (
+  <>
+    <ellipse rx="98" ry="92" fill="var(--metal)" stroke="var(--metal-dark)" strokeWidth="5" />
+    <g fill="none" stroke="var(--metal-dark)" strokeWidth="4" strokeLinecap="round">
+      <path d="M-84 -26 C-50 -50 -22 -10 14 -34 S62 -52 82 -32 M-90 4 C-58 -16 -40 6 -28 2 M34 0 C52 -14 70 2 88 -6 M-80 34 C-44 14 -14 50 22 30 S62 20 82 32 M-54 62 C-26 48 6 76 50 58 M-52 -62 C-22 -78 8 -52 50 -66" />
+    </g>
+  </>
+)
 
-const polygon = (sides: number, radius: number) =>
-  turns(sides, 180 / sides)
-    .map((deg) => {
-      const a = (deg * Math.PI) / 180
-      return `${(Math.cos(a) * radius).toFixed(1)} ${(Math.sin(a) * radius).toFixed(1)}`
-    })
-    .join('L')
+/** Gold hoop of beads around an open centre. */
+const magatsumi = (
+  <>
+    {turns(22).map((deg) => (
+      <ellipse key={deg} cy="-86" rx="10.5" ry="17" transform={`rotate(${deg})`} fill="var(--metal)" stroke="var(--metal-dark)" strokeWidth="3" />
+    ))}
+    <circle r="68" {...thick} strokeWidth="9" />
+    {turns(4, 45).map((deg) => (
+      <path key={deg} d="M-9 -28 C-20 -42 -16 -58 0 -68 C16 -58 20 -42 9 -28" transform={`rotate(${deg})`} {...thick} strokeWidth="8" />
+    ))}
+  </>
+)
 
-/** Two goldfish circling in open water. */
-function EntenGuard() {
-  return (
-    <>
-      <circle r="98" fill="var(--iron)" />
-      <circle r="82" fill="var(--tint)" />
-      <circle r="98" fill="none" stroke="var(--accent-2)" strokeWidth="4" />
-      <circle r="82" fill="none" stroke="var(--accent-2)" strokeWidth="1.5" />
-      {turns(24).map((deg) => (
-        <path key={deg} d="M-9 -84 Q0 -97 9 -84" transform={`rotate(${deg})`} fill="none" stroke="var(--iron-light)" strokeWidth="1.5" />
-      ))}
-      <Goldfish transform="translate(12 -50) rotate(14) scale(.88)" />
-      <Goldfish transform="rotate(180) translate(12 -50) rotate(14) scale(.88)" body="var(--iron-light)" fins="var(--iron-light)" />
-    </>
-  )
-}
+/** Black openwork: four pairs of folded wings. */
+const tobimune = turns(4, 45).map((deg) => (
+  <g key={deg} transform={`rotate(${deg})`} {...thick} strokeWidth="9">
+    <path d="M-6 -26 C-52 -46 -58 -88 -28 -98 C-8 -102 0 -80 0 -62" />
+    <path d="M6 -26 C52 -46 58 -88 28 -98 C8 -102 0 -80 0 -62" />
+  </g>
+))
 
-/** Rolled storm clouds, split by lightning. */
-function KuregumoGuard() {
-  return (
-    <>
-      <g fill="var(--iron)" stroke="var(--accent-2)" strokeWidth="5">
-        {turns(8).map((deg) => (
-          <circle key={deg} cy="-64" r="33" transform={`rotate(${deg})`} />
-        ))}
-      </g>
-      <g fill="var(--iron)">
-        <circle r="70" />
-        {turns(8).map((deg) => (
-          <circle key={deg} cy="-64" r="31" transform={`rotate(${deg})`} />
-        ))}
-      </g>
-      {turns(8).map((deg) => (
-        <path
-          key={deg}
-          d="M-25 -60 C-25 -86 8 -92 14 -72 C17 -58 -5 -54 -6 -66 C-6 -73 3 -74 5 -69"
-          transform={`rotate(${deg})`}
-          fill="none"
-          stroke="var(--accent-2)"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-        />
-      ))}
-      <path d="M58 -78 L14 -40 L32 -32 L8 0 L-14 -6 L-34 34 L-20 40 L-58 80 L-44 44 L-58 38 L-26 -18 L-6 -14 L10 -34 L-6 -42z" fill="var(--accent)" stroke="var(--iron)" strokeWidth="3" />
-    </>
-  )
-}
+/** Silver openwork: rolled clouds joined into a ring. */
+const kuregumo = turns(4, 45).map((deg) => (
+  <g key={deg} transform={`rotate(${deg})`} {...thick} strokeWidth="11">
+    <path d="M-62 -62 C-60 -92 -26 -104 -6 -84 C10 -108 54 -100 62 -62" />
+    <path d="M-8 -84 C-2 -64 -26 -54 -32 -68 C-34 -78 -22 -80 -20 -72 M10 -82 C6 -62 32 -54 36 -68" strokeWidth="7" />
+    <path d="M0 -26 V-58" strokeWidth="9" />
+  </g>
+))
 
-/** A wheel of overlapping feathers in three plumages. */
-function TobimuneGuard() {
-  const fills = ['var(--accent)', 'var(--iron-light)', 'var(--accent-2)', 'var(--iron-light)']
-  return (
-    <>
-      {turns(16, 11.25).map((deg) => (
-        <Plume key={deg} transform={`rotate(${deg}) scale(1.02)`} fill="var(--iron)" shaft="var(--iron-light)" />
-      ))}
-      {turns(16).map((deg, i) => (
-        <Plume key={deg} transform={`rotate(${deg}) scale(.94)`} fill={fills[i % 4]!} />
-      ))}
-      <circle r="40" fill="var(--iron)" stroke="var(--accent)" strokeWidth="2.5" />
-      {turns(20).map((deg) => (
-        <path key={deg} d="M-5 -28 L0 -36 L5 -28" transform={`rotate(${deg})`} fill="none" stroke="var(--accent-2)" strokeWidth="1.5" />
-      ))}
-    </>
-  )
-}
+/** Aged gold plate, cut in steps. */
+const kumeyuri = (
+  <path
+    d="M-28 -92 H30 L42 -78 L30 -62 L48 -44 H78 L92 -28 V22 L70 34 L78 52 L56 74 H24 L12 92 H-34 L-46 76 L-34 60 L-52 42 H-80 L-92 26 V-24 L-72 -36 L-80 -54 L-58 -76 H-40z M-40 -34 L-58 -14 V14 L-40 30 L-26 14 V-16z M40 -30 L26 -14 V16 L40 34 L58 14 V-12z"
+    fill="var(--metal)"
+    fillRule="evenodd"
+    stroke="var(--metal-dark)"
+    strokeWidth="5"
+    strokeLinejoin="round"
+  />
+)
 
-/** An eight-legged shell holding a web. */
-function MagatsumiGuard() {
-  return (
-    <>
-      {turns(8, 22.5).map((deg) => (
-        <g key={deg} transform={`rotate(${deg})`} fill="var(--iron-light)" stroke="var(--ground)" strokeWidth="1.5">
-          <path d="M-6 -62 L-8 -84 L0 -90 L8 -84 L6 -62z" />
-          <path d="M-7 -84 C-8 -96 2 -106 20 -108 C10 -100 8 -92 7 -84 L0 -88z" fill="var(--accent)" />
-        </g>
-      ))}
-      <path d={`M${polygon(8, 80)}z M${polygon(8, 60)}z`} fill="var(--iron)" fillRule="evenodd" stroke="var(--accent)" strokeWidth="2.5" />
-      <g fill="none" stroke="var(--accent-2)" strokeWidth="1.6">
-        {[52, 43, 34].map((r) => (
-          <path key={r} d={`M${polygon(8, r)}z`} />
-        ))}
-        {turns(8, 22.5).map((deg) => (
-          <path key={deg} d="M0 -24 V-60" transform={`rotate(${deg})`} />
-        ))}
-      </g>
-      {turns(8).map((deg) => (
-        <circle key={deg} cy="-66" r="3.5" fill="var(--accent-2)" transform={`rotate(${deg})`} />
-      ))}
-    </>
-  )
-}
+/** Twisted gold rope that only sweeps out on two sides. */
+const koyoi = [0, 180].map((deg) => (
+  <g key={deg} transform={`rotate(${deg})`}>
+    <path d="M0 -20 C-10 -60 30 -98 66 -84 C92 -72 92 -36 70 -30" fill="none" stroke="var(--metal-dark)" strokeWidth="27" strokeLinecap="round" />
+    <path d="M0 -20 C-10 -60 30 -98 66 -84 C92 -72 92 -36 70 -30" {...thick} strokeWidth="21" strokeDasharray="9 5" strokeLinecap="butt" />
+  </g>
+))
 
-/** An open lily with sprigs of mimosa between its petals. */
-function KoyoiGuard() {
-  return (
-    <>
-      {turns(6, 30).map((deg) => (
-        <g key={deg} transform={`rotate(${deg})`}>
-          <path d="M0 -40 V-78 M0 -56 L-13 -72 M0 -56 L13 -72" stroke="var(--iron-light)" strokeWidth="2.5" />
-          {[
-            [0, -86, 10],
-            [-15, -76, 8],
-            [15, -76, 8],
-          ].map(([x, y, r]) => (
-            <circle key={x} cx={x} cy={y} r={r} fill="var(--accent)" stroke="var(--ground)" strokeWidth="1.5" strokeDasharray="2.5 2" />
-          ))}
-        </g>
-      ))}
-      {turns(6).map((deg, i) => (
-        <g key={deg} transform={`rotate(${deg})`}>
-          <path d={petalPath} fill={i % 2 ? 'var(--iron-light)' : 'var(--accent-2)'} stroke="var(--ground)" strokeWidth="2" />
-          <path d="M0 -26 C-2 -52 0 -76 0 -90 M-5 -34 C-10 -52 -10 -66 -7 -76 M5 -34 C10 -52 10 -66 7 -76" fill="none" stroke="var(--ground)" strokeWidth="1.5" opacity=".45" />
-        </g>
-      ))}
-      <circle r="31" fill="var(--iron)" stroke="var(--accent)" strokeWidth="2.5" />
-    </>
-  )
-}
-
-export const guards: Record<DrawnBlade, () => ReactNode> = {
-  enten: EntenGuard,
-  kuregumo: KuregumoGuard,
-  tobimune: TobimuneGuard,
-  magatsumi: MagatsumiGuard,
-  koyoi: KoyoiGuard,
-}
-
-/** A guard on its own, with the slot its blade passes through. */
-export function Guard({ blade, className = '' }: { blade: DrawnBlade; className?: string }) {
-  const [ref, seen] = useSeen<SVGSVGElement>()
-  const Face = guards[blade]
-  return (
-    <svg ref={ref} data-seen={seen} className={`guard ${className}`} viewBox="-116 -116 232 232" aria-hidden="true">
-      <g className="guard-turn">
-        <Face />
-        <ellipse rx="17" ry="25" fill="var(--iron)" stroke="var(--accent-2)" strokeWidth="2" />
-        <path d="M-4 -17 H4 L5 14 L0 19 L-5 14z" fill="var(--ground)" />
-      </g>
-    </svg>
-  )
-}
-
+export const guards: Record<Blade, ReactNode> = { enten, magatsumi, tobimune, kuregumo, kumeyuri, koyoi }

@@ -1,18 +1,20 @@
-import { BladeOpener } from '../components/blades/BladeOpener'
+import { CutEdge, SwordMark } from '../components/SectionParts'
 import { disclaimer, profile } from '../content/profile'
 
 export function Contact() {
   return (
-    <section id="contact" data-blade="enten" aria-labelledby="contact-title" className="bg-ground">
-      <BladeOpener blade="enten" name="Enten" after="koyoi" sheathed />
-      <div className="wrap section-pad">
+    <section id="contact" data-blade="kumeyuri" aria-labelledby="contact-title" className="bg-ground">
+      <CutEdge after="koyoi" />
+      <div className="above-powers wrap section-pad grid min-h-[52rem] items-center gap-8 lg:grid-cols-[auto_1fr]">
+        <div className="quiet mt-24">
         <h2 id="contact-title">Contact</h2>
+        <SwordMark blade="kumeyuri" className="mt-6" />
         <p className="mt-8 max-w-[44ch] text-xl">
           You can reach me by email. I’m based in {profile.location}.
         </p>
         <a
           href={`mailto:${profile.email}`}
-          className="text-link mt-8 inline-block font-display text-[clamp(2rem,9vw,5rem)] leading-tight font-extrabold"
+          className="text-link mt-8 inline-block font-display text-[clamp(2rem,8vw,4rem)] leading-tight font-extrabold"
         >
           {profile.email}
         </a>
@@ -21,6 +23,8 @@ export function Contact() {
             See my code on GitHub
           </a>
         </p>
+        </div>
+        <div data-power-anchor="stage" className="h-[34rem] max-lg:h-96" />
       </div>
     </section>
   )
@@ -28,7 +32,7 @@ export function Contact() {
 
 export function Footer() {
   return (
-    <footer className="wrap py-12 text-sm text-muted">
+    <footer className="above-powers wrap py-12 pb-24 text-sm text-muted">
       <p className="max-w-[90ch]">{disclaimer}</p>
     </footer>
   )
