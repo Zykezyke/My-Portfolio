@@ -11,6 +11,8 @@ import './styles/index.css'
 const pages: Record<string, ComponentType> = {
   '/forge': lazy(() => import('./features/forge/ForgeApp')),
   '/trial': lazy(() => import('./features/game/TrialPage')),
+  '/blog': lazy(() => import('./features/blog/BlogApp')),
+  '/admin/blog': lazy(() => import('./features/blog-admin/AdminApp')),
 }
 
 const Page = Object.entries(pages).find(([base]) => `${location.pathname}/`.startsWith(`${base}/`))?.[1]

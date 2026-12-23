@@ -10,13 +10,15 @@ Personal website of Zyke R. Victoria. The full specification is in
 | 1 | Portfolio: intro, about, projects, skills, experience, contact | Built |
 | 2 | The Forge (blade questionnaire), at `/forge` | Built |
 | 3 | The Endless Trial (game), at `/trial` | Built, with progress saved in the browser |
-| 3b | Supabase and the leaderboard | Not started |
-| 4 | Private blog, final security and performance pass | Not started |
+| 3b | The game's leaderboard | Built, not connected to a Supabase project |
+| 4 | Blog: public posts, private admin | Built, not connected to a Supabase project |
+| 5 | Final security and performance pass | Not started |
 
 ## Stack
 
 React, TypeScript, Vite, Tailwind CSS, Vitest, React Testing Library, Playwright,
-ESLint, GitHub Actions. Phaser 3 draws the game. Cloudflare Pages is the planned host.
+ESLint, GitHub Actions. Phaser 3 draws the game. Supabase runs the blog and the game's leaderboard.
+Cloudflare Pages is the planned host.
 
 ## Local setup
 
@@ -33,7 +35,8 @@ npm run e2e        # browser tests; run the build first
 ```
 
 The first browser test run on a new machine needs `npx playwright install chromium`.
-No environment variables are needed yet.
+The portfolio needs no environment variables. The blog needs the two in `.env.example`; without
+them the site builds and works, and has no blog link.
 
 ## Where things are
 
@@ -82,10 +85,69 @@ given, because no source we could open describes them well enough.
 
 The last result stays in the visitor's browser (`localStorage`, key `forge-result`). Nothing is sent anywhere.
 
+## Blog
+
+- `/blog` and `/blog/<address>`: public pages, in `src/features/blog/`. Each post wears one blade, picked by its hilt in the editor. Preview there plays its opening.
+- `/admin/blog`: sign-in, posts, editor, media library, categories and account, in `src/features/blog-admin/`.
+- `supabase/migrations/`: tables, access rules and storage buckets. **The access rules there are the
+  security boundary.** Hiding the admin pages is only a convenience.
+- Both are separate downloads, so the portfolio doesn't carry them.
+
+How it behaves:
+
+- A post is public when its status is Published and its publication date has passed. A later date schedules it.
+- Autosave on a live post goes to `post_drafts`. Visitors see the change only after **Update post**.
+- All files are in private buckets. Visitors get signed addresses that last an hour, and only for files that
+  a published post uses. After a post is unpublished, an address already handed out works until it expires.
+- A file in use can't be deleted. Deleting a category, tag or section takes it off its posts and keeps the posts.
+- Limits: images 10 MB, audio 30 MB, video 50 MB. To change them, add a migration that updates `storage.buckets`,
+  and edit `src/lib/validation/media.ts` to match.
+
+### Local Supabase
+
+Needs Docker.
+
+```sh
+npm run db:start      # starts Supabase on this computer and writes .env.local
+npm run test:access   # who can read and change what. Empties the local blog.
+npm run build && npm run e2e:blog   # the blog in a real browser. Also empties it.
+npm run db:reset      # rebuilds the local database from the migrations
+npm run db:types      # after changing a migration
+```
+
+The tests refuse to run against anything but a local stack.
+
+### Connecting a real project
+
+1. Create a Supabase project. Under **Authentication > Sign In / Providers**, turn **off** new user sign-ups, and set
+   the minimum password length to 12.
+2. Under **Authentication > URL Configuration**, set the Site URL to the site's address and add
+   `https://<site>/admin/blog/account` as a redirect URL, for password resets.
+3. Review the migration, then apply it: `npx supabase link`, then `npx supabase db push`.
+4. **Blog owner setup:** add your user under **Authentication > Users**, then run this in the SQL editor:
+
+   ```sql
+   insert into private.blog_owners (user_id) select id from auth.users where email = 'you@example.com';
+   ```
+
+5. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` where the site is built. In GitHub, add them as
+   repository variables. Both are public by design. Never use a secret key here. The build adds the project's address to the
+   Content-Security-Policy.
+
+### Known limits
+
+- Storage enforces each file's size and declared type. Only the browser compares the type with the file's
+  contents. Doing that on the server needs an Edge Function, and only the owner can upload.
+- Pages are drawn in the browser, so links shared on social media show the site's general title and
+  description, not the post's.
+- Pictures are served at the size they were uploaded.
+
 ## CI/CD
 
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`: lint, type check,
-unit tests, build, then browser tests on desktop and mobile sizes.
+unit tests, build, then browser tests on desktop and mobile sizes. A separate job starts a local
+Supabase, applies the migrations, and runs the blog's access-rule and browser tests. No migration is
+applied to a real project automatically.
 
 The deploy job is skipped until it is configured:
 
@@ -104,7 +166,8 @@ every check passes.
   replayed exactly. Phaser does the drawing.
 - **Techniques in the game are its own versions** of the named ones, and the page says so. Kumeyuri's third is
   unrevealed in the series, so its special, Last Call, is original and labeled that way.
-- **Supabase comes with the leaderboard**, not before The Forge, because nothing earlier needs it.
+- **Supabase comes with the blog and the leaderboard**, not before The Forge, because nothing earlier needed it.
+- **The blog was built alongside The Forge and the game**, at the owner's request.
 - **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). It
   has three modes: full, reduced (40% of the particles, half the frame rate, lower resolution)
   and none (a still picture for each blade, no particles). "Auto" picks one from processor threads, memory, data saver and the
