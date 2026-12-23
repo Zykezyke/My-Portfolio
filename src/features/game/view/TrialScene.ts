@@ -376,11 +376,15 @@ export class TrialScene extends Scene {
     const beat = still ? 0 : Math.sin(this.clock * 5.2)
     const size = (realm(this.world, 'tobimune', 2) ? 1.3 : 0.86) * Math.min(1, 0.3 + this.risen)
     // Fades out as it ends, so nobody is caught out
-    const alpha = 0.86 * Math.min(1, p.flames / 40)
-    const up = y - 66 * size - 6 + beat * 4
-    for (const way of [-1, 1])
-      this.fx.add({ key: 'wing', x: x + way * 4 * size, y: up + 8, life: 0, from: size, tall: 1 + beat * 0.2, alpha, fade: 1, rotate: way * (-0.12 + beat * -0.2), flip: way < 0, originX: way < 0 ? 1 - 14 / 180 : 14 / 180, originY: 130 / 200, depth: 9.4 })
-    this.fx.add({ key: 'phoenix', x, y: up, life: 0, from: size, alpha, fade: 1, rotate: beat * 0.03, flip: p.face < 0, depth: 9.5 })
+    const alpha = 0.72 * Math.min(1, p.flames / 40)
+    const up = y - 74 * size - 4 + beat * 4
+    // A second, larger and fainter one behind it is the glow
+    for (const [grow, faint, depth] of [[1.14, 0.3, 9.2], [1, 1, 9.4]] as const) {
+      const s = size * grow
+      for (const way of [-1, 1])
+        this.fx.add({ key: 'wing', x: x + way * 3 * s, y: up + 6, life: 0, from: s, tall: 1 + beat * 0.14, alpha: alpha * faint, fade: 1, rotate: way * (0.04 + beat * -0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth })
+      this.fx.add({ key: 'phoenix', x, y: up, life: 0, from: s, alpha: alpha * faint, fade: 1, rotate: (beat * 0.03 - 0.02) * p.face, flip: p.face < 0, depth: depth + 0.1 })
+    }
     if (Math.random() < 0.35 * this.density) {
       const side = (Math.random() - 0.5) * 2
       this.fx.add({ key: 'flame', x: x + side * 130 * size, y: up - Math.abs(side) * 40 * size + 10, life: 0.6, from: 0.3, to: 0.08, vy: -70, vx: side * 20, depth: 9.6 })
@@ -861,7 +865,10 @@ export class TrialScene extends Scene {
         fx.add({ key: 'slash2', x: (x + toX) / 2, y: (up - toY) / 2, life: 0.18, from: 0.3, wide: 0.4, tall: Math.hypot(toX - x, toY - y) / 46, rotate: Math.atan2(-toY - up, toX - x) + Math.PI / 2 })
         break
       case 'flames':
-        blow('flame', some(12), 300, 1.1, 0.6)
+        for (let i = 0; i < some(12); i++) {
+          const side = (i / (some(12) - 1) - 0.5) * 2
+          fx.add({ key: 'flame', x: x + side * 60, y: up - 20, life: 0.5 + (i % 3) * 0.12, from: 0.75, to: 0.15, vx: side * 170, vy: -230 + Math.abs(side) * 130, gravity: 160, fade: 0.4 })
+        }
         fx.add({ key: 'ring', x, y: up - 50, life: 0.45, from: 0.2, to: 1.3, fade: 0.2 })
         this.punch = Math.max(this.punch, 0.04)
         this.jolt(8)

@@ -125,33 +125,49 @@ const flame = (ctx: Ctx) => {
   paint(ctx, new Path2D('M2 -14 C8 0 16 6 12 20 C8 32 -6 34 -10 24 C-14 12 0 6 2 -14z'), '#ffb14a')
 }
 
-/** One of the phoenix's wings, spread to the right from its shoulder: long flame feathers over short ones. */
+const FLAME = { edge: '#7d1f0c', deep: '#cf3f1b', mid: '#f0792b', bright: '#ffc766' }
+
+/** One of the phoenix's wings, raised to the right from its shoulder: flames for feathers, longest at the top. */
 const phoenixWing = (ctx: Ctx) => {
+  // A flame that licks upwards at its tip
   const feather = (turn: number, long: number, wide: number) =>
-    place(new Path2D(`M0 0 C${long * 0.3} ${-wide} ${long * 0.7} ${-wide * 1.1} ${long} ${-wide * 0.5} C${long * 0.86} ${-wide * 0.1} ${long * 0.9} ${wide * 0.2} ${long * 0.8} ${wide * 0.7} C${long * 0.55} ${wide * 0.5} ${long * 0.25} ${wide * 0.8} 0 0z`), 0, 0, turn, 1)
-  const row = (count: number, from: number, to: number, long: (k: number) => number, wide: number) =>
-    Array.from({ length: count }, (_, i) => feather(lerp(from, to, i / (count - 1)), long(i / (count - 1)), wide))
-  fuse(ctx, row(7, 0.62, -0.86, (k) => lerp(74, 150, Math.sin(k * 2.2)), 15), '#c93a1c', INK, 1.8)
-  fuse(ctx, row(6, 0.5, -0.8, (k) => lerp(56, 112, Math.sin(k * 2.2)), 11), '#ee7228', 'rgba(110,24,8,.7)', 0.8)
-  for (const path of row(6, 0.4, -0.74, (k) => lerp(34, 72, Math.sin(k * 2.2)), 7)) paint(ctx, path, '#ffc05a')
+    place(new Path2D(`M0 0 C${long * 0.25} ${-wide * 0.9} ${long * 0.6} ${-wide * 0.7} ${long} ${-wide * 1.7} C${long * 0.93} ${-wide * 0.5} ${long * 0.8} ${wide * 0.75} ${long * 0.52} ${wide * 0.85} C${long * 0.3} ${wide * 0.9} ${long * 0.1} ${wide * 0.5} 0 0z`), 0, 0, turn, 1)
+  const row = (count: number, reach: number, wide: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const k = i / (count - 1)
+      return feather(lerp(0.55, -1.02, k), reach * lerp(0.42, 1, Math.sin(k * 1.9)), wide * lerp(0.8, 1, k))
+    })
+  fuse(ctx, row(8, 156, 12), FLAME.deep, FLAME.edge, 1.6)
+  fuse(ctx, row(7, 112, 9), FLAME.mid, 'rgba(125,31,12,.55)', 0.7)
+  for (const path of row(6, 70, 6)) paint(ctx, path, FLAME.bright)
 }
 
-/** Its body, seen from behind the fighter: crested head up, long tail feathers curling down. Faces right. */
+/** Its body: a small crested head on a long curved neck, and tail plumes streaming out behind. Faces right. */
 const phoenixBody = (ctx: Ctx) => {
-  const plume = (points: [number, number][], wide: number) => ribbon(points, (k) => wide * (0.45 + Math.sin(k * Math.PI * 0.85)) * (1 - k * 0.5))
+  const plume = (points: [number, number][], wide: number) => ribbon(points, (k) => wide * (0.35 + 0.65 * Math.sin(Math.min(1, k * 1.15) * Math.PI)))
   const tail = [
-    plume([[0, 10], [-14, 44], [-36, 70], [-68, 78], [-88, 66]], 7),
-    plume([[0, 10], [4, 48], [-6, 80], [-30, 100], [-54, 100]], 7),
-    plume([[0, 10], [16, 42], [30, 66], [54, 76], [74, 66]], 6),
+    plume([[-2, 12], [-26, 40], [-62, 52], [-100, 44], [-126, 20], [-130, 2]], 6),
+    plume([[-1, 14], [-18, 52], [-52, 76], [-94, 78], [-124, 62], [-136, 46]], 6),
+    plume([[0, 14], [-8, 58], [-34, 94], [-72, 106], [-104, 100], [-120, 86]], 5.5),
   ]
-  const neck = ribbon([[0, 26], [-2, 0], [-3, -26], [4, -48], [16, -60]], (k) => lerp(17, 6.5, k))
-  const head = new Path2D('M8 -56 C6 -70 20 -76 29 -68 C35 -66 41 -62 46 -56 C38 -58 34 -56 30 -53 C24 -46 12 -46 8 -56z')
-  const crest = new Path2D('M16 -70 C10 -84 -2 -90 -14 -88 C-6 -82 -2 -76 2 -68 C-8 -76 -18 -76 -26 -70 C-14 -70 -6 -62 6 -58z')
-  fuse(ctx, [...tail, neck, crest, head], '#d8461f', INK, 2)
-  for (const path of tail) at(ctx, 0, 0, 0, 1, () => (ctx.clip(path), paint(ctx, path, undefined, '#ffb14a', 5)))
-  paint(ctx, ribbon([[1, 22], [0, 0], [0, -24], [8, -48]], (k) => lerp(9, 3, k)), '#ffb14a')
-  paint(ctx, new Path2D('M31 -67 C38 -65 42 -61 46 -56 C39 -58 35 -57 31 -55z'), '#ffd98a', INK, 1)
-  paint(ctx, new Path2D('M20 -64 l7 1.4'), undefined, INK, 2.6)
+  const neck = ribbon([[-1, 26], [-3, 4], [-9, -20], [-6, -44], [6, -60], [17, -64]], (k) => lerp(12, 4, k))
+  const head = new Path2D('M8 -62 C8 -72 18 -76 26 -71 C32 -70 38 -66 44 -61 C36 -62 32 -60 28 -57 C20 -53 10 -54 8 -62z')
+  const crest = [new Path2D('M17 -72 C12 -84 2 -92 -12 -94 C-4 -86 2 -78 8 -68z'), new Path2D('M13 -69 C4 -78 -8 -82 -22 -80 C-10 -76 -2 -70 6 -62z')]
+  fuse(ctx, [...tail, neck, ...crest, head], FLAME.deep, FLAME.edge, 1.6)
+  for (const [i, end] of ([[-129, 6], [-133, 48], [-117, 88]] as const).entries()) {
+    // Plumes end in an eye, like a peacock's
+    paint(ctx, disc(end[0], end[1], 9 - i), FLAME.mid, FLAME.edge, 1.6)
+    paint(ctx, disc(end[0], end[1], 4.5 - i * 0.5), FLAME.bright)
+  }
+  paint(ctx, new Path2D('M-2 14 C-24 42 -60 54 -100 45 M-1 16 C-16 54 -52 78 -94 79 M0 16 C-6 60 -34 96 -72 107'), undefined, FLAME.bright, 2.6)
+  paint(ctx, ribbon([[-1, 22], [-3, 4], [-7, -20], [-4, -42], [6, -56]], (k) => lerp(6, 1.6, k)), FLAME.bright)
+  paint(ctx, new Path2D('M29 -70 C36 -69 40 -65 44 -61 C38 -62 33 -62 29 -61z'), '#ffe3a6', FLAME.edge, 0.9)
+  paint(ctx, new Path2D('M19 -66.5 l6 1'), undefined, INK, 2.2)
+}
+const disc = (x: number, y: number, r: number) => {
+  const path = new Path2D()
+  path.arc(x, y, r, 0, TAU)
+  return path
 }
 
 const icons: Record<string, (ctx: Ctx) => void> = {
@@ -257,8 +273,8 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
         paint(ctx, new Path2D('M-28 5 C-8 0 10 -4 24 -5'), undefined, 'rgba(235,231,223,.6)', 1.2)
       })
       art.eye = sprite(180, eye)
-      art.wing = canvasOf(180, 200, (ctx) => at(ctx, 14, 130, 0, 1, () => phoenixWing(ctx)))
-      art.phoenix = sprite(230, phoenixBody)
+      art.wing = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx)))
+      art.phoenix = sprite(290, phoenixBody)
     },
     magatsumi: () => {
       art.dragonfly = sprite(190, (ctx) => dragonfly(ctx, 0), 1.5)
