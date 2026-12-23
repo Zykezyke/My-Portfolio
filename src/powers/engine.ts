@@ -229,7 +229,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     const at = (x: number, y: number) => `${x ? '100%' : '0'} ${(y - high).toFixed(1)}px`
     const edge = [at(0, top(0)), at(w, top(w)), at(w, floor(w)), at(0, floor(0)), at(0, top(0))]
     const [from, to] = [drawnAt - over, drawnAt + h + over]
-    const taken = how === 'around' ? [at(0, from), at(0, to), at(w, to), at(w, from), at(0, from)] : []
+    // Kept inside the section, since whatever only one of the two shapes holds is covered
+    const within = (x: number, y: number) => at(x, Math.min(Math.max(y, top(x)), floor(x)))
+    const taken = how === 'around' ? [within(0, from), within(0, to), within(w, to), within(w, from), within(0, from)] : []
     const clip = `polygon(evenodd, ${[...edge, ...taken].join(', ')})`
     if (veil.style.clipPath !== clip) veil.style.clipPath = clip
   }
