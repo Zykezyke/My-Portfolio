@@ -49,7 +49,8 @@ describe('scoring', () => {
     }
     // Nearly one Magatsumi in three ends in its ultimate
     expect(count.get('kodoku')! / count.get('magatsumi')!).toBeGreaterThan(0.27)
-  })
+    // It takes a second alone, but more beside the browser tests
+  }, 20_000)
 
   it('gives known answers a known result, every time', () => {
     const lean = (question: Question) => {
