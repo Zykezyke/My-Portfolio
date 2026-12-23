@@ -85,6 +85,27 @@ given, because no source we could open describes them well enough.
 
 The last result stays in the visitor's browser (`localStorage`, key `forge-result`). Nothing is sent anywhere.
 
+## The game's leaderboard
+
+A run is the same every time for the same seed and the same buttons, so the browser keeps a **tape**
+of the buttons held (`src/features/game/sim/tape.ts`). Posting a run sends the tape and a name, never a
+score. The `trial-scores` Edge Function (`supabase/functions/trial-scores/`) plays the tape with the game's
+own code and stores the score it gets.
+
+- **Rules version:** raise `RULES` in `tape.ts` with any change that affects fights, and deploy the function together with
+  the site. A unit test fails as a reminder. Older tapes are then turned away, and scores already on the board stay.
+- **Names** are two words from a list in the game, so nobody can post a real name or an insult.
+- **Stored:** name, blade, level, score, date, the run's random seed (not readable by visitors) and the rules version. For the
+  limit of 10 posts an hour per visitor and 300 in total, a keyed hash of the day and the IP address. A hash over
+  a day old is deleted when the next run is posted.
+- **Access:** visitors can only read. Only the function can write (`supabase/migrations/20261223200000_trial_scores.sql`).
+- **Without Supabase** the leaderboard is hidden. When it can't be reached, the game says so, and the best run
+  stays in the browser to be posted later.
+
+What it can't stop: a program that plays the game, someone starting a level again by reloading the page, or two people
+passing the same tape around (it counts once). Runs over 90 minutes of fighting can't be posted, because checking them could
+pass the 2 seconds of processor time an Edge Function gets.
+
 ## Blog
 
 - `/blog` and `/blog/<address>`: public pages, in `src/features/blog/`. Each post wears one blade, picked by its hilt in the editor. Preview there plays its opening.
@@ -109,8 +130,8 @@ Needs Docker.
 
 ```sh
 npm run db:start      # starts Supabase on this computer and writes .env.local
-npm run test:access   # who can read and change what. Empties the local blog.
-npm run build && npm run e2e:blog   # the blog in a real browser. Also empties it.
+npm run test:access   # who can read and change what. Empties the local blog and leaderboard.
+npm run build && npm run e2e:blog   # the blog and leaderboard in a real browser. Also empties them.
 npm run db:reset      # rebuilds the local database from the migrations
 npm run db:types      # after changing a migration
 ```
@@ -123,7 +144,8 @@ The tests refuse to run against anything but a local stack.
    the minimum password length to 12.
 2. Under **Authentication > URL Configuration**, set the Site URL to the site's address and add
    `https://<site>/admin/blog/account` as a redirect URL, for password resets.
-3. Review the migration, then apply it: `npx supabase link`, then `npx supabase db push`.
+3. Review the migrations, then apply them: `npx supabase link`, then `npx supabase db push`. Deploy the leaderboard's
+   function with `npx supabase functions deploy trial-scores`.
 4. **Blog owner setup:** add your user under **Authentication > Users**, then run this in the SQL editor:
 
    ```sql

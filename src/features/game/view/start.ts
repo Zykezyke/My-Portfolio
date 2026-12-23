@@ -13,6 +13,7 @@ export interface TrialOptions {
   muted: boolean
   held: () => number
   onHud: (hud: Hud) => void
+  onTick: (held: number) => void
   onWon: () => void
   onOver: () => void
   onStruggle: () => void

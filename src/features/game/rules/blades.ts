@@ -1,5 +1,5 @@
-import type { Blade } from '../../../content/sections'
-import { techniqueNames } from '../../../content/techniques'
+import type { Blade } from '../../../content/sections.ts'
+import { techniqueNames } from '../../../content/techniques.ts'
 
 /* What each blade does in the game. Technique names come from the series. What they do here is
    this game's own version of them, and the page says so. */
@@ -69,9 +69,9 @@ export const kits: Record<Blade, Kit> = {
     reach: 1.05,
     speed: 0.92,
     abilities: [
-      { name: magatsumi.tonbo, does: 'Three dragonflies dart ahead and turn towards enemies.', cooldown: 180, windup: 10, lasts: 26 },
-      { name: magatsumi.kumo, does: 'A web spreads on the ground. Enemies caught in it can’t move.', cooldown: 390, windup: 8, lasts: 24 },
-      { name: magatsumi.mukade, does: 'A centipede bursts out in every direction, three times over.', cooldown: 0, windup: 16, lasts: 50 },
+      { name: magatsumi.tonbo, does: 'A dragonfly darts dead straight and pierces everyone in its line. Wards don’t stop it.', cooldown: 170, windup: 9, lasts: 24 },
+      { name: magatsumi.mukade, does: 'A centipede bursts out in every direction at once.', cooldown: 390, windup: 12, lasts: 30 },
+      { name: magatsumi.kodoku, does: 'Marks the ground around you and saps the life of every enemy on it. What they lose heals you.', cooldown: 0, windup: 16, lasts: 34 },
     ],
   },
   koyoi: {
@@ -81,8 +81,8 @@ export const kits: Record<Blade, Kit> = {
     speed: 1.12,
     abilities: [
       { name: koyoi.yuri, does: 'A lily opens around you, cutting and lifting enemies close by.', cooldown: 170, windup: 6, lasts: 22 },
-      { name: koyoi.mimosa, does: 'Pink smoke blooms ahead. Enemies inside fold up like mimosa leaves, slowed and unable to start an attack.', cooldown: 420, windup: 8, lasts: 22 },
-      { name: koyoi['yuri-type-0'], does: 'A giant lily takes the field. It strikes again and again, and shields you while you stand under it.', cooldown: 0, windup: 14, lasts: 30 },
+      { name: koyoi.mimosa, does: 'Mimosa flowers burst ahead and blind enemies, so they can’t attack. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
+      { name: koyoi['yuri-type-0'], does: 'Yuri fully unleashed: a giant lily strikes again and again, and shields you under it. It costs a tenth of your full health.', cooldown: 0, windup: 14, lasts: 30 },
     ],
   },
   kumeyuri: {

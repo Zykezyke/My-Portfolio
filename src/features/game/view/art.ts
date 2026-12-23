@@ -131,7 +131,7 @@ const icons: Record<string, (ctx: Ctx) => void> = {
   soaked: (ctx) => paint(ctx, new Path2D('M0 -10 C5 -2 8 2 7 6 C5 12 -5 12 -7 6 C-8 2 -5 -2 0 -10z'), '#8fc3ee', INK, 1.4),
   drunk: (ctx) => paint(ctx, new Path2D('M1 1 C-3 -3 5 -7 7 0 C9 9 -7 10 -9 1 C-10 -8 2 -13 9 -8'), undefined, '#ea9f45', 2.6),
   marked: (ctx) => at(ctx, 0, 0, 0, 0.14, () => eye(ctx)),
-  folded: (ctx) => paint(ctx, new Path2D('M-9 7 L9 -7 M-6 5 C-9 -2 -3 -4 -2 2 M-1 1 C-4 -6 2 -8 3 -2 M-3 3 C3 8 6 4 2 0 M2 -1 C8 4 11 0 7 -4'), undefined, '#f0a3c2', 2),
+  blinded: (ctx) => paint(ctx, new Path2D('M-11 -3 C-6 5 6 5 11 -3 M-8 2 L-11 7 M-3 4 L-4 10 M3 4 L4 10 M8 2 L11 7'), undefined, '#f0a3c2', 2.4),
 }
 
 const mark = (ctx: Ctx) => {
@@ -233,7 +233,25 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
       const segments = segmentSprites()
       art.segment = segments[2]!
       art.segmentHead = segments.at(-1)!
-      art.web = canvasOf(320, 60, (ctx) => at(ctx, 160, 30, 0, 1, () => web(ctx, accent)))
+      art.kodoku = canvasOf(640, 130, (ctx) =>
+        at(ctx, 320, 65, 0, 1, () => {
+          // A pit of poison seen from a low angle: dark in the middle, with a broken, wavering rim
+          const rim = (r: number, wobble: number) => {
+            const path = new Path2D()
+            for (let i = 0; i <= 60; i++) {
+              const a = (i / 60) * TAU
+              const far = r * (1 + wobble * Math.sin(a * 7) + wobble * 0.6 * Math.sin(a * 12 + 1))
+              path.lineTo(Math.cos(a) * far, Math.sin(a) * far * 0.17)
+            }
+            return path
+          }
+          paint(ctx, rim(300, 0.02), 'rgba(24,14,34,.72)', INK, 6)
+          paint(ctx, rim(300, 0.02), undefined, accent, 2.4)
+          paint(ctx, rim(212, 0.05), 'rgba(12,8,18,.6)', accent, 1.6)
+          paint(ctx, rim(110, 0.08), 'rgba(6,4,10,.7)', undefined)
+        }),
+      )
+      art.mote = sprite(40, (ctx) => paint(ctx, new Path2D('M-16 0 C-6 -9 8 -8 15 0 C8 8 -6 9 -16 0z'), accent, INK, 2))
     },
     koyoi: () => {
       art.lily = lilySprite()

@@ -5,11 +5,13 @@ import { loadChoice, pickMotion, readSpecs, saveChoice, stepDown } from '../../p
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/trial.css'
 import { loadForgeResult } from '../forge/result'
+import { Leaderboard, PostScore } from './Board'
+import { boardEnabled } from './scores'
 import { Controls, SettingsRow, type Settings } from './Panels'
 import { newSeed, Play } from './Play'
 import { Preview } from './Preview'
 import { kits } from './rules/blades'
-import { loadBest, loadMuted, loadRun, saveMuted } from './saves'
+import { loadBest, loadBestTape, loadMuted, loadRun, saveMuted } from './saves'
 import type { Run } from './sim/types'
 import { startRun } from './sim/world'
 
@@ -68,6 +70,8 @@ interface MenuProps {
 function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
   const [saved] = useState(loadRun)
   const [best] = useState(loadBest)
+  const [unposted] = useState(loadBestTape)
+  const [posts, setPosts] = useState(0)
   const [forged] = useState(() => loadForgeResult()?.blade)
   const kit = kits[blade]
   return (
@@ -148,18 +152,20 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
                 Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>.
               </li>
               <li>Technique names come from Kagurabachi, but what they do here is this game’s own version. The enemies, bosses and cards are original.</li>
-              <li>Your run and best score stay in this browser.</li>
+              <li>{boardEnabled ? 'Your run and best score stay in this browser, unless you post one.' : 'Your run and best score stay in this browser.'}</li>
             </ul>
             {best && (
               <p className="mt-5">
                 Your best: <strong>{best.score.toLocaleString('en')}</strong> points, level {best.level}, with {bladeNames[best.blade]}.
               </p>
             )}
+            {boardEnabled && best && unposted && <PostScore tape={unposted} onPosted={() => setPosts((n) => n + 1)} />}
             <div className="mt-6">
               <SettingsRow {...settings} />
             </div>
           </div>
         </section>
+        {boardEnabled && <Leaderboard version={posts} />}
       </main>
       <footer>
         <Disclaimer />

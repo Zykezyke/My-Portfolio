@@ -31,6 +31,8 @@ export interface SceneOptions {
   sound: SoundKit
   held: () => number
   onHud: (hud: Hud) => void
+  /** The buttons for the tick about to be played, until the run ends. */
+  onTick: (held: number) => void
   onWon: () => void
   onOver: () => void
   onStruggle: () => void
@@ -203,7 +205,9 @@ export class TrialScene extends Scene {
       this.before.set(0, { x: w.player.x, y: w.player.y })
       for (const foe of w.foes) this.before.set(foe.key, { x: foe.x, y: foe.y })
       for (const shot of w.shots) this.before.set(shot.key, { x: shot.x, y: shot.y })
-      step(w, options.held())
+      const held = options.held()
+      if (w.phase !== 'over') options.onTick(held)
+      step(w, held)
       for (const event of w.events) this.show(event)
       if (w.phase === 'won' || w.phase === 'over') break
     }
@@ -304,6 +308,11 @@ export class TrialScene extends Scene {
       const a = this.clock * 4.4
       this.fx.add({ key: Math.floor(this.clock * 8) % 2 ? 'fishMixed' : 'fishMixed2', x: x + Math.cos(a) * 58, y: y - 48 + Math.sin(a) * 20, life: 0.05, from: 0.46, fade: 1, rotate: a + Math.PI / 2, depth: Math.sin(a) > 0 ? 12 : 10 })
     }
+    if (p.pollen > 0)
+      for (let i = 0; i < 4; i++) {
+        const a = this.clock * 2.2 + (i / 4) * Math.PI * 2
+        this.fx.add({ key: 'puff', x: x + Math.cos(a) * 34, y: y - 46 + Math.sin(a * 1.4) * 34, life: 0.05, from: 0.16, fade: 1, depth: Math.sin(a) > 0 ? 12 : 10 })
+      }
     if (p.flames > 0)
       for (let i = 0; i < 6; i++) {
         const a = this.clock * 2.6 + (i / 6) * Math.PI * 2
@@ -348,7 +357,7 @@ export class TrialScene extends Scene {
       if (foe.status.frozen > 0) this.icon(icon++, 'ice', x, y - 45 * size, size)
       if (foe.ward > 0) this.icon(icon++, 'ward', x, y - 48 * size, size)
       let slot = 0
-      for (const status of ['burning', 'soaked', 'drunk', 'marked', 'folded', 'slowed'] as const) {
+      for (const status of ['burning', 'soaked', 'drunk', 'marked', 'blinded', 'slowed'] as const) {
         if (foe.status[status] <= 0 || slot > 3) continue
         this.icon(icon++, `is-${status}`, x - 24 + slot++ * 18, top - 8, 0.8)
       }
@@ -505,7 +514,7 @@ export class TrialScene extends Scene {
         image.setAlpha(alpha * (zone.kind === 'smoke' ? 0.8 : 1))
         if (zone.kind === 'smoke') image.setScale((opened * (0.85 + 0.08 * Math.sin(this.clock * 1.6 + i * 2))) / 1.5).setX(zone.x + (i - 1) * 78 + Math.sin(this.clock * 0.9 + i) * 8)
         else if (zone.kind === 'lily') image.setScale((opened * (i ? 0.5 : 2.3) * (1 + (zone.t % 34 > 28 ? 0.08 : 0))) / 2).setRotation(i ? this.clock + i : Math.sin(this.clock * 0.7) * 0.06)
-        else image.setScale(((zone.w / 146) * opened) / 2, ((zone.w / 146) * opened) / 2)
+        else image.setScale(((zone.w / (zone.kind === 'kodoku' ? 300 : 146)) * opened * (zone.kind === 'kodoku' ? 1 + 0.02 * Math.sin(this.clock * 3) : 1)) / 2)
       })
       if (zone.kind === 'lily') for (const [i, image] of images.entries()) if (i) image.setPosition(zone.x + Math.cos(this.clock * 0.9 + i * 1.26) * zone.w, -26 - 20 * Math.sin(this.clock * 1.7 + i * 2))
     }
@@ -518,8 +527,8 @@ export class TrialScene extends Scene {
 
   private dressZone({ kind, x }: Zone): GameObjects.Image[] {
     switch (kind) {
-      case 'web':
-        return [this.add.image(x, 3, 'web').setDepth(6)]
+      case 'kodoku':
+        return [this.add.image(x, 5, 'kodoku').setDepth(3.8)]
       case 'snare':
         return [this.add.image(x, 3, 'snare').setDepth(6)]
       case 'smoke':
@@ -646,7 +655,7 @@ export class TrialScene extends Scene {
       }
     }
     const some = (count: number) => Math.max(2, Math.round(count * (0.4 + this.density * 0.6)))
-    options.sound.play(['cloak', 'flames', 'call', 'mukade'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt'].includes(kind) ? 'heavy' : 'cast')
+    if (kind !== 'sap') options.sound.play(['cloak', 'flames', 'call', 'mukade', 'kodoku'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt'].includes(kind) ? 'heavy' : 'cast')
     switch (kind) {
       case 'bolt':
         fx.add({ key: `bolt${Math.floor(Math.random() * 3)}`, x, y: up + 6, life: 0.32, originY: 1, fade: 0.45, flip: Math.random() < 0.5 })
@@ -720,6 +729,17 @@ export class TrialScene extends Scene {
       case 'mukade':
         fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.3, to: 1.1 })
         this.jolt(12)
+        break
+      case 'kodoku':
+        for (let i = 0; i < some(9); i++) fx.add({ key: 'mote', x: x + (i / (some(9) - 1) - 0.5) * r * 1.8, y: up, life: 0.7, from: 0.7, to: 0.2, vy: -110 - (i % 3) * 60, rotate: Math.PI / 2, delay: (i % 4) * 0.05 })
+        this.jolt(12)
+        break
+      case 'sap':
+        if (toX === undefined || toY === undefined) break
+        for (let i = 0; i < some(3); i++) {
+          const from = { x: x + (i - 1) * 16, y: up - (i % 2) * 18 }
+          fx.add({ key: 'mote', ...from, life: 0.45, from: 0.7, to: 0.35, vx: (toX - from.x) / 0.45, vy: (-toY - from.y) / 0.45, rotate: Math.atan2(-toY - from.y, toX - from.x), delay: i * 0.07, fade: 0.8 })
+        }
         break
       case 'ice':
     }

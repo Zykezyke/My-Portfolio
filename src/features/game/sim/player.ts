@@ -1,7 +1,7 @@
-import { cast, mukade } from './abilities'
-import { STAGE } from '../rules/levels'
-import { bounds, clamp, emit, has, hurtFoe, living, touches } from './combat'
-import { DASH, JUMP, LEFT, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Facing, type Player, type World } from './types'
+import { cast } from './abilities.ts'
+import { STAGE } from '../rules/levels.ts'
+import { bounds, clamp, emit, has, hurtFoe, living, touches } from './combat.ts'
+import { DASH, JUMP, LEFT, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Facing, type Player, type World } from './types.ts'
 
 const RUN = 4.7
 const JUMP_SPEED = 12.6
@@ -27,7 +27,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   x, y: 0, vx: 0, vy: 0, face: 1,
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, coyote: 0,
-  guard: 0, absorbed: 0, cloak: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
+  guard: 0, absorbed: 0, cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
 })
 
 const enter = (p: Player, state: Player['state'], step = 0) => {
@@ -115,7 +115,7 @@ export const movePlayer = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   const grounded = p.y <= 0 || standing(w)
-  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : 1) * (p.slowed > 0 ? 0.45 : 1)
+  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? 1.18 : 1) * (p.slowed > 0 ? 0.45 : 1)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
 
   p.t++
@@ -166,7 +166,6 @@ export const movePlayer = (w: World) => {
       p.vx = grounded ? p.vx * 0.6 : way * speed * 0.6
       if (p.t < windup) gravity = grounded
       if (p.t === windup) cast(w, p.step)
-      if (w.run.blade === 'magatsumi' && p.step === 2 && (p.t === windup + 11 || p.t === windup + 22)) mukade(w)
       if (p.step === 2) p.safe = Math.max(p.safe, 2)
       if (p.t > windup + 4 && tryDash(w)) break
       if (p.t >= lasts) enter(p, 'free')

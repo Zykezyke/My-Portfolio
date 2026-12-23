@@ -1,5 +1,6 @@
-import { bosses, type BossId, type FoeId, type Trait } from './foes'
-import { between, draw, pick, roll, type Rng } from './rng'
+import { bosses, type BossId, type FoeId, type Trait } from './foes.ts'
+import { between, draw, pick, roll, type Rng } from './rng.ts'
+import { power } from './steady.ts'
 
 /** Width of the stretch a fight is locked to. The view never shows more than this. */
 export const STAGE = 1120
@@ -53,7 +54,7 @@ const firstMet: Record<FoeId, number> = { blade: 1, bow: 2, spear: 3, brute: 6 }
 const traitFrom: Record<Trait, number> = { swift: 8, warded: 12, cinder: 18 }
 
 /** How much a level spends on enemies. Rises quickly at first, then slowly forever. */
-export const budget = (level: number) => 4 + 9 * (1 - Math.exp(-level / 11)) + level * 0.04
+export const budget = (level: number) => 4 + 9 * (1 - power(0.913, level)) + level * 0.04
 
 /** Enemies get tougher slowly. Most of the difficulty is in who comes, how many, and their traits. */
 export const toughness = (level: number) => ({ hp: 1 + 0.05 * (level - 1), damage: 1 + 0.028 * (level - 1) })

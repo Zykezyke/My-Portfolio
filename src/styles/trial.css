@@ -630,3 +630,49 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Leaderboard */
+.trial-post {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--divider);
+  summary {
+    width: fit-content;
+    cursor: pointer;
+  }
+}
+.trial-board {
+  width: 100%;
+  max-width: 52rem;
+  margin-top: 1.25rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  th,
+  td {
+    padding: 0.6rem 1rem 0.6rem 0;
+    border-bottom: 1px solid var(--divider);
+    text-align: left;
+  }
+  thead th {
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+  tbody th {
+    font-weight: 700;
+  }
+  :is(th, td):nth-child(n + 4) {
+    padding-right: 0;
+    text-align: right;
+  }
+}
+@media (max-width: 30rem) {
+  .trial-board {
+    font-size: 0.95rem;
+    :is(th, td) {
+      padding-right: 0.5rem;
+    }
+    :is(th, td):last-child {
+      padding-left: 0.5rem;
+    }
+  }
+}

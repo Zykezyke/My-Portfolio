@@ -1,7 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { choices, type Choice, type Motion } from '../../powers/motion'
+import { PostScore } from './Board'
+import { boardEnabled } from './scores'
 import { controlList } from './controls'
 import { deriveStats, MAX_TECHNIQUES, statCards, statIds, techniqueCards, type Card } from './rules/cards'
+import type { Tape } from './sim/tape'
 import type { Run } from './sim/types'
 
 /** A dialog over the game. Focus starts on its heading, so a key still held from the fight can't pick anything. */
@@ -192,7 +195,7 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
   )
 }
 
-export function Over({ run, best, onAgain, onLeave }: { run: Run; best: boolean; onAgain: () => void; onLeave: () => void }) {
+export function Over({ run, best, tape, onAgain, onLeave }: { run: Run; best: boolean; tape: Tape | null; onAgain: () => void; onLeave: () => void }) {
   return (
     <Panel title={best ? 'Your best trial yet' : 'The trial ends here'}>
       <dl className="trial-totals">
@@ -216,6 +219,7 @@ export function Over({ run, best, onAgain, onLeave }: { run: Run; best: boolean;
           Choose another blade
         </button>
       </div>
+      {boardEnabled && run.score > 0 && (tape ? <PostScore tape={tape} /> : <p className="mt-5 text-sm text-muted">This run started before the game could record it, so it can’t go on the leaderboard.</p>)}
     </Panel>
   )
 }

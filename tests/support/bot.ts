@@ -1,5 +1,9 @@
+import type { Blade } from '../../src/content/sections'
+import { MAX_TECHNIQUES } from '../../src/features/game/rules/cards'
 import { alive } from '../../src/features/game/sim/combat'
 import { DASH, JUMP, LEFT, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type World } from '../../src/features/game/sim/types'
+import { createWorld, nextLevel, offer, startRun, step } from '../../src/features/game/sim/world'
+import { record, startTape, turnTape } from '../../src/features/game/sim/tape'
 
 /** Plays plainly: walks up, slashes, uses techniques when ready, and dodges some attacks. `skill` is 0 to 1. */
 export const botInput = (w: World, skill: number) => {
@@ -31,4 +35,25 @@ export const botInput = (w: World, skill: number) => {
     else if (p.cooldowns[1] === 0) held |= SECONDARY
   }
   return held
+}
+
+/** Plays a whole run with the bot and returns it with its tape. */
+export const playTape = (blade: Blade, seed: number, skill = 0.6) => {
+  let run = startRun(blade, seed)
+  let tape = startTape(run)
+  for (;;) {
+    const w = createWorld(run)
+    while (w.phase !== 'won' && w.phase !== 'over') {
+      const held = botInput(w, skill)
+      record(tape, held)
+      step(w, held)
+    }
+    if (w.phase === 'over') return { run, tape }
+    const pick = run.level % 3
+    const card = offer(run)[pick]!
+    const replaced = card.type === 'technique' && run.techniques.length === MAX_TECHNIQUES ? 1 : undefined
+    run = structuredClone(run)
+    nextLevel(run, card, replaced)
+    tape = turnTape(tape, pick, replaced)
+  }
 }

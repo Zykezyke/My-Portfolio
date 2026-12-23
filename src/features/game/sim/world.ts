@@ -1,12 +1,12 @@
-import type { Blade } from '../../../content/sections'
-import { kits } from '../rules/blades'
-import { deriveStats, MAX_TECHNIQUES, noStats, offerCards, type Card } from '../rules/cards'
-import { levelKind, planLevel, STAGE } from '../rules/levels'
-import { sustain } from './abilities'
-import { living } from './combat'
-import { addFoe, moveFoes, moveShots } from './foes'
-import { createPlayer, movePlayer } from './player'
-import { DASH, JUMP, PRIMARY, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types'
+import type { Blade } from '../../../content/sections.ts'
+import { kits } from '../rules/blades.ts'
+import { deriveStats, MAX_TECHNIQUES, noStats, offerCards, type Card } from '../rules/cards.ts'
+import { levelKind, planLevel, STAGE } from '../rules/levels.ts'
+import { sustain } from './abilities.ts'
+import { living } from './combat.ts'
+import { addFoe, moveFoes, moveShots } from './foes.ts'
+import { createPlayer, movePlayer } from './player.ts'
+import { DASH, JUMP, PRIMARY, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
 
 export const TICK = 1 / 60
 const BUTTONS = [JUMP, SLASH, PRIMARY, SECONDARY, SPECIAL, DASH]
@@ -76,7 +76,11 @@ const levelBonus = (w: World) => {
 const direct = (w: World) => {
   w.phaseT++
   if (w.player.state === 'dead') {
-    if (w.phase !== 'over') go(w, 'over')
+    if (w.phase !== 'over') {
+      go(w, 'over')
+      // The fight goes on behind the result, but no longer counts
+      w.run = structuredClone(w.run)
+    }
     return
   }
   const stretch = w.plan.stretches[w.stretch]!

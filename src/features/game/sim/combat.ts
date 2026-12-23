@@ -1,6 +1,6 @@
-import type { TechniqueCardId } from '../rules/cards'
-import { STAGE } from '../rules/levels'
-import type { Foe, GameEvent, Shot, Status, World, Zone } from './types'
+import type { TechniqueCardId } from '../rules/cards.ts'
+import { STAGE } from '../rules/levels.ts'
+import type { Foe, GameEvent, Shot, Status, World, Zone } from './types.ts'
 
 export const COMBO_TICKS = 150
 export const PLAYER_TALL = 88
@@ -75,6 +75,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   if (stray) power = damage
   else {
     if (p.cloak > 0) power *= 1.4
+    if (p.pollen > 0) power *= 1.2
     if (has(w, 'last-stand') && w.run.hp < w.stats.maxHp * 0.3) power *= 1.4
     if (slash && has(w, 'opening-cut') && foe.state === 'windup') power *= 1.6
   }

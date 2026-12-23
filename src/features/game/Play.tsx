@@ -4,13 +4,14 @@ import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
 import { kits } from './rules/blades'
 import { MAX_TECHNIQUES, type Card } from './rules/cards'
 import { bossFor } from './rules/levels'
-import { keepBest, saveRun } from './saves'
+import { keepBest, saveRun, tapeFor } from './saves'
+import { record, rewound, startTape, turnTape, type Tape } from './sim/tape'
 import { DASH, JUMP, LEFT, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Run } from './sim/types'
 import { nextLevel, offer, startRun } from './sim/world'
 import type { Motion } from '../../powers/motion'
 import type { Hud, Trial } from './view/start'
 
-type Over = { name: 'none' } | { name: 'paused' } | { name: 'cards'; cards: Card[]; replacing?: Card } | { name: 'over'; best: boolean }
+type Over = { name: 'none' } | { name: 'paused' } | { name: 'cards'; cards: Card[]; replacing?: Card } | { name: 'over'; best: boolean; tape: Tape | null }
 
 interface PlayProps {
   first: Run
@@ -24,6 +25,9 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   const stage = useRef<HTMLDivElement>(null)
   const trial = useRef<Trial | null>(null)
   const [run, setRun] = useState(first)
+  const [firstTape] = useState(() => tapeFor(first))
+  // The buttons held so far, written to on every tick
+  const tape = useRef<Tape | null>(null)
   const [hud, setHud] = useState<Hud | null>(null)
   const [over, setOver] = useState<Over>({ name: 'none' })
   const [failed, setFailed] = useState(false)
@@ -43,7 +47,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
       onOver: () => {
         saveRun(null)
         // Long enough to see the fall
-        window.setTimeout(() => setOver({ name: 'over', best: keepBest(run) }), 700)
+        window.setTimeout(() => setOver({ name: 'over', best: keepBest(run, tape.current), tape: tape.current }), 700)
       },
     }
   })
@@ -52,7 +56,8 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   useEffect(() => {
     let gone = false
     let started: Trial | null = null
-    saveRun(first)
+    saveRun(first, firstTape)
+    tape.current = firstTape && rewound(firstTape)
     import('./view/start')
       .then(({ startTrial }) =>
         gone
@@ -63,6 +68,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
               ...settingsNow.current,
               held: () => calls.current.held(),
               onHud: setHud,
+              onTick: (buttons) => tape.current && record(tape.current, buttons),
               onWon: () => calls.current.onWon(),
               onOver: () => calls.current.onOver(),
               onStruggle: () => calls.current.onStruggle(),
@@ -79,7 +85,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
       trial.current = null
       started?.stop()
     }
-  }, [first])
+  }, [first, firstTape])
 
   useEffect(() => {
     settingsNow.current = { motion, muted: settings.muted }
@@ -88,9 +94,10 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   }, [motion, settings.muted])
   useEffect(() => trial.current?.pause(over.name === 'paused' || over.name === 'cards'), [over.name])
 
-  const begin = (next: Run) => {
+  const begin = (next: Run, nextTape: Tape | null) => {
     // Saved as it stands at the start of the level, before the fight changes it
-    saveRun(next)
+    saveRun(next, nextTape)
+    tape.current = nextTape
     setRun(next)
     setOver({ name: 'none' })
     trial.current?.play(next)
@@ -102,7 +109,13 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     }
     const next = structuredClone(run)
     nextLevel(next, card, replace)
-    begin(next)
+    const pick = over.name === 'cards' && card ? over.cards.indexOf(card) : -1
+    begin(next, tape.current && turnTape(tape.current, pick, replace))
+  }
+
+  const again = () => {
+    const next = startRun(run.blade, newSeed())
+    begin(next, startTape(next))
   }
 
   if (failed)
@@ -169,7 +182,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
         ) : (
           <CardChoice key="cards" run={run} cards={over.cards} onTake={take} />
         ))}
-      {over.name === 'over' && <Over run={run} best={over.best} onAgain={() => begin(startRun(run.blade, newSeed()))} onLeave={onLeave} />}
+      {over.name === 'over' && <Over run={run} best={over.best} tape={over.tape} onAgain={again} onLeave={onLeave} />}
     </main>
   )
 }

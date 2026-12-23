@@ -1,8 +1,9 @@
-import { bosses, foes, type BossId, type FoeId, type Move, type Trait } from '../rules/foes'
-import { attackers, toughness } from '../rules/levels'
-import { between, roll } from '../rules/rng'
-import { addShot, addZone, afflict, alive, bounds, clamp, emit, hurtFoe, hurtPlayer, living, PLAYER_TALL, tall, touches, wide } from './combat'
-import { statuses, type Facing, type Foe, type Status, type World } from './types'
+import { bosses, foes, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
+import { attackers, toughness } from '../rules/levels.ts'
+import { between, roll } from '../rules/rng.ts'
+import { turned, wave } from '../rules/steady.ts'
+import { addShot, addZone, afflict, alive, bounds, clamp, emit, hurtFoe, hurtPlayer, living, PLAYER_TALL, tall, touches, wide } from './combat.ts'
+import { statuses, type Facing, type Foe, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
 const FLINCH = 22
@@ -62,12 +63,14 @@ const release = (w: World, foe: Foe, move: Move) => {
   switch (move.kind) {
     case 'shoot': {
       const y = foe.y + tall(foe) * 0.62
-      const aim = Math.atan2(p.y + 45 - y, p.x - foe.x)
+      const dx = p.x - foe.x
+      const dy = p.y + 45 - y
+      const far = Math.sqrt(dx * dx + dy * dy) || 1
       // Drunk ones can't shoot straight
       const sway = foe.status.drunk > 0 ? between(rng, -0.5, 0.5) : 0
       for (let i = 0; i < count; i++) {
-        const angle = aim + sway + (i - (count - 1) / 2) * 0.24
-        addShot(w, { kind: 'arrow', mine: false, x: foe.x + foe.face * wide(foe), y, vx: Math.cos(angle) * move.speed!, vy: Math.sin(angle) * move.speed!, w: 12, h: 8, damage })
+        const aim = turned(dx / far, dy / far, sway + (i - (count - 1) / 2) * 0.24)
+        addShot(w, { kind: 'arrow', mine: false, x: foe.x + foe.face * wide(foe), y, vx: aim.x * move.speed!, vy: aim.y * move.speed!, w: 12, h: 8, damage })
       }
       break
     }
@@ -167,7 +170,6 @@ const moveFoe = (w: World, foe: Foe) => {
   if (foe.shaken > 0) foe.shaken = Math.max(0, foe.shaken - type.poise / 240)
   if (foe.rest > 0) foe.rest--
   foe.t++
-  const pinned = status.pinned > 0
   const distance = Math.abs(p.x - foe.x)
 
   switch (foe.state) {
@@ -183,18 +185,18 @@ const moveFoe = (w: World, foe: Foe) => {
       foe.face = face
       const gap = distance - type.keeps
       const wish = Math.abs(gap) < 14 ? 0 : gap > 0 ? face : -face * 0.7
-      foe.vx = foe.perch !== null || pinned ? 0 : wish * type.speed
+      foe.vx = foe.perch !== null ? 0 : wish * type.speed
       // Nobody holds a ledge forever
       if (foe.perch !== null && foe.t > 900) foe.perch = null
       // Drunk ones weave about
-      if (status.drunk > 0) foe.vx += Math.sin(w.tick * 0.09 + foe.key) * 1.6
-      if (foe.rest === 0 && status.folded === 0 && w.phase === 'fight' && p.state !== 'dead') choose(w, foe, distance)
+      if (status.drunk > 0) foe.vx += wave(w.tick * 0.09 + foe.key) * 1.6
+      if (foe.rest === 0 && status.blinded === 0 && w.phase === 'fight' && p.state !== 'dead') choose(w, foe, distance)
       break
     }
     case 'windup': {
       const move = foe.moves[foe.move]!
       foe.vx = 0
-      if (status.folded > 0) {
+      if (status.blinded > 0) {
         foe.state = 'recover'
         foe.t = 0
         break
@@ -225,7 +227,6 @@ const moveFoe = (w: World, foe: Foe) => {
       }
   }
 
-  if (pinned && foe.state !== 'strike') foe.vx = 0
   foe.x += foe.vx
   if (foe.state !== 'arrive') foe.x = clamp(foe.x, left + 30, right - 30)
   if (foe.perch === null) {
@@ -251,7 +252,7 @@ export const moveFoes = (w: World) => {
     else foe.t++
   }
   // Standing apart keeps a crowd readable
-  const standing = w.foes.filter((foe) => foe.state === 'walk' && foe.perch === null && foe.status.pinned === 0 && foe.status.frozen === 0)
+  const standing = w.foes.filter((foe) => foe.state === 'walk' && foe.perch === null && foe.status.frozen === 0)
   for (const [i, a] of standing.entries())
     for (const b of standing.slice(i + 1)) {
       const gap = b.x - a.x
@@ -273,10 +274,6 @@ export const moveShots = (w: World) => {
       continue
     }
     shot.life--
-    if (shot.kind === 'dragonfly') {
-      const near = living(w).filter((foe) => !shot.struck.includes(foe.key) && (foe.x - shot.x) * shot.vx > 0).sort((a, b) => Math.abs(a.x - shot.x) - Math.abs(b.x - shot.x))[0]
-      if (near) shot.vy = clamp(shot.vy + Math.sign(near.y + tall(near) / 2 - shot.y) * 0.5, -5, 5)
-    }
     shot.vy -= shot.gravity
     shot.x += shot.vx
     shot.y += shot.vy
@@ -286,6 +283,7 @@ export const moveShots = (w: World) => {
         shot.struck.push(foe.key)
         const way = shot.vx ? Math.sign(shot.vx) : Math.sign(foe.x - p.x)
         const wet = foe.status.soaked > 0
+        if (shot.kind === 'dragonfly') foe.ward = 0
         hurtFoe(w, foe, { damage: shot.damage, push: way * (shot.kind === 'flood' ? 11 : 4), lift: shot.kind === 'flood' ? 6 : 2 })
         if (shot.kind === 'spike') afflict(foe, 'frozen', wet ? 170 : 105)
         if (shot.kind === 'flood') afflict(foe, 'soaked', 540)

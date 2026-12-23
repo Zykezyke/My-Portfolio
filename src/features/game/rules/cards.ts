@@ -1,4 +1,5 @@
-import { draw, roll, type Rng } from './rng'
+import { draw, roll, type Rng } from './rng.ts'
+import { power } from './steady.ts'
 
 /* Cards offered between levels. Stat cards stack without limit, each copy adding less than the
    one before. Technique cards are unique, and five can be equipped. */
@@ -46,7 +47,7 @@ export type Card = { type: 'stat'; id: StatId } | { type: 'technique'; id: Techn
 export const noStats = (): StatCounts => ({ vigor: 0, edge: 0, stride: 0, mend: 0, guard: 0, focus: 0 })
 
 /** Approaches `cap` as copies add up: each closes the same share of what's left. */
-const towards = (cap: number, copies: number, share: number) => cap * (1 - (1 - share) ** copies)
+const towards = (cap: number, copies: number, share: number) => cap * (1 - power(1 - share, copies))
 
 export interface Stats {
   maxHp: number

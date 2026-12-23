@@ -1,9 +1,9 @@
-import type { Blade } from '../../../content/sections'
-import type { Kit } from '../rules/blades'
-import type { StatCounts, Stats, TechniqueCardId } from '../rules/cards'
-import type { BossId, FoeId, FoeType, Move, Trait } from '../rules/foes'
-import type { LevelPlan } from '../rules/levels'
-import type { Rng } from '../rules/rng'
+import type { Blade } from '../../../content/sections.ts'
+import type { Kit } from '../rules/blades.ts'
+import type { StatCounts, Stats, TechniqueCardId } from '../rules/cards.ts'
+import type { BossId, FoeId, FoeType, Move, Trait } from '../rules/foes.ts'
+import type { LevelPlan } from '../rules/levels.ts'
+import type { Rng } from '../rules/rng.ts'
 
 /* The fight, without any drawing. It moves in fixed steps of 1/60 second and uses only the
    buttons held and its own seeded random numbers, so the same run always plays out the same.
@@ -52,6 +52,8 @@ export interface Player extends Body {
   guard: number
   absorbed: number
   cloak: number
+  /** Ticks left of Mimosa's pollen. */
+  pollen: number
   flames: number
   slowed: number
   /** Primary to repeat for the Echo card. */
@@ -60,7 +62,7 @@ export interface Player extends Body {
 }
 
 export type FoeState = 'arrive' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'dead'
-export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drunk', 'marked', 'pinned', 'folded'] as const
+export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drunk', 'marked', 'blinded'] as const
 export type Status = (typeof statuses)[number]
 
 export interface Foe extends Body {
@@ -109,7 +111,7 @@ export interface Shot {
   struck: number[]
 }
 
-export type ZoneKind = 'web' | 'smoke' | 'lily' | 'snare'
+export type ZoneKind = 'kodoku' | 'smoke' | 'lily' | 'snare'
 export interface Zone {
   key: number
   kind: ZoneKind
@@ -123,7 +125,7 @@ export interface Zone {
   damage: number
 }
 
-export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade'
+export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap'
 
 export type GameEvent =
   | { type: 'slash'; step: number; x: number; y: number; face: Facing; reach: number }

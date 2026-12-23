@@ -1,6 +1,6 @@
-import type { Blade } from '../../../content/sections'
-import { addShot, addZone, afflict, bounds, clamp, emit, has, hurtFoe, living, touches } from './combat'
-import type { Foe, World } from './types'
+import type { Blade } from '../../../content/sections.ts'
+import { addShot, addZone, afflict, bounds, clamp, emit, has, heal, hurtFoe, living, touches } from './combat.ts'
+import type { Foe, World } from './types.ts'
 
 /* What happens when a technique takes effect. `power` is below 1 for repeats of the Echo card. */
 
@@ -70,7 +70,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
           p.y = target.y
           p.vy = 0
         }
-        p.safe = Math.max(p.safe, 18)
+        p.safe = Math.max(p.safe, 10)
         emit(w, { type: 'burst', kind: 'crow', x: p.x, y: p.y + 45, face: p.face, r: 80 })
       }
       for (const foe of living(w)) if (touches(foe, p.x + p.face * 50, p.y + 45, 74, 70)) hurtFoe(w, foe, { damage: 22 * power, push: p.face * 6, lift: 4 })
@@ -83,23 +83,24 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       }
     },
     (w) => {
-      w.player.flames = 300
+      w.player.flames = 240
       emit(w, { type: 'burst', kind: 'flames', x: w.player.x, y: w.player.y, face: w.player.face, r: 130 })
     },
   ],
   magatsumi: [
     (w, power) => {
       const { x, y, face } = w.player
-      for (const i of [-1, 0, 1]) addShot(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 56 + i * 16, vx: face * 9, vy: i * 1.4, w: 20, h: 14, damage: 13 * power, life: 80 })
+      addShot(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52, vx: face * 24, w: 26, h: 30, damage: 27 * power, life: 34, pierce: true })
     },
     (w) => {
-      const { x, face } = w.player
-      const { left, right } = bounds(w)
-      addZone(w, { kind: 'web', x: clamp(x + face * 170, left + 60, right - 60), y: 0, w: 150, h: 60, life: 270, damage: 4 })
+      const p = w.player
+      emit(w, { type: 'burst', kind: 'mukade', x: p.x, y: p.y + 45, face: p.face, r: 60 })
+      for (const [dx, dy] of [[1, 0.05], [0.8, 0.6], [0.3, 0.95], [-0.3, 0.95], [-0.8, 0.6], [-1, 0.05]] as const)
+        addShot(w, { kind: 'segment', mine: true, x: p.x + dx * 40, y: p.y + 40 + dy * 30, vx: dx * 13, vy: dy * 11, w: 30, h: 26, damage: 19, life: 40, pierce: true })
     },
     (w) => {
-      w.player.echo = 0
-      mukade(w)
+      emit(w, { type: 'burst', kind: 'kodoku', x: w.player.x, y: 10, face: w.player.face, r: 280 })
+      addZone(w, { kind: 'kodoku', x: w.player.x, y: 0, w: 280, h: 200, life: 330, damage: 13 })
     },
   ],
   koyoi: [
@@ -114,7 +115,11 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       emit(w, { type: 'burst', kind: 'smoke', x: x + face * 150, y: 50, face, r: 140 })
       for (const foe of living(w)) if (touches(foe, x + face * 150, 60, 140, 80)) hurtFoe(w, foe, { damage: 8 })
     },
-    (w) => addZone(w, { kind: 'lily', x: w.player.x, y: 0, w: 210, h: 190, life: 300, damage: 11 }),
+    (w) => {
+      // Unleashing it wears the body down, but never kills
+      w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.1)
+      addZone(w, { kind: 'lily', x: w.player.x, y: 0, w: 210, h: 190, life: 300, damage: 13 })
+    },
   ],
   kumeyuri: [
     (w, power) => {
@@ -147,14 +152,6 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
 }
 
-/** One of the centipede's three bursts. player.ts repeats it while the cast goes on. */
-export const mukade = (w: World) => {
-  const p = w.player
-  emit(w, { type: 'burst', kind: 'mukade', x: p.x, y: p.y + 45, face: p.face, r: 60 })
-  for (const [dx, dy] of [[1, 0.05], [0.8, 0.6], [0.3, 0.95], [-0.3, 0.95], [-0.8, 0.6], [-1, 0.05]] as const)
-    addShot(w, { kind: 'segment', mine: true, x: p.x + dx * 40, y: p.y + 40 + dy * 30, vx: dx * 13, vy: dy * 11, w: 30, h: 26, damage: 17, life: 40, pierce: true })
-}
-
 /** Aka gives back what it swallowed. */
 export const releaseAka = (w: World) => {
   const p = w.player
@@ -169,10 +166,11 @@ export const sustain = (w: World) => {
   const p = w.player
   if (p.guard > 0 && --p.guard === 0) releaseAka(w)
   if (p.cloak > 0) p.cloak--
+  if (p.pollen > 0) p.pollen--
   if (p.flames > 0) {
     p.flames--
     if (p.flames % 20 === 0) {
-      w.run.hp = Math.min(w.stats.maxHp, w.run.hp + w.stats.maxHp * 0.01)
+      w.run.hp = Math.min(w.stats.maxHp, w.run.hp + w.stats.maxHp * 0.007)
       for (const foe of living(w))
         if (touches(foe, p.x, p.y + 45, 130, 90)) {
           hurtFoe(w, foe, { damage: 9, quiet: true })
@@ -189,16 +187,23 @@ export const sustain = (w: World) => {
       if (Math.abs(p.x - zone.x) < zone.w && p.y < 10) p.slowed = 6
       continue
     }
+    if (zone.kind === 'smoke' && Math.abs(p.x - zone.x) < zone.w && p.y < zone.h) p.pollen = 300
+    let sapped = 0
     for (const foe of living(w)) {
       if (Math.abs(foe.x - zone.x) > zone.w + 10 || foe.y > zone.h) continue
-      if (zone.kind === 'web') afflict(foe, 'pinned', 12)
       if (zone.kind === 'smoke') {
         afflict(foe, 'slowed', 16)
-        afflict(foe, 'folded', 16)
+        afflict(foe, 'blinded', 16)
       }
       const every = zone.kind === 'lily' ? 34 : 40
-      if (zone.t % every === every - 1) hurtFoe(w, foe, { damage: zone.damage, quiet: zone.kind !== 'lily', push: 0, lift: 2 })
+      if (zone.t % every !== every - 1) continue
+      hurtFoe(w, foe, { damage: zone.damage, quiet: zone.kind !== 'lily', push: 0, lift: zone.kind === 'kodoku' ? 0 : 2 })
+      if (zone.kind !== 'kodoku') continue
+      sapped++
+      emit(w, { type: 'burst', kind: 'sap', x: foe.x, y: foe.y + 50, face: 1, r: 0, toX: p.x, toY: p.y + 45 })
     }
+    // Big crowds don't make it a full heal
+    if (sapped) heal(w, w.stats.maxHp * 0.012 * Math.min(sapped, 3))
   }
   w.zones = w.zones.filter((zone) => zone.life > 0)
 }
