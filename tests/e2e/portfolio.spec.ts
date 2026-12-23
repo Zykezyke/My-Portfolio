@@ -82,14 +82,23 @@ test('every section draws its power, and choosing no motion holds it still', asy
   expect(await picture(page)).toEqual(held)
 })
 
-/** How much of the content the openings canvas is hiding, from 0 to 1. */
-const covered = (page: Page) =>
-  page.locator('canvas.powers-front').evaluate((canvas: HTMLCanvasElement) => {
-    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+/** How much of the window, or of one section in it, the openings canvas is hiding, from 0 to 1. */
+const covered = (page: Page, id?: string) =>
+  page.locator('canvas.powers-front').evaluate((canvas: HTMLCanvasElement, section) => {
+    const lies = canvas.getBoundingClientRect()
+    // Hidden from view altogether once nothing is left to cover
+    if (!lies.height) return 0
+    const box = section ? document.getElementById(section)!.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
+    // Clear of the slanted borders
+    const slant = section ? window.innerWidth * 0.08 + 40 : 0
+    const scale = canvas.height / lies.height
+    const from = Math.round((Math.max(0, box.top + slant) - lies.top) * scale)
+    const to = Math.round((Math.min(window.innerHeight, box.bottom - slant) - lies.top) * scale)
+    const { data } = canvas.getContext('2d')!.getImageData(0, from, canvas.width, to - from)
     let hidden = 0
     for (let i = 3; i < data.length; i += 44) if (data[i]) hidden++
     return hidden / (data.length / 44)
-  })
+  }, id)
 
 test('each opening covers its section, then clears completely', async ({ page }) => {
   await choose(page, 'full')
@@ -97,8 +106,8 @@ test('each opening covers its section, then clears completely', async ({ page })
   await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
   for (const id of ['about', 'projects', 'skills', 'experience', 'contact']) {
     await page.evaluate((target) => document.getElementById(target)!.scrollIntoView({ behavior: 'instant' }), id)
-    await expect.poll(() => covered(page), { message: `${id} is covered`, intervals: [30] }).toBeGreaterThan(0.6)
-    await expect.poll(() => covered(page), { message: `${id} is clear`, timeout: 10_000 }).toBe(0)
+    await expect.poll(() => covered(page, id), { message: `${id} is covered`, intervals: [30] }).toBeGreaterThan(0.6)
+    await expect.poll(() => covered(page, id), { message: `${id} is clear`, timeout: 10_000 }).toBe(0)
   }
   // Contact's opening swaps its text for a blurred copy, and must give the real text back
   await expect(page.locator('[data-tipsy]')).toHaveCSS('opacity', '1')
@@ -136,6 +145,31 @@ test('an opening hides its section right to the edge while scrolling on, and pla
   await page.waitForTimeout(300)
   expect(await covered(page)).toBe(0)
 })
+
+for (const [way, id, neighbour] of [
+  ['down', 'skills', 'projects'],
+  ['up', 'about', 'projects'],
+] as const)
+  test(`an opening waits until its section is properly on screen, scrolling ${way}`, async ({ page }) => {
+    await choose(page, 'full')
+    await page.goto('/')
+    await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
+    /** Scrolls so that the section fills this much of the window, from the side it comes in by. */
+    const show = (part: number) =>
+      page.evaluate(
+        ([target, share, down]) => {
+          const { top, bottom } = document.getElementById(target)!.getBoundingClientRect()
+          window.scrollBy({ top: down ? top - window.innerHeight * (1 - share) : bottom - window.innerHeight * share, behavior: 'instant' })
+        },
+        [id, part, way === 'down'] as const,
+      )
+    // Resting between two sections, only the one that shows more opens
+    await show(0.4)
+    await expect.poll(() => covered(page, neighbour), { timeout: 10_000 }).toBe(0)
+    expect(await covered(page, id)).toBeGreaterThan(0.9)
+    await show(0.8)
+    await expect.poll(() => covered(page, id), { timeout: 10_000 }).toBe(0)
+  })
 
 test('screenshots turn by themselves on narrow screens, and can be stepped through and paused', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'They are a plain row on wide screens')
