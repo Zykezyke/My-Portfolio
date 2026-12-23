@@ -60,6 +60,12 @@ const onPage = (el: Element): Box => {
   return { x: left, y: top + window.scrollY, w: width, h: height }
 }
 
+/** Where a power is drawn: a section's id. */
+export interface Place {
+  id: string
+  blade: Blade
+}
+
 /** A blade's section with its power, and how far along its visit is. */
 interface Item {
   el: HTMLElement
@@ -101,8 +107,9 @@ interface Layout {
  * Until then a cover hides the section. It is an element of its own that lies on the page, not
  * something drawn along with the visitor, so no scrolling is fast enough to see past it. An
  * opening that has begun plays to its end, wherever the visitor goes.
+ * `end` selects what follows the last place and holds the cut between them.
  */
-export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void) => {
+export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections, end = 'footer') => {
   const context = canvas.getContext('2d')
   const cover = front.getContext('2d')
   delete front.dataset.waiting
@@ -127,7 +134,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   /** Seconds since the page last scrolled. */
   let resting = 0
   const pointer = { ...AWAY }
-  const stage = sections.flatMap(({ id, blade }): Item[] => {
+  const stage = places.flatMap(({ id, blade }): Item[] => {
     const el = document.getElementById(id)
     if (!el) return []
     const veil = document.createElement('canvas')
@@ -138,7 +145,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     front.before(veil)
     return [{ el, edge: el.querySelector('.cut-edge'), blade, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }]
   })
-  const lastEdge = document.querySelector('footer .cut-edge')
+  const lastEdge = document.querySelector(`${end} .cut-edge`)
 
   let layout: Layout | null = null
   const measure = (): Layout => {
@@ -153,8 +160,8 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       const slope = edge.parentElement?.dataset.flip === 'true' ? SLANT : -SLANT
       return (x: number) => y + tall / 2 + slope * (x - w / 2)
     }
-    const end = boxes.at(-1)?.box
-    return { boxes, borders: [...stage.map(({ edge }, i) => border(edge, boxes[i]!.box.y)), border(lastEdge, end ? end.y + end.h : 0)] }
+    const final = boxes.at(-1)?.box
+    return { boxes, borders: [...stage.map(({ edge }, i) => border(edge, boxes[i]!.box.y)), border(lastEdge, final ? final.y + final.h : 0)] }
   }
 
   /** The part of a section its visitor is looking at, or is about to be while it scrolls in. */
