@@ -1,4 +1,4 @@
-import { shape, at, clamp, crescent, ease, INK, lerp, merge, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, clamp, crescent, ease, INK, lerp, merge, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, billows, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Tobimune: crow feathers and crows, the owl's watching eyes, and Suzaku's fire, known only by
    its embers. It opens under a mass of black feathers. A flaming slash cuts across them, and
@@ -373,6 +373,7 @@ export const createBirds = (): Power => {
   return {
     scene,
     opening,
+    gather: (cover, k) => billows(cover, k, (x, y) => (x + y) / 2),
     // Until the fire has left the window, however long the visitor keeps it busy
     get lasts() {
       return blaze.out ? blaze.age : Math.max(LASTS, blaze.age + 0.1)
