@@ -12,11 +12,15 @@ const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze
 
 /** Fights a little, then stands still until the run is over. */
 const lose = async (page: Page) => {
+  // Without a graphics card a large picture slows the fight down several times over, so it is fought small
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 480, height: 270 })
   await page.goto('/trial')
   await page.getByRole('button', { name: /Start with/ }).click()
   await expect(page.getByRole('progressbar', { name: 'Health' })).toBeVisible({ timeout: 20_000 })
   for (const key of ['d', 'j', 'j', 'k', 'a', 'j', ' ', 'j', 'l', 'd', 'j']) await page.keyboard.press(key, { delay: 90 })
   await expect(page.getByRole('button', { name: 'Post to the leaderboard' })).toBeVisible({ timeout: 90_000 })
+  await page.setViewportSize(size)
 }
 
 test('a run played in the browser is replayed to the same score, and posted', async ({ page }) => {
