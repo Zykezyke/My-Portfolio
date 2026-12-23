@@ -38,7 +38,10 @@ No environment variables are needed yet.
 
 - `src/content/`: all text and facts shown on the site. Edit these files to change wording.
 - `src/sections/`: one component per section.
-- `src/components/motifs.tsx`: the original line artwork for each section.
+- `src/components/blades/`: the original sword artwork. `Guard.tsx` and `Grip.tsx` hold one
+  design per blade, `Sword.tsx` assembles them, and `BladeOpener.tsx` lays a sword across the
+  start of each section. Colors come from `blades.css`, so a palette change recolors the swords.
+- `src/components/motifs.tsx`: the feather between projects and the lily beside milestones.
 - `src/styles/blades.css`: neutral colors and one accent palette per blade.
 - `src/styles/motion.css`: all animation, applied only when the visitor allows motion.
 - `public/_headers`: security headers. `npm run preview` serves them too, so the browser
@@ -62,8 +65,10 @@ every check passes.
 ## Decisions that differ from the specification
 
 - **Supabase comes with the leaderboard**, not before The Forge, because nothing earlier needs it.
-- **The opening slash has no skip button.** It plays over content that is already visible and
-  usable, and lasts about 1.6 seconds, so there is nothing to wait for.
+- **The opening sword has no skip button.** It plays over content that is already visible and
+  usable, and lasts about 2.3 seconds, so there is nothing to wait for.
+- **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the
+  cut its sword makes is visible. This is darker than the tint the specification allows for panels.
 - **The CI/CD showcase section is not built yet.** It must describe a real deployment and link
   to a public repository, and neither exists yet.
 - **The project documentation links are left out** until the owner confirms they hold no

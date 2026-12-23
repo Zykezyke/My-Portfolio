@@ -49,4 +49,14 @@
 
 [data-blade] {
   --tint: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  /* Each section's own dark ground. Always darker than --tint, so text that is
+     readable on --tint is readable here too. */
+  --ground: color-mix(in srgb, var(--accent) 9%, var(--canvas));
+
+  /* Materials for the sword artwork */
+  --iron: color-mix(in srgb, var(--accent) 12%, #2b2c35);
+  --iron-light: color-mix(in srgb, var(--accent) 24%, #6f6e7b);
+  --steel-dark: color-mix(in srgb, var(--accent) 12%, #5b5c68);
+  --steel: color-mix(in srgb, var(--accent) 12%, #a3a3ac);
+  --steel-light: color-mix(in srgb, var(--accent) 10%, var(--text));
 }

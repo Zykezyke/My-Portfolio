@@ -1,13 +1,19 @@
+import { BladeOpener } from '../components/blades/BladeOpener'
+import { Guard } from '../components/blades/Guard'
 import { Lily } from '../components/motifs'
 import { milestones } from '../content/profile'
 
 export function Experience() {
   return (
-    <section id="experience" data-blade="koyoi" aria-labelledby="experience-title">
+    <section id="experience" data-blade="koyoi" aria-labelledby="experience-title" className="bg-ground">
+      <BladeOpener blade="koyoi" name="Koyoi" after="magatsumi" flip />
       <div className="wrap section-pad">
-        <h2 id="experience-title" className="max-w-[12ch]">
-          Experience and achievements
-        </h2>
+        <div className="flex items-center justify-between gap-8">
+          <h2 id="experience-title" className="max-w-[12ch]">
+            Experience and achievements
+          </h2>
+          <Guard blade="koyoi" className="w-72 shrink-0 max-lg:w-52 max-md:hidden" />
+        </div>
         <ol className="mt-14">
           {milestones.map((item) => (
             <li

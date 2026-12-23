@@ -14,6 +14,7 @@
   --color-accent: var(--accent);
   --color-accent-2: var(--accent-2);
   --color-tint: var(--tint);
+  --color-ground: var(--ground);
 
   --font-sans: 'Sofia Sans Variable', system-ui, sans-serif;
   --font-display: 'Sofia Sans Extra Condensed Variable', 'Arial Narrow', sans-serif;
@@ -42,8 +43,9 @@
     text-wrap: balance;
   }
   h2 {
-    font-size: clamp(3.5rem, 2.5rem + 4vw, 6rem);
-    line-height: 0.9;
+    font-size: clamp(4.25rem, 2.5rem + 7vw, 8.5rem);
+    line-height: 0.94;
+    letter-spacing: -0.01em;
   }
 }
 
@@ -53,7 +55,7 @@
 }
 
 @utility section-pad {
-  padding-block: clamp(5rem, 3rem + 8vw, 9rem);
+  padding-block: clamp(1.5rem, 1rem + 2vw, 3rem) clamp(3rem, 2rem + 4vw, 6rem);
 }
 
 @utility text-link {
@@ -97,13 +99,14 @@
   }
 }
 
-/* The name is drawn twice and split along one line; the slash follows that line. */
+/* The name is drawn twice and split along one line, and the sword lies in the cut.
+   Everything here is in em, so the cut and the sword scale with the name. */
 .cut-name {
   position: relative;
   display: grid;
   width: max-content;
   max-width: 100%;
-  font-size: clamp(5.5rem, 26vw, 15rem);
+  font-size: clamp(5.25rem, 25vw, 15rem);
   line-height: 0.93;
   letter-spacing: -0.015em;
 }
@@ -112,19 +115,37 @@
   padding: 0.06em 0.04em 0.06em 0;
 }
 .cut-top {
-  clip-path: polygon(-10% -10%, 110% -10%, 110% 35.6%, -10% 64.4%);
-  translate: 0.045em -0.011em;
+  clip-path: polygon(-10% -20%, 110% -20%, 110% 35.6%, -10% 64.4%);
+  translate: 0.02em -0.07em;
 }
 .cut-bottom {
-  clip-path: polygon(-10% 64.4%, 110% 35.6%, 110% 110%, -10% 110%);
+  clip-path: polygon(-10% 64.4%, 110% 35.6%, 110% 120%, -10% 120%);
+  translate: 0 0.1em;
 }
-.cut-slash {
+.hero-sword {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: var(--sword-width);
   overflow: visible;
   pointer-events: none;
+  /* The guard end sits up and to the right; the point leaves past the V. */
+  transform-origin: 0 50%;
+  transform: translate(var(--sword-shift), -50%);
+  --sword-width: 4.5em;
+  --sword-shift: -1.5em;
+  @media (width >= 48rem) {
+    --sword-width: 5.5em;
+    --sword-shift: -1.72em;
+  }
+}
+.hero-pond {
+  position: absolute;
+  bottom: 1rem;
+  left: 41%;
+  width: 17.5rem;
+  overflow: visible;
 }
 
 .portrait {
@@ -132,10 +153,71 @@
   clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
 }
 
+/* A section's sword, and the cut between two grounds that it lies along */
+.opener {
+  --slope: 4deg;
+  --sword-height: clamp(10rem, 7rem + 10vw, 16.25rem);
+  --gutter: calc((100% - min(100% - 2.5rem, 72rem)) / 2);
+  position: relative;
+  height: calc(var(--sword-height) + 6vw + 1rem);
+  overflow: clip;
+}
+.opener-axis {
+  position: absolute;
+  bottom: calc(var(--sword-height) / 2 + 1rem);
+  left: var(--gutter);
+  width: 100%;
+  height: 0;
+  transform-origin: 0 0;
+  rotate: calc(var(--slope) * -1);
+}
+.opener[data-flip='true'] .opener-axis {
+  left: calc(100% - var(--gutter));
+  transform: scaleX(-1);
+  rotate: var(--slope);
+}
+.opener-above {
+  position: absolute;
+  bottom: 0;
+  left: -100vw;
+  width: 300vw;
+  height: 60rem;
+  background: var(--ground);
+}
+.opener-sword {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: var(--sword-height);
+  width: auto;
+  max-width: none;
+  aspect-ratio: 1710 / 260;
+  translate: -3% -50%;
+  overflow: visible;
+}
+.opener-caption {
+  position: absolute;
+  bottom: calc(var(--sword-height) * 0.14);
+  left: var(--gutter);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+.opener[data-flip='true'] .opener-caption {
+  left: auto;
+  right: var(--gutter);
+}
+.guard {
+  overflow: visible;
+}
+.guard-edge {
+  filter: brightness(0.5);
+}
+
 /* Feather edge between projects */
 .feather {
   display: block;
   width: 100%;
-  height: 2.5rem;
+  height: 3.5rem;
   color: var(--accent-2);
 }

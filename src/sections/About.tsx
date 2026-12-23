@@ -1,4 +1,5 @@
-import { Storm } from '../components/motifs'
+import { BladeOpener } from '../components/blades/BladeOpener'
+import { Guard } from '../components/blades/Guard'
 import { profile } from '../content/profile'
 
 const facts = [
@@ -9,7 +10,8 @@ const facts = [
 
 export function About() {
   return (
-    <section id="about" data-blade="kuregumo" aria-labelledby="about-title" className="bg-surface">
+    <section id="about" data-blade="kuregumo" aria-labelledby="about-title" className="bg-ground">
+      <BladeOpener blade="kuregumo" name="Kuregumo" after="enten" />
       <div className="wrap section-pad grid gap-12 md:grid-cols-[1.4fr_1fr] md:gap-20">
         <div>
           <h2 id="about-title">About</h2>
@@ -29,7 +31,7 @@ export function About() {
           </div>
         </div>
         <div className="flex flex-col justify-between gap-12">
-          <Storm className="w-full max-w-sm max-md:hidden" />
+          <Guard blade="kuregumo" className="w-full max-w-88 max-md:mx-auto max-md:max-w-64" />
           <dl className="space-y-5">
             {facts.map(([term, detail]) => (
               <div key={term}>

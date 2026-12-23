@@ -1,8 +1,10 @@
+import { BladeOpener } from '../components/blades/BladeOpener'
 import { disclaimer, profile } from '../content/profile'
 
 export function Contact() {
   return (
-    <section id="contact" data-blade="enten" aria-labelledby="contact-title" className="bg-surface">
+    <section id="contact" data-blade="enten" aria-labelledby="contact-title" className="bg-ground">
+      <BladeOpener blade="enten" name="Enten" after="koyoi" sheathed />
       <div className="wrap section-pad">
         <h2 id="contact-title">Contact</h2>
         <p className="mt-8 max-w-[44ch] text-xl">

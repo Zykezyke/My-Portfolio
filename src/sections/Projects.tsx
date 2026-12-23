@@ -3,6 +3,8 @@ import feedback from '../assets/formfix/feedback.webp'
 import journal from '../assets/formfix/journal.webp'
 import planner from '../assets/formfix/planner.webp'
 import timer from '../assets/formfix/timer.webp'
+import { BladeOpener } from '../components/blades/BladeOpener'
+import { Guard } from '../components/blades/Guard'
 import { Feather } from '../components/motifs'
 import { formfix, otherProjects } from '../content/profile'
 
@@ -16,9 +18,13 @@ const screens = [
 
 export function Projects() {
   return (
-    <section id="projects" data-blade="tobimune" aria-labelledby="projects-title">
+    <section id="projects" data-blade="tobimune" aria-labelledby="projects-title" className="bg-ground">
+      <BladeOpener blade="tobimune" name="Tobimune" after="kuregumo" flip />
       <div className="wrap section-pad">
-        <h2 id="projects-title">Projects</h2>
+        <div className="flex items-center justify-between gap-8">
+          <h2 id="projects-title">Projects</h2>
+          <Guard blade="tobimune" className="w-72 shrink-0 max-lg:w-52 max-md:hidden" />
+        </div>
 
         <article aria-labelledby="formfix-title" className="mt-12">
           <div className="grid gap-x-16 gap-y-8 md:grid-cols-[1fr_1.2fr]">
@@ -53,10 +59,10 @@ export function Projects() {
           <ul
             aria-label="FormFix screenshots"
             tabIndex={0}
-            className="mt-14 flex snap-x gap-6 overflow-x-auto pb-4 max-lg:-mx-5 max-lg:px-5 lg:grid lg:grid-cols-5"
+            className="mt-14 flex snap-x lg:pb-14 gap-6 overflow-x-auto max-lg:pb-4 max-lg:-mx-5 max-lg:px-5 lg:grid lg:grid-cols-5"
           >
             {screens.map(({ src, alt, caption }) => (
-              <li key={caption} className="w-52 shrink-0 snap-center lg:w-auto">
+              <li key={caption} className="w-52 shrink-0 snap-center lg:w-auto lg:even:translate-y-10">
                 <figure>
                   <img src={src} alt={alt} width={480} height={932} loading="lazy" className="w-full rounded-2xl border border-divider" />
                   <figcaption className="mt-3 text-base text-muted">{caption}</figcaption>

@@ -49,6 +49,19 @@ test('navigation moves to a section, marks it active and changes the palette', a
   }
 })
 
+test('every hilt is on screen when its section opens', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const width = page.viewportSize()!.width
+  const guards = page.locator('.opener .guard-edge')
+  await expect(guards).toHaveCount(5)
+  for (const guard of await guards.all()) {
+    const box = (await guard.boundingBox())!
+    expect(box.x).toBeGreaterThanOrEqual(0)
+    expect(box.x + box.width).toBeLessThanOrEqual(width)
+  }
+})
+
 test('reduced motion shows finished artwork without animating', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')

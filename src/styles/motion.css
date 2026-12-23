@@ -8,14 +8,62 @@
       --accent-2 400ms ease;
   }
 
-  .cut-top {
-    animation: cut-shift 500ms cubic-bezier(0.2, 0.8, 0.2, 1) 420ms backwards;
+  /* The sword drives through the name, which parts around it */
+  .cut-top,
+  .cut-bottom {
+    animation: cut-part 600ms cubic-bezier(0.2, 0.8, 0.2, 1) 480ms backwards;
   }
-  .cut-slash {
-    animation: slash-draw 520ms cubic-bezier(0.6, 0, 0.2, 1) 120ms backwards;
+  .hero-sword .sword-slide {
+    animation: sword-thrust 700ms cubic-bezier(0.3, 0.9, 0.3, 1) 100ms backwards;
   }
-  .fin {
-    animation: fin-drift 1100ms ease-out 500ms backwards;
+  .hero-sword .glint {
+    animation: glint-pass 900ms ease-in-out 800ms both;
+  }
+  .hero-fish {
+    animation: swim-in 1800ms cubic-bezier(0.2, 0.7, 0.2, 1) 500ms backwards;
+  }
+
+  .opener[data-seen] .sword-slide {
+    translate: -1500px 0;
+  }
+  .opener[data-seen='true'] .sword-slide {
+    translate: 0 0;
+    transition: translate 900ms cubic-bezier(0.2, 0.85, 0.25, 1);
+  }
+  .opener[data-seen='true'] .glint {
+    animation: glint-pass 1100ms ease-in-out 850ms both;
+  }
+  .opener[data-seen] .sword-sheathing {
+    translate: -300px 0;
+  }
+  .opener[data-seen='true'] .sword-sheathing {
+    translate: 0 0;
+    transition: translate 700ms cubic-bezier(0.5, 0, 0.2, 1) 900ms;
+  }
+  .guard[data-seen] .guard-turn {
+    rotate: -120deg;
+    scale: 0.8;
+  }
+  .guard[data-seen='true'] .guard-turn {
+    rotate: 0deg;
+    scale: 1;
+    transition:
+      rotate 1200ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      scale 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  [data-seen] .fall {
+    translate: -60px -90px;
+    rotate: -8deg;
+    opacity: 0;
+  }
+  [data-seen='true'] .fall {
+    translate: 0 0;
+    rotate: 0deg;
+    opacity: 1;
+    transition:
+      translate 1500ms ease-out var(--delay, 0ms),
+      rotate 1500ms ease-out var(--delay, 0ms),
+      opacity 400ms ease-out var(--delay, 0ms);
   }
 
   [data-seen] .draw {
@@ -60,22 +108,32 @@
   }
 }
 
-@keyframes cut-shift {
+/* Out of sight at rest, so the glint only shows while it passes */
+.glint {
+  translate: 1400px 0;
+}
+
+@keyframes cut-part {
   from {
     translate: 0 0;
   }
 }
-@keyframes slash-draw {
+@keyframes sword-thrust {
   from {
-    clip-path: inset(-100% 130% -100% -30%);
-  }
-  to {
-    clip-path: inset(-100% -130% -100% -30%);
+    translate: 1700px 0;
   }
 }
-@keyframes fin-drift {
+@keyframes glint-pass {
   from {
+    translate: -100px 0;
+  }
+  to {
+    translate: 1400px 0;
+  }
+}
+@keyframes swim-in {
+  from {
+    translate: 40% 12%;
     opacity: 0;
-    translate: 5% -2%;
   }
 }

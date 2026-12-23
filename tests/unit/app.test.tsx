@@ -18,6 +18,16 @@ it('announces the name once, despite drawing it twice', () => {
   expect(screen.getByRole('heading', { level: 1, name: 'Zyke R. Victoria' })).toBeInTheDocument()
 })
 
+it('draws a sword for every section and names each hilt as an interpretation', () => {
+  const { container } = render(<App />)
+  const captions = [...container.querySelectorAll('figure.opener figcaption')].map((c) => c.textContent)
+  expect(captions).toEqual(
+    ['Kuregumo', 'Tobimune', 'Magatsumi', 'Koyoi', 'Enten'].map((name) => `Hilt inspired by ${name}`),
+  )
+  expect(container.querySelector('#intro .hero-sword')).toBeInTheDocument()
+  for (const art of container.querySelectorAll('svg')) expect(art).toHaveAttribute('aria-hidden', 'true')
+})
+
 it('publishes no phone number and no unconfirmed Drive links', () => {
   const { container } = render(<App />)
   expect(container.textContent).not.toMatch(/\+63|\b09\d{9}\b/)
