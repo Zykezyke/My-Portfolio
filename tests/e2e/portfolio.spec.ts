@@ -104,6 +104,21 @@ test('each opening covers its section, then clears completely', async ({ page })
   await expect(page.locator('[data-tipsy]')).toHaveCSS('opacity', '1')
 })
 
+for (const mode of ['full', 'none'] as const)
+  test(`artwork scrolls together with the page (${mode})`, async ({ page }) => {
+    await choose(page, mode)
+    await page.goto('/')
+    await expect.poll(async () => (await picture(page)).painted).toBeGreaterThan(300)
+    // Measured before any script can redraw, which is when the artwork used to be left behind
+    const moved = await page.evaluate(() => {
+      const top = () => document.querySelector('canvas.powers')!.getBoundingClientRect().top
+      const before = top()
+      window.scrollBy({ top: 60, behavior: 'instant' })
+      return before - top()
+    })
+    expect(moved).toBeCloseTo(60, 0)
+  })
+
 test('steps down by itself when the system cannot keep up', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'hardwareConcurrency', { value: 16 })

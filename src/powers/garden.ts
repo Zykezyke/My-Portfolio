@@ -1,4 +1,4 @@
-import { at, brushed, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, brushed, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Magatsumi: black liquid spreads, a field of flowers drinks from it, and pure
    black insects move through it. It opens with Centipede slashing the section apart. */
@@ -24,8 +24,8 @@ export const lilySprite = () =>
     petalRing(ctx, 3, 70, 21, '#f3f0ea', 'rgba(150,160,120,.7)')
     for (let i = 0; i < 6; i++)
       at(ctx, 0, 0, (i / 6) * TAU + 0.5, 1, () => {
-        paint(ctx, new Path2D('M0 0 Q4 -16 1 -30'), undefined, '#b7bd7d', 1.6)
-        paint(ctx, new Path2D('M-4 -31 h9 v4 h-9z'), '#c4762b')
+        paint(ctx, shape('M0 0 Q4 -16 1 -30'), undefined, '#b7bd7d', 1.6)
+        paint(ctx, shape('M-4 -31 h9 v4 h-9z'), '#c4762b')
       })
   })
 
@@ -33,13 +33,13 @@ const drawButterfly = (ctx: Ctx, flap: number) => {
   for (const s of [-1, 1]) {
     ctx.save()
     ctx.scale(s * flap, 1)
-    const upper = new Path2D('M4 -8 C20 -70 74 -116 128 -112 C140 -84 126 -40 96 -18 C70 -4 28 0 4 2z')
-    const lower = new Path2D('M4 2 C36 2 80 10 94 34 C100 58 84 78 70 78 L66 104 L54 80 C32 74 12 40 4 12z')
+    const upper = shape('M4 -8 C20 -70 74 -116 128 -112 C140 -84 126 -40 96 -18 C70 -4 28 0 4 2z')
+    const lower = shape('M4 2 C36 2 80 10 94 34 C100 58 84 78 70 78 L66 104 L54 80 C32 74 12 40 4 12z')
     paint(ctx, lower, INK, RIM, 2)
     paint(ctx, upper, INK, RIM, 2)
     ctx.strokeStyle = 'rgba(169,139,224,.75)'
     ctx.lineWidth = 1.5
-    ctx.stroke(new Path2D('M8 -6 C36 -44 76 -84 118 -102 M8 -4 C44 -28 84 -48 122 -64 M8 -2 C44 -12 74 -22 104 -30 M8 6 C36 16 62 30 84 40 M8 8 C26 30 44 54 58 72'))
+    ctx.stroke(shape('M8 -6 C36 -44 76 -84 118 -102 M8 -4 C44 -28 84 -48 122 -64 M8 -2 C44 -12 74 -22 104 -30 M8 6 C36 16 62 30 84 40 M8 8 C26 30 44 54 58 72'))
     ctx.fillStyle = '#a98be0'
     for (const [x, y, r] of [
       [104, -84, 7],
@@ -53,8 +53,8 @@ const drawButterfly = (ctx: Ctx, flap: number) => {
     }
     ctx.restore()
   }
-  paint(ctx, new Path2D('M0 -30 C7 -22 6 30 0 52 C-6 30 -7 -22 0 -30z'), INK, RIM, 1.6)
-  paint(ctx, new Path2D('M-1 -28 C-8 -52 -22 -62 -32 -60 M1 -28 C8 -52 22 -62 32 -60'), undefined, RIM, 1.8)
+  paint(ctx, shape('M0 -30 C7 -22 6 30 0 52 C-6 30 -7 -22 0 -30z'), INK, RIM, 1.6)
+  paint(ctx, shape('M-1 -28 C-8 -52 -22 -62 -32 -60 M1 -28 C8 -52 22 -62 32 -60'), undefined, RIM, 1.8)
 }
 
 const dragonfly = (ctx: Ctx, t: number) => {
@@ -65,7 +65,7 @@ const dragonfly = (ctx: Ctx, t: number) => {
       [1.6, 66],
     ] as const)
       at(ctx, 14, 0, s * a * beat, 1, () => paint(ctx, new Path2D(`M0 -3 C${l * 0.4} -12 ${l * 0.9} -9 ${l} 0 C${l * 0.8} 7 ${l * 0.3} 5 0 3z`), 'rgba(8,8,11,.72)', RIM, 1.2))
-  paint(ctx, new Path2D('M36 0 C36 -9 24 -9 20 -5 C10 -8 2 -6 -2 -3 L-86 -2 L-88 2 L-2 3 C2 6 10 8 20 5 C24 9 36 9 36 0z'), INK, RIM, 1.4)
+  paint(ctx, shape('M36 0 C36 -9 24 -9 20 -5 C10 -8 2 -6 -2 -3 L-86 -2 L-88 2 L-2 3 C2 6 10 8 20 5 C24 9 36 9 36 0z'), INK, RIM, 1.4)
 }
 
 const spider = (ctx: Ctx, t: number) => {
@@ -81,7 +81,7 @@ const spider = (ctx: Ctx, t: number) => {
       paint(ctx, leg, undefined, RIM, 5)
       paint(ctx, leg, undefined, INK, 3)
     }
-  paint(ctx, new Path2D('M0 -2 C22 0 26 26 0 40 C-26 26 -22 0 0 -2z M0 -18 C12 -18 14 0 0 2 C-14 0 -12 -18 0 -18z'), INK, RIM, 1.5)
+  paint(ctx, shape('M0 -2 C22 0 26 26 0 40 C-26 26 -22 0 0 -2z M0 -18 C12 -18 14 0 0 2 C-14 0 -12 -18 0 -18z'), INK, RIM, 1.5)
   ctx.fillStyle = '#c9a8ff'
   for (const [x, y, r] of [
     [-5, -11, 2.4],
@@ -164,9 +164,9 @@ const centipede = (ctx: Ctx, frame: Box, t: number, scale: number) => {
         paint(ctx, leg, undefined, RIM, 3.6)
         paint(ctx, leg, undefined, INK, 2)
       }
-      paint(ctx, new Path2D('M-8 -8 C-2 -12 6 -12 9 -7 C12 -2 12 2 9 7 C6 12 -2 12 -8 8z'), INK, RIM, 1.3)
+      paint(ctx, shape('M-8 -8 C-2 -12 6 -12 9 -7 C12 -2 12 2 9 7 C6 12 -2 12 -8 8z'), INK, RIM, 1.3)
       if (i === 0) {
-        paint(ctx, new Path2D('M10 -4 C26 -10 34 -24 32 -34 M10 4 C26 10 34 24 32 34'), undefined, RIM, 1.8)
+        paint(ctx, shape('M10 -4 C26 -10 34 -24 32 -34 M10 4 C26 10 34 24 32 34'), undefined, RIM, 1.8)
         ctx.fillStyle = '#e8cf62'
         ctx.fillRect(4, -6, 3, 3)
         ctx.fillRect(4, 3, 3, 3)
@@ -244,15 +244,15 @@ const centipedeSlash = (cover: Cover) => {
     const punch = since > 0 ? 1 + 0.22 * Math.max(0, 1 - since / 0.25) : 1
     at(ctx, x, y, Math.atan2(ny - y, nx - x), lerp(0.18, 1.75, k ** 1.5) * small * (2.4 - 1.4 * land) * punch, () => {
       ctx.scale(1 - 0.75 * crush, 1 - crush)
-      paint(ctx, new Path2D('M-74 0 C-70 -52 40 -62 82 0 C40 62 -70 52 -74 0z'), INK, '#cbb6f7', 3)
-      paint(ctx, new Path2D('M-52 -12 Q0 -40 58 -8 M-50 2 Q0 -16 64 2 M-44 16 Q4 6 52 14'), undefined, 'rgba(203,182,247,.35)', 2)
+      paint(ctx, shape('M-74 0 C-70 -52 40 -62 82 0 C40 62 -70 52 -74 0z'), INK, '#cbb6f7', 3)
+      paint(ctx, shape('M-52 -12 Q0 -40 58 -8 M-50 2 Q0 -16 64 2 M-44 16 Q4 6 52 14'), undefined, 'rgba(203,182,247,.35)', 2)
       for (const s of [-1, 1]) paint(ctx, new Path2D(`M-10 ${s * 66} Q26 ${s * 84} 34 ${s * 150} Q-4 ${s * 112} -10 ${s * 66}z`), INK, '#cbb6f7', 2.4)
     })
   }
   if (since > 0 && since < 1.1) {
     // Ink and broken pieces are thrown clear of the cut
     const rand = seeded(97)
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 24 + 36 * cover.density; i++) {
       const [x, y] = slashPath(cover, 0.1 + rand() * 0.85)
       const a = (i % 2 ? 2.4 : -0.75) + (rand() - 0.5) * 1.7
       const reach = (60 + rand() ** 2 * 760) * small * ease(since / 0.9)
@@ -261,7 +261,7 @@ const centipedeSlash = (cover: Cover) => {
       at(ctx, x + Math.cos(a) * reach, y + Math.sin(a) * reach + since ** 2 * 260, a + (piece ? since * (rand() * 10 - 5) : 0), (0.6 + rand() * 1.5) * small * shrink, () =>
         piece
           ? paint(ctx, new Path2D(i % 2 ? 'M-34 -8 L4 -20 L20 2 L-12 16z' : 'M-14 -26 L16 -6 L6 24 L-22 6z'), '#5d3ca3', '#efe8ff', 2)
-          : paint(ctx, new Path2D('M12 0 C10 -7 0 -7 -8 -4 L-26 0 L-8 4 C0 7 10 7 12 0z'), INK, 'rgba(203,182,247,.5)', 1),
+          : paint(ctx, shape('M12 0 C10 -7 0 -7 -8 -4 L-26 0 L-8 4 C0 7 10 7 12 0z'), INK, 'rgba(203,182,247,.5)', 1),
       )
     }
   }
@@ -294,7 +294,43 @@ export const createGarden = (): Power => {
   })
   const blooms = [iris, lily, iris, gold, iris, lily]
 
-  const scene = ({ ctx, t, box, floor, grown, density, pointer, anchor }: Frame) => {
+  // The big butterfly: where it is, how fast it goes, and how settled it is on the pointer
+  const wings = { x: 0, y: 0, vx: 0, vy: 0, size: 0, rest: 0, beat: 0, lost: true }
+  const last = { x: 0, y: 0 }
+
+  const visit = ({ ctx, t, dt, box, grown, still, pointer }: Frame, heart: Box) => {
+    const home = [heart.x + heart.w / 2 - box.x, heart.y + heart.h / 2 - box.y] as const
+    const [px, py] = [pointer.x - box.x, pointer.y - box.y]
+    const called = !still && px > 0 && px < box.w && py > 0 && py < box.h
+    if (wings.lost || still) Object.assign(wings, { x: home[0], y: home[1], vx: 0, vy: 0, size: heart.w / 262, rest: 0, lost: false })
+    const haste = dt > 0 ? Math.hypot(px - last.x, py - last.y) / dt : 0
+    Object.assign(last, { x: px, y: py })
+    const [gx, gy] = called ? [px, py - 4] : home
+    const away = Math.hypot(gx - wings.x, gy - wings.y)
+    // It lands on a pointer that holds still, and is startled off by one that rushes away
+    const settled = called && away < 26 && haste < 500
+    wings.rest = clamp(wings.rest + dt * (settled ? 2.5 : -4))
+    if (called && wings.rest > 0.9) Object.assign(wings, { x: gx, y: gy, vx: 0, vy: 0 })
+    else {
+      const flit = clamp(away / 160) * 620
+      wings.vx += ((gx - wings.x) * 7 + Math.sin(t * 5.3) * flit + Math.sin(t * 2.1) * flit * 0.8) * dt
+      wings.vy += ((gy - wings.y) * 7 + Math.cos(t * 6.7) * flit) * dt
+      const drag = Math.exp(-3.4 * dt)
+      wings.vx = clamp(wings.vx * drag, -620, 620)
+      wings.vy = clamp(wings.vy * drag, -620, 620)
+      wings.x += wings.vx * dt
+      wings.y += wings.vy * dt
+    }
+    const flying = clamp(Math.hypot(wings.vx, wings.vy) / 160)
+    wings.size += ((called ? 0.3 : heart.w / 262) - wings.size) * Math.min(1, dt * 3)
+    wings.beat += dt * lerp(1.5, 13, flying)
+    const flap = still ? 1 : 0.24 + 0.76 * Math.abs(Math.cos(wings.beat))
+    const hover = still || wings.rest > 0.5 ? 0 : Math.sin(t * 3) * 6
+    at(ctx, box.x + wings.x, box.y + wings.y + hover, clamp(wings.vx / 700, -0.6, 0.6) + Math.sin(t * 0.5) * 0.08, wings.size * ease(grown * 1.3), () => drawButterfly(ctx, flap))
+  }
+
+  const scene = (frame: Frame) => {
+    const { ctx, t, box, floor, grown, density, view, pointer, anchor } = frame
     const scale = clamp(box.w / 1200, 0.6, 1)
 
     webCorner(ctx, box.w, box.y + 10, 330 * scale, grown, t)
@@ -308,7 +344,11 @@ export const createGarden = (): Power => {
 
     // Flowers, back row first
     const rand = seeded(88)
-    const count = Math.round(box.w / 15)
+    // None of the bed is worth working out while it is below the window
+    const bedded = Math.min(floor(0), floor(box.w)) - 330 * scale < view.bottom
+    const count = bedded ? Math.round(box.w / 15) : 0
+    const stems = new Path2D()
+    const heads: [HTMLCanvasElement, number, number, number, number][] = []
     for (let i = 0; i < count; i++) {
       const row = i / count
       const x = rand() * box.w
@@ -318,12 +358,14 @@ export const createGarden = (): Power => {
       const height = tall * ease(grown * 1.8 - rand() * 0.8)
       const push = clamp(1 - Math.abs(pointer.x - x) / 130) * clamp(1 - Math.abs(pointer.y - (base - height)) / 170)
       const sway = Math.sin(t * 1.1 + x * 0.012) * 11 + Math.sign(x - pointer.x) * push * 34
-      const stem = new Path2D(`M${x} ${base + 6} Q${x} ${base - height * 0.6} ${x + sway} ${base - height}`)
-      paint(ctx, stem, undefined, '#1d2a20', 4)
-      paint(ctx, stem, undefined, '#3f5a42', 2)
+      stems.moveTo(x, base + 6)
+      stems.quadraticCurveTo(x, base - height * 0.6, x + sway, base - height)
       const size = (46 + rand() * 40) * scale * ease(grown * 2.2 - 0.6 - rand() * 0.5)
-      stamp(ctx, blooms[i % blooms.length]!, x + sway, base - height, size * (0.8 + row * 0.35), rand() * 6 + Math.sin(t + i) * 0.1, 1, 0.8)
+      heads.push([blooms[i % blooms.length]!, x + sway, base - height, size * (0.8 + row * 0.35), rand() * 6 + Math.sin(t + i) * 0.1])
     }
+    paint(ctx, stems, undefined, '#1d2a20', 4)
+    paint(ctx, stems, undefined, '#3f5a42', 2)
+    for (const [bloom, x, y, size, turn] of heads) stamp(ctx, bloom, x, y, size, turn, 1, 0.8)
 
     // The black liquid they grow from
     const pool = new Path2D()
@@ -334,12 +376,12 @@ export const createGarden = (): Power => {
     paint(ctx, pool, INK, 'rgba(205,190,235,.4)', 1.4)
 
     // Life drawn out as drifting petals
-    for (let i = 0; i < 34 * density; i++) {
+    for (let i = 0; i < 26 * density; i++) {
       const life = mod(rand() + t * (0.05 + rand() * 0.05), 1)
       const x = rand() * box.w + Math.sin(t * 0.8 + i) * 30
       ctx.globalAlpha = Math.sin(life * Math.PI) * grown
       at(ctx, x, floor(x) - life * box.h * 0.85, t * 0.8 + i, 0.5 + rand() * 0.5, () =>
-        paint(ctx, new Path2D('M0 10 C-9 2 -8 -8 0 -13 C8 -8 9 2 0 10z'), ['#8d68d6', '#f3f0ea', '#5b3a9e', '#f0cf5a'][i % 4]!),
+        paint(ctx, shape('M0 10 C-9 2 -8 -8 0 -13 C8 -8 9 2 0 10z'), ['#8d68d6', '#f3f0ea', '#5b3a9e', '#f0cf5a'][i % 4]!),
       )
     }
     ctx.globalAlpha = 1
@@ -351,18 +393,15 @@ export const createGarden = (): Power => {
     }
 
     const heart = anchor('butterfly')
-    if (heart && heart.w > 0) {
-      const flap = 0.28 + 0.72 * Math.abs(Math.cos(t * 1.5))
-      at(ctx, heart.x + heart.w / 2 + Math.sin(t * 0.6) * 8, heart.y + heart.h / 2 + Math.sin(t * 1.5 * 2) * 6, Math.sin(t * 0.5) * 0.1, (heart.w / 262) * ease(grown * 1.3), () => drawButterfly(ctx, flap))
-    }
-    for (let i = 0; i < 5 * density; i++) {
+    if (heart && heart.w > 0) visit(frame, heart)
+    for (let i = 0; i < 3 * density; i++) {
       const x = box.w * (0.5 + 0.48 * Math.sin(t * (0.13 + i * 0.02) + i * 2.3))
       const y = box.y + box.h * (0.5 + 0.4 * Math.sin(t * (0.21 + i * 0.03) + i * 1.3))
       at(ctx, x, y, Math.sin(t * 0.8 + i) * 0.6, 0.17 + (i % 3) * 0.05, () => drawButterfly(ctx, 0.2 + 0.8 * Math.abs(Math.cos(t * 6 + i))))
     }
 
     // Dragonflies hover, then dart
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 2 * density; i++) {
       const hop = t / 2.6 + i * 0.37
       const spot = (n: number) => {
         const r = seeded(n * 7 + i * 101)
@@ -375,12 +414,12 @@ export const createGarden = (): Power => {
     }
 
     // Bees, busy over the flowers
-    for (let i = 0; i < 7 * density; i++) {
+    for (let i = 0; i < 5 * density; i++) {
       const x = box.w * (0.08 + i * 0.14) + Math.sin(t * 2.2 + i * 4) * 40 + Math.sin(t * 7 + i) * 7
       const y = floor(x) - (90 + (i % 3) * 34) * scale + Math.cos(t * 2.9 + i * 2) * 20
       at(ctx, x, y, Math.cos(t * 2.2 + i * 4) > 0 ? 0 : Math.PI, 0.9, () => {
-        paint(ctx, new Path2D('M0 -5 C-6 -18 -14 -16 -8 -4z M4 -5 C2 -18 -6 -20 -2 -5z'), 'rgba(235,231,223,.55)')
-        paint(ctx, new Path2D('M10 0 C8 -7 -8 -8 -13 0 C-8 8 8 7 10 0z'), INK, '#e8cf62', 1.3)
+        paint(ctx, shape('M0 -5 C-6 -18 -14 -16 -8 -4z M4 -5 C2 -18 -6 -20 -2 -5z'), 'rgba(235,231,223,.55)')
+        paint(ctx, shape('M10 0 C8 -7 -8 -8 -13 0 C-8 8 8 7 10 0z'), INK, '#e8cf62', 1.3)
       })
     }
   }

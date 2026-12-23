@@ -3,7 +3,7 @@ import { createBanquet } from './banquet'
 import { createBirds } from './birds'
 import { createBloom } from './bloom'
 import { createGarden } from './garden'
-import type { Box, Power } from './kit'
+import { AWAY, type Box, type Power } from './kit'
 import { createPond } from './koi'
 import type { Motion } from './motion'
 import { createStorm } from './storm'
@@ -21,6 +21,12 @@ const makers: Record<Blade, () => Power> = {
 const STILL = 3.55
 /** Milliseconds between refreshes, beyond which a mode is too heavy for the system. */
 const SLOW: Record<Motion, number> = { full: 24, reduced: 45, none: Infinity }
+/** Milliseconds between drawings. Screens that refresh faster than this skip some. */
+const PACE: Record<Motion, number> = { full: 1000 / 60, reduced: 1000 / 30, none: Infinity }
+/** How many small things to draw. */
+const DENSITY: Record<Motion, number> = { full: 1, reduced: 0.4, none: 0 }
+/** Most pixels to draw on each canvas, so large and sharp screens cost no more than others. */
+const PIXELS: Record<Motion, number> = { full: 2.6e6, reduced: 1.3e6, none: 6e6 }
 const GROW_SECONDS = 2.2
 /** An age by which every opening is over and everything has grown. */
 const SETTLED = 60
@@ -34,15 +40,17 @@ const toBox = (el: Element): Box => {
 }
 
 /**
- * Runs all powers on two viewport-sized canvases: `canvas` behind the content, and
- * `front` over it for the openings that cover a section and then reveal it. Only
- * sections on screen are drawn, and nothing runs while the tab is hidden or motion is off.
+ * Runs all powers on two canvases: `canvas` behind the content, and `front` over it for the
+ * openings that cover a section and then reveal it. Both lie on the page itself, a little
+ * taller than the window, and move along with each drawing. The browser scrolls them with the
+ * page, so the artwork never slips against the content. Only sections on screen are drawn,
+ * and nothing runs while the tab is hidden or motion is off.
  */
 export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void) => {
   const context = canvas.getContext('2d')
-  const over = front.getContext('2d')
+  const cover = front.getContext('2d')
   delete front.dataset.waiting
-  if (!context || !over) return { setMotion: () => {}, stop: () => {} }
+  if (!context || !cover) return { setMotion: () => {}, stop: () => {} }
 
   let moving = motion !== 'none'
   let w = 0
@@ -51,19 +59,28 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   let last = 0
   let frame = 0
   let covered = true
-  const pointer = { x: -1e4, y: -1e4 }
+  /** How far the canvases reach past the window, above and below. */
+  let over = 0
+  let drawnAt = 0
+  const pointer = { ...AWAY }
   const stage = sections.flatMap(({ id, blade }) => {
     const el = document.getElementById(id)
-    return el ? [{ el, edge: el.querySelector<HTMLElement>('.cut-edge'), blade, power: null as Power | null, age: 0 }] : []
+    return el ? [{ el, edge: el.querySelector<HTMLElement>('.cut-edge'), blade, power: null as Power | null, age: 0, stage: { from: 0, tall: 0, top: 0, bottom: 0 } }] : []
   })
 
   const draw = (dt: number) => {
     const ratio = canvas.width / w
-    context.setTransform(ratio, 0, 0, ratio, 0, 0)
-    context.clearRect(0, 0, w, h)
-    over.setTransform(ratio, 0, 0, ratio, 0, 0)
-    if (covered) over.clearRect(0, 0, w, h)
+    drawnAt = window.scrollY
+    canvas.style.transform = front.style.transform = `translateY(${drawnAt - over}px)`
+    context.setTransform(ratio, 0, 0, ratio, 0, over * ratio)
+    context.clearRect(0, -over, w, h + over * 2)
+    const thin = front.width / w
+    cover.setTransform(thin, 0, 0, thin, 0, over * thin)
+    if (covered) cover.clearRect(0, -over, w, h + over * 2)
     covered = false
+    const view = { top: -over, bottom: h + over }
+    const pointerIn = (ctx: CanvasRenderingContext2D) =>
+      pointer.x === AWAY.x ? AWAY : ctx.getTransform().inverse().transformPoint({ x: pointer.x * ratio, y: (pointer.y + over) * ratio })
     const time = moving ? t : Math.max(t, STILL)
     // Where a section begins at x: along its slanted cut, or its flat top if it has none
     const borderOf = (item: (typeof stage)[number]) => {
@@ -74,13 +91,21 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     }
     for (const [i, item] of stage.entries()) {
       const box = toBox(item.el)
-      if (box.y > h || box.y + box.h + w * 0.08 < 0) {
+      if (box.y - w * 0.04 > h + over || box.y + box.h + w * 0.04 < -over) {
         // Out of sight: the next visit gets the opening again
         item.age = 0
         item.power?.rest?.()
         continue
       }
-      // The opening waits until enough of the section is on screen to see it
+      if (item.age === 0) {
+        // Until it plays, the opening is laid out for where the visitor is heading
+        const slope = w * 0.04
+        const tall = h + slope
+        const from = Math.max(-slope, Math.min(-box.y, box.h + slope - tall))
+        const seen = [Math.max(0, -box.y - from), Math.min(tall, h - box.y - from)] as const
+        item.stage = { from, tall, top: seen[0] / 2, bottom: (Math.max(seen[1], tall * 0.5) + tall) / 2 }
+      }
+      // It waits until enough of the section is on screen to see it
       if (box.y < h * 0.55 || box.y + box.h <= h) item.age += dt
       if (!moving) item.age = SETTLED
       const age = item.age
@@ -110,7 +135,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
         floor,
         age,
         still: !moving,
-        density: motion === 'reduced' ? 0.45 : 1,
+        density: DENSITY[motion],
+        view,
+        pointerIn,
         grown: Math.min(1, age / GROW_SECONDS),
         pointer,
         anchor: (name) => {
@@ -120,16 +147,23 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       }))
       if (age < lasts) {
         covered = true
-        const from = Math.max(0, box.y)
-        const to = Math.min(h, box.y + box.h)
-        inSection(over, () => opening({ ctx: over, t: time, age, w, h, top: from, bottom: to, cx: w / 2, cy: (from + to) / 2 }))
+        const { from, tall, top, bottom } = item.stage
+        inSection(cover, () => {
+          cover.translate(0, box.y + from)
+          opening({ ctx: cover, t: time, age, w, h: tall, top, bottom, cx: w / 2, cy: (top + bottom) / 2, from, density: DENSITY[motion] })
+        })
       } else rest?.()
     }
+    // An empty layer the size of the window still costs the browser work
+    front.style.display = covered ? '' : 'none'
   }
 
   // Time between screen refreshes, to notice a system that can't keep up
   let previous = 0
   let gaps: number[] = []
+  /** Draw on every nth refresh. */
+  let every = 1
+  let beat = 0
   const watch = (now: number) => {
     const gap = now - previous
     previous = now
@@ -139,14 +173,15 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     if (gaps.length < 90) return
     const usual = gaps.sort((a, b) => a - b)[45]!
     gaps = []
+    every = Math.max(1, Math.round(PACE[motion] / usual))
     if (usual > SLOW[motion]) onStruggle()
   }
 
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick)
     watch(now)
-    // Reduced motion draws at half the usual rate
-    if (motion === 'reduced' && now - last < 30) return
+    // Between drawings the page scrolls the canvases by itself, unless it is running off their edge
+    if (++beat % every && Math.abs(window.scrollY - drawnAt) < over * 0.4) return
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     t += dt
@@ -161,6 +196,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     if (moving && !document.hidden) {
       last = previous = performance.now()
       gaps = []
+      every = motion === 'reduced' ? 2 : 1
       frame = requestAnimationFrame(tick)
     } else drawOnce()
   }
@@ -168,22 +204,33 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     const width = document.documentElement.clientWidth
     w = width
     h = window.innerHeight
-    const ratio = Math.min(window.devicePixelRatio || 1, motion === 'reduced' ? 1 : 1.5)
+    over = Math.round(moving ? Math.max(100, h * 0.12) : h * 0.75)
+    const tall = h + over * 2
+    const ratio = Math.min(window.devicePixelRatio || 1, motion === 'reduced' ? 1 : 1.5, Math.sqrt(PIXELS[motion] / (w * tall)))
     for (const layer of [canvas, front]) {
-      layer.width = Math.round(w * ratio)
-      layer.height = Math.round(h * ratio)
-      layer.style.height = `${h}px`
+      // Openings are over in a moment and always moving, so they get by with fewer pixels
+      const sharp = layer === front ? ratio * 0.75 : ratio
+      layer.width = Math.round(w * sharp)
+      layer.height = Math.round(tall * sharp)
+      layer.style.height = `${tall}px`
     }
     if (!moving) drawOnce()
   }
+  // A still picture scrolls with the page, and is only drawn again near its edge
   const scroll = () => {
-    if (!moving) drawOnce()
+    if (!moving && Math.abs(window.scrollY - drawnAt) > over * 0.45) drawOnce()
   }
   const point = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return
     pointer.x = event.clientX
     pointer.y = event.clientY
   }
+  const leave = () => Object.assign(pointer, AWAY)
+  // Text can move after the still picture is drawn, when fonts or images arrive
+  const settle = new ResizeObserver(() => {
+    if (!moving) drawOnce()
+  })
+  settle.observe(document.body)
 
   resize()
   play()
@@ -192,6 +239,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   window.addEventListener('resize', resize)
   window.addEventListener('scroll', scroll, { passive: true })
   window.addEventListener('pointermove', point, { passive: true })
+  document.documentElement.addEventListener('pointerleave', leave)
   document.addEventListener('visibilitychange', play)
 
   return {
@@ -208,7 +256,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       window.removeEventListener('resize', resize)
       window.removeEventListener('scroll', scroll)
       window.removeEventListener('pointermove', point)
+      document.documentElement.removeEventListener('pointerleave', leave)
       document.removeEventListener('visibilitychange', play)
+      settle.disconnect()
     },
   }
 }

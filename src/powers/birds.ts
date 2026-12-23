@@ -1,4 +1,4 @@
-import { at, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Tobimune: crow feathers and crows, the owl's watching eyes, and Suzaku's fire.
    It opens under a mass of black feathers that a spreading fire burns away. */
@@ -9,10 +9,10 @@ const crow = (ctx: Ctx, flap: number) => {
   for (const s of [-1, 1]) {
     ctx.save()
     ctx.scale(1, s * (s > 0 ? 0.72 : 1) * flap)
-    paint(ctx, new Path2D('M14 0 C10 -30 -4 -58 -30 -76 L-28 -64 L-42 -70 L-36 -56 L-52 -58 L-42 -44 L-54 -40 L-38 -28 L-20 0z'), INK, RIM, 1.4)
+    paint(ctx, shape('M14 0 C10 -30 -4 -58 -30 -76 L-28 -64 L-42 -70 L-36 -56 L-52 -58 L-42 -44 L-54 -40 L-38 -28 L-20 0z'), INK, RIM, 1.4)
     ctx.restore()
   }
-  paint(ctx, new Path2D('M46 -1 L30 -7 C14 -13 -14 -9 -30 -3 L-62 -11 L-56 0 L-62 11 L-30 5 C-12 11 16 9 30 4z'), INK, RIM, 1.4)
+  paint(ctx, shape('M46 -1 L30 -7 C14 -13 -14 -9 -30 -3 L-62 -11 L-56 0 L-62 11 L-30 5 C-12 11 16 9 30 4z'), INK, RIM, 1.4)
 }
 
 /** One feathered fire wing, root at the origin, sweeping up and back. */
@@ -57,10 +57,10 @@ const suzaku = (ctx: Ctx, t: number, x: number, y: number, tilt: number, scale: 
     fireWing(ctx, flap, fire)
     ctx.restore()
     fireWing(ctx, flap, fire)
-    paint(ctx, new Path2D('M104 -34 L84 -42 C74 -52 58 -50 52 -38 C44 -22 24 -20 -6 -16 C-34 -10 -52 0 -58 6 C-30 20 14 20 42 4 C58 -4 68 -16 76 -26z'), '#ec5a22')
-    paint(ctx, new Path2D('M84 -36 C72 -44 62 -40 58 -30 C50 -14 26 -10 0 -8 C-16 -4 -30 2 -36 6 C-10 12 20 8 40 -4 C54 -12 62 -22 84 -30z'), '#ffb14a')
-    paint(ctx, new Path2D('M66 -48 C58 -66 42 -72 30 -70 C44 -62 48 -54 52 -42z M74 -50 C72 -70 60 -82 48 -84 C58 -74 60 -62 60 -46z'), '#ffb14a')
-    paint(ctx, new Path2D('M72 -38 L82 -36 L74 -32z'), INK)
+    paint(ctx, shape('M104 -34 L84 -42 C74 -52 58 -50 52 -38 C44 -22 24 -20 -6 -16 C-34 -10 -52 0 -58 6 C-30 20 14 20 42 4 C58 -4 68 -16 76 -26z'), '#ec5a22')
+    paint(ctx, shape('M84 -36 C72 -44 62 -40 58 -30 C50 -14 26 -10 0 -8 C-16 -4 -30 2 -36 6 C-10 12 20 8 40 -4 C54 -12 62 -22 84 -30z'), '#ffb14a')
+    paint(ctx, shape('M66 -48 C58 -66 42 -72 30 -70 C44 -62 48 -54 52 -42z M74 -50 C72 -70 60 -82 48 -84 C58 -74 60 -62 60 -46z'), '#ffb14a')
+    paint(ctx, shape('M72 -38 L82 -36 L74 -32z'), INK)
   })
 
 /** The owl's face without its eyes: brows swept up from the beak and ruffs around each eye. */
@@ -164,10 +164,10 @@ const LASTS = 2.5
 export const createBirds = (): Power => {
   const quill = (fill: string, line: string) =>
     sprite(120, (ctx) => {
-      paint(ctx, new Path2D('M-56 6 C-34 -14 6 -24 40 -14 L30 -10 L46 -10 C52 -6 56 -2 57 1 C44 12 12 16 -8 12 L-14 5 L-16 13 C-32 13 -46 10 -56 6z'), fill, line, 1.6)
+      paint(ctx, shape('M-56 6 C-34 -14 6 -24 40 -14 L30 -10 L46 -10 C52 -6 56 -2 57 1 C44 12 12 16 -8 12 L-14 5 L-16 13 C-32 13 -46 10 -56 6z'), fill, line, 1.6)
       ctx.strokeStyle = line
       ctx.lineWidth = 1
-      ctx.stroke(new Path2D('M-59 7 C-30 2 20 -4 54 0 M-20 2 L-8 -12 M0 -1 L14 -15 M-6 0 L4 10 M20 -2 L30 8'))
+      ctx.stroke(shape('M-59 7 C-30 2 20 -4 54 0 M-20 2 L-8 -12 M0 -1 L14 -15 M-6 0 L4 10 M20 -2 L30 8'))
     })
   const feather = quill(INK, RIM)
   // The same feather with more and more of it burnt off, the edge still glowing
@@ -192,7 +192,7 @@ export const createBirds = (): Power => {
 
   /** The screen packed with feathers, drawn once for each window size. */
   const packFeathers = (w: number, h: number) => {
-    if (pall.width === Math.round(w) && pall.height === Math.round(h)) return
+    if (pall.width === Math.round(w) && pall.height >= Math.round(h)) return
     pall.width = Math.round(w)
     pall.height = Math.round(h)
     const ctx = pall.getContext('2d')!
@@ -204,13 +204,13 @@ export const createBirds = (): Power => {
   }
 
   // Ahead of time, so the opening doesn't start with a stutter
-  packFeathers(document.documentElement.clientWidth, window.innerHeight)
+  packFeathers(document.documentElement.clientWidth, window.innerHeight + document.documentElement.clientWidth * 0.04)
 
-  const opening = ({ ctx, t, age, w, h, top, bottom }: Cover) => {
+  const opening = ({ ctx, t, age, w, h, top, bottom, density }: Cover) => {
     packFeathers(w, h)
-    ctx.drawImage(pall, 0, 0, w, h)
+    ctx.drawImage(pall, 0, 0)
     const rand = seeded(6)
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 12; i++) {
       const y = mod(rand() * h + t * (30 + rand() * 60), h + 160) - 80
       stamp(ctx, feather, rand() * w, y, 120 + rand() * 90, Math.sin(t + i) * 0.6 + i, 1, 0.7)
     }
@@ -247,7 +247,7 @@ export const createBirds = (): Power => {
       }
     }
     // Embers ride up ahead of the fire
-    for (let i = 0; i < 70; i++) {
+    for (let i = 0; i < 16 + 34 * density; i++) {
       const x = rand() * w
       const life = mod(t * (0.5 + rand() * 0.5) + rand(), 1)
       ctx.globalAlpha = (1 - life) * clamp((bottom - line(x)) / 60)
@@ -283,42 +283,56 @@ export const createBirds = (): Power => {
     ctx.globalAlpha = 1
   }
 
-  const scene = ({ ctx, t, box, grown, age, still, density, w, h, pointer, anchor }: Frame) => {
-    // The owl fills the sky, and stays there as the section scrolls past
+  /** Where Suzaku's present flight crosses the section, from its top. */
+  let sky: number | null = null
+
+  const scene = ({ ctx, t, box, grown, age, still, density, view, w, h, pointer, anchor }: Frame) => {
+    const inView = (y: number, room: number) => y > view.top - room && y < view.bottom + room
+    // The owl fills the sky over the heading
     const perch = anchor('owl')
     if (perch) {
       const size = Math.min(w * 1.15, perch.w * 1.9, 900)
       const x = Math.min(perch.x + perch.w / 2, w - size * 0.34)
-      const home = perch.y + perch.h / 2
-      const y = still ? home : clamp(home, h * 0.42, box.y + box.h - size * 0.3)
-      const passed = still ? 0 : clamp((h * 0.42 - home) / (h * 0.4))
-      ctx.globalAlpha = 0.9 - 0.65 * passed
-      stamp(ctx, face, x, y, size, 0, 0.7 * grown)
-      owlEyes(ctx, x, y, size, t, pointer, grown)
-      ctx.globalAlpha = 1
+      const y = perch.y + perch.h / 2
+      if (inView(y, size / 2)) {
+        ctx.globalAlpha = 0.9
+        stamp(ctx, face, x, y, size, 0, 0.7 * grown)
+        owlEyes(ctx, x, y, size, t, pointer, grown)
+        ctx.globalAlpha = 1
+      }
     }
 
-    // Crow feathers sink slowly. Some have caught fire, and are gone before they land
+    // Crow feathers sink slowly down the section
     const rand = seeded(23)
-    const count = Math.round(clamp(box.w / 72, 8, 19) * density)
-    // With no motion they belong to the page; otherwise they fall past the window
-    const [from, span] = still ? [box.y, box.h] : [0, h]
+    const screens = box.h / h
+    const count = Math.round(clamp(box.w / 110, 5, 11) * screens * (still ? 0.6 : density))
     for (let i = 0; i < count; i++) {
       const size = 44 + rand() * 58
-      const fall = mod(rand() + (t * (14 + rand() * 18)) / h, 1)
-      const y = from + lerp(-80, span + 80, fall)
+      const y = box.y + mod(rand() * box.h + t * (14 + rand() * 18), box.h + 160) - 80
       const x = mod(rand() * box.w - t * (6 + rand() * 14) + Math.sin(t * 0.7 + i) * 40, box.w + 120) - 60
+      if (inView(y, size)) stamp(ctx, feather, x, y, size, Math.sin(t * 0.6 + i * 2) * 0.9 + i, 1, 0.45 + 0.55 * Math.abs(Math.cos(t * 0.8 + i)))
+    }
+    // Others have caught fire, and are gone before they land
+    const lasting = 9
+    for (let i = 0; i < Math.round(4 * screens * density); i++) {
+      const life = t / lasting + i * 0.37
+      const spot = seeded(Math.floor(life) * 31 + i * 7)
+      const k = mod(life, 1)
+      const y = box.y + 60 + ((i + spot()) / (4 * screens * density)) * (box.h - 420) + k * 330
+      const x = box.w * (0.04 + spot() * 0.92) + Math.sin(t * 0.7 + i) * 40
+      if (!inView(y, 200)) continue
       const turn = Math.sin(t * 0.6 + i * 2) * 0.9 + i
       const squash = 0.45 + 0.55 * Math.abs(Math.cos(t * 0.8 + i))
-      const burnt = i % 5 === 2 || i % 5 === 4 ? clamp((fall - 0.14) / 0.8) : 0
-      if (burnt === 0) stamp(ctx, feather, x, y, size, turn, 1, squash)
-      else if (burnt < 1) burningFeather(ctx, x, y, size * 1.2 + 34, turn, squash, burnt, t, i)
+      const size = 92 + spot() * 50
+      const burnt = clamp((k - 0.14) / 0.84)
+      if (burnt === 0) stamp(ctx, feather, x, y, size, turn, k / 0.14, squash)
+      else burningFeather(ctx, x, y, size, turn, squash, burnt, t, i)
     }
 
     // A murder of crows crosses every so often
     const flight = mod(t, 22) / 6.2
-    if (flight < 1 && !still) {
-      for (let i = 0; i < 5; i++) {
+    if (flight < 1 && density > 0) {
+      for (let i = 0; i < Math.ceil(4 * density); i++) {
         const lag = flight * 1.35 - i * 0.045
         const x = lerp(-160, box.w + 160, lag)
         const lane = [0, -46, 40, -96, 84, -18, 132][i]!
@@ -327,13 +341,15 @@ export const createBirds = (): Power => {
       }
     }
 
-    // Suzaku sweeps up across whatever part of the section is on screen, trailing embers
+    // Suzaku sweeps up across the part of the section on screen when it sets out, trailing embers
     const cycle = 26
     const lap = mod(age - 5, cycle) / 7.5
+    if (lap > 1.35) sky = null
+    else sky ??= clamp(-box.y, 0, Math.max(0, box.h - h))
     const path = (k: number) =>
-      [lerp(box.w + 420, -520, k), clamp((still ? box.y : 0) + h * lerp(0.86, 0.2, k), box.y + 190, box.y + box.h - 120) + Math.sin(k * 9) * 26] as const
+      [lerp(box.w + 420, -520, k), box.y + clamp((sky ?? 0) + h * lerp(0.86, 0.2, k), 190, box.h - 120) + Math.sin(k * 9) * 26] as const
     const scale = clamp(box.w / 1250, 0.5, 1.05)
-    for (let i = 0; i < (still ? 0 : 50 * density); i++) {
+    for (let i = 0; i < 36 * density; i++) {
       const born = rand() * 0.95
       const life = (lap - born) * 7.5
       if (life < 0 || life > 2.6) continue
@@ -353,6 +369,13 @@ export const createBirds = (): Power => {
       ctx.translate(x, y)
       ctx.scale(-1, 1)
       suzaku(ctx, t, 0, 0, clamp(Math.atan2(ny - y, x - nx), -0.6, 0.6), scale)
+      ctx.restore()
+    }
+    if (still && perch) {
+      // The still picture has it flying up to the owl
+      ctx.save()
+      ctx.translate(w > 900 ? perch.x - 20 : w * 0.72, perch.y + perch.h * (w > 900 ? 0.12 : -0.3))
+      suzaku(ctx, 0.35, 0, 0, -0.35, scale * 0.5)
       ctx.restore()
     }
   }

@@ -43,9 +43,11 @@ export function Powers() {
 
   return (
     <>
-      <canvas ref={canvas} className="powers" aria-hidden="true" />
-      {/* Black until the artwork loads, so the intro's opening starts from a black screen */}
-      <canvas ref={front} className="powers powers-front" data-waiting="" aria-hidden="true" />
+      <div className="powers-page">
+        <canvas ref={canvas} className="powers" aria-hidden="true" />
+        {/* Black until the artwork loads, so the intro's opening starts from a black screen */}
+        <canvas ref={front} className="powers powers-front" data-waiting="" aria-hidden="true" />
+      </div>
       <aside aria-label="Motion settings" className="motion-control">
         <select
           aria-label="Motion"
