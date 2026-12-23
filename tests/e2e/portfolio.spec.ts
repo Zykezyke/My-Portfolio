@@ -128,7 +128,7 @@ test('sections stay hidden until their opening, however fast a visitor scrolls',
         for (const x of [0.1, 0.5, 0.9])
           for (const y of [0.2, 0.5, 0.8]) {
             const top = document.elementFromPoint(window.innerWidth * x, window.innerHeight * y)
-            if (top?.closest('main > section:not(#intro)') && !top.closest('.sword-button')) seen.push(top.outerHTML.slice(0, 80))
+            if (top?.closest('main > section:not(#intro)') && !top.closest('.hilt')) seen.push(top.outerHTML.slice(0, 80))
           }
         await new Promise(requestAnimationFrame)
       }
@@ -154,7 +154,7 @@ test('an opening that has begun keeps going when the visitor leaves, and plays o
   await expect(cover).toBeHidden()
 })
 
-test("clicking a section's sword plays its opening again", async ({ page }) => {
+test("clicking the hilt of a section's sword plays its opening again", async ({ page }) => {
   await choose(page, 'full')
   await page.goto('/')
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
