@@ -12,6 +12,9 @@ const DASH_REST = 40
 /** How long an early press still counts. */
 const BUFFER = 9
 const COYOTE = 6
+/** Share of the difference made up each tick when changing speed on the ground: a short push off, and a quick stop. */
+const PICK_UP = 0.45
+const SETTLE = 0.6
 /** Falling Star's radius. */
 const SHAKE = 135
 
@@ -102,8 +105,9 @@ const tryJump = (w: World, grounded: boolean) => {
   return true
 }
 
-const trySlash = (w: World, grounded: boolean, step = 0) => {
-  if (!wants(w, SLASH)) return false
+/** Pressing it slashes. Holding it carries on slashing. */
+const trySlash = (w: World, grounded: boolean, step = 0, held = true) => {
+  if (!wants(w, SLASH) && !(held && w.held & SLASH)) return false
   take(w, SLASH)
   const p = w.player
   // Turn with the held direction, so a combo can be aimed
@@ -155,11 +159,14 @@ export const movePlayer = (w: World) => {
 
   let gravity = true
   switch (p.state) {
-    case 'free':
-      p.vx = way * speed
+    case 'free': {
+      const want = way * speed
+      p.vx += (want - p.vx) * (way ? PICK_UP : SETTLE)
+      if (Math.abs(want - p.vx) < 0.1) p.vx = want
       if (way) p.face = way as Facing
       if (!tryDash(w) && !tryBlock(w) && !tryAbility(w) && !trySlash(w, grounded)) tryJump(w, grounded)
       break
+    }
     case 'slash': {
       const s = slashes[p.step]!
       p.vx = p.t < s.to ? p.face * s.step : p.vx * 0.7
@@ -173,7 +180,9 @@ export const movePlayer = (w: World) => {
         p.t++
         cut()
       }
-      if (p.t > s.to && (tryDash(w) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded))) break
+      // Getting out of danger works before the cut lands too, just not in the middle of it
+      if ((p.t < s.from || p.t > s.to) && (tryDash(w) || tryBlock(w))) break
+      if (p.t > s.to && (tryAbility(w) || tryJump(w, grounded))) break
       if (p.t >= s.next && trySlash(w, grounded, (p.step + 1) % 3)) break
       if (p.t >= s.end || (p.t >= s.next && way)) enter(p, 'free')
       break
@@ -205,7 +214,7 @@ export const movePlayer = (w: World) => {
     }
     case 'block':
       p.vx = grounded ? p.vx * 0.75 : way * speed * 0.5
-      if (tryDash(w) || trySlash(w, grounded) || tryAbility(w)) break
+      if (tryDash(w) || trySlash(w, grounded, 0, false) || tryAbility(w)) break
       if (!(w.held & PARRY) && p.t >= 8) {
         // A missed parry has to be paid for, so tapping it all the time doesn't work
         if (p.riposte === 0) p.parryRest = 22
@@ -243,7 +252,9 @@ export const movePlayer = (w: World) => {
   if (gravity) {
     // A short press makes a short jump
     const cut = p.vy > 3 && !(w.held & JUMP) && p.state === 'free' ? 2.2 : 1
-    p.vy = Math.max(p.vy - GRAVITY * cut, -20)
+    // A moment of float at the top while the button is held, to aim from
+    const float = w.held & JUMP && Math.abs(p.vy) < 1.6 ? 0.6 : 1
+    p.vy = Math.max(p.vy - GRAVITY * cut * float, -20)
     p.y += p.vy
   }
   if (p.vy <= 0) {

@@ -6,13 +6,12 @@ import { parseTape, RULES, startTape, type Tape } from './sim/tape'
 import type { Run } from './sim/types'
 
 /* What the game keeps in this browser: the run in progress and the best one, each with its tape
-   for the leaderboard, the sound setting and the keys. */
+   for the leaderboard, and the keys. */
 
 const RUN = 'trial-run'
 const TAPE = 'trial-tape'
 const BEST = 'trial-best'
 const BEST_TAPE = 'trial-best-tape'
-const MUTED = 'trial-muted'
 const KEYS = 'trial-keys'
 
 export interface Best {
@@ -87,9 +86,6 @@ export const markPosted = ({ seed, blade }: Tape) => {
   const kept = loadBestTape()
   if (kept?.seed === seed && kept.blade === blade) write(BEST_TAPE, null)
 }
-
-export const loadMuted = () => read(MUTED) === true
-export const saveMuted = (muted: boolean) => write(MUTED, muted || null)
 
 export const loadKeys = () => parseKeys(read(KEYS))
 export const saveKeys = (keys: Keys) => write(KEYS, keys === defaultKeys ? null : keys)

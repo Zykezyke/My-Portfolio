@@ -5,7 +5,8 @@ import type { Motion } from '../../powers/motion'
 import { drawBackdrop, drawSun, LAYER } from './view/art'
 import { drawFigure } from './view/figure'
 import { playerLook } from './view/looks'
-import { playerStrips } from './view/poses'
+import { flourish } from './view/moves'
+import { stand } from './view/poses'
 
 /** The fighter with the chosen blade, standing in the game's own scenery. It swings when the blade changes. */
 export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
@@ -52,14 +53,11 @@ export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
     }
 
     const began = performance.now()
-    const swing = [...playerStrips.cut1, ...playerStrips.cut2, ...playerStrips.cut3]
     let shown = ''
     const draw = (now: number) => {
       const t = Math.max(0, now - began) / 1000
-      // Drawn on twos and threes, like hand animation, which also keeps it cheap
-      const at = Math.floor(t * 14)
-      const pose = still ? playerStrips.idle[0]! : at < swing.length ? swing[at]! : playerStrips.idle[Math.floor(t * 5) % playerStrips.idle.length]!
-      const key = still ? 'still' : at < swing.length ? `s${at}` : `i${Math.floor(t * 5)}`
+      // Every frame while it swings, then half as many, since breathing is slow
+      const key = still ? 'still' : t < 2 ? String(now) : `i${Math.floor(t * 30)}`
       if (key === shown || !canvas.width) return
       shown = key
       scenery ??= backdrop()
@@ -68,7 +66,7 @@ export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.drawImage(scenery, 0, 0)
       ctx.setTransform(-k * size, 0, 0, k * size, x * k, (floor + 3) * k)
-      drawFigure(ctx, look, pose)
+      drawFigure(ctx, look, still ? stand : flourish(t * 60))
     }
 
     let frame = 0

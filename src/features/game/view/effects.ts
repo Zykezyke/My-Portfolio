@@ -5,7 +5,7 @@ export interface Effect {
   x: number
   /** Down is positive here: these are screen directions in world units. */
   y: number
-  /** Seconds. */
+  /** Seconds. 0 is for this frame only. */
   life: number
   /** Size at the start and end, as a multiple of the picture's own size. */
   from?: number
@@ -24,21 +24,23 @@ export interface Effect {
   flip?: boolean
   depth?: number
   delay?: number
+  originX?: number
   originY?: number
   tint?: number
 }
 
 /** Short-lived pictures: slashes, smoke, sparks, numbers. They are reused rather than created anew. */
 export const createEffects = (scene: Scene, pictureScale: (key: string) => number) => {
-  const pool: { image: GameObjects.Image; e: Effect; age: number }[] = []
+  const pool: { image: GameObjects.Image; e: Effect; age: number; seen: boolean }[] = []
   const live: typeof pool = []
   return {
     add: (e: Effect) => {
       if (live.length > 220) return
-      const item = pool.pop() ?? { image: scene.add.image(0, 0, e.key), e, age: 0 }
+      const item = pool.pop() ?? { image: scene.add.image(0, 0, e.key), e, age: 0, seen: false }
       item.e = e
+      item.seen = false
       item.age = -(e.delay ?? 0)
-      item.image.setTexture(e.key).setOrigin(0.5, e.originY ?? 0.5).setDepth(e.depth ?? 13).setFlipX(e.flip ?? false).setVisible(false)
+      item.image.setTexture(e.key).setOrigin(e.originX ?? 0.5, e.originY ?? 0.5).setDepth(e.depth ?? 13).setFlipX(e.flip ?? false).setVisible(false)
       if (e.tint === undefined) item.image.clearTint()
       else item.image.setTint(e.tint)
       live.push(item)
@@ -49,7 +51,8 @@ export const createEffects = (scene: Scene, pictureScale: (key: string) => numbe
         const { image, e } = item
         item.age += dt
         if (item.age < 0) continue
-        const k = item.age / e.life
+        const k = e.life ? item.age / e.life : item.seen ? 1 : 0
+        item.seen = true
         if (k >= 1) {
           image.setVisible(false)
           live.splice(i, 1)

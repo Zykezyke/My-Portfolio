@@ -2,7 +2,7 @@ import type { Blade } from '../../../content/sections'
 import { drawPuff } from '../../../powers/bloom'
 import { crow } from '../../../powers/birds'
 import { dragonfly, lilySprite, segmentSprites } from '../../../powers/garden'
-import { at, blob, brushed, INK, lerp, paint, PAPER, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
+import { at, blob, brushed, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { drawKoi } from '../../../powers/koi'
 import { boltStrokes, inkBolt } from '../../../powers/storm'
 import { drawFigure, type Look, type Pose } from './figure'
@@ -125,6 +125,35 @@ const flame = (ctx: Ctx) => {
   paint(ctx, new Path2D('M2 -14 C8 0 16 6 12 20 C8 32 -6 34 -10 24 C-14 12 0 6 2 -14z'), '#ffb14a')
 }
 
+/** One of the phoenix's wings, spread to the right from its shoulder: long flame feathers over short ones. */
+const phoenixWing = (ctx: Ctx) => {
+  const feather = (turn: number, long: number, wide: number) =>
+    place(new Path2D(`M0 0 C${long * 0.3} ${-wide} ${long * 0.7} ${-wide * 1.1} ${long} ${-wide * 0.5} C${long * 0.86} ${-wide * 0.1} ${long * 0.9} ${wide * 0.2} ${long * 0.8} ${wide * 0.7} C${long * 0.55} ${wide * 0.5} ${long * 0.25} ${wide * 0.8} 0 0z`), 0, 0, turn, 1)
+  const row = (count: number, from: number, to: number, long: (k: number) => number, wide: number) =>
+    Array.from({ length: count }, (_, i) => feather(lerp(from, to, i / (count - 1)), long(i / (count - 1)), wide))
+  fuse(ctx, row(7, 0.62, -0.86, (k) => lerp(74, 150, Math.sin(k * 2.2)), 15), '#c93a1c', INK, 1.8)
+  fuse(ctx, row(6, 0.5, -0.8, (k) => lerp(56, 112, Math.sin(k * 2.2)), 11), '#ee7228', 'rgba(110,24,8,.7)', 0.8)
+  for (const path of row(6, 0.4, -0.74, (k) => lerp(34, 72, Math.sin(k * 2.2)), 7)) paint(ctx, path, '#ffc05a')
+}
+
+/** Its body, seen from behind the fighter: crested head up, long tail feathers curling down. Faces right. */
+const phoenixBody = (ctx: Ctx) => {
+  const plume = (points: [number, number][], wide: number) => ribbon(points, (k) => wide * (0.45 + Math.sin(k * Math.PI * 0.85)) * (1 - k * 0.5))
+  const tail = [
+    plume([[0, 10], [-14, 44], [-36, 70], [-68, 78], [-88, 66]], 7),
+    plume([[0, 10], [4, 48], [-6, 80], [-30, 100], [-54, 100]], 7),
+    plume([[0, 10], [16, 42], [30, 66], [54, 76], [74, 66]], 6),
+  ]
+  const neck = ribbon([[0, 26], [-2, 0], [-3, -26], [4, -48], [16, -60]], (k) => lerp(17, 6.5, k))
+  const head = new Path2D('M8 -56 C6 -70 20 -76 29 -68 C35 -66 41 -62 46 -56 C38 -58 34 -56 30 -53 C24 -46 12 -46 8 -56z')
+  const crest = new Path2D('M16 -70 C10 -84 -2 -90 -14 -88 C-6 -82 -2 -76 2 -68 C-8 -76 -18 -76 -26 -70 C-14 -70 -6 -62 6 -58z')
+  fuse(ctx, [...tail, neck, crest, head], '#d8461f', INK, 2)
+  for (const path of tail) at(ctx, 0, 0, 0, 1, () => (ctx.clip(path), paint(ctx, path, undefined, '#ffb14a', 5)))
+  paint(ctx, ribbon([[1, 22], [0, 0], [0, -24], [8, -48]], (k) => lerp(9, 3, k)), '#ffb14a')
+  paint(ctx, new Path2D('M31 -67 C38 -65 42 -61 46 -56 C39 -58 35 -57 31 -55z'), '#ffd98a', INK, 1)
+  paint(ctx, new Path2D('M20 -64 l7 1.4'), undefined, INK, 2.6)
+}
+
 const icons: Record<string, (ctx: Ctx) => void> = {
   slowed: (ctx) => paint(ctx, new Path2D('M-7 -8 L0 -2 L7 -8 M-7 1 L0 7 L7 1'), undefined, PAPER, 3),
   burning: (ctx) => at(ctx, 0, 0, 0, 0.26, () => flame(ctx)),
@@ -165,6 +194,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
       paint(ctx, new Path2D('M-4 -22 L0 24 M18 -10 L16 24 M-26 2 L-22 24'), undefined, 'rgba(8,8,11,.55)', 1.6)
     }),
     mark: sprite(60, mark),
+    streak: sprite(80, (ctx) => paint(ctx, new Path2D('M-36 0 C-10 -4 20 -4.5 36 0 C20 4.5 -10 4 -36 0z'), PAPER, accent, 2)),
     drop: sprite(36, (ctx) => paint(ctx, new Path2D('M-14 0 C-4 -7 6 -7 14 0 C6 7 -4 7 -14 0z'), PAPER, INK, 1.4)),
     ink: sprite(40, (ctx) => paint(ctx, blob([[-12, -3], [-2, -12], [11, -6], [12, 7], [0, 12], [-11, 7]]), INK, 'rgba(235,231,223,.5)', 1.4)),
     dust: sprite(210, (ctx) => smokePuff(ctx, 7, '#8f8a86', INK), 1),
@@ -227,6 +257,8 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
         paint(ctx, new Path2D('M-28 5 C-8 0 10 -4 24 -5'), undefined, 'rgba(235,231,223,.6)', 1.2)
       })
       art.eye = sprite(180, eye)
+      art.wing = canvasOf(180, 200, (ctx) => at(ctx, 14, 130, 0, 1, () => phoenixWing(ctx)))
+      art.phoenix = sprite(230, phoenixBody)
     },
     magatsumi: () => {
       art.dragonfly = sprite(190, (ctx) => dragonfly(ctx, 0), 1.5)

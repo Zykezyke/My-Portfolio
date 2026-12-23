@@ -1,14 +1,15 @@
-import { Scene, Scale, type GameObjects } from 'phaser'
+import { Scene, Scale, type GameObjects, type Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, clamp, tall } from '../sim/combat'
-import { slashes } from '../sim/player'
+import { alive, clamp, realm, tall } from '../sim/combat'
 import type { Foe, GameEvent, Player, Run, Shot, World, Zone } from '../sim/types'
 import { createWorld, step, TICK } from '../sim/world'
 import { STAGE } from '../rules/levels'
 import { drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, FRAME, LAYER, toNumber, type Sheet } from './art'
 import { createEffects, type Effects } from './effects'
-import { foeLooks, playerLook } from './looks'
-import { foeStrips, playerStrips } from './poses'
+import { foeLooks, palettes, playerLook } from './looks'
+import { drawFigure, type Pose } from './figure'
+import { aim, createMover } from './moves'
+import { foeStrips } from './poses'
 import type { SoundKit } from './sound'
 
 /** What the page shows around the fight. */
@@ -53,6 +54,21 @@ export class TrialScene extends Scene {
   private world!: World
   private fx!: Effects
   private player!: GameObjects.Image
+  /** The player is drawn afresh for every frame. The others are earlier moments of it, for a trail. */
+  private figure!: Textures.CanvasTexture
+  private echoes: Textures.CanvasTexture[] = []
+  private echo = 0
+  private echoAt = 0
+  private mover = createMover()
+  /** How far the player is squashed (below 0) or stretched, and which way they have turned. */
+  private spring = 0
+  private turned = 1
+  private aloft = false
+  private ahead = 0
+  private punch = 0
+  private zoom = 1
+  /** Seconds the phoenix has been out, up to one. */
+  private risen = 0
   private shades: GameObjects.Image[] = []
   private foeImages = new Map<number, GameObjects.Image>()
   private shotImages = new Map<number, GameObjects.Image>()
@@ -111,13 +127,14 @@ export class TrialScene extends Scene {
     drawDigits().forEach((canvas, i) => add(`digit${i}`, canvas, 2))
     add('sun', drawSun(blade), 1.5)
 
-    this.addSheet('player', drawSheet(playerLook(blade), playerStrips, 2))
+    this.figure = this.textures.createCanvas('who-player', FRAME.w * 2, FRAME.h * 2)!
+    this.echoes = [0, 1, 2, 3, 4].map((i) => this.textures.createCanvas(`echo${i}`, FRAME.w, FRAME.h)!)
     this.sun = this.add.image(0, 0, 'sun').setDepth(0).setScale(1 / 1.5)
     this.far = this.add.tileSprite(0, 0, 100, LAYER.h, 'sun').setDepth(1).setOrigin(0.5, 1)
     this.near = this.add.tileSprite(0, 0, 100, LAYER.h, 'sun').setDepth(2).setOrigin(0.5, 1)
     this.ground = this.add.graphics().setDepth(3)
     this.lines = this.add.graphics().setDepth(12)
-    this.player = this.add.image(0, 0, 'who-player', 0).setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11).setScale(0.5)
+    this.player = this.add.image(0, 0, 'who-player').setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11).setScale(0.5)
     this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
     this.fx = createEffects(this, (key) => this.details.get(key) ?? 1)
     this.scale.on(Scale.Events.RESIZE, this.resize, this)
@@ -188,7 +205,8 @@ export class TrialScene extends Scene {
     const camera = this.cameras.main
     const { width, height } = this.scale
     camera.setSize(width, height)
-    camera.setZoom(Math.max(height / VIEW_TALL, width / STAGE))
+    this.zoom = Math.max(height / VIEW_TALL, width / STAGE)
+    camera.setZoom(this.zoom)
   }
 
   override update(_: number, delta: number) {
@@ -215,13 +233,14 @@ export class TrialScene extends Scene {
       if (w.phase === 'won' || w.phase === 'over') break
     }
     this.watchSpeed(delta)
-    this.fx.update(dt)
+    this.risen = w.player.flames > 0 ? Math.min(1, this.risen + dt * 2.5) : 0
     this.lines.clear()
-    this.drawPlayer()
+    this.drawPlayer(dt)
     this.drawFoes()
     this.drawShots()
     this.drawZones()
     this.follow(dt)
+    this.fx.update(dt)
 
     if (w.phase !== this.told) {
       const { phase } = w
@@ -277,54 +296,95 @@ export class TrialScene extends Scene {
     return at + clamp(Math.floor(i), 0, count - 1)
   }
 
-  private playerFrame(p: Player) {
-    const strip = (name: string, i: number) => this.frame('player', name, i)
-    switch (p.state) {
-      case 'free':
-        if (p.y > 0 && Math.abs(p.vy) > 0.01) return strip(p.vy > 0 ? 'rise' : 'fall', 0)
-        return Math.abs(p.vx) > 0.5 ? strip('run', (p.x * p.face * 0.043 + 8000) % 8) : strip('idle', (this.clock * 6) % 6)
-      case 'slash': {
-        const s = slashes[p.step]!
-        const name = (['cut1', 'cut2', 'cut3'] as const)[p.step]!
-        if (p.step === 2) return strip(name, p.t < 5 ? 0 : p.t < s.from ? 1 : p.t < 18 ? 2 : 3)
-        return strip(name, p.t < s.from ? 0 : p.t < s.to ? 1 : 2)
-      }
-      case 'air':
-        return strip('air', p.t < 3 ? 0 : p.t < 7 ? 1 : 2)
-      case 'cast':
-        return strip('cast', p.t < this.world.kit.abilities[p.step as 0 | 1 | 2].windup ? 0 : 1)
-      case 'dead':
-        return strip('down', p.t < 12 ? 0 : 1)
-      default:
-        return strip(p.state, 0)
-    }
+  /** Draws the player as they stand right now. */
+  private pose(p: Player, x: number, dt: number) {
+    const still = this.options.motion === 'none'
+    const windup = p.state === 'cast' ? this.world.kit.abilities[p.step as 0 | 1 | 2].windup : 0
+    const target = aim(p, p.t + (still ? 0 : this.between), still ? 0 : this.clock, windup, p.face, x)
+    const pose: Pose = this.mover(p, target, dt, !still)
+    const { context } = this.figure
+    context.clearRect(0, 0, FRAME.w * 2, FRAME.h * 2)
+    context.save()
+    context.scale(2, 2)
+    context.translate(FRAME.footX, FRAME.footY)
+    drawFigure(context, playerLook(this.world.run.blade), pose)
+    context.restore()
+    this.figure.refresh()
   }
 
-  private drawPlayer() {
+  /** Leaves a fading outline of the player in the blade's color where they are now. */
+  private trail(x: number, y: number, face: number, alpha: number) {
+    this.echo = (this.echo + 1) % this.echoes.length
+    const echo = this.echoes[this.echo]!
+    const { context } = echo
+    context.save()
+    context.globalCompositeOperation = 'copy'
+    context.drawImage(this.figure.canvas, 0, 0, FRAME.w, FRAME.h)
+    context.globalCompositeOperation = 'source-in'
+    context.fillStyle = palettes[this.world.run.blade].accent
+    context.fillRect(0, 0, FRAME.w, FRAME.h)
+    context.restore()
+    echo.refresh()
+    this.fx.add({ key: `echo${this.echo}`, x, y, life: 0.26, alpha, fade: 0, flip: face < 0, originX: face < 0 ? 1 - FRAME.footX / FRAME.w : FRAME.footX / FRAME.w, originY: FRAME.footY / FRAME.h, depth: 10 })
+  }
+
+  private drawPlayer(dt: number) {
     const { player: p } = this.world
+    const { motion } = this.options
     const { x, y } = this.spot(0, p.x, p.y)
     const blink = p.safe > 0 && p.state !== 'dash' && p.state !== 'cast' && Math.floor(this.clock * 14) % 2 === 0
-    this.player.setFrame(this.playerFrame(p)).setPosition(x, y).setScale(0.5 * p.face, 0.5).setAlpha(blink && this.options.motion !== 'none' ? 0.55 : 1)
+    this.pose(p, x, dt)
+
+    // Gives a little when landing, stretches on the way up, and turns round rather than flipping
+    const aloft = p.y > 0 && Math.abs(p.vy) > 0.01
+    if (this.aloft && !aloft && p.state !== 'dead') {
+      this.spring = -0.17
+      if (this.density > 0) for (const way of [-1, 1]) this.fx.add({ key: 'dust', x: x + way * 14, y: y - 5, life: 0.3, from: 0.06, to: 0.2, tall: 0.6, alpha: 0.45, vx: way * 70, fade: 0, depth: 9 })
+    }
+    this.aloft = aloft
+    this.spring *= Math.exp(-dt * 13)
+    this.turned += (p.face - this.turned) * (1 - Math.exp(-dt * 34))
+    if (motion === 'none') [this.spring, this.turned] = [0, p.face]
+    const wide = Math.abs(this.turned) < 0.25 ? 0.25 * p.face : this.turned
+    this.player.setPosition(x, y).setScale(0.5 * wide * (1 - this.spring * 0.8), 0.5 * (1 + this.spring)).setAlpha(blink && motion !== 'none' ? 0.55 : 1)
+    const fast = p.state === 'dash' || p.state === 'plunge' || (p.state === 'slash' && p.step === 2 && p.t < 14)
+    if (fast && motion !== 'none' && this.clock > this.echoAt) {
+      this.echoAt = this.clock + 0.04
+      this.trail(x, y, p.face, motion === 'full' ? 0.5 : 0.28)
+    }
     this.shade(0, x, 1)
 
     this.drawRealms(p, x, y)
-    if (p.state === 'block' && p.step === 1 && p.t < 12) this.fx.add({ key: 'mark', x: x + p.face * 28, y: y - 62, life: 0.04, from: 0.7, fade: 1, rotate: this.clock * 6 })
-    if (p.guard > 0 && !p.coil) this.fx.add({ key: 'fishRed', x: x + p.face * 26, y: y - 50, life: 0.05, from: 0.62, fade: 1, rotate: (p.face > 0 ? -0.5 : 3.6) + Math.sin(this.clock * 9) * 0.2, depth: 12 })
+    if (p.state === 'block' && p.step === 1 && p.t < 12) this.fx.add({ key: 'mark', x: x + p.face * 28, y: y - 62, life: 0, from: 0.7, fade: 1, rotate: this.clock * 6 })
+    if (p.guard > 0 && !p.coil) this.fx.add({ key: 'fishRed', x: x + p.face * 26, y: y - 50, life: 0, from: 0.62, fade: 1, rotate: (p.face > 0 ? -0.5 : 3.6) + Math.sin(this.clock * 9) * 0.2, depth: 12 })
     if (p.cloak > 0) {
       const a = this.clock * 4.4
-      this.fx.add({ key: Math.floor(this.clock * 8) % 2 ? 'fishMixed' : 'fishMixed2', x: x + Math.cos(a) * 58, y: y - 48 + Math.sin(a) * 20, life: 0.05, from: 0.46, fade: 1, rotate: a + Math.PI / 2, depth: Math.sin(a) > 0 ? 12 : 10 })
+      this.fx.add({ key: Math.floor(this.clock * 8) % 2 ? 'fishMixed' : 'fishMixed2', x: x + Math.cos(a) * 58, y: y - 48 + Math.sin(a) * 20, life: 0, from: 0.46, fade: 1, rotate: a + Math.PI / 2, depth: Math.sin(a) > 0 ? 12 : 10 })
     }
     if (p.pollen > 0)
       for (let i = 0; i < 4; i++) {
         const a = this.clock * 2.2 + (i / 4) * Math.PI * 2
-        this.fx.add({ key: 'puff', x: x + Math.cos(a) * 34, y: y - 46 + Math.sin(a * 1.4) * 34, life: 0.05, from: 0.16, fade: 1, depth: Math.sin(a) > 0 ? 12 : 10 })
+        this.fx.add({ key: 'puff', x: x + Math.cos(a) * 34, y: y - 46 + Math.sin(a * 1.4) * 34, life: 0, from: 0.16, fade: 1, depth: Math.sin(a) > 0 ? 12 : 10 })
       }
-    if (p.flames > 0)
-      for (let i = 0; i < 6; i++) {
-        const a = this.clock * 2.6 + (i / 6) * Math.PI * 2
-        this.fx.add({ key: 'flame', x: x + Math.cos(a) * (p.ashes ? 150 : 92), y: y - 34 + Math.sin(a) * 18, life: 0.05, from: 0.62 + 0.12 * Math.sin(this.clock * 11 + i * 2), fade: 1, depth: Math.sin(a) > 0 ? 12 : 10, flip: i % 2 === 0 })
-      }
+    if (p.flames > 0) this.drawPhoenix(p, x, y)
     if (p.state === 'dash' && this.density > 0 && p.t % 3 === 1) this.fx.add({ key: 'dust', x: x - p.face * 20, y: y - 20, life: 0.35, from: 0.12, to: 0.4, alpha: 0.4, fade: 0, depth: 9 })
+  }
+
+  /** Suzaku: a phoenix of flame behind the player, its wings as wide as its fire reaches. */
+  private drawPhoenix(p: Player, x: number, y: number) {
+    const still = this.options.motion === 'none'
+    const beat = still ? 0 : Math.sin(this.clock * 5.2)
+    const size = (realm(this.world, 'tobimune', 2) ? 1.3 : 0.86) * Math.min(1, 0.3 + this.risen)
+    // Fades out as it ends, so nobody is caught out
+    const alpha = 0.86 * Math.min(1, p.flames / 40)
+    const up = y - 66 * size - 6 + beat * 4
+    for (const way of [-1, 1])
+      this.fx.add({ key: 'wing', x: x + way * 4 * size, y: up + 8, life: 0, from: size, tall: 1 + beat * 0.2, alpha, fade: 1, rotate: way * (-0.12 + beat * -0.2), flip: way < 0, originX: way < 0 ? 1 - 14 / 180 : 14 / 180, originY: 130 / 200, depth: 9.4 })
+    this.fx.add({ key: 'phoenix', x, y: up, life: 0, from: size, alpha, fade: 1, rotate: beat * 0.03, flip: p.face < 0, depth: 9.5 })
+    if (Math.random() < 0.35 * this.density) {
+      const side = (Math.random() - 0.5) * 2
+      this.fx.add({ key: 'flame', x: x + side * 130 * size, y: up - Math.abs(side) * 40 * size + 10, life: 0.6, from: 0.3, to: 0.08, vy: -70, vx: side * 20, depth: 9.6 })
+    }
   }
 
   /** What moves around the player while a True Realm lasts. */
@@ -333,7 +393,7 @@ export class TrialScene extends Scene {
     const around = (keys: readonly string[], count: number, far: number, size: number, turns: number, facing = false) => {
       for (let i = 0; i < count; i++) {
         const a = this.clock * turns + (i / count) * Math.PI * 2
-        this.fx.add({ key: keys[i % keys.length]!, x: x + Math.cos(a) * far, y: y - 46 + Math.sin(a) * far * 0.34, life: 0.05, from: size, fade: 1, rotate: facing ? Math.atan2(Math.cos(a) * 0.34, -Math.sin(a)) : a, depth: Math.sin(a) > 0 ? 12 : 10 })
+        this.fx.add({ key: keys[i % keys.length]!, x: x + Math.cos(a) * far, y: y - 46 + Math.sin(a) * far * 0.34, life: 0, from: size, fade: 1, rotate: facing ? Math.atan2(Math.cos(a) * 0.34, -Math.sin(a)) : a, depth: Math.sin(a) > 0 ? 12 : 10 })
       }
     }
     if (p.imbue > 0) {
@@ -342,11 +402,11 @@ export class TrialScene extends Scene {
       if (blade === 'enten') around([Math.floor(this.clock * 8) % 2 ? 'fishBlack' : 'fishBlack2'], 1, 66, 0.55, 3.6, true)
       if (blade === 'koyoi') {
         around(['petal'], 5, 60, 0.9, 2.4)
-        this.fx.add({ key: 'lily', x, y: y + 2, life: 0.05, from: 0.62, tall: 0.3, fade: 1, depth: 5.5 })
+        this.fx.add({ key: 'lily', x, y: y + 2, life: 0, from: 0.62, tall: 0.3, fade: 1, depth: 5.5 })
       }
       if (blade === 'kumeyuri') around(['cup', 'fan'], 4, 64, 0.5, 2)
       if (blade === 'kuregumo') {
-        this.fx.add({ key: 'ring', x, y, life: 0.05, from: 0.42, tall: 0.26, fade: 1, spin: 20, rotate: this.clock * 5, depth: 5.5 })
+        this.fx.add({ key: 'ring', x, y, life: 0, from: 0.42, tall: 0.26, fade: 1, spin: 20, rotate: this.clock * 5, depth: 5.5 })
         if (Math.random() < 0.16 + 0.24 * this.density) {
           const a = Math.random() * Math.PI * 2
           this.fx.add({ key: `bolt${Math.floor(Math.random() * 3)}`, x: x + Math.cos(a) * 26, y: y - 48 + Math.sin(a) * 34, life: 0.1, from: 0.16, tall: 1.2, rotate: a, fade: 0.6 })
@@ -356,9 +416,9 @@ export class TrialScene extends Scene {
     if (p.coil > 0)
       for (let i = 0; i < 9; i++) {
         const a = this.clock * 3 - i * 0.42
-        this.fx.add({ key: i ? 'segment' : 'segmentHead', x: x + Math.cos(a) * 62, y: y - 46 + Math.sin(a) * 26, life: 0.04, from: 0.95, fade: 1, rotate: Math.atan2(Math.cos(a) * 26, -Math.sin(a) * 62), depth: Math.sin(a) > 0 ? 12.5 : 10 })
+        this.fx.add({ key: i ? 'segment' : 'segmentHead', x: x + Math.cos(a) * 62, y: y - 46 + Math.sin(a) * 26, life: 0, from: 0.95, fade: 1, rotate: Math.atan2(Math.cos(a) * 26, -Math.sin(a) * 62), depth: Math.sin(a) > 0 ? 12.5 : 10 })
       }
-    if (p.hush > 0) this.fx.add({ key: 'eye', x: this.cameraX, y: this.cameras.main.worldView.y + this.cameras.main.worldView.height * 0.2, life: 0.05, from: 1.5 + 0.05 * Math.sin(this.clock * 2), alpha: Math.min(0.85, p.hush / 60), fade: 1, depth: 3.5 })
+    if (p.hush > 0) this.fx.add({ key: 'eye', x: this.cameraX, y: this.cameras.main.worldView.y + this.cameras.main.worldView.height * 0.2, life: 0, from: 1.5 + 0.05 * Math.sin(this.clock * 2), alpha: Math.min(0.85, p.hush / 60), fade: 1, depth: 3.5 })
   }
 
   private shade(i: number, x: number, size: number) {
@@ -454,7 +514,7 @@ export class TrialScene extends Scene {
       const at = x + foe.face * (50 + i * 34)
       g.lineBetween(at, y - 58, at + foe.face * 14, y - 46).lineBetween(at + foe.face * 14, y - 46, at, y - 34)
     }
-    this.fx.add({ key: 'mark', x, y: top - 22, life: 0.03, from: 0.35 + k * 0.6, fade: 1, rotate: k * 1.57, depth: 14 })
+    this.fx.add({ key: 'mark', x, y: top - 22, life: 0, from: 0.35 + k * 0.6, fade: 1, rotate: k * 1.57, depth: 14 })
   }
 
   private drawShots() {
@@ -499,7 +559,7 @@ export class TrialScene extends Scene {
     switch (kind) {
       case 'fish':
         set(beat ? 'fishBlack' : 'fishBlack2', (shot.damage > 15 ? 1.05 : 0.7) * 0.9, angle)
-        this.fx.add({ key: 'slash', x: x + way * 26, y, life: 0.03, from: shot.damage > 15 ? 0.85 : 0.6, fade: 1, flip: way < 0, depth: 11 })
+        this.fx.add({ key: 'slash', x: x + way * 26, y, life: 0, from: shot.damage > 15 ? 0.85 : 0.6, fade: 1, flip: way < 0, depth: 11 })
         if (this.density > 0 && Math.random() < 0.3 * this.density) this.fx.add({ key: 'ink', x: x - way * 60, y: y + (Math.random() - 0.5) * 40, life: 0.5, from: 0.5, to: 0.1, vx: -way * 40, vy: 30 })
         break
       case 'return':
@@ -513,7 +573,7 @@ export class TrialScene extends Scene {
         break
       case 'segment':
         set('segmentHead', 1.25, angle)
-        for (const i of [1, 2, 3]) this.fx.add({ key: 'segment', x: x - Math.cos(angle) * i * 24, y: y - Math.sin(angle) * i * 24, life: 0.03, from: 1.25, fade: 1, rotate: angle, depth: 11 })
+        for (const i of [1, 2, 3]) this.fx.add({ key: 'segment', x: x - Math.cos(angle) * i * 24, y: y - Math.sin(angle) * i * 24, life: 0, from: 1.25, fade: 1, rotate: angle, depth: 11 })
         break
       case 'flood':
         set('flood', 1.15).setFlipX(way < 0).setPosition(x, -108)
@@ -582,11 +642,16 @@ export class TrialScene extends Scene {
   private follow(dt: number) {
     const camera = this.cameras.main
     const { player, stretch, phase } = this.world
+    this.punch = this.options.motion === 'full' ? this.punch * Math.exp(-dt * 11) : 0
+    camera.setZoom(this.zoom * (1 + this.punch))
     const [w, h] = [camera.width / camera.zoom, camera.height / camera.zoom]
     const left = stretch * STAGE + w / 2
     const right = (stretch + (phase === 'open' ? 2 : 1)) * STAGE - w / 2
-    const want = clamp(player.x + player.face * 50, left, Math.max(left, right))
-    this.cameraX += (want - this.cameraX) * (1 - Math.exp(-dt * 6))
+    // Looks a little further ahead the faster the player goes, and turns round gently
+    const lead = player.face * 42 + clamp(player.vx, -6, 6) * 9
+    this.ahead += (lead - this.ahead) * (1 - Math.exp(-dt * 3.2))
+    const want = clamp(this.spot(0, player.x, player.y).x + this.ahead, left, Math.max(left, right))
+    this.cameraX += (want - this.cameraX) * (1 - Math.exp(-dt * 9))
     this.shake = this.options.motion === 'full' ? Math.max(0, this.shake - dt * 28) : 0
     const x = this.cameraX + (Math.random() - 0.5) * this.shake
     const y = -(GROUND_AT - 0.5) * h + (Math.random() - 0.5) * this.shake
@@ -624,6 +689,16 @@ export class TrialScene extends Scene {
     }
   }
 
+  /** Streaks flying away from the player's side of a hit. */
+  private sparks(x: number, y: number, count: number, speed: number) {
+    const way = x < this.world.player.x ? Math.PI : 0
+    for (let i = 0; i < Math.round(count * this.density); i++) {
+      const a = way + (Math.random() - 0.5) * 2
+      const v = speed * (0.5 + Math.random() * 0.5)
+      this.fx.add({ key: 'streak', x: x + Math.cos(a) * 16, y: y + Math.sin(a) * 16, life: 0.16 + Math.random() * 0.1, from: 0.7, to: 0.2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rotate: a, fade: 0.4 })
+    }
+  }
+
   private show(event: GameEvent) {
     const { fx, options } = this
     const { sound } = options
@@ -632,7 +707,10 @@ export class TrialScene extends Scene {
         const { x, y, face, reach, step: which } = event
         const size = reach / 100
         const tilt = [0.25, -0.3, 0.75, 0.4][which]!
-        fx.add({ key: which === 2 ? 'slash2' : 'slash', x: x + face * reach * 0.45, y: -y - 48, life: which === 2 ? 0.26 : 0.18, from: size * 0.78, to: size * (which === 2 ? 1.2 : 1), flip: face < 0, rotate: face * tilt, tall: which === 1 ? -1 : 1, fade: 0.35 })
+        fx.add({ key: which === 2 ? 'slash2' : 'slash', x: x + face * reach * 0.45, y: -y - 48, life: which === 2 ? 0.26 : 0.18, from: size * 0.78, to: size * (which === 2 ? 1.2 : 1), flip: face < 0, rotate: face * tilt, spin: face * (which === 1 ? -2.4 : 2.4), vx: face * 90, tall: which === 1 ? -1 : 1, fade: 0.35 })
+        // A thinner second stroke chases the first
+        if (this.density > 0) fx.add({ key: which === 2 ? 'slash' : 'slash2', x: x + face * reach * 0.36, y: -y - 48, life: 0.24, from: size * 0.7, to: size * 1.12, wide: 0.62, alpha: 0.55, delay: 0.035, flip: face < 0, rotate: face * (tilt - (which === 1 ? -0.3 : 0.3)), spin: face * (which === 1 ? -2.4 : 2.4), vx: face * 90, tall: which === 1 ? -1 : 1, fade: 0.1, depth: 12.9 })
+        if (which === 2) for (let i = 0; i < Math.round(3 * this.density); i++) fx.add({ key: 'dust', x: x + face * (30 + i * 26), y: -y - 5, life: 0.35, from: 0.08, to: 0.26, tall: 0.6, alpha: 0.5, vx: face * (120 - i * 20), fade: 0, delay: 0.03 * i, depth: 9 })
         sound.play('slash')
         break
       }
@@ -640,7 +718,12 @@ export class TrialScene extends Scene {
         this.number(event.x, -event.y - 30, event.amount, event.strong)
         fx.add({ key: 'mark', x: event.x, y: -event.y, life: 0.14, from: event.strong ? 1.5 : 0.9, to: 0.4, rotate: Math.random() * 3, tall: 1.4 })
         this.scatter('ink', event.strong ? 7 : 3, event.x, -event.y, 260, 0.4)
-        if (event.strong) this.jolt(7)
+        this.sparks(event.x, -event.y, event.strong ? 7 : 3, event.strong ? 520 : 340)
+        if (event.strong) {
+          fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.22, from: 0.12, to: 0.5, alpha: 0.8, fade: 0.2 })
+          this.punch = Math.max(this.punch, 0.018)
+          this.jolt(7)
+        }
         sound.play(event.strong ? 'heavy' : 'hit')
         break
       case 'hurt':
@@ -662,6 +745,8 @@ export class TrialScene extends Scene {
         break
       case 'jump':
       case 'dash':
+        if (event.type === 'jump') this.spring = 0.15
+        else if (this.density > 0) for (const high of [22, 48, 70]) fx.add({ key: 'streak', x: event.x - this.world.player.face * 20, y: -event.y - high, life: 0.24, from: 1.1, to: 0.7, wide: 1.8, alpha: 0.6, vx: -this.world.player.face * 160, fade: 0.2, depth: 9 })
         fx.add({ key: 'dust', x: event.x, y: -event.y - 6, life: 0.4, from: 0.1, to: 0.42, tall: 0.6, alpha: 0.5, fade: 0, depth: 9 })
         sound.play(event.type)
         break
@@ -674,6 +759,9 @@ export class TrialScene extends Scene {
       case 'beaten':
         // Defeated fighters go up in ink and smoke
         fx.add({ key: 'dust', x: event.x, y: -event.y, life: 0.7, from: 0.3, to: event.big ? 2 : 0.95, fade: 0.1, delay: 0.15 })
+        fx.add({ key: 'mark', x: event.x, y: -event.y, life: 0.24, from: event.big ? 5 : 2.4, to: 0.3, rotate: 0.4, spin: 3, fade: 0.6 })
+        if (this.density > 0) fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.4, from: 0.15, to: event.big ? 1.6 : 0.7, alpha: 0.8, fade: 0.2 })
+        this.punch = Math.max(this.punch, event.big ? 0.05 : 0.02)
         this.scatter('ink', event.big ? 26 : 9, event.x, -event.y, event.big ? 520 : 300, 0.8, 0.9)
         if (event.big) {
           this.jolt(22)
@@ -773,7 +861,9 @@ export class TrialScene extends Scene {
         fx.add({ key: 'slash2', x: (x + toX) / 2, y: (up - toY) / 2, life: 0.18, from: 0.3, wide: 0.4, tall: Math.hypot(toX - x, toY - y) / 46, rotate: Math.atan2(-toY - up, toX - x) + Math.PI / 2 })
         break
       case 'flames':
-        blow('flame', some(8), 260, 1.1, 0.6)
+        blow('flame', some(12), 300, 1.1, 0.6)
+        fx.add({ key: 'ring', x, y: up - 50, life: 0.45, from: 0.2, to: 1.3, fade: 0.2 })
+        this.punch = Math.max(this.punch, 0.04)
         this.jolt(8)
         break
       case 'mukade':

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Header } from '../../components/Header'
 import { NameForm } from '../../components/NameForm'
 import { Sword } from '../../components/blades/Sword'
 import { bladeNames, type Blade } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
+import { onSound, setAmbience, setSound, soundIsOn } from '../../sound/sound'
 import { loadChoice, pickMotion, readSpecs, saveChoice, stepDown } from '../../powers/motion'
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/trial.css'
@@ -16,7 +17,7 @@ import { newSeed, Play } from './Play'
 import { Preview } from './Preview'
 import { giftText } from './rules/forged'
 import { kits } from './rules/blades'
-import { loadBest, loadBestTape, loadKeys, loadMuted, loadRun, saveKeys, saveMuted } from './saves'
+import { loadBest, loadBestTape, loadKeys, loadRun, saveKeys } from './saves'
 import type { Run } from './sim/types'
 import { startRun } from './sim/world'
 
@@ -33,7 +34,7 @@ export default function TrialPage() {
   const [blade, setBlade] = useState(firstBlade)
   const [choice, setChoice] = useState(loadChoice)
   const [fitting, setFitting] = useState(() => pickMotion(readSpecs()))
-  const [muted, setMuted] = useState(loadMuted)
+  const muted = !useSyncExternalStore(onSound, soundIsOn)
   const [keys, setKeys] = useState(loadKeys)
   const motion = choice === 'auto' ? fitting : choice
 
@@ -45,7 +46,9 @@ export default function TrialPage() {
   }, [motion])
   useEffect(() => {
     document.documentElement.dataset.blade = run?.blade ?? blade
+    setAmbience(run?.blade ?? blade)
   }, [run, blade])
+  useEffect(() => () => setAmbience(null), [])
 
   const settings: Settings = {
     choice,
@@ -55,10 +58,7 @@ export default function TrialPage() {
       saveChoice(next)
     },
     muted,
-    onMuted: (next) => {
-      setMuted(next)
-      saveMuted(next)
-    },
+    onMuted: (next) => void setSound(!next),
     keys,
     onKeys: (next) => {
       setKeys(next)
