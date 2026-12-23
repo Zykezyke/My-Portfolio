@@ -57,7 +57,7 @@ const drawButterfly = (ctx: Ctx, flap: number) => {
   paint(ctx, shape('M-1 -28 C-8 -52 -22 -62 -32 -60 M1 -28 C8 -52 22 -62 32 -60'), undefined, RIM, 1.8)
 }
 
-const dragonfly = (ctx: Ctx, t: number) => {
+export const dragonfly = (ctx: Ctx, t: number) => {
   const beat = 0.75 + 0.25 * Math.sin(t * 40)
   for (const s of [-1, 1])
     for (const [a, l] of [
@@ -131,7 +131,7 @@ const lerpPoint = (x: number, y: number, a: readonly [number, number], b: readon
 const STRIDE = 10
 
 /** One segment of the centipede in every position of its legs. The head comes last. */
-const segmentSprites = () =>
+export const segmentSprites = () =>
   Array.from({ length: STRIDE + 1 }, (_, step) =>
     sprite(84, (ctx) => {
       const swing = Math.sin((step / STRIDE) * TAU) * 6
