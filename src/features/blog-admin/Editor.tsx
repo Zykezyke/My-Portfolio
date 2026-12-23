@@ -94,9 +94,14 @@ function Preview({ content, today }: { content: PostContent; today: string }) {
   const { data, failed, reload } = useLoad(ids.join(), () => (ids.length ? listLibrary(ids) : Promise.resolve([])))
   // The page wears the post's blade while it is shown, then goes back to the admin's own
   useEffect(() => () => void (document.documentElement.dataset.blade = 'kuregumo'), [])
+  // On a phone the blades fill the screen, so go down to where the opening plays
+  const page = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (window.matchMedia('(max-width: 40rem)').matches) page.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+  }, [content.blade])
   const media = new Map(data?.map((item) => [item.id, item]))
   return (
-    <div className="full-bleed">
+    <div ref={page} className="full-bleed">
       <PostHero
         post={{ title: content.title || 'Untitled', excerpt: content.excerpt, blade: content.blade, published_at: content.published_at ?? today }}
         below={

@@ -100,7 +100,9 @@
   box-shadow: 0 0 0 100vmax var(--canvas);
   clip-path: inset(0 -100vmax);
 }
+/* Leaves room for the bar when scrolled to */
 .full-bleed {
+  scroll-margin-top: 8rem;
   margin-top: 2rem;
   margin-inline: calc(50% - 50vw);
 }

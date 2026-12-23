@@ -1,6 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react'
 import Markdown, { defaultUrlTransform, type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { ExternalLink } from '../../components/ExternalLink'
 import type { Media } from './api'
 import { mediaIdsIn } from './mediaRefs'
 import { MediaView } from './MediaView'
@@ -14,7 +15,7 @@ const leavesSite = (href: string) => {
   return protocol.startsWith('http') && origin !== window.location.origin
 }
 
-/** Links to other sites open in a new tab, and say so to screen readers. */
+/** Links to other sites open in a new tab. Links within this one don't. */
 function PostLink({ href = '', children, ...rest }: ComponentProps<'a'>) {
   if (!URL.canParse(href, window.location.href) || !leavesSite(href))
     return (
@@ -23,10 +24,9 @@ function PostLink({ href = '', children, ...rest }: ComponentProps<'a'>) {
       </a>
     )
   return (
-    <a {...rest} href={href} target="_blank" rel="noopener noreferrer">
+    <ExternalLink {...rest} href={href}>
       {children}
-      <span className="sr-only"> (opens in a new tab)</span>
-    </a>
+    </ExternalLink>
   )
 }
 

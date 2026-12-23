@@ -82,14 +82,23 @@ test('every section draws its power, and choosing no motion holds it still', asy
   expect(await picture(page)).toEqual(held)
 })
 
-/** How much of the content the openings canvas is hiding, from 0 to 1. */
-const covered = (page: Page) =>
-  page.locator('canvas.powers-front').evaluate((canvas: HTMLCanvasElement) => {
-    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+/** How much of the window, or of one section in it, the openings canvas is hiding, from 0 to 1. */
+const covered = (page: Page, id?: string) =>
+  page.locator('canvas.powers-front').evaluate((canvas: HTMLCanvasElement, section) => {
+    const lies = canvas.getBoundingClientRect()
+    // Hidden from view altogether once nothing is left to cover
+    if (!lies.height) return 0
+    const box = section ? document.getElementById(section)!.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
+    // Clear of the slanted borders
+    const slant = section ? window.innerWidth * 0.08 + 40 : 0
+    const scale = canvas.height / lies.height
+    const from = Math.round((Math.max(0, box.top + slant) - lies.top) * scale)
+    const to = Math.round((Math.min(window.innerHeight, box.bottom - slant) - lies.top) * scale)
+    const { data } = canvas.getContext('2d')!.getImageData(0, from, canvas.width, to - from)
     let hidden = 0
     for (let i = 3; i < data.length; i += 44) if (data[i]) hidden++
     return hidden / (data.length / 44)
-  })
+  }, id)
 
 test('each opening covers its section, then clears completely', async ({ page }) => {
   await choose(page, 'full')
@@ -97,44 +106,93 @@ test('each opening covers its section, then clears completely', async ({ page })
   await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
   for (const id of ['about', 'projects', 'skills', 'experience', 'contact']) {
     await page.evaluate((target) => document.getElementById(target)!.scrollIntoView({ behavior: 'instant' }), id)
-    await expect.poll(() => covered(page), { message: `${id} is covered`, intervals: [30] }).toBeGreaterThan(0.6)
-    await expect.poll(() => covered(page), { message: `${id} is clear`, timeout: 10_000 }).toBe(0)
+    await expect.poll(() => covered(page, id), { message: `${id} is covered`, intervals: [30] }).toBeGreaterThan(0.6)
+    await expect.poll(() => covered(page, id), { message: `${id} is clear`, timeout: 10_000 }).toBe(0)
   }
   // Contact's opening swaps its text for a blurred copy, and must give the real text back
   await expect(page.locator('[data-tipsy]')).toHaveCSS('opacity', '1')
 })
 
-test('an opening hides its section right to the edge while scrolling on, and plays only once', async ({ page }) => {
+test('nothing covers the page while a visitor scrolls fast', async ({ page }) => {
   await choose(page, 'full')
   await page.goto('/')
   await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
-  // Far enough down that the top of the section is long gone, all before the opening gets under way
-  const bare = await page.evaluate(async () => {
-    const frames = (n: number) => new Promise<void>((done) => (n ? requestAnimationFrame(() => void frames(n - 1).then(done)) : done()))
-    const top = document.getElementById('projects')!.getBoundingClientRect().top + window.scrollY
-    window.scrollTo({ top: top - window.innerHeight * 0.7, behavior: 'instant' })
-    await frames(3)
-    window.scrollTo({ top: top + window.innerHeight * 0.6, behavior: 'instant' })
-    await frames(1)
+  await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
+  // Down through the whole page and back up, looking at what lies over the content in every frame
+  const seen = await page.evaluate(async () => {
     const canvas = document.querySelector<HTMLCanvasElement>('canvas.powers-front')!
-    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
-    let empty = 0
-    for (let i = 3; i < data.length; i += 44) if (!data[i]) empty++
-    return empty / (data.length / 44)
+    const end = document.documentElement.scrollHeight - window.innerHeight
+    let shown = 0
+    for (const way of [1, -1])
+      for (let gone = 0; gone < end; gone += window.innerHeight * 0.3) {
+        window.scrollTo({ top: way > 0 ? gone : end - gone, behavior: 'instant' })
+        await new Promise(requestAnimationFrame)
+        if (canvas.style.display !== 'none') shown++
+      }
+    return shown
   })
-  expect(bare).toBeLessThan(0.01)
+  expect(seen).toBe(0)
+})
 
+test('an opening lets go of a visitor who scrolls on fast, and otherwise plays only once', async ({ page }) => {
+  await choose(page, 'full')
+  await page.goto('/')
+  await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
   const visit = (id: string) => page.evaluate((target) => document.getElementById(target)!.scrollIntoView({ behavior: 'instant' }), id)
+  await visit('projects')
+  await expect.poll(() => covered(page, 'projects'), { intervals: [30] }).toBeGreaterThan(0.6)
+  await page.evaluate(() => window.scrollBy({ top: window.innerHeight, behavior: 'instant' }))
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+  expect(await covered(page)).toBe(0)
+
+  // Cut short, so it plays again, this time to its end
+  await visit('projects')
+  await expect.poll(() => covered(page, 'projects'), { intervals: [30] }).toBeGreaterThan(0.6)
   await expect.poll(() => covered(page), { timeout: 10_000 }).toBe(0)
   await visit('contact')
   await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
-  // Back to its middle, clear of the neighbour that has not been seen yet
-  await page.evaluate(() => {
-    const { top, height } = document.getElementById('projects')!.getBoundingClientRect()
-    window.scrollBy({ top: top + height / 2 - window.innerHeight / 2, behavior: 'instant' })
-  })
-  await page.waitForTimeout(300)
+  await visit('projects')
+  await page.waitForTimeout(900)
   expect(await covered(page)).toBe(0)
+})
+
+for (const [way, id, neighbour] of [
+  ['down', 'skills', 'projects'],
+  ['up', 'about', 'projects'],
+] as const)
+  test(`an opening waits until its section is properly on screen, scrolling ${way}`, async ({ page }) => {
+    await choose(page, 'full')
+    await page.goto('/')
+    await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
+    /** Scrolls so that the section fills this much of the window, from the side it comes in by. */
+    const show = (part: number) =>
+      page.evaluate(
+        ([target, share, down]) => {
+          const { top, bottom } = document.getElementById(target)!.getBoundingClientRect()
+          window.scrollBy({ top: down ? top - window.innerHeight * (1 - share) : bottom - window.innerHeight * share, behavior: 'instant' })
+        },
+        [id, part, way === 'down'] as const,
+      )
+    // Resting between two sections, only the one that shows more opens
+    await show(0.4)
+    await expect.poll(() => covered(page, neighbour), { intervals: [30] }).toBeGreaterThan(0.6)
+    expect(await covered(page, id)).toBe(0)
+    await expect.poll(() => covered(page), { timeout: 10_000 }).toBe(0)
+    await show(0.8)
+    await expect.poll(() => covered(page, id), { intervals: [30] }).toBeGreaterThan(0.6)
+    await expect.poll(() => covered(page, id), { timeout: 10_000 }).toBe(0)
+  })
+
+test('links to other websites open in a new tab', async ({ page }) => {
+  await page.goto('/')
+  const links = page.locator('a[href^="http"]')
+  expect(await links.count()).toBeGreaterThan(0)
+  for (const link of await links.all()) {
+    await expect(link).toHaveAttribute('target', '_blank')
+    await expect(link).toHaveAttribute('rel', /noopener/)
+    await expect(link).toHaveAccessibleName(/opens in a new tab/)
+  }
 })
 
 test('screenshots turn by themselves on narrow screens, and can be stepped through and paused', async ({ page, isMobile }) => {
@@ -159,15 +217,23 @@ test('the fire follows a visitor who scrolls back up', async ({ page }) => {
   await page.goto('/')
   await expect(page.locator('canvas.powers-front')).not.toHaveAttribute('data-waiting')
   // In by the bottom of the section, then up past what was on screen when the feathers caught fire
-  const climb = (up: number) =>
-    page.evaluate((windows) => {
-      const { bottom } = document.getElementById('projects')!.getBoundingClientRect()
-      window.scrollBy({ top: bottom - window.innerHeight * (1 + windows), behavior: 'instant' })
-    }, up)
-  await climb(0)
+  await page.evaluate(() => {
+    const { bottom } = document.getElementById('projects')!.getBoundingClientRect()
+    window.scrollBy({ top: bottom - window.innerHeight, behavior: 'instant' })
+  })
   await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.6)
   await page.waitForTimeout(1200)
-  await climb(1.2)
+  // As fast as a visitor can go before the opening lets go of them
+  await page.evaluate(async () => {
+    const from = window.scrollY
+    const start = performance.now()
+    let up = 0
+    while (up < 1) {
+      await new Promise(requestAnimationFrame)
+      up = Math.min(1, ((performance.now() - start) / 1000) * 1.6)
+      window.scrollTo({ top: from - up * window.innerHeight, behavior: 'instant' })
+    }
+  })
   await expect.poll(() => covered(page), { intervals: [30] }).toBeGreaterThan(0.3)
   // From here the fire has to eat its way through, never in one step
   let last = await covered(page)
