@@ -90,6 +90,21 @@
     font-weight: 650;
   }
 }
+.trial-rack [data-forged] {
+  box-shadow: inset 0.4rem 0 var(--accent);
+  .trial-rack-note {
+    padding: 0.15rem 0.5rem;
+    justify-self: end;
+    background: var(--accent);
+    color: var(--canvas);
+    font-weight: 700;
+  }
+}
+.trial-gift {
+  padding: 0.6rem 0.75rem;
+  border-left: 0.4rem solid var(--accent);
+  background: var(--canvas);
+}
 .trial-start {
   display: flex;
   flex-wrap: wrap;
@@ -142,6 +157,7 @@
   }
   .trial-intro,
   .trial-rack,
+  .trial-gift,
   .trial-start {
     grid-column: 1;
   }
@@ -173,6 +189,14 @@
   }
   .trial-rack-note {
     display: none;
+    [data-forged] & {
+      display: block;
+      position: absolute;
+      inset-block-start: 50%;
+      inset-inline-end: 0;
+      padding: 0.6rem 0.75rem;
+      translate: 0 -50%;
+    }
   }
 }
 

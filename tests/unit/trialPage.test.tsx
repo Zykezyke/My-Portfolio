@@ -17,7 +17,7 @@ describe('the start page', () => {
     render(<TrialPage />)
     expect(screen.getAllByRole('radio')).toHaveLength(6)
     expect(screen.getByRole('radio', { name: /Enten/ })).toBeChecked()
-    expect(screen.queryByText('Your Forge result')).not.toBeInTheDocument()
+    expect(screen.queryByText('Forged by you')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Continue/ })).not.toBeInTheDocument()
   })
 
@@ -25,9 +25,11 @@ describe('the start page', () => {
     saveForgeResult({ v: 1, blade: 'magatsumi', technique: 'kumo', traits: Object.fromEntries(traits.map((t) => [t, 50])) as Traits })
     render(<TrialPage />)
     expect(screen.getByRole('radio', { name: /Magatsumi/ })).toBeChecked()
-    expect(screen.getByText('Your Forge result')).toBeInTheDocument()
+    expect(screen.getByText('Forged by you')).toBeInTheDocument()
+    expect(screen.getByText(/2 Mend cards, 1 Edge card and Red Thread/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('radio', { name: /Kumeyuri/ }))
     expect(screen.getByRole('button', { name: 'Start with Kumeyuri' })).toBeInTheDocument()
+    expect(screen.queryByText(/You forged this blade/)).not.toBeInTheDocument()
     expect(screen.getByText('Original to this game')).toBeInTheDocument()
   })
 

@@ -21,6 +21,13 @@ describe('a tape', () => {
     expect(replay(parseTape(JSON.parse(JSON.stringify(tape)))!)).toEqual(run)
   })
 
+  it('keeps a forged blade’s head start', () => {
+    const { run, tape } = playTape('koyoi', 77, 0.6, true)
+    expect(replay(parseTape(JSON.parse(JSON.stringify(tape)))!)).toEqual(run)
+    expect(replay({ ...tape, forged: false })?.score).not.toBe(run.score)
+    expect(parseTape({ ...tape, forged: undefined })).toBeNull()
+  })
+
   it('is refused when the ending is missing, or something follows it', () => {
     const short = copy(played.tape)
     short.levels.at(-1)!.keys.splice(-2)

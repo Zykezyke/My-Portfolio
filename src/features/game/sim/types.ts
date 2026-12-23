@@ -164,6 +164,8 @@ export interface Run {
   gauge: number
   stats: StatCounts
   techniques: TechniqueCardId[]
+  /** Played with the blade The Forge gave, so it started with that blade's gift. */
+  forged: boolean
   realms: RealmId[]
   score: number
   beaten: number

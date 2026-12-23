@@ -115,7 +115,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   }
 
   const again = () => {
-    const next = startRun(run.blade, newSeed())
+    const next = startRun(run.blade, newSeed(), run.forged)
     begin(next, startTape(next))
   }
 

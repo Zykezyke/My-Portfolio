@@ -197,6 +197,8 @@ every check passes.
   except that five held techniques make the next offers include one until the run has one.
 - **The game steps the fight itself** instead of using Phaser's physics, so it can be tested without a browser and
   replayed exactly. Phaser does the drawing.
+- **The blade The Forge gives has an advantage in the game**, at the owner's request: three stat cards and one technique
+  card from the start (`src/features/game/rules/forged.ts`).
 - **Techniques in the game are its own versions** of the named ones, and the page says so. Kumeyuri's third is
   unrevealed in the series, so its special, Last Call, is original and labeled that way.
 - **Supabase comes with the blog and the leaderboard**, not before The Forge, because nothing earlier needed it.

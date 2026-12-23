@@ -49,10 +49,10 @@ export const parseRun = (value: unknown): Run | null => {
   if (!Number.isInteger(run.rng?.state) || !Number.isFinite(run.hp) || run.hp <= 0 || !Number.isFinite(run.gauge)) return null
   if (!run.stats || !statIds.every((id) => isCount(run.stats[id]))) return null
   if (!Array.isArray(run.techniques) || run.techniques.length > MAX_TECHNIQUES || !run.techniques.every((id) => techniqueCardIds.includes(id))) return null
-  // Runs saved before True Realms existed have none
+  // Runs saved before True Realms and forged blades existed have neither
   const realms = run.realms ?? []
   if (!Array.isArray(realms) || new Set(realms).size !== realms.length || !realms.every((id) => realmsOf(run.blade).includes(id))) return null
-  return { ...run, realms }
+  return { ...run, realms, forged: run.forged === true }
 }
 
 export const loadRun = () => parseRun(read(RUN))
@@ -64,7 +64,7 @@ export const saveRun = (run: Run | null, tape: Tape | null = null) => {
 export const tapeFor = (run: Run): Tape | null => {
   if (run.level === 1 && run.ticks === 0) return startTape(run)
   const tape = parseTape(read(TAPE))
-  return tape && tape.rules === RULES && tape.seed === run.seed && tape.blade === run.blade && tape.levels.length === run.level ? tape : null
+  return tape && tape.rules === RULES && tape.seed === run.seed && tape.blade === run.blade && tape.forged === run.forged && tape.levels.length === run.level ? tape : null
 }
 
 export const loadBest = (): Best | null => {

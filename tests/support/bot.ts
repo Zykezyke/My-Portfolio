@@ -40,8 +40,8 @@ export const botInput = (w: World, skill: number) => {
 }
 
 /** Plays a whole run with the bot and returns it with its tape. */
-export const playTape = (blade: Blade, seed: number, skill = 0.6) => {
-  let run = startRun(blade, seed)
+export const playTape = (blade: Blade, seed: number, skill = 0.6, forged = false) => {
+  let run = startRun(blade, seed, forged)
   let tape = startTape(run)
   for (;;) {
     const w = createWorld(run)

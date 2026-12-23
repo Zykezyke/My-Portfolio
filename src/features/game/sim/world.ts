@@ -1,6 +1,7 @@
 import type { Blade } from '../../../content/sections.ts'
 import { deriveStats, MAX_TECHNIQUES, noStats, offerCards, type Card } from '../rules/cards.ts'
 import { levelKind, planLevel, STAGE } from '../rules/levels.ts'
+import { forgedGift } from '../rules/forged.ts'
 import { kitWith } from '../rules/realms.ts'
 import { sustain } from './abilities.ts'
 import { has, living } from './combat.ts'
@@ -11,10 +12,13 @@ import { DASH, JUMP, PARRY, PRIMARY, SECONDARY, SLASH, SPECIAL, type Phase, type
 export const TICK = 1 / 60
 const BUTTONS = [JUMP, SLASH, PRIMARY, SECONDARY, SPECIAL, DASH, PARRY]
 
-export const startRun = (blade: Blade, seed: number): Run => ({
-  v: 1, blade, seed, rng: { state: seed | 0 }, level: 1, hp: 100, gauge: 0,
-  stats: noStats(), techniques: [], realms: [], score: 0, beaten: 0, bestCombo: 0, ticks: 0,
-})
+export const startRun = (blade: Blade, seed: number, forged = false): Run => {
+  const stats = { ...noStats(), ...(forged && forgedGift[blade].stats) }
+  return {
+    v: 1, blade, seed, forged, rng: { state: seed | 0 }, level: 1, hp: deriveStats(stats).maxHp, gauge: 0,
+    stats, techniques: forged ? [forgedGift[blade].card] : [], realms: [], score: 0, beaten: 0, bestCombo: 0, ticks: 0,
+  }
+}
 
 /** Sets up the run's current level. Changes the run as it is played. */
 export const createWorld = (run: Run): World => {

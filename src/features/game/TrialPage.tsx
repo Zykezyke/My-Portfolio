@@ -10,6 +10,7 @@ import { boardEnabled } from './scores'
 import { Controls, SettingsRow, type Settings } from './Panels'
 import { newSeed, Play } from './Play'
 import { Preview } from './Preview'
+import { giftText } from './rules/forged'
 import { kits } from './rules/blades'
 import { loadBest, loadBestTape, loadMuted, loadRun, saveMuted } from './saves'
 import type { Run } from './sim/types'
@@ -106,16 +107,16 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
             <fieldset className="trial-rack">
               <legend className="sr-only">Choose your blade</legend>
               {blades.map((id) => (
-                <label key={id} data-blade={id}>
+                <label key={id} data-blade={id} data-forged={id === forged || undefined}>
                   <input type="radio" name="blade" value={id} checked={id === blade} onChange={() => onBlade(id)} />
                   <span className="trial-rack-name">{bladeNames[id]}</span>
                   <Sword blade={id} length={id === 'koyoi' ? 1150 : 1500} frame={1520} className="trial-rack-sword" />
-                  <span className="trial-rack-note">{id === forged ? 'Your Forge result' : kits[id].style}</span>
+                  <span className="trial-rack-note">{id === forged ? 'Forged by you' : kits[id].style}</span>
                 </label>
               ))}
             </fieldset>
             <div className="trial-start">
-              <button type="button" className="button button-primary" onClick={() => onStart(startRun(blade, newSeed()))}>
+              <button type="button" className="button button-primary" onClick={() => onStart(startRun(blade, newSeed(), blade === forged))}>
                 Start with {bladeNames[blade]}
               </button>
               {saved && (
@@ -124,6 +125,11 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
                 </button>
               )}
             </div>
+            {blade === forged && (
+              <p className="trial-gift">
+                <strong>You forged this blade.</strong> It starts every run with {giftText(blade)}.
+              </p>
+            )}
             <dl className="trial-kit">
               {kit.abilities.map((ability, i) => (
                 <div key={ability.name}>
@@ -151,7 +157,7 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
               <li>After each level you take one card. Stats stack for as long as you last. You can hold five techniques.</li>
               <li>A True Realm card is very rare, and turns one of your blade’s techniques into something else. Hold five techniques, and the next cards are sure to have one.</li>
               <li>
-                Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>.
+                Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>. The blade it gives you starts each run with bonus stats and a free technique.
               </li>
               <li>Technique names come from Kagurabachi, but what they do here is this game’s own version. The enemies, bosses and cards are original.</li>
               <li>{boardEnabled ? 'Your run and best score stay in this browser, unless you post one.' : 'Your run and best score stay in this browser.'}</li>

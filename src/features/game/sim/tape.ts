@@ -26,10 +26,12 @@ export interface Tape {
   rules: number
   blade: Blade
   seed: number
+  /** Whether it was played with the blade The Forge gave. The server can't check that, but anyone can forge any blade. */
+  forged: boolean
   levels: TapeLevel[]
 }
 
-export const startTape = (run: Run): Tape => ({ rules: RULES, blade: run.blade, seed: run.seed, levels: [{ keys: [] }] })
+export const startTape = (run: Run): Tape => ({ rules: RULES, blade: run.blade, seed: run.seed, forged: run.forged, levels: [{ keys: [] }] })
 
 /** Adds one tick to the level being played. */
 export const record = (tape: Tape, held: number) => {
@@ -56,6 +58,7 @@ export const parseTape = (value: unknown): Tape | null => {
   const tape = value as Tape | null
   if (!tape || typeof tape !== 'object' || !isWhole(tape.rules, 1, 1e6) || !isWhole(tape.seed, -(2 ** 31), 2 ** 31 - 1)) return null
   if (typeof tape.blade !== 'string' || !Object.hasOwn(kits, tape.blade) || !Array.isArray(tape.levels) || tape.levels.length === 0) return null
+  if (typeof tape.forged !== 'boolean') return null
   const levels: TapeLevel[] = []
   for (const [i, level] of tape.levels.entries()) {
     const done = i < tape.levels.length - 1
@@ -64,13 +67,13 @@ export const parseTape = (value: unknown): Tape | null => {
     if (level.replaced !== undefined && !isWhole(level.replaced, 0, MAX_TECHNIQUES - 1)) return null
     levels.push({ keys: level.keys, ...(done && { pick: level.pick }), ...(level.replaced !== undefined && { replaced: level.replaced }) })
   }
-  return { rules: tape.rules, blade: tape.blade, seed: tape.seed, levels }
+  return { rules: tape.rules, blade: tape.blade, seed: tape.seed, forged: tape.forged, levels }
 }
 
 /** Plays a tape from the start. Returns the finished run, or null if it doesn't add up to one. */
 export const replay = (tape: Tape): Run | null => {
   if (tape.rules !== RULES || ticksIn(tape) > MAX_TICKS) return null
-  const run = startRun(tape.blade, tape.seed)
+  const run = startRun(tape.blade, tape.seed, tape.forged)
   for (const [i, { keys, pick, replaced }] of tape.levels.entries()) {
     const world = createWorld(run)
     for (let k = 0; k < keys.length; k += 2) {
