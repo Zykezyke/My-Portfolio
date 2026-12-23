@@ -33,13 +33,6 @@ export const otherProjects = [
       'A website for a printing studio, built for the Software Engineering course at the University of Santo Tomas. I worked on development and tested the site.',
     github: 'https://github.com/Zykezyke/Selene_Website-main',
   },
-  {
-    name: 'Save Sierra Madre website',
-    year: '2023',
-    role: 'UI/UX designer',
-    summary:
-      'A project for the College of Information and Computing Sciences at the University of Santo Tomas. I designed the interface and user experience.',
-  },
 ]
 
 export const skillGroups = [
@@ -56,7 +49,7 @@ export const skillGroups = [
   {
     name: 'Design and quality',
     skills: ['UI/UX', 'Figma', 'QA and testing', 'Technical documentation'],
-    note: 'I designed for CloudSwyft and Save Sierra Madre, and tested the Selene website.',
+    note: 'I designed for CloudSwyft, and tested the Selene website.',
   },
   {
     name: 'Security and enterprise',

@@ -13,9 +13,27 @@ it('has every section in order, and a nav link for each one after the intro', ()
   )
 })
 
-it('announces the name once, despite drawing it twice', () => {
+it('has the full name as its main heading', () => {
   render(<App />)
   expect(screen.getByRole('heading', { level: 1, name: 'Zyke R. Victoria' })).toBeInTheDocument()
+})
+
+it('shows a sword for each section, hidden from screen readers', () => {
+  const { container } = render(<App />)
+  expect([...container.querySelectorAll('svg[data-blade]')].map((s) => s.getAttribute('data-blade'))).toEqual(sections.map((s) => s.blade))
+  for (const art of container.querySelectorAll('svg')) expect(art).toHaveAttribute('aria-hidden', 'true')
+})
+
+it('lets visitors choose how much moves, and remembers it', async () => {
+  const user = userEvent.setup()
+  const { unmount } = render(<App />)
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Motion' }), 'none')
+  expect(document.documentElement).toHaveAttribute('data-motion', 'none')
+  unmount()
+  render(<App />)
+  expect(screen.getByRole('combobox', { name: 'Motion' })).toHaveValue('none')
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Motion' }), 'full')
+  expect(document.documentElement).toHaveAttribute('data-motion', 'full')
 })
 
 it('publishes no phone number and no unconfirmed Drive links', () => {

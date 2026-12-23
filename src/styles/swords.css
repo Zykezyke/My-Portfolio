@@ -1,0 +1,29 @@
+/* Colours of the sword drawings. */
+[data-blade] {
+  /* Black cord, gold and steel unless a blade says otherwise */
+  --cord: #15151a;
+  --cord-light: #4a4a55;
+  --metal: #d3aa52;
+  --metal-dark: #7c5b20;
+  --steel: #8f939c;
+  --steel-light: #dfe1e4;
+}
+[data-blade='tobimune'] {
+  --cord-light: #6a6872;
+  --metal: #1b1b21;
+  --metal-dark: #a5a1ab;
+  --steel: #1a1a20;
+  --steel-light: #55555f;
+}
+[data-blade='kuregumo'] {
+  --cord: #6d737e;
+  --cord-light: #d5dae0;
+  --metal: #ced4db;
+  --metal-dark: #5a616d;
+  --steel: #c3c9d0;
+  --steel-light: #f0f2f4;
+}
+[data-blade='kumeyuri'] {
+  --metal: #a8854a;
+  --metal-dark: #57401d;
+}

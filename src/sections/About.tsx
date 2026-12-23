@@ -1,4 +1,4 @@
-import { Storm } from '../components/motifs'
+import { CutEdge } from '../components/SectionParts'
 import { profile } from '../content/profile'
 
 const facts = [
@@ -9,11 +9,12 @@ const facts = [
 
 export function About() {
   return (
-    <section id="about" data-blade="kuregumo" aria-labelledby="about-title" className="bg-surface">
-      <div className="wrap section-pad grid gap-12 md:grid-cols-[1.4fr_1fr] md:gap-20">
+    <section id="about" data-blade="kuregumo" aria-labelledby="about-title" className="bg-ground">
+      <CutEdge after="enten" />
+      <div className="above-powers wrap section-pad grid gap-12 md:grid-cols-[1.4fr_1fr] md:gap-20">
         <div>
           <h2 id="about-title">About</h2>
-          <div className="mt-8 max-w-[58ch] space-y-5 text-xl">
+          <div className="quiet mt-8 max-w-[58ch] space-y-5 text-xl">
             <p>
               I studied Information Technology at the University of Santo Tomas and graduated Cum Laude in
               2025. I now work at Accenture as a Security Managed Services Associate.
@@ -28,9 +29,8 @@ export function About() {
             </p>
           </div>
         </div>
-        <div className="flex flex-col justify-between gap-12">
-          <Storm className="w-full max-w-sm max-md:hidden" />
-          <dl className="space-y-5">
+        <div className="flex flex-col justify-end pb-24 md:pt-72">
+          <dl className="quiet space-y-5">
             {facts.map(([term, detail]) => (
               <div key={term}>
                 <dt className="text-base text-muted">{term}</dt>

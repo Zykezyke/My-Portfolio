@@ -38,9 +38,26 @@ No environment variables are needed yet.
 
 - `src/content/`: all text and facts shown on the site. Edit these files to change wording.
 - `src/sections/`: one component per section.
-- `src/components/motifs.tsx`: the original line artwork for each section.
+- `src/sound/`: the site's sound, off until the visitor turns it on. Every sound is made in the
+  browser as it plays, so there are no audio files. `sound.ts` is what the rest of the site uses:
+  `play(name)` for the short sounds in `cues.ts`, `setAmbience(blade)` for the quiet background in
+  `ambience.ts`. `SoundToggle.tsx` is the button.
+- `src/powers/`: the moving artwork behind each section, plus the opening that covers and
+  reveals it (a second canvas, in front of the content). Each blade has its
+  own file (`koi.ts` Enten, `storm.ts` Kuregumo, `birds.ts` Tobimune, `garden.ts` Magatsumi,
+  `bloom.ts` Koyoi, `banquet.ts` Kumeyuri). `engine.ts` runs them. `motion.ts` picks full,
+  reduced or no motion from the visitor's system, and `Powers.tsx` holds the control for it.
+  Loaded after the page itself, and only sections on screen are drawn. The canvases lie on the
+  page and scroll with it. Sections out of sight are paused, and each opening plays once per visit, when
+  the visitor slows down on its section, and again when the hilt of the section's sword is clicked (`replay.ts`).
+  Until then a cover hides the section. It is an element of its own, so it scrolls with the page.
+  Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
+  must place everything relative to their section (`box`), never to the window.
+- `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
+- `src/components/Screenshots.tsx`: FormFix's screenshots, a row on wide screens and a self-turning carousel on narrow ones.
+- `src/components/motifs.tsx`: the feather between projects and the lily beside milestones.
 - `src/styles/blades.css`: neutral colors and one accent palette per blade.
-- `src/styles/motion.css`: all animation, applied only when the visitor allows motion.
+- `src/styles/motion.css`: CSS animation, on only while motion is allowed.
 - `public/_headers`: security headers. `npm run preview` serves them too, so the browser
   tests run under the real Content-Security-Policy.
 
@@ -62,8 +79,15 @@ every check passes.
 ## Decisions that differ from the specification
 
 - **Supabase comes with the leaderboard**, not before The Forge, because nothing earlier needs it.
-- **The opening slash has no skip button.** It plays over content that is already visible and
-  usable, and lasts about 1.6 seconds, so there is nothing to wait for.
+- **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). It
+  has three modes: full, reduced (40% of the particles, half the frame rate, lower resolution)
+  and none (a still picture for each blade, no particles). "Auto" picks one from processor threads, memory, data saver and the
+  reduced-motion setting, then steps down if frames keep arriving late.
+- **The openings have no skip button.** Each plays once per visit, over its section, for 2 to 3 seconds; the "none"
+  motion mode has no openings at all.
+- **Contact uses Kumeyuri**, not Enten, so all six blades appear on the page.
+- **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the
+  cut its sword makes is visible. This is darker than the tint the specification allows for panels.
 - **The CI/CD showcase section is not built yet.** It must describe a real deployment and link
   to a public repository, and neither exists yet.
 - **The project documentation links are left out** until the owner confirms they hold no

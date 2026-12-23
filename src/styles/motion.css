@@ -1,42 +1,29 @@
-/* One short motif per section, played once. Without motion, everything below
-   simply shows its finished state. */
-@media (prefers-reduced-motion: no-preference) {
-  html {
-    scroll-behavior: smooth;
-    transition:
-      --accent 400ms ease,
-      --accent-2 400ms ease;
+/* Motion outside the powers canvas. Powers.tsx sets data-motion on <html> to full,
+   reduced or none. With none, nothing on the page animates, transitions included. */
+html[data-motion='none'] :is(*, ::before, ::after) {
+  animation: none !important;
+  transition: none !important;
+}
+html:is([data-motion='full'], [data-motion='reduced']) {
+  scroll-behavior: smooth;
+  transition:
+    --accent 400ms ease,
+    --accent-2 400ms ease;
+
+  /* Gives up on its own if the artwork never loads */
+  .powers-front[data-waiting] {
+    background: #08080b;
+    animation: lift 300ms 1500ms forwards;
   }
 
-  .cut-top {
-    animation: cut-shift 500ms cubic-bezier(0.2, 0.8, 0.2, 1) 420ms backwards;
+  /* Until the engine has put covers over the sections. Gives up on its own too */
+  &:not([data-powers]) main > section > * {
+    animation: wait 1500ms;
   }
-  .cut-slash {
-    animation: slash-draw 520ms cubic-bezier(0.6, 0, 0.2, 1) 120ms backwards;
-  }
-  .fin {
-    animation: fin-drift 1100ms ease-out 500ms backwards;
+  &[data-powers] .hilt {
+    display: flex;
   }
 
-  [data-seen] .draw {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-  }
-  [data-seen='true'] .draw {
-    stroke-dashoffset: 0;
-    transition: stroke-dashoffset 900ms ease-out var(--delay, 0ms);
-  }
-  [data-seen] .cloud {
-    translate: -6% 0;
-    opacity: 0;
-  }
-  [data-seen='true'] .cloud {
-    translate: 0 0;
-    opacity: 1;
-    transition:
-      translate 1600ms ease-out var(--delay, 0ms),
-      opacity 700ms ease-out var(--delay, 0ms);
-  }
   .feather[data-seen] {
     clip-path: inset(0 100% 0 0);
   }
@@ -60,22 +47,14 @@
   }
 }
 
-@keyframes cut-shift {
-  from {
-    translate: 0 0;
-  }
-}
-@keyframes slash-draw {
-  from {
-    clip-path: inset(-100% 130% -100% -30%);
-  }
+@keyframes wait {
+  from,
   to {
-    clip-path: inset(-100% -130% -100% -30%);
+    opacity: 0;
   }
 }
-@keyframes fin-drift {
-  from {
+@keyframes lift {
+  to {
     opacity: 0;
-    translate: 5% -2%;
   }
 }
