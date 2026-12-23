@@ -10,6 +10,8 @@ export const PLAYER_TALL = 88
 export const has = (w: World, id: TechniqueCardId) => w.run.techniques.includes(id)
 /** Whether this blade's technique has turned into its True Realm. */
 export const realm = (w: World, blade: Blade, slot: Slot) => w.run.blade === blade && w.run.realms.includes(`${blade}-${slot}`)
+/** Whether it has turned into the variant instead. */
+export const varied = (w: World, blade: Blade, slot: Slot) => w.run.blade === blade && w.run.realms.includes(`${blade}-${slot}-b`)
 /** The blade whose first True Realm is running through the sword right now. */
 export const imbued = (w: World, blade: Blade) => w.player.imbue > 0 && w.run.blade === blade
 export const emit = (w: World, event: GameEvent) => void w.events.push(event)
@@ -88,8 +90,9 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   let power = damage * w.stats.damage * w.kit.damage
   if (stray) power = damage
   else {
-    if (p.cloak > 0) power *= 1.4
-    if (p.pollen > 0) power *= 1.2
+    if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.2 : 1.4
+    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.6 : 1.2
+    if (p.night > 0) power *= 2
     if (has(w, 'last-stand') && w.run.hp < w.stats.maxHp * 0.3) power *= 1.4
     if (has(w, 'crescendo')) power *= 1 + Math.min(w.combo, 30) * 0.01
     if (has(w, 'final-cut') && foe.hp < foe.maxHp / 4) power *= 1.5
@@ -99,7 +102,8 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (has(w, 'swallow-cut') && p.y > 0 && p.state === 'air') power *= 1.5
       if (has(w, 'back-cut') && (p.x - foe.x) * foe.face < 0) power *= 1.35
       if (has(w, 'riposte') && p.riposte > 0) power *= 2
-      if (imbued(w, 'kuregumo')) power *= 1.25
+      if (imbued(w, 'kuregumo')) power *= varied(w, 'kuregumo', 0) ? 1.7 : 1.25
+      if (p.mask > 0) power *= 1.8
       if (imbued(w, 'kumeyuri') && foe.status.drunk > 0) power *= 1.5
     }
   }
@@ -113,8 +117,16 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     w.comboT = COMBO_TICKS
     w.run.bestCombo = Math.max(w.run.bestCombo, w.combo)
     w.run.score += 5
-    // The stronger Nishiki and Suzaku would otherwise pay for themselves and never end
-    const spent = (p.cloak > 0 && realm(w, 'enten', 2)) || (p.flames > 0 && realm(w, 'tobimune', 2)) ? 0.3 : 1
+    // The stronger specials that last would otherwise pay for themselves and never end
+    const special = w.kit.abilities[2].realm !== undefined
+    const spent = special && (p.cloak > 0 || p.flames > 0 || p.share > 0) ? 0.3 : 1
+    if (p.share > 0) {
+      for (const other of living(w)) {
+        if (other === foe) continue
+        hurtFoe(w, other, { damage: damage * 0.6, quiet: true })
+        if (w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: other.x, toY: other.y + tall(other) * 0.6 })
+      }
+    }
     p.gauge = Math.min(100, p.gauge + (slash ? 3.4 : 1.4) * spent * (has(w, 'overflow') ? 1.35 : 1))
     if (has(w, 'red-thread') && w.combo % 10 === 0) heal(w, w.stats.maxHp * 0.03)
     if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || foe.status.frozen > 0)) {
@@ -125,6 +137,11 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     if (slash) {
       if (imbued(w, 'kumeyuri')) afflict(foe, 'drunk', 300)
       if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'spark', x: p.x + p.face * 30, y: p.y + 50, face: p.face, r: 10, toX: at.x, toY: at.y })
+      if (imbued(w, 'kuregumo') && varied(w, 'kuregumo', 0))
+        for (const other of living(w).filter((one) => one !== foe && Math.abs(one.x - foe.x) < 420).slice(0, 2)) {
+          emit(w, { type: 'burst', kind: 'bolt', x: other.x, y: other.y, face: p.face, r: 40 })
+          hurtFoe(w, other, { damage: 12, quiet: true })
+        }
       if (p.cloak > 0 && realm(w, 'enten', 2)) heal(w, w.stats.maxHp * 0.004)
       if (has(w, 'ember-edge')) afflict(foe, 'burning', 180)
       if (has(w, 'frost-edge')) afflict(foe, 'slowed', 120)
@@ -199,7 +216,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     emit(w, { type: 'block', x: p.x + p.face * 26, y: p.y + 54 })
     return true
   }
-  if (p.safe > 0) return false
+  if (p.safe > 0 || p.mask > 0) return false
   if (p.state === 'block') {
     if (p.step === 1 && p.t <= PARRY_TICKS * (has(w, 'open-palm') ? 1.6 : 1)) {
       parry(w, by)
@@ -217,7 +234,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     }
   }
   const sheltered = w.zones.some((zone) => zone.kind === 'lily' && Math.abs(zone.x - p.x) < zone.w)
-  const amount = Math.max(1, Math.round(damage * w.stats.taken * (sheltered ? 0.65 : 1)))
+  const amount = Math.max(1, Math.round(damage * w.stats.taken * (sheltered ? 0.65 : 1) * (p.rime > 0 ? 0.5 : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
   w.run.hp = Math.max(0, w.run.hp - amount)
   if (w.run.hp === 0) {
     if (p.flames > 0 && p.ashes) {

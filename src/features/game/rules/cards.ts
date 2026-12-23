@@ -1,6 +1,6 @@
 import { draw, roll, type Rng } from './rng.ts'
 import type { Blade } from '../../../content/sections.ts'
-import { realmsOf, type RealmId } from './realms.ts'
+import { realmsLeft, type RealmId } from './realms.ts'
 import { power } from './steady.ts'
 
 /* Cards offered between levels. Stat cards stack without limit, each copy adding less than the
@@ -97,18 +97,24 @@ export interface Owned {
   realms: readonly RealmId[]
 }
 
+/** The ability card that is sure to be a True Realm. Techniques and True Realms both count. */
+const SURE_REALM = 5
+
 /**
  * Three different cards. Beating a boss makes them all techniques, while there are any left.
- * One of them is now and then a True Realm, and always once five techniques are held and no realm is.
+ * One of them is now and then a True Realm. With four ability cards held, every ability card on offer
+ * is one, so the fifth is sure to be.
  */
 export const offerCards = (rng: Rng, { blade, techniques, realms }: Owned, afterBoss: boolean): Card[] => {
   const left = techniqueCardIds.filter((id) => !techniques.includes(id))
-  const asleep = realmsOf(blade).filter((id) => !realms.includes(id))
+  const asleep = realmsLeft(blade, realms)
   const lucky = roll(rng) < REALM_ODDS[afterBoss ? 1 : 0]
-  const due = techniques.length >= MAX_TECHNIQUES && realms.length === 0
-  const found: Card[] = asleep.length && (lucky || due) ? draw(rng, asleep, 1).map((id) => ({ type: 'realm', id })) : []
+  const held = techniques.length + realms.length
+  // Older saved runs can hold more without one
+  const due = asleep.length > 0 && (held === SURE_REALM - 1 || (held >= SURE_REALM && realms.length === 0))
+  const found: Card[] = lucky || due ? draw(rng, asleep, due && afterBoss ? 3 : 1).map((id) => ({ type: 'realm', id })) : []
   let count = 0
-  for (let i = found.length; i < 3; i++) if (afterBoss || roll(rng) < 0.38) count++
+  if (!due) for (let i = found.length; i < 3; i++) if (afterBoss || roll(rng) < 0.38) count++
   found.push(...draw(rng, left, count).map((id): Card => ({ type: 'technique', id })))
   return [...found, ...draw(rng, statIds, 3 - found.length).map((id): Card => ({ type: 'stat', id }))]
 }

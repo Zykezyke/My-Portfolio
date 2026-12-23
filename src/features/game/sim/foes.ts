@@ -2,7 +2,7 @@ import { bosses, foes, type BossId, type FoeId, type Move, type Trait } from '..
 import { attackers, toughness } from '../rules/levels.ts'
 import { between, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
-import { addShot, addZone, afflict, alive, bounds, clamp, emit, hurtFoe, hurtPlayer, living, PLAYER_TALL, tall, touches, wide } from './combat.ts'
+import { addShot, addZone, afflict, alive, bounds, clamp, emit, hurtFoe, hurtPlayer, living, PLAYER_TALL, tall, touches, wide, varied } from './combat.ts'
 import { statuses, type Facing, type Foe, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
@@ -271,8 +271,8 @@ export const moveShots = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   for (const shot of [...w.shots]) {
-    // Under the owl's eyes, enemy shots only move every third tick
-    if (!shot.mine && p.hush > 0 && w.tick % 3) continue
+    // Under the owl's eyes, enemy shots only move every third tick, and in its night not at all
+    if (!shot.mine && (p.night > 0 || (p.hush > 0 && w.tick % 3))) continue
     if (shot.wait > 0) {
       shot.wait--
       continue
@@ -291,6 +291,7 @@ export const moveShots = (w: World) => {
         hurtFoe(w, foe, { damage: shot.damage, push: way * (shot.kind === 'flood' ? 11 : 4), lift: shot.kind === 'flood' ? 6 : 2 })
         if (shot.kind === 'spike') afflict(foe, 'frozen', wet ? 170 : 105)
         if (shot.kind === 'flood') afflict(foe, 'soaked', 540)
+        if (shot.kind === 'dragonfly' && varied(w, 'magatsumi', 0)) afflict(foe, 'stunned', 75)
         if (!shot.pierce) shot.life = 0
       }
       // A flying slash also cuts arrows out of the air

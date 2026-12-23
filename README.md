@@ -45,7 +45,7 @@ them the site builds and works, and has no blog link.
 - `src/sound/`: the site's sound, off until the visitor turns it on. Every sound is made in the
   browser as it plays, so there are no audio files. `sound.ts` is what the rest of the site uses:
   `play(name)` for the short sounds in `cues.ts`, `setAmbience(blade)` for the quiet background in
-  `ambience.ts`. `SoundToggle.tsx` is the button.
+  `ambience.ts`. `SoundToggle.tsx` is the button. The game has a switch of its own (`ownSwitch`), which starts on.
 - `src/powers/`: the moving artwork behind each section, plus the opening that covers and
   reveals it (a second canvas, in front of the content). Each blade has its
   own file (`koi.ts` Enten, `storm.ts` Kuregumo, `birds.ts` Tobimune, `garden.ts` Magatsumi,
@@ -226,8 +226,11 @@ every check passes.
 
 - **The game has a dash (Shift)**, which the specification's controls don't list. `W` and the up arrow also jump.
 - **The game has a parry and True Realms**, both added at the owner's request. `F` parries, and
-  blocks while held. Players can move any action to another key. A True Realm card changes one of the blade's techniques for the rest of a run. It is very rare,
-  except that five held techniques make the next offers include one until the run has one.
+  blocks while held. Players can move any action to another key. A True Realm card changes one of the blade's techniques
+  for the rest of a run. Each technique has two, a first and a variant, 36 in all, and can hold one, so a run can have
+  three. They are very rare, but the fifth ability card is sure to be one: with four held, technique cards and True Realms
+  counted together, no other kind of ability card is offered. They take none of the five technique slots.
+  `rules/realms.ts` lists them, and `sim/abilities.ts` is what they do.
 - **The game steps the fight itself** instead of using Phaser's physics, so it can be tested without a browser and
   replayed exactly. Phaser does the drawing.
 - **The blade The Forge gives has an advantage in the game**, at the owner's request: three stat cards and one technique

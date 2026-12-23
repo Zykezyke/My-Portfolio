@@ -126,9 +126,11 @@ const flame = (ctx: Ctx) => {
 }
 
 const FLAME = { edge: '#7d1f0c', deep: '#cf3f1b', mid: '#f0792b', bright: '#ffc766' }
+type Flame = typeof FLAME
+const BLUE_FLAME: Flame = { edge: '#122a5c', deep: '#2f62c4', mid: '#5aa5ee', bright: '#d8f3ff' }
 
 /** One of the phoenix's wings, raised to the right from its shoulder: flames for feathers, longest at the top. */
-const phoenixWing = (ctx: Ctx) => {
+const phoenixWing = (ctx: Ctx, fire: Flame) => {
   // A flame that licks upwards at its tip
   const feather = (turn: number, long: number, wide: number) =>
     place(new Path2D(`M0 0 C${long * 0.25} ${-wide * 0.9} ${long * 0.6} ${-wide * 0.7} ${long} ${-wide * 1.7} C${long * 0.93} ${-wide * 0.5} ${long * 0.8} ${wide * 0.75} ${long * 0.52} ${wide * 0.85} C${long * 0.3} ${wide * 0.9} ${long * 0.1} ${wide * 0.5} 0 0z`), 0, 0, turn, 1)
@@ -137,13 +139,13 @@ const phoenixWing = (ctx: Ctx) => {
       const k = i / (count - 1)
       return feather(lerp(0.55, -1.02, k), reach * lerp(0.42, 1, Math.sin(k * 1.9)), wide * lerp(0.8, 1, k))
     })
-  fuse(ctx, row(8, 156, 12), FLAME.deep, FLAME.edge, 1.6)
-  fuse(ctx, row(7, 112, 9), FLAME.mid, 'rgba(125,31,12,.55)', 0.7)
-  for (const path of row(6, 70, 6)) paint(ctx, path, FLAME.bright)
+  fuse(ctx, row(8, 156, 12), fire.deep, fire.edge, 1.6)
+  fuse(ctx, row(7, 112, 9), fire.mid, fire.edge, 0.7)
+  for (const path of row(6, 70, 6)) paint(ctx, path, fire.bright)
 }
 
 /** Its body: a small crested head on a long curved neck, and tail plumes streaming out behind. Faces right. */
-const phoenixBody = (ctx: Ctx) => {
+const phoenixBody = (ctx: Ctx, fire: Flame) => {
   const plume = (points: [number, number][], wide: number) => ribbon(points, (k) => wide * (0.35 + 0.65 * Math.sin(Math.min(1, k * 1.15) * Math.PI)))
   const tail = [
     plume([[-2, 12], [-26, 40], [-62, 52], [-100, 44], [-126, 20], [-130, 2]], 6),
@@ -153,15 +155,15 @@ const phoenixBody = (ctx: Ctx) => {
   const neck = ribbon([[-1, 26], [-3, 4], [-9, -20], [-6, -44], [6, -60], [17, -64]], (k) => lerp(12, 4, k))
   const head = new Path2D('M8 -62 C8 -72 18 -76 26 -71 C32 -70 38 -66 44 -61 C36 -62 32 -60 28 -57 C20 -53 10 -54 8 -62z')
   const crest = [new Path2D('M17 -72 C12 -84 2 -92 -12 -94 C-4 -86 2 -78 8 -68z'), new Path2D('M13 -69 C4 -78 -8 -82 -22 -80 C-10 -76 -2 -70 6 -62z')]
-  fuse(ctx, [...tail, neck, ...crest, head], FLAME.deep, FLAME.edge, 1.6)
+  fuse(ctx, [...tail, neck, ...crest, head], fire.deep, fire.edge, 1.6)
   for (const [i, end] of ([[-129, 6], [-133, 48], [-117, 88]] as const).entries()) {
     // Plumes end in an eye, like a peacock's
-    paint(ctx, disc(end[0], end[1], 9 - i), FLAME.mid, FLAME.edge, 1.6)
-    paint(ctx, disc(end[0], end[1], 4.5 - i * 0.5), FLAME.bright)
+    paint(ctx, disc(end[0], end[1], 9 - i), fire.mid, fire.edge, 1.6)
+    paint(ctx, disc(end[0], end[1], 4.5 - i * 0.5), fire.bright)
   }
-  paint(ctx, new Path2D('M-2 14 C-24 42 -60 54 -100 45 M-1 16 C-16 54 -52 78 -94 79 M0 16 C-6 60 -34 96 -72 107'), undefined, FLAME.bright, 2.6)
-  paint(ctx, ribbon([[-1, 22], [-3, 4], [-7, -20], [-4, -42], [6, -56]], (k) => lerp(6, 1.6, k)), FLAME.bright)
-  paint(ctx, new Path2D('M29 -70 C36 -69 40 -65 44 -61 C38 -62 33 -62 29 -61z'), '#ffe3a6', FLAME.edge, 0.9)
+  paint(ctx, new Path2D('M-2 14 C-24 42 -60 54 -100 45 M-1 16 C-16 54 -52 78 -94 79 M0 16 C-6 60 -34 96 -72 107'), undefined, fire.bright, 2.6)
+  paint(ctx, ribbon([[-1, 22], [-3, 4], [-7, -20], [-4, -42], [6, -56]], (k) => lerp(6, 1.6, k)), fire.bright)
+  paint(ctx, new Path2D('M29 -70 C36 -69 40 -65 44 -61 C38 -62 33 -62 29 -61z'), '#ffe3a6', fire.edge, 0.9)
   paint(ctx, new Path2D('M19 -66.5 l6 1'), undefined, INK, 2.2)
 }
 const disc = (x: number, y: number, r: number) => {
@@ -262,7 +264,30 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
     },
     kuregumo: () => {
       for (const i of [0, 1, 2]) art[`bolt${i}`] = canvasOf(160, 480, (ctx) => inkBolt(ctx, boltStrokes(11 + i * 7, [80 + (i - 1) * 30, 0], [80, 474], 8, 3)), 1.5)
+      // The other way round: a dark core in a pale violet glow
+      for (const i of [0, 1, 2])
+        art[`dark${i}`] = canvasOf(160, 480, (ctx) => {
+          const strokes = boltStrokes(11 + i * 7, [80 + (i - 1) * 30, 0], [80, 474], 9, 3)
+          const thick = (scale: number) => strokes.map(({ points, width, tip }) => ribbon(points, (k) => width * scale * lerp(1, tip, k)))
+          for (const path of thick(1)) paint(ctx, path, undefined, '#b79cf0', 7)
+          for (const path of thick(1)) paint(ctx, path, '#efe6ff')
+          for (const path of thick(0.72)) paint(ctx, path, '#120c1c')
+        }, 1.5)
       art.spike = sprite(96, spike)
+      art.pool = canvasOf(640, 130, (ctx) =>
+        at(ctx, 320, 65, 0, 1, () => {
+          // Rings of water winding inwards, seen from a low angle
+          for (const [r, fill] of [[300, 'rgba(30,58,84,.8)'], [215, 'rgba(22,42,64,.85)'], [130, 'rgba(12,24,40,.9)']] as const) {
+            const path = new Path2D()
+            for (let i = 0; i <= 60; i++) {
+              const a = (i / 60) * TAU
+              const far = r * (1 + 0.03 * Math.sin(a * 5 + r))
+              path.lineTo(Math.cos(a) * far, Math.sin(a) * far * 0.17)
+            }
+            paint(ctx, path, fill, r === 300 ? PAPER : accent, r === 300 ? 3 : 2)
+          }
+        }),
+      )
       art.flood = sprite(220, wave, 1.5)
     },
     tobimune: () => {
@@ -273,12 +298,21 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
         paint(ctx, new Path2D('M-28 5 C-8 0 10 -4 24 -5'), undefined, 'rgba(235,231,223,.6)', 1.2)
       })
       art.eye = sprite(180, eye)
-      art.wing = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx)))
-      art.phoenix = sprite(290, phoenixBody)
+      art.wing = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx, FLAME)))
+      art.phoenix = sprite(290, (ctx) => phoenixBody(ctx, FLAME))
+      art.wingBlue = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx, BLUE_FLAME)))
+      art.phoenixBlue = sprite(290, (ctx) => phoenixBody(ctx, BLUE_FLAME))
     },
     magatsumi: () => {
       art.dragonfly = sprite(190, (ctx) => dragonfly(ctx, 0), 1.5)
       art.dragonfly2 = sprite(190, (ctx) => dragonfly(ctx, 0.08), 1.5)
+      for (const [name, beat] of [['dragonflyRed', 0], ['dragonflyRed2', 0.08]] as const)
+        art[name] = sprite(190, (ctx) => {
+          dragonfly(ctx, beat)
+          ctx.globalCompositeOperation = 'source-atop'
+          ctx.fillStyle = 'rgba(222,54,48,.62)'
+          ctx.fillRect(-95, -95, 190, 190)
+        }, 1.5)
       const segments = segmentSprites()
       art.segment = segments[2]!
       art.segmentHead = segments.at(-1)!

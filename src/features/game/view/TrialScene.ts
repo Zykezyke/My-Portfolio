@@ -1,6 +1,6 @@
 import { Scene, Scale, type GameObjects, type Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, clamp, realm, tall } from '../sim/combat'
+import { alive, clamp, realm, tall, varied } from '../sim/combat'
 import type { Foe, GameEvent, Player, Run, Shot, World, Zone } from '../sim/types'
 import { createWorld, step, TICK } from '../sim/world'
 import { STAGE } from '../rules/levels'
@@ -46,6 +46,9 @@ export interface SceneOptions {
 const VIEW_TALL = 540
 /** Where the ground sits in the view, from the top. */
 const GROUND_AT = 0.81
+
+/** Tint for the black lily: dark, but still readable against the background. */
+const BLACK = 0x6f5587
 
 type Spot = { x: number; y: number }
 
@@ -346,7 +349,7 @@ export class TrialScene extends Scene {
     this.turned += (p.face - this.turned) * (1 - Math.exp(-dt * 34))
     if (motion === 'none') [this.spring, this.turned] = [0, p.face]
     const wide = Math.abs(this.turned) < 0.25 ? 0.25 * p.face : this.turned
-    this.player.setPosition(x, y).setScale(0.5 * wide * (1 - this.spring * 0.8), 0.5 * (1 + this.spring)).setAlpha(blink && motion !== 'none' ? 0.55 : 1)
+    this.player.setPosition(x, y).setScale(0.5 * wide * (1 - this.spring * 0.8), 0.5 * (1 + this.spring)).setAlpha(p.mask > 0 ? 0.4 : blink && motion !== 'none' ? 0.55 : 1)
     const fast = p.state === 'dash' || p.state === 'plunge' || (p.state === 'slash' && p.step === 2 && p.t < 14)
     if (fast && motion !== 'none' && this.clock > this.echoAt) {
       this.echoAt = this.clock + 0.04
@@ -374,7 +377,8 @@ export class TrialScene extends Scene {
   private drawPhoenix(p: Player, x: number, y: number) {
     const still = this.options.motion === 'none'
     const beat = still ? 0 : Math.sin(this.clock * 5.2)
-    const size = (realm(this.world, 'tobimune', 2) ? 1.3 : 0.86) * Math.min(1, 0.3 + this.risen)
+    const blue = varied(this.world, 'tobimune', 2)
+    const size = (blue ? 1.7 : realm(this.world, 'tobimune', 2) ? 1.3 : 0.86) * Math.min(1, 0.3 + this.risen)
     // Fades out as it ends, so nobody is caught out
     const alpha = 0.72 * Math.min(1, p.flames / 40)
     const up = y - 74 * size - 4 + beat * 4
@@ -382,22 +386,22 @@ export class TrialScene extends Scene {
     for (const [grow, faint, depth] of [[1.14, 0.3, 9.2], [1, 1, 9.4]] as const) {
       const s = size * grow
       for (const way of [-1, 1])
-        this.fx.add({ key: 'wing', x: x + way * 3 * s, y: up + 6, life: 0, from: s, tall: 1 + beat * 0.14, alpha: alpha * faint, fade: 1, rotate: way * (0.04 + beat * -0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth })
-      this.fx.add({ key: 'phoenix', x, y: up, life: 0, from: s, alpha: alpha * faint, fade: 1, rotate: (beat * 0.03 - 0.02) * p.face, flip: p.face < 0, depth: depth + 0.1 })
+        this.fx.add({ key: blue ? 'wingBlue' : 'wing', x: x + way * 3 * s, y: up + 6, life: 0, from: s, tall: 1 + beat * 0.14, alpha: alpha * faint, fade: 1, rotate: way * (0.04 + beat * -0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth })
+      this.fx.add({ key: blue ? 'phoenixBlue' : 'phoenix', x, y: up, life: 0, from: s, alpha: alpha * faint, fade: 1, rotate: (beat * 0.03 - 0.02) * p.face, flip: p.face < 0, depth: depth + 0.1 })
     }
     if (Math.random() < 0.35 * this.density) {
       const side = (Math.random() - 0.5) * 2
-      this.fx.add({ key: 'flame', x: x + side * 130 * size, y: up - Math.abs(side) * 40 * size + 10, life: 0.6, from: 0.3, to: 0.08, vy: -70, vx: side * 20, depth: 9.6 })
+      this.fx.add({ key: 'flame', x: x + side * 130 * size, y: up - Math.abs(side) * 40 * size + 10, life: 0.6, from: 0.3, to: 0.08, vy: -70, vx: side * 20, depth: 9.6, tint: blue ? 0x7fb8ff : undefined })
     }
   }
 
   /** What moves around the player while a True Realm lasts. */
   private drawRealms(p: Player, x: number, y: number) {
     const { blade } = this.world.run
-    const around = (keys: readonly string[], count: number, far: number, size: number, turns: number, facing = false) => {
+    const around = (keys: readonly string[], count: number, far: number, size: number, turns: number, facing = false, tint?: number) => {
       for (let i = 0; i < count; i++) {
         const a = this.clock * turns + (i / count) * Math.PI * 2
-        this.fx.add({ key: keys[i % keys.length]!, x: x + Math.cos(a) * far, y: y - 46 + Math.sin(a) * far * 0.34, life: 0, from: size, fade: 1, rotate: facing ? Math.atan2(Math.cos(a) * 0.34, -Math.sin(a)) : a, depth: Math.sin(a) > 0 ? 12 : 10 })
+        this.fx.add({ key: keys[i % keys.length]!, x: x + Math.cos(a) * far, y: y - 46 + Math.sin(a) * far * 0.34, life: 0, from: size, fade: 1, rotate: facing ? Math.atan2(Math.cos(a) * 0.34, -Math.sin(a)) : a, depth: Math.sin(a) > 0 ? 12 : 10, tint })
       }
     }
     if (p.imbue > 0) {
@@ -405,17 +409,37 @@ export class TrialScene extends Scene {
       if (p.imbue < 70 && Math.floor(this.clock * 10) % 2) return
       if (blade === 'enten') around([Math.floor(this.clock * 8) % 2 ? 'fishBlack' : 'fishBlack2'], 1, 66, 0.55, 3.6, true)
       if (blade === 'koyoi') {
-        around(['petal'], 5, 60, 0.9, 2.4)
-        this.fx.add({ key: 'lily', x, y: y + 2, life: 0, from: 0.62, tall: 0.3, fade: 1, depth: 5.5 })
+        around(['petal'], 5, 60, 0.9, 2.4, false, varied(this.world, 'koyoi', 0) ? BLACK : undefined)
+        this.fx.add({ key: 'lily', x, y: y + 2, life: 0, from: 0.62, tall: 0.3, fade: 1, depth: 5.5, tint: varied(this.world, 'koyoi', 0) ? BLACK : undefined })
       }
       if (blade === 'kumeyuri') around(['cup', 'fan'], 4, 64, 0.5, 2)
       if (blade === 'kuregumo') {
         this.fx.add({ key: 'ring', x, y, life: 0, from: 0.42, tall: 0.26, fade: 1, spin: 20, rotate: this.clock * 5, depth: 5.5 })
-        if (Math.random() < 0.16 + 0.24 * this.density) {
+        const black = varied(this.world, 'kuregumo', 0)
+        if (Math.random() < (black ? 0.3 : 0.16) + 0.24 * this.density) {
           const a = Math.random() * Math.PI * 2
-          this.fx.add({ key: `bolt${Math.floor(Math.random() * 3)}`, x: x + Math.cos(a) * 26, y: y - 48 + Math.sin(a) * 34, life: 0.1, from: 0.16, tall: 1.2, rotate: a, fade: 0.6 })
+          this.fx.add({ key: this.bolt(), x: x + Math.cos(a) * 26, y: y - 48 + Math.sin(a) * 34, life: black ? 0.16 : 0.1, from: black ? 0.27 : 0.16, tall: 1.2, rotate: a, fade: 0.6 })
         }
       }
+    }
+    // Blinks when it is about to run out
+    const shown = (ticks: number) => ticks > 0 && (ticks > 70 || Math.floor(this.clock * 10) % 2 === 0)
+    if (shown(p.rime)) {
+      around(['spike'], 6, 74, 0.42, 1.2)
+      this.fx.add({ key: 'ring', x, y, life: 0, from: 1.15, tall: 0.2, alpha: 0.7, fade: 1, rotate: 0, depth: 5.5 })
+    }
+    if (shown(p.crows)) around([Math.floor(this.clock * 9) % 2 ? 'crow' : 'crow2'], 3, 78, 0.3, 2.6)
+    if (shown(p.mask)) around(['fan'], 3, 52, 0.55, 3)
+    if (shown(p.share)) around(['cup'], 5, 74, 0.62, 1.6)
+    if (shown(p.venom)) around(['cup'], 2, 60, 0.6, 2, false, 0xb58cff)
+    if (p.guard > 0 && varied(this.world, 'enten', 1)) this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: 0.7 + 0.08 * Math.sin(this.clock * 14), fade: 1, rotate: this.clock * 4, depth: 12, tint: 0xff8f80 })
+    if (p.cloak > 0 && varied(this.world, 'enten', 2)) {
+      this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: 0.5 + 0.05 * Math.sin(this.clock * 18), alpha: 0.8, fade: 1, rotate: -this.clock * 6, depth: 9.5, tint: 0xff5a4a })
+      if (Math.random() < 0.5 * this.density) this.fx.add({ key: 'mark', x: x + (Math.random() - 0.5) * 60, y: y - 20 - Math.random() * 60, life: 0.4, from: 0.4, to: 0.1, vy: -90, tint: Math.random() < 0.5 ? 0xff6a50 : 0xffd27a })
+    }
+    if (p.night > 0) {
+      const view = this.cameras.main.worldView
+      this.lines.fillStyle(0x08060c, 0.42 * Math.min(1, p.night / 20)).fillRect(view.x - 20, view.y - 20, view.width + 40, view.height + 40)
     }
     if (p.coil > 0)
       for (let i = 0; i < 9; i++) {
@@ -423,6 +447,11 @@ export class TrialScene extends Scene {
         this.fx.add({ key: i ? 'segment' : 'segmentHead', x: x + Math.cos(a) * 62, y: y - 46 + Math.sin(a) * 26, life: 0, from: 0.95, fade: 1, rotate: Math.atan2(Math.cos(a) * 26, -Math.sin(a) * 62), depth: Math.sin(a) > 0 ? 12.5 : 10 })
       }
     if (p.hush > 0) this.fx.add({ key: 'eye', x: this.cameraX, y: this.cameras.main.worldView.y + this.cameras.main.worldView.height * 0.2, life: 0, from: 1.5 + 0.05 * Math.sin(this.clock * 2), alpha: Math.min(0.85, p.hush / 60), fade: 1, depth: 3.5 })
+  }
+
+  /** Lightning, black while that True Realm runs. */
+  private bolt() {
+    return `${this.world.player.imbue > 0 && varied(this.world, 'kuregumo', 0) ? 'dark' : 'bolt'}${Math.floor(Math.random() * 3)}`
   }
 
   private shade(i: number, x: number, size: number) {
@@ -573,7 +602,10 @@ export class TrialScene extends Scene {
         set('slash2', 0.75).setFlipX(way < 0)
         break
       case 'dragonfly':
-        set(beat ? 'dragonfly' : 'dragonfly2', shot.vx * way > 30 ? 0.66 : 0.5, angle)
+        set(`dragonfly${shot.w > 40 ? 'Red' : ''}${beat ? '' : '2'}`, shot.w > 40 ? 1.5 : shot.vx * way > 30 ? 0.66 : 0.5, angle)
+        if (shot.w > 40) {
+          this.fx.add({ key: 'streak', x: x - way * 110, y, life: 0.2, from: 1.6, to: 0.6, wide: 2, flip: way < 0, fade: 0.2, depth: 11 })
+        }
         break
       case 'segment':
         set('segmentHead', 1.25, angle)
@@ -618,10 +650,20 @@ export class TrialScene extends Scene {
         image.setAlpha(alpha * (zone.kind === 'smoke' ? 0.8 : 1))
         if (zone.kind === 'smoke') image.setScale((opened * (0.85 + 0.08 * Math.sin(this.clock * 1.6 + i * 2))) / 1.5).setX(zone.x + (i - 1) * 78 + Math.sin(this.clock * 0.9 + i) * 8)
         else if (zone.kind === 'lily') image.setPosition(zone.x, i ? 0 : -165).setScale((opened * (i ? 0.5 : (2.3 * zone.w) / 210) * (1 + (zone.t % 34 > 28 ? 0.08 : 0))) / 2).setRotation(i ? this.clock + i : Math.sin(this.clock * 0.7) * 0.06)
+        else if (zone.kind === 'pool') image.setScale(((zone.w / 300) * opened * (1 + 0.03 * Math.sin(this.clock * 5))) / 2, (1.2 * opened) / 2)
         else if (zone.kind === 'kodoku') image.setScale(((zone.w / 300) * opened * (1 + 0.02 * Math.sin(this.clock * 3))) / 2, (Math.min(1.25, zone.w / 300) * opened) / 2)
         else image.setScale(((zone.w / 146) * opened) / 2)
       })
       if (zone.kind === 'lily') for (const [i, image] of images.entries()) if (i) image.setPosition(zone.x + Math.cos(this.clock * 0.9 + i * 1.26) * zone.w, -26 - 20 * Math.sin(this.clock * 1.7 + i * 2))
+    }
+    for (const zone of zones) {
+      if (zone.kind !== 'pool' || this.density === 0) continue
+      // Spray circling inwards
+      for (const i of [0, 1, 2]) {
+        const a = this.clock * 5 + i * 2.1
+        const far = zone.w * (0.95 - ((this.clock * 0.7 + i / 3) % 1) * 0.8)
+        this.fx.add({ key: 'drop', x: zone.x + Math.cos(a) * far, y: 4 + Math.sin(a) * far * 0.17, life: 0.25, from: 1.1, to: 0.4, rotate: a + Math.PI / 2, vy: -30, depth: Math.sin(a) > 0 ? 12 : 6 })
+      }
     }
     for (const [key, images] of this.zoneImages)
       if (!zones.some((zone) => zone.key === key)) {
@@ -634,6 +676,8 @@ export class TrialScene extends Scene {
     switch (kind) {
       case 'kodoku':
         return [this.add.image(x, 5, 'kodoku').setDepth(3.8)]
+      case 'pool':
+        return [this.add.image(x, 5, 'pool').setDepth(3.8)]
       case 'snare':
         return [this.add.image(x, 3, 'snare').setDepth(6)]
       case 'smoke':
@@ -774,7 +818,7 @@ export class TrialScene extends Scene {
         sound.play('beaten')
         break
       case 'realm':
-        this.called = { name: this.world.kit.abilities[event.slot as 0 | 1 | 2].name, until: this.clock + 1.5 }
+        this.called = { name: this.world.kit.abilities[event.slot as 0 | 1 | 2].realm ?? '', until: this.clock + 1.5 }
         fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.45, from: 0.2, to: 1.5, spin: 3 })
         this.scatter('ink', 16, event.x, -event.y, 460, 0.7, 0.8)
         if (options.motion === 'full') this.flash.setAlpha(0.3)
@@ -797,10 +841,10 @@ export class TrialScene extends Scene {
     }
     const some = (count: number) => Math.max(2, Math.round(count * (0.4 + this.density * 0.6)))
     if (kind === 'parry') options.sound.play('parry')
-    else if (kind !== 'sap' && kind !== 'spark') options.sound.play(['cloak', 'flames', 'call', 'mukade', 'kodoku'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt'].includes(kind) ? 'heavy' : 'cast')
+    else if (kind !== 'sap' && kind !== 'spark') options.sound.play(['cloak', 'flames', 'call', 'mukade', 'kodoku', 'pool', 'wither', 'night'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt', 'erupt'].includes(kind) ? 'heavy' : 'cast')
     switch (kind) {
       case 'bolt':
-        fx.add({ key: `bolt${Math.floor(Math.random() * 3)}`, x, y: up + 6, life: 0.32, originY: 1, fade: 0.45, flip: Math.random() < 0.5 })
+        fx.add({ key: this.bolt(), x, y: up + 6, life: 0.32, originY: 1, fade: 0.45, flip: Math.random() < 0.5 })
         this.scatter('mark', 5, x, up - 10, 280, 0.35, 0.4)
         this.jolt(8)
         break
@@ -823,7 +867,7 @@ export class TrialScene extends Scene {
         fx.add({ key: 'ring', x, y: up, life: 0.4, from: 0.3, to: 1 })
         break
       case 'lily':
-        fx.add({ key: 'lily', x, y: up, life: 0.5, from: 0.3, to: r / 68, spin: face * 1.6, fade: 0.45 })
+        fx.add({ key: 'lily', x, y: up, life: 0.5, from: 0.3, to: r / 68, spin: face * 1.6, fade: 0.45, tint: this.world.player.imbue > 0 && varied(this.world, 'koyoi', 0) ? BLACK : undefined })
         this.scatter('petal', 10, x, up, 320, 0.9, 0.9, 260)
         break
       case 'smoke':
@@ -873,6 +917,27 @@ export class TrialScene extends Scene {
         this.punch = Math.max(this.punch, 0.04)
         this.jolt(8)
         break
+      case 'erupt':
+        for (let i = 0; i < 4; i++) fx.add({ key: i === 3 ? 'segmentHead' : 'segment', x, y: up + 6, life: 0.55, from: 1.2, vy: -300 - i * 70, gravity: 900, rotate: -Math.PI / 2, fade: 0.6, depth: 11 })
+        fx.add({ key: 'dust', x, y: up - 8, life: 0.45, from: 0.2, to: 0.7, fade: 0.1, depth: 12 })
+        this.jolt(9)
+        break
+      case 'pool':
+        fx.add({ key: 'ring', x, y: up, life: 0.6, from: 2.6, to: 0.3, tall: 0.3 })
+        this.jolt(10)
+        break
+      case 'night':
+        for (const s of [-1, 1]) fx.add({ key: 'eye', x: this.cameraX + s * 130, y: this.cameras.main.worldView.y + this.cameras.main.worldView.height * 0.22, life: 0.5, from: 1.2, tall: 0.12, flip: s < 0, fade: 0.3, depth: 3.5 })
+        this.jolt(8)
+        break
+      case 'wither': {
+        const view = this.cameras.main.worldView
+        fx.add({ key: 'lily', x, y: up, life: 0.9, from: 0.6, to: view.width / 130, spin: 0.8, alpha: 0.9, fade: 0.35, depth: 6 })
+        this.scatter('petal', 26, x, up, 700, 1.2, 1.3, 260)
+        this.punch = Math.max(this.punch, 0.06)
+        this.jolt(20)
+        break
+      }
       case 'mukade':
         fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.3, to: 1.1 })
         this.jolt(12)
@@ -901,4 +966,4 @@ export class TrialScene extends Scene {
 
 /** The same detail art.ts draws each picture at. */
 const detailOf = (key: string) =>
-  key.startsWith('fish') || key.startsWith('bolt') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2
+  key.startsWith('fish') || key.startsWith('bolt') || key.startsWith('dark') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2

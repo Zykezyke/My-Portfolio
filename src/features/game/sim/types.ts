@@ -75,6 +75,15 @@ export interface Player extends Body {
   hush: number
   dance: number
   rounds: number
+  /** Variants. Ticks left of: the frost, the hunting crows, the night in which only the player moves, the
+      centipede underground, the poison, the mask, the shared cup. */
+  rime: number
+  crows: number
+  night: number
+  burrow: number
+  venom: number
+  mask: number
+  share: number
   /** Whether the fire can still bring the player back. */
   ashes: boolean
 }
@@ -129,7 +138,7 @@ export interface Shot {
   struck: number[]
 }
 
-export type ZoneKind = 'kodoku' | 'smoke' | 'lily' | 'snare'
+export type ZoneKind = 'kodoku' | 'pool' | 'smoke' | 'lily' | 'snare'
 export interface Zone {
   key: number
   kind: ZoneKind
@@ -143,7 +152,7 @@ export interface Zone {
   damage: number
 }
 
-export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry'
+export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night'
 
 export type GameEvent =
   | { type: 'slash'; step: number; x: number; y: number; face: Facing; reach: number }
