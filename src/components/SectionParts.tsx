@@ -1,14 +1,5 @@
-import type { Blade } from '../content/sections'
+import { bladeNames, type Blade } from '../content/sections'
 import { Sword } from './blades/Sword'
-
-const names: Record<Blade, string> = {
-  enten: 'Enten',
-  kuregumo: 'Kuregumo',
-  tobimune: 'Tobimune',
-  magatsumi: 'Magatsumi',
-  koyoi: 'Koyoi',
-  kumeyuri: 'Kumeyuri',
-}
 
 const DIVIDER = 2350
 /** Koyoi is a prototype: a wakizashi, though a slightly long one. */
@@ -30,5 +21,5 @@ export function CutEdge({ after, flip = false }: { after: Blade; flip?: boolean 
 }
 
 export function InspiredBy({ blade, className = '' }: { blade: Blade; className?: string }) {
-  return <p className={`quiet w-fit text-base text-muted ${className}`}>Inspired by {names[blade]}</p>
+  return <p className={`quiet w-fit text-base text-muted ${className}`}>Inspired by {bladeNames[blade]}</p>
 }

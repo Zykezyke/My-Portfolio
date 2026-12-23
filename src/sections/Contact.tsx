@@ -31,13 +31,19 @@ export function Contact() {
   )
 }
 
+export function Disclaimer() {
+  return (
+    <div className="above-powers wrap pt-4 pb-24 text-sm text-muted">
+      <p className="max-w-[90ch]">{disclaimer}</p>
+    </div>
+  )
+}
+
 export function Footer() {
   return (
     <footer className="overflow-x-clip">
       <CutEdge after="kumeyuri" flip />
-      <div className="above-powers wrap pt-4 pb-24 text-sm text-muted">
-        <p className="max-w-[90ch]">{disclaimer}</p>
-      </div>
+      <Disclaimer />
     </footer>
   )
 }

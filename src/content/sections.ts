@@ -1,5 +1,14 @@
 export type Blade = 'enten' | 'kuregumo' | 'tobimune' | 'magatsumi' | 'koyoi' | 'kumeyuri'
 
+export const bladeNames: Record<Blade, string> = {
+  enten: 'Enten',
+  kuregumo: 'Kuregumo',
+  tobimune: 'Tobimune',
+  magatsumi: 'Magatsumi',
+  koyoi: 'Koyoi',
+  kumeyuri: 'Kumeyuri',
+}
+
 export interface SectionInfo {
   id: string
   label: string
