@@ -94,6 +94,8 @@ and Koyoi's techniques follow the owner's descriptions.
 
 `anvil.ts` draws the Forge's own opening and background: an ingot goes into the furnace, and the
 view dives in and pulls back out to a hammer and anvil. The hammer also falls with each answer.
+With sound on, `anvil.ts` also makes the furnace and the hammer heard. Clicking the hilt of the unfinished
+blade plays the opening again, as on the portfolio.
 
 The last result stays in the visitor's browser (`localStorage`, key `forge-result`), as do the two switches on
 the question screen (`forge-hints`, `forge-live`).

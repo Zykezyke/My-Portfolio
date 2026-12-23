@@ -1,3 +1,5 @@
+import { play } from '../../sound/sound'
+import type { Cue } from '../../sound/studio'
 import { at, clamp, ease, INK, lerp, mod, paint, PAPER, seeded, shape, shutters, TAU, type Cover, type Ctx, type Frame, type Power } from '../../powers/kit'
 
 /* The Forge itself. It opens on a furnace: an ingot goes in, the view dives after it until the hot
@@ -24,8 +26,27 @@ const ROUND = 6
 const STRIKES = [0, 1, 2, ROUND]
 
 let calls = 0
+/** Seconds the hammer takes to come down. */
+const SWING = 0.15
 /** Brings the hammer down at once, for instance when a question is answered. */
-export const strike = () => void calls++
+export const strike = () => {
+  calls++
+  play(clang, SWING)
+}
+
+/** The hammer on hot steel. */
+const clang: Cue = ({ hiss, tone }, at) => {
+  hiss({ at, lasts: 0.06, gain: 0.45, attack: 0.001, from: 3200, q: 0.7 })
+  tone({ at, lasts: 0.14, gain: 0.45, attack: 0.001, from: 210, to: 90 })
+  for (const [note, gain, lasts] of [[1240, 0.11, 0.5], [2015, 0.07, 0.8], [3380, 0.04, 0.6]] as const) tone({ at, lasts, gain, attack: 0.001, from: note, type: 'triangle' })
+}
+
+/** The fire, the dive into it, and the hammer coming down. */
+export const forgeSound: Cue = (studio, at) => {
+  studio.hiss({ at, lasts: FULL + 0.4, gain: 0.5, attack: 0.5, from: 260, to: 620, q: 0.5, filter: 'lowpass' })
+  studio.hiss({ at: at + DIVE, lasts: FULL - DIVE + 0.3, gain: 0.35, attack: 0.7, from: 500, to: 2200, q: 0.8 })
+  clang(studio, at + STRIKE)
+}
 
 const smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t))
 const mix = (from: readonly number[], to: readonly number[], t: number) => `rgb(${from.map((v, i) => Math.round(lerp(v, to[i]!, clamp(t)))).join()})`
@@ -210,7 +231,7 @@ export const createForge = (): Power => {
   const beat = (age: number): Beat => {
     if (heard !== calls) {
       heard = calls
-      if (age > LASTS) called = age + 0.15
+      if (age > LASTS) called = age + SWING
     }
     const since = age - STRIKE
     const inRound = mod(since, ROUND)

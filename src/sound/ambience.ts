@@ -14,7 +14,19 @@ interface Place {
 const pick = <T,>(from: readonly T[]) => from[Math.floor(Math.random() * from.length)]!
 const side = () => Math.random() * 1.6 - 0.8
 
-const places: Record<Blade, Place> = {
+/** A blade's surroundings, or The Forge's. */
+export type Surroundings = Blade | 'forge'
+
+const places: Record<Surroundings, Place> = {
+  // A furnace burning low
+  forge: {
+    layers: [
+      { gain: 0.42, from: 230, sway: 0.4, every: 5 },
+      { gain: 0.03, from: 1100, q: 0.6, filter: 'bandpass', sway: 0.6, every: 3 },
+    ],
+    every: 1.8,
+    detail: (studio, at, into) => crackle(studio, at, 5, 0.8, 0.14, into),
+  },
   // Water, with a drop falling into it
   enten: {
     layers: [
@@ -86,10 +98,10 @@ const FADE = 1.6
 /** Returns how to change the place that is heard. */
 export const createAmbience = (studio: Studio, loudness = 0.32) => {
   const { ctx, master } = studio
-  let now: Blade | null = null
+  let now: Surroundings | null = null
   let leave = () => {}
 
-  return (blade: Blade | null) => {
+  return (blade: Surroundings | null) => {
     if (blade === now) return
     now = blade
     leave()

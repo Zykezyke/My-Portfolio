@@ -7,7 +7,8 @@ import { AWAY, type Box, type Cover, type Power, type Range } from './kit'
 import { createPond } from './koi'
 import type { Motion } from './motion'
 import { onReplay } from './replay'
-import { play as playSound } from '../sound/sound'
+import { play as playSound, type CueName } from '../sound/sound'
+import type { Cue } from '../sound/studio'
 import { createStorm } from './storm'
 
 const makers: Record<Blade, () => Power> = {
@@ -68,6 +69,8 @@ export interface Place {
   power?: () => Power
   /** What its opening starts from, in place of the blade's own. */
   ground?: string
+  /** Heard as it opens, in place of the blade's own. */
+  sound?: CueName | Cue
 }
 
 /** A blade's section with its power, and how far along its visit is. */
@@ -77,6 +80,7 @@ interface Item {
   edge: HTMLElement | null
   blade: Blade
   make: () => Power
+  sound: CueName | Cue
   power: Power | null
   /** Lies over the section until its opening has begun, and backs the opening up while it plays. */
   veil: HTMLCanvasElement
@@ -139,7 +143,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   /** Seconds since the page last scrolled. */
   let resting = 0
   const pointer = { ...AWAY }
-  const stage = places.flatMap(({ id, blade, power: make = makers[blade], ground = GROUNDS[blade] }: Place): Item[] => {
+  const stage = places.flatMap(({ id, blade, power: make = makers[blade], ground = GROUNDS[blade], sound = blade }: Place): Item[] => {
     const el = document.getElementById(id)
     if (!el) return []
     const veil = document.createElement('canvas')
@@ -148,7 +152,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     veil.ariaHidden = 'true'
     veil.style.background = ground
     front.before(veil)
-    return [{ el, edge: el.querySelector('.cut-edge'), blade, make, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }]
+    return [{ el, edge: el.querySelector('.cut-edge'), blade, make, sound, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }]
   })
   const lastEdge = document.querySelector(`${end} .cut-edge`)
 
@@ -243,7 +247,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
 
   const begin = (item: Item, closed: number) => {
     Object.assign(item, { seen: true, playing: true, closed, age: 0 })
-    if (closed === 1) playSound(item.blade)
+    if (closed === 1) playSound(item.sound)
   }
 
   const finish = (item: Item) => {
@@ -306,7 +310,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       if (item.playing) {
         if (item.closed < 1) {
           item.closed = Math.min(1, item.closed + dt / GATHER)
-          if (item.closed === 1) playSound(item.blade)
+          if (item.closed === 1) playSound(item.sound)
         } else item.age += dt
         if (item.age >= item.power!.lasts) finish(item)
       } else if (item.seen) item.age += away ? 0 : dt
