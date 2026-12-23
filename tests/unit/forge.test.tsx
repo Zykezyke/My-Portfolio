@@ -4,10 +4,20 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { bladeNames, type Blade } from '../../src/content/sections'
 import { techniques } from '../../src/content/techniques'
 import ForgeApp from '../../src/features/forge/ForgeApp'
-import { questions } from '../../src/features/forge/questions'
+import { draw, gains, pool, ROUND, type Question } from '../../src/features/forge/questions'
 import { loadForgeResult, parseForgeResult, saveForgeResult, traits, type Traits } from '../../src/features/forge/result'
-import { techniqueNotes } from '../../src/features/forge/results'
-import { bladeTraits, forgedTechniques, rank, score } from '../../src/features/forge/scoring'
+import { techniqueNotes, traitNames } from '../../src/features/forge/results'
+import { bladeTraits, forgedTechniques, rank, score, tally } from '../../src/features/forge/scoring'
+
+/** Repeatable stand-in for Math.random. */
+const seeded = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+  return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+}
+const ten = pool.slice(0, ROUND)
+const zeros = ten.map(() => 0)
 
 const blades = Object.keys(bladeNames) as Blade[]
 /** Every technique the Forge can give for a blade. */
@@ -23,11 +33,13 @@ describe('scoring', () => {
     for (const trait of traits) expect(Object.values(bladeTraits).filter((own) => own.includes(trait)).length).toBeGreaterThan(1)
   })
 
-  it('gives every blade and technique a fair chance over all possible answers', () => {
+  it('gives every blade and technique a fair chance', () => {
     const count = new Map<string, number>()
-    const total = 4 ** questions.length
+    const total = 40_000
+    const random = seeded(7)
     for (let n = 0; n < total; n++) {
-      const { blade, technique } = score(questions.map((_, i) => (n >> (2 * i)) & 3))
+      const questions = draw([], random)
+      const { blade, technique } = score(questions, questions.map(() => Math.floor(random() * 4)))
       for (const key of [blade, technique]) count.set(key, (count.get(key) ?? 0) + 1)
     }
     for (const blade of blades) {
@@ -35,23 +47,31 @@ describe('scoring', () => {
       expect(count.get(blade)! / total, blade).toBeLessThan(0.21)
       for (const id of given(blade)) expect(count.get(id)! / total, id).toBeGreaterThan(0.01)
     }
+    // Nearly one Magatsumi in three ends in its ultimate
+    expect(count.get('kodoku')! / count.get('magatsumi')!).toBeGreaterThan(0.27)
   })
 
   it('gives known answers a known result, every time', () => {
-    // Careful, exact answers: precision leads and adaptability follows
-    const answers = [1, 1, 1, 0, 1, 2, 1, 0]
-    expect(score(answers)).toEqual(score(answers))
-    expect(score(answers)).toMatchObject({ v: 1, blade: 'enten', technique: 'kuro' })
+    const lean = (question: Question) => {
+      const worth = question.answers.map((answer) =>
+        gains(answer).reduce<number>((sum, [trait, points]) => sum + (bladeTraits.enten.includes(trait) ? points : 0), 0),
+      )
+      return worth.indexOf(Math.max(...worth))
+    }
+    const answers = ten.map(lean)
+    expect(score(ten, answers)).toEqual(score(ten, answers))
+    expect(score(ten, answers)).toMatchObject({ v: 1, blade: 'enten' })
   })
 
   it('scores every trait from 0 to 100', () => {
     for (const trait of traits) {
-      const best = questions.map(({ answers }) => {
-        const points = answers.map(({ leans }) => (leans.includes(trait) ? 3 - leans.indexOf(trait) : 0))
+      const best = ten.map(({ answers }) => {
+        const points: number[] = answers.map((answer) => gains(answer).find(([gained]) => gained === trait)?.[1] ?? 0)
         return points.indexOf(Math.max(...points))
       })
-      expect(score(best).traits[trait]).toBe(100)
+      expect(score(ten, best).traits[trait]).toBe(100)
     }
+    expect(tally(ten, [])).toEqual(scores({}))
   })
 
   it('settles ties by the higher single trait, then by the fixed order', () => {
@@ -65,8 +85,8 @@ describe('scoring', () => {
   })
 
   it('rejects missing or unknown answers', () => {
-    expect(() => score([0, 1])).toThrow('Expected 8 answers')
-    expect(() => score([0, 1, 2, 3, 4, 0, 0, 0])).toThrow('Question 5 has no answer 4')
+    expect(() => score(ten, [0, 1])).toThrow('Expected 10 answers')
+    expect(() => score(ten, [0, 1, 2, 3, 4, 0, 0, 0, 0, 0])).toThrow('Question 5 has no answer 4')
   })
 })
 
@@ -79,7 +99,7 @@ it('can give every technique of every blade, each with a description', () => {
 
 describe('the saved result', () => {
   beforeEach(() => localStorage.clear())
-  const good = score([0, 0, 0, 0, 0, 0, 0, 0])
+  const good = score(ten, zeros)
 
   it('comes back as it was saved', () => {
     expect(loadForgeResult()).toBeNull()
@@ -98,6 +118,30 @@ describe('the saved result', () => {
   ])('is ignored when it holds %s', (_, text) => expect(parseForgeResult(text)).toBeNull())
 })
 
+describe('the questions', () => {
+  it('has fifty, each with four answers that raise different sets of traits by 6 points', () => {
+    expect(pool).toHaveLength(50)
+    expect(new Set(pool.map(({ text }) => text)).size).toBe(50)
+    for (const { text, answers } of pool) {
+      expect(new Set(answers.map(({ leans }) => [...leans].sort().join())).size, text).toBe(4)
+      for (const answer of answers) {
+        expect(new Set(answer.leans).size, answer.text).toBe(answer.leans.length)
+        expect(gains(answer).reduce((sum, [, points]) => sum + points, 0)).toBe(6)
+      }
+    }
+  })
+
+  it('draws ten different ones, none of them from the round before', () => {
+    const random = seeded(3)
+    const first = draw([], random)
+    const second = draw(first, random)
+    expect(new Set([...first, ...second]).size).toBe(20)
+  })
+})
+
+/** The question being asked. */
+const onScreen = () => pool.find(({ text }) => screen.getByRole('heading', { level: 1 }).textContent!.endsWith(text))!
+
 describe('the page', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -109,37 +153,66 @@ describe('the page', () => {
     render(<ForgeApp />)
     expect(screen.queryByRole('button', { name: 'See my last blade' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Start forging' }))
-    for (const [i, question] of questions.entries()) {
+    const asked: Question[] = []
+    for (let i = 0; i < ROUND; i++) {
+      const question = onScreen()
+      asked.push(question)
       const heading = screen.getByRole('heading', { level: 1 })
-      expect(heading).toHaveTextContent(`Question ${i + 1} of 8`)
+      expect(heading).toHaveTextContent(`Question ${i + 1} of 10`)
       expect(heading).toHaveFocus()
       await user.click(screen.getByRole('button', { name: question.answers[0].text }))
     }
-    const { blade } = score(questions.map(() => 0))
+    const { blade } = score(asked, zeros)
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(`Your blade is${bladeNames[blade]}`)
     expect(loadForgeResult()?.blade).toBe(blade)
     await user.click(screen.getByRole('button', { name: 'Forge another' }))
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Question 1 of 8')
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Question 1 of 10')
     expect(screen.queryByRole('button', { pressed: true })).toBeNull()
+    expect(asked).not.toContain(onScreen())
   })
 
   it('goes back with the earlier answer still marked, and lets it be changed', async () => {
     const user = userEvent.setup()
     render(<ForgeApp />)
     await user.click(screen.getByRole('button', { name: 'Start forging' }))
-    await user.click(screen.getByRole('button', { name: questions[0]!.answers[2].text }))
+    const first = onScreen()
+    await user.click(screen.getByRole('button', { name: first.answers[2].text }))
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(questions[0]!.answers[2].text)
-    await user.click(screen.getByRole('button', { name: questions[0]!.answers[1].text }))
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(first.answers[2].text)
+    await user.click(screen.getByRole('button', { name: first.answers[1].text }))
     await user.click(screen.getByRole('button', { name: 'Back' }))
-    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(questions[0]!.answers[1].text)
+    expect(screen.getByRole('button', { pressed: true })).toHaveTextContent(first.answers[1].text)
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('The Forge')
   })
 
+  it('shows what answers add and the traits so far, only when asked, and remembers it', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<ForgeApp />)
+    await user.click(screen.getByRole('button', { name: 'Start forging' }))
+    const [answer] = onScreen().answers
+    const [trait, points] = gains(answer)[0]!
+    const button = () => screen.getByRole('button', { name: new RegExp(`^${answer.text.replace(/[.?]/g, '\\$&')}`) })
+    expect(button()).not.toHaveTextContent('+')
+    expect(screen.queryByRole('region', { name: 'Your traits so far' })).toBeNull()
+
+    await user.click(screen.getByRole('switch', { name: 'Show what each answer adds' }))
+    await user.click(screen.getByRole('switch', { name: 'Show my traits live' }))
+    expect(button()).toHaveTextContent(`${traitNames[trait]} +${points}`)
+    const tracker = screen.getByRole('region', { name: 'Your traits so far' })
+    expect(tracker).toHaveTextContent('Answer a question')
+    await user.click(button())
+    expect(tracker).toHaveTextContent('Right now:')
+
+    unmount()
+    render(<ForgeApp />)
+    await user.click(screen.getByRole('button', { name: 'Start forging' }))
+    for (const option of screen.getAllByRole('switch')) expect(option).toBeChecked()
+  })
+
   it('offers the last result to returning visitors, and carries the disclaimer', async () => {
     const user = userEvent.setup()
-    saveForgeResult(score(questions.map(() => 0)))
+    saveForgeResult(score(ten, zeros))
     render(<ForgeApp />)
     await user.click(screen.getByRole('button', { name: 'See my last blade' }))
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Your blade is')

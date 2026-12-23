@@ -18,8 +18,12 @@ test('can be finished with the keyboard alone and without motion, on every step 
   await audit(page)
   await page.getByRole('button', { name: 'Start forging' }).press('Enter')
   await audit(page)
-  for (let i = 1; i <= 8; i++) {
-    await expect(page.getByRole('heading', { level: 1 })).toContainText(`Question ${i} of 8`)
+  for (const option of await page.getByRole('switch').all()) await option.press('Space')
+  await expect(page.getByRole('region', { name: 'Your traits so far' })).toBeVisible()
+  await audit(page)
+  await page.getByRole('heading', { level: 1 }).focus()
+  for (let i = 1; i <= 10; i++) {
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(`Question ${i} of 10`)
     await page.keyboard.press('Tab')
     await page.keyboard.press('Enter')
   }
@@ -45,7 +49,9 @@ test('never scrolls sideways, down to 320px', async ({ page }) => {
   await check('start')
   await page.getByRole('button', { name: 'Start forging' }).click()
   await check('question')
-  for (let i = 0; i < 8; i++) await page.locator('.answer').first().click()
+  for (const option of await page.getByRole('switch').all()) await option.check()
+  await check('question with both switches on')
+  for (let i = 0; i < 10; i++) await page.locator('.answer').first().click()
   await check('result')
 })
 

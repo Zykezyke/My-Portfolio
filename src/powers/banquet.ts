@@ -1,4 +1,4 @@
-import { shape, AWAY, at, clamp, crescent, ease, INK, lerp, mod, paint, PAPER, seeded, TAU, type Cover, type Ctx, type Frame, type Power, type Spot } from './kit'
+import { shape, AWAY, at, clamp, crescent, ease, INK, lerp, mod, paint, PAPER, seeded, TAU, bloomOut, type Cover, type Ctx, type Frame, type Power, type Spot } from './kit'
 
 /* Kumeyuri: a colourful banquet. Two faceless oiran drift through pouring sake,
    everything sways as if tipsy, and a pagoda comes apart and back together at a whim.
@@ -313,17 +313,22 @@ const createHaze = (party: (frame: Frame) => void) => {
   }
 }
 
+/** Straps and all, the hat fits between the sword above and the foot of the window. */
+const fit = ({ w, top, bottom, cx, cy, start }: Cover) => {
+  const room = Math.min(w * 0.94, (bottom - top) * 0.8)
+  return { room, cy: Math.max(cy, start(cx) + room * 0.53 + 40) }
+}
+
 export const createBanquet = (): Power => {
   const colors = ['#d8412f', '#2f9c94', '#e08a2e', '#8a5bc0', '#d65a86', '#3d78b8']
 
-  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy: middle, view, start }: Cover) => {
+  const opening = (cover: Cover) => {
+    const { ctx, t, age, w, h, cx, view } = cover
     const tilt = -0.14
     const after = Math.max(0, age - CUT)
     const spin = ease(age / 0.6)
-    // Straps and all, it fits between the sword above and the foot of the window
-    const room = Math.min(w * 0.94, (bottom - top) * 0.8)
+    const { room, cy } = fit(cover)
     const size = (room / 262) * (0.55 + 0.45 * spin)
-    const cy = Math.max(middle, start(cx) + room * 0.53 + 40)
     const slide = 10 * clamp(after * 12) + Math.max(0, after - 0.12) ** 2 * h * 2.2
     for (const s of [-1, 1]) {
       // Whole until it is cut, so nothing gives the line away
@@ -460,5 +465,5 @@ export const createBanquet = (): Power => {
       party(frame)
     }
   }
-  return { scene, opening, rest: sober, lasts: CUT + DAZE, solid: CUT }
+  return { scene, opening, gather: (cover, k) => bloomOut(cover, k, fit(cover).cy), rest: sober, lasts: CUT + DAZE, solid: CUT }
 }

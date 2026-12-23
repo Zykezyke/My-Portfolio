@@ -1,4 +1,4 @@
-import { shape, at, clamp, ease, mod, paint, seeded, sprite, stamp, TAU, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, clamp, ease, mod, paint, seeded, sprite, stamp, TAU, bloomOut, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Koyoi: one giant white lily opening, petals on the wind, and pink mimosa whose
    leaves fold shut. It opens with a pink mimosa that swells, pops, and clears as smoke. */
@@ -134,6 +134,12 @@ export const drawPuff = (ctx: Ctx) => {
 
 const POP = 0.75
 
+/** The whole flower fits between the sword above and the foot of the window. */
+const fit = ({ w, top, bottom, cx, cy, start }: Cover) => {
+  const size = Math.min(w * 0.92, (bottom - top) * 0.78)
+  return { size, cy: Math.max(cy, start(cx) + size * 0.5 + 40) }
+}
+
 export const createBloom = (): Power => {
   const puff = sprite(120, drawPuff)
   const bigPuff = sprite(120, drawPuff, 7)
@@ -158,12 +164,11 @@ export const createBloom = (): Power => {
   /** The furthest corner the clearing has had to reach, so it only ever grows. */
   let furthest = 0
 
-  const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy: middle, view, start, end, density }: Cover) => {
+  const opening = (cover: Cover) => {
+    const { ctx, t, age, w, h, cx, view, start, end, density } = cover
     const far = Math.hypot(w, h) / 2
     const burst = Math.max(0, age - POP)
-    // The whole flower fits between the sword above and the foot of the window
-    const size = Math.min(w * 0.92, (bottom - top) * 0.78)
-    const cy = Math.max(middle, start(cx) + size * 0.5 + 40)
+    const { size, cy } = fit(cover)
     // Starts on a whole pixel of the small picture, so scrolling doesn't make it crawl
     const from = Math.floor(view.top * SMALL) / SMALL
     const [sw, sh] = [Math.ceil(w * SMALL), Math.ceil((view.bottom - from) * SMALL)]
@@ -287,5 +292,5 @@ export const createBloom = (): Power => {
       })
     }
   }
-  return { scene, opening, lasts: 2.3, solid: POP }
+  return { scene, opening, gather: (cover, k) => bloomOut(cover, k, fit(cover).cy), lasts: 2.3, solid: POP }
 }

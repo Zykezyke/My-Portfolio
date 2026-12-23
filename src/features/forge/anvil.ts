@@ -1,4 +1,4 @@
-import { at, clamp, ease, INK, lerp, mod, paint, PAPER, seeded, shape, TAU, type Cover, type Ctx, type Frame, type Power } from '../../powers/kit'
+import { at, clamp, ease, INK, lerp, mod, paint, PAPER, seeded, shape, shutters, TAU, type Cover, type Ctx, type Frame, type Power } from '../../powers/kit'
 
 /* The Forge itself. It opens on a furnace: an ingot goes in, the view dives after it until the hot
    steel fills the screen, then pulls back out to find that ingot on an anvil, under the hammer. */
@@ -202,6 +202,8 @@ export const createForge = (): Power => {
   let spot = { x: 0, y: 0, size: 1 }
   let heard = calls
   let called = -9
+  /** While the opening plays, it draws the smithy itself. */
+  let covering = false
 
   const beat = (age: number): Beat => {
     if (heard !== calls) {
@@ -228,8 +230,7 @@ export const createForge = (): Power => {
     const { ctx, t, age, box, view, anchor, still, density } = frame
     const place = anchor('anvil')
     if (place) spot = { x: place.x + place.w / 2 - box.x, y: place.y + place.h * 0.5 - box.y, size: clamp(Math.min(place.w / 540, place.h / 580), 0.4, 1.15) }
-    // The opening draws the smithy itself until it is over
-    if (age < LASTS) return
+    if (covering && age < LASTS) return
     ctx.fillStyle = '#ea8a3c'
     for (const { x, y, speed, sway, size } of embers.slice(0, Math.round(embers.length * density))) {
       const up = mod(y * box.h + t * speed, box.h)
@@ -302,7 +303,14 @@ export const createForge = (): Power => {
     at(ctx, lerp(cx, spot.x, last), lerp(cy, spot.y, last) + shake, 0, size, () => smithy(ctx, age, { since, before, turn }, Math.max(density, 0.4)))
   }
 
-  const opening = (cover: Cover) => (cover.age < OUT ? goingIn(cover) : comingOut(cover))
+  const opening = (cover: Cover) => {
+    covering = true
+    if (cover.age < OUT) goingIn(cover)
+    else comingOut(cover)
+  }
+  const rest = () => {
+    covering = false
+  }
 
-  return { scene, opening, lasts: LASTS }
+  return { scene, opening, gather: (cover, k) => shutters(cover, k, 0), rest, lasts: LASTS }
 }

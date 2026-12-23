@@ -1,37 +1,59 @@
-import type { CSSProperties } from 'react'
+import { useSyncExternalStore, type CSSProperties } from 'react'
 
-/* The unfinished sword that lies along the cut while the questions are answered: a bare tang and
-   raw steel, one length longer for each answer. The end just forged is still hot. */
+/* The sword being forged, lying along the cut where the finished one will be. A dashed outline shows
+   the whole sword. The steel fills it from the tang on, one length for each answer, and the end that
+   was just forged is still hot. */
 
-const LENGTH = 2350
-const STEEL = `M46 -13 L470 -19 H${LENGTH - 90} C${LENGTH - 40} -17 ${LENGTH - 12} -8 ${LENGTH} 4 C${LENGTH - 40} 14 ${LENGTH - 80} 19 ${LENGTH - 110} 20 H470 L46 14z`
+/** The drawing's full length. It is as wide as the swords that divide the portfolio's sections. */
+const FRAME = 2350
+/** Where the blade begins, past the grip and the guard. */
+const BLADE = 470
+/** The first length is already on the fire. */
+const START = 230
+
+/** Where the tip goes to stay on the screen, however narrow. The drawing's width is set by `.blank`. */
+const fitting = () => {
+  const { innerWidth } = window
+  return Math.round((FRAME * innerWidth * 0.95) / Math.max(innerWidth * 1.03, 704))
+}
+const watch = (changed: () => void) => {
+  window.addEventListener('resize', changed)
+  return () => window.removeEventListener('resize', changed)
+}
 
 export function Blank({ done, of }: { done: number; of: number }) {
+  const end = useSyncExternalStore(watch, fitting)
+  const blade = `M${BLADE} -21 H${end - 120} C${end - 60} -20 ${end - 24} -12 ${end} 2 C${end - 30} 16 ${end - 70} 22 ${end - 110} 22 H${BLADE}z`
+  const steel = `M60 -12 L${BLADE} -17 V-21 H${end - 120} C${end - 60} -20 ${end - 24} -12 ${end} 2 C${end - 30} 16 ${end - 70} 22 ${end - 110} 22 H${BLADE} V17 L60 13z`
+  const reach = BLADE + START + (done / of) * (end - BLADE - START)
+  const box = `-10 -140 ${FRAME} 280`
   return (
-    <div className="divider" aria-hidden="true">
-      <div className="cut-edge">
+    <div className="divider">
+      <div className="cut-edge" aria-hidden="true">
         <div data-blade="kumeyuri" />
       </div>
-      <div className="divider-sword blank" style={{ '--forged': done / of } as CSSProperties}>
-        <svg viewBox={`-10 -140 ${LENGTH} 280`}>
-          <path d={STEEL} fill="#8f939c" stroke="var(--canvas)" strokeWidth="3" />
-          {/* Hammer marks */}
-          <path
-            d={Array.from({ length: 30 }, (_, i) => `M${500 + i * 60} ${-12 + (i % 3) * 7} q16 ${i % 2 ? 6 : -5} 34 2`).join('')}
-            fill="none"
-            stroke="#5a5e68"
-            strokeWidth="3"
-            strokeLinecap="round"
-          />
-          <path d="M46 -13 L470 -19 V20 L46 14z" fill="#5a5e68" />
-          <circle cx="210" cy="0" r="7" fill="var(--canvas)" />
+      <div className="divider-sword blank" style={{ '--reach': `${((reach + 10) / FRAME) * 100}%` } as CSSProperties} aria-hidden="true">
+        {/* What it will become */}
+        <svg viewBox={box} className="blank-plan">
+          <path d={blade} />
+          <path d="M6 -27 Q210 -23 404 -29 V29 Q210 23 6 27 C-4 17 -4 -17 6 -27z" />
+          <ellipse cx="434" rx="30" ry="98" />
         </svg>
-        <svg viewBox={`-10 -140 ${LENGTH} 280`} className="blank-hot">
-          <path d={STEEL} fill="#e0662f" stroke="var(--canvas)" strokeWidth="3" />
+        <svg viewBox={box} className="blank-steel">
+          <path d={steel} fill="#8f939c" stroke="#08080b" strokeWidth="3" />
+          <path d={`M${BLADE} 8 H${end - 60} L${end} 2 C${end - 30} 16 ${end - 70} 22 ${end - 110} 22 H${BLADE}z`} fill="#c9ccd3" />
+          <path d={`M${BLADE} -11 H${end - 110}`} stroke="#dfe1e4" strokeWidth="2" />
+          {/* The bare tang, with its peg holes and file marks */}
+          <path d={`M60 -12 L${BLADE} -17 V17 L60 13z`} fill="#5f636e" stroke="#08080b" strokeWidth="3" />
+          <path d={Array.from({ length: 24 }, (_, i) => `M${78 + i * 15} 10 l9 -20`).join('')} stroke="#474a54" strokeWidth="2.5" />
+          <circle cx="170" r="6" fill="#141519" />
+          <circle cx="330" r="6" fill="#141519" />
         </svg>
-        <svg viewBox={`-10 -140 ${LENGTH} 280`} className="blank-white">
-          <path d={STEEL} fill="#f6d38a" stroke="var(--canvas)" strokeWidth="3" />
-        </svg>
+        {(['red', 'orange', 'white'] as const).map((heat) => (
+          <svg key={heat} viewBox={box} className={`blank-hot blank-${heat}`}>
+            <path d={steel} stroke="#08080b" strokeWidth="3" />
+          </svg>
+        ))}
       </div>
     </div>
   )

@@ -32,6 +32,8 @@ export interface Frame {
   h: number
   /** The scene's section, in viewport coordinates. */
   box: Box
+  /** Height of the section's upper border at x. */
+  roof: (x: number) => number
   /** Height of the section's lower border at x. Sections meet along slanted cuts. */
   floor: (x: number) => number
   /** 0 to 1: how far the section has opened since it was first seen. */
@@ -84,6 +86,8 @@ export interface Cover {
 export interface Power {
   scene: Scene
   opening: (cover: Cover) => void
+  /** The part of the section already hidden while the opening closes over it, from `k` 0 to 1. */
+  gather: (cover: Cover, k: number) => Path2D
   /** Undoes anything the opening did to the page itself. Runs whenever the opening isn't playing. */
   rest?: () => void
   /** Seconds until the opening has fully cleared. May grow while it plays. */
@@ -180,6 +184,45 @@ export const merge = (shapes: readonly Path2D[]) => {
 /** Repeats a picture down the part of a section on screen, always at the same places. */
 export const tileDown = (ctx: Ctx, tile: HTMLCanvasElement, w: number, tall: number, { top, bottom }: Range) => {
   for (let y = Math.floor(top / tall) * tall; y < bottom; y += tall) ctx.drawImage(tile, 0, y, w, tall + 0.6)
+}
+
+/** Closes from above and below, meeting along a line at `slope` through the middle. */
+export const shutters = ({ w, cx, cy, view }: Cover, k: number, slope: number) => {
+  const line = (x: number) => cy + (x - cx) * slope
+  const lean = Math.abs(slope) * w
+  const gap = Math.max(cy - view.top, view.bottom - cy, 0) + lean
+  const path = new Path2D()
+  for (const [side, far] of [[-1, view.top - lean - 10], [1, view.bottom + lean + 10]] as const) {
+    const off = side * gap * (1 - k ** 2)
+    path.moveTo(0, side * Math.max(side * far, side * (line(0) + off)))
+    path.lineTo(0, line(0) + off)
+    path.lineTo(w, line(w) + off)
+    path.lineTo(w, side * Math.max(side * far, side * (line(w) + off)))
+    path.closePath()
+  }
+  return path
+}
+
+/** Closes in billows that swell until they touch. `wait` says how late each one starts, from 0 to 1. */
+export const billows = ({ w, h, view }: Cover, k: number, wait: (x: number, y: number) => number) => {
+  const cell = clamp(w / 9, 70, 170)
+  const path = new Path2D()
+  for (let row = Math.floor(view.top / cell); row * cell < view.bottom + cell; row++)
+    for (let x = row % 2 ? 0 : cell / 2; x < w + cell; x += cell) {
+      const y = row * cell
+      const r = cell * 0.85 * ease((k * 1.6 - clamp(wait(x / w, (y - view.top) / h))) / 0.6)
+      if (r <= 0) continue
+      path.moveTo(x + r, y)
+      path.arc(x, y, r, 0, TAU)
+    }
+  return path
+}
+
+/** Closes outwards from a point in the middle of the window, at height `cy`. */
+export const bloomOut = ({ w, cx, view }: Cover, k: number, cy: number) => {
+  const path = new Path2D()
+  path.arc(cx, cy, Math.hypot(w / 2, Math.max(cy - view.top, view.bottom - cy)) * 1.02 * k, 0, TAU)
+  return path
 }
 
 /** Several shapes inked as one: a single outline around all of them. */

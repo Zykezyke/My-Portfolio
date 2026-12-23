@@ -48,7 +48,8 @@ them the site builds and works, and has no blog link.
   `bloom.ts` Koyoi, `banquet.ts` Kumeyuri). `engine.ts` runs them. `motion.ts` picks full,
   reduced or no motion from the visitor's system, and `Powers.tsx` holds the control for it.
   Loaded after the page itself, and only sections on screen are drawn. The canvases lie on the
-  page and scroll with it. Sections out of sight are paused, and each opening plays once per visit.
+  page and scroll with it. Sections out of sight are paused, and each opening plays once per visit, when
+  the visitor slows down on its section. Nothing is covered while scrolling fast.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
 - `src/features/forge/`: The Forge. `questions.ts` holds the questions and what each answer is worth,
@@ -70,12 +71,15 @@ them the site builds and works, and has no blog link.
 
 ## How The Forge picks a blade
 
-Each answer gives 3, 2 and 1 points to three of the seven traits. Every trait is then scaled from
-0 to 100 by the most points it could have got. Each blade has three traits, and the blade with the
+Each round asks 10 questions drawn from the 50 in `questions.ts`, none of them from the round before.
+An answer is worth 6 points: 3, 2 and 1 to three of the seven traits, 4 and 2 to two, or all 6 to one.
+No two answers to a question raise the same set of traits. Every trait is then scaled from 0 to 100 by
+the most points those 10 questions could have given it, so the draw is random but the scoring isn't. Each blade has three traits, and the blade with the
 highest sum wins. On a tie, the higher single trait wins, then the order in `scoring.ts`. The
 technique follows from which of the blade's traits is strongest, and for some from the second
-strongest as well. The unit tests go through all 65,536 ways to answer: each blade comes up in 12%
-to 19% of them, and every technique can be reached.
+strongest as well. Magatsumi gives Kodoku when its three traits are within 18 of each other. Over
+200,000 random rounds each blade came up in 12% to 19%, Kodoku in 5%, and every technique in at least
+1.7%. The unit tests check this on a smaller, repeatable sample.
 
 Which traits suit a blade is this site's own idea. What the techniques do was checked on
 2026-12-23 against the Kagurabachi Wiki ([Enchanted Blade](https://kagurabachi.fandom.com/wiki/Enchanted_Blade),
@@ -86,7 +90,8 @@ and Koyoi's techniques follow the owner's descriptions.
 `anvil.ts` draws the Forge's own opening and background: an ingot goes into the furnace, and the
 view dives in and pulls back out to a hammer and anvil. The hammer also falls with each answer.
 
-The last result stays in the visitor's browser (`localStorage`, key `forge-result`). Nothing is sent anywhere.
+The last result stays in the visitor's browser (`localStorage`, key `forge-result`), as do the two switches on
+the question screen (`forge-hints`, `forge-live`). Nothing is sent anywhere.
 
 ## The game's leaderboard
 

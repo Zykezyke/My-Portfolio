@@ -1,4 +1,4 @@
-import { shape, at, clamp, ease, fuse, lerp, merge, mod, paint, place, ribbon, seeded, smokeCurl, smokeLick, smokePuff, sprite, stamp, TAU, type Box, type Cover, type Ctx, type Frame, type Power, type Range } from './kit'
+import { shape, at, clamp, ease, fuse, lerp, merge, mod, paint, place, ribbon, seeded, smokeCurl, smokeLick, smokePuff, sprite, stamp, TAU, billows, type Box, type Cover, type Ctx, type Frame, type Power, type Range } from './kit'
 
 /* Kuregumo: a cloud dragon, white smoke, blue lightning and frosty ice.
    It opens under a storm cloud. One huge strike splits it, and sparks, rain and cloud stay. */
@@ -194,32 +194,39 @@ const rain = ({ ctx, box, t, view, density }: Frame, strength: number) => {
   paint(ctx, drops, undefined, `rgba(176,212,236,${0.42 * strength})`, 1.5)
 }
 
-/** Now and then a short inked arc crackles in place, jumping a few times before it is gone. */
-const spark = ({ ctx, t, box, view }: Frame) => {
-  const every = 2.6
-  const n = Math.floor(t / every)
-  const since = t - n * every
-  if (since > 0.45) return
-  const rand = seeded(n * 53)
-  const [x, y, a] = [rand() * box.w, box.y + rand() * box.h, rand() * TAU]
-  if (y < view.top - 100 || y > view.bottom + 100) return
-  inkBolt(ctx, boltStrokes(n * 7 + Math.floor(since / 0.15), [x, y], [x + Math.cos(a) * 110, y + Math.sin(a) * 110], 2.6, 2))
+/** Short inked arcs leap off the dragon's body, flicker a few times and are gone. They fly along with it. */
+const sparks = (ctx: Ctx, spine: readonly Point[], t: number, reach: number, count: number) => {
+  const every = 1.5
+  for (let i = 0; i < count; i++) {
+    const beat = t / every + i / count
+    const n = Math.floor(beat)
+    const since = (beat - n) * every
+    if (since > 0.42) continue
+    const rand = seeded(n * 53 + i * 977)
+    const joint = 1 + Math.floor(rand() * (spine.length - 8))
+    const [x, y] = spine[joint]!
+    const [bx, by] = spine[joint + 1]!
+    // Away from the body on either side, leaning back along it
+    const a = Math.atan2(by - y, bx - x) + (rand() > 0.5 ? 1 : -1) * (0.9 + rand() * 0.6)
+    const [from, to] = [16 * reach, (125 + rand() * 60) * reach]
+    const [c, s] = [Math.cos(a), Math.sin(a)]
+    inkBolt(ctx, boltStrokes(n * 7 + i * 31 + Math.floor(since / 0.14), [x + c * from, y + s * from], [x + c * to, y + s * to], 3 * reach, 2))
+  }
 }
 
 /** The opening strike: it snaps down, holds, then thins to nothing. One flash, which only ever fades. */
-const greatStrike = (ctx: Ctx, x: number, top: number, bottom: number, w: number, age: number, view: Range) => {
+const greatStrike = (ctx: Ctx, x: number, top: number, ground: number, w: number, age: number, view: Range) => {
   const life = 1
   if (age <= 0 || age >= life) return
-  const ground = bottom - (bottom - top) * 0.06
   ctx.fillStyle = `rgba(190,222,248,${0.34 * (1 - clamp(age / 0.5)) ** 2})`
   ctx.fillRect(0, view.top, w, view.bottom - view.top)
   const thin = 1 - clamp((age - 0.35) / 0.65) ** 1.5
   const size = clamp(w / 1200, 0.6, 1)
   ctx.save()
   ctx.beginPath()
-  ctx.rect(0, 0, w, top + (bottom - top) * clamp(age / 0.09))
+  ctx.rect(0, 0, w, top + (ground - top) * clamp(age / 0.09))
   ctx.clip()
-  inkBolt(ctx, boltStrokes(921, [x - 40 * size, top - 20], [x, ground], 15 * size, 4), thin)
+  inkBolt(ctx, boltStrokes(921, [x - 40 * size, top - 40], [x, ground], 15 * size, 4), thin)
   ctx.restore()
 }
 
@@ -231,6 +238,31 @@ export const createStorm = (): Power => {
   const thunderheads = [5, 13, 34].map((seed) => sprite(200, (ctx) => smokePuff(ctx, seed, '#2c3843', '#93a4b6'), 3))
   const dragon = createDragon()
   const flight = createFlight()
+
+  /** The bank of clouds: darker and larger ones behind, bright and smaller ones in front. Each layer is
+      drawn once as a strip that joins up with itself, because so many large clouds are slow to draw. */
+  const BANK = 520
+  /** Copies overlap by this much, so no line shows where they meet. */
+  const SEAM = 3
+  const bank = [0, 1].map(() => document.createElement('canvas'))
+  const packBank = (w: number, small: number) => {
+    const lap = Math.ceil(w + 420)
+    if (bank[0]!.width === lap + SEAM) return
+    for (const [layer, strip] of bank.entries()) {
+      strip.width = lap + SEAM
+      strip.height = BANK
+      const ctx = strip.getContext('2d')!
+      const images = layer ? clouds : thunderheads
+      const rand = seeded(12 + layer)
+      const across = Math.round(clamp(w / (layer ? 230 : 170), 4, 11))
+      for (let i = 0; i < across; i++) {
+        const size = (layer ? 250 + rand() * 120 : 400 + rand() * 150) * lerp(0.7, 1, small)
+        const y = BANK / 2 + (layer ? 14 + rand() * 26 : 66 + rand() * 50) * small
+        for (const x of [-lap, 0, lap]) stamp(ctx, images[i % 3]!, (i / across) * lap + x, y, size)
+      }
+    }
+  }
+  packBank(document.documentElement.clientWidth, clamp(document.documentElement.clientWidth / 1200, 0.55, 1))
 
   // The ice stands still once it has grown, so it is drawn once and kept
   const frozen = document.createElement('canvas')
@@ -256,7 +288,7 @@ export const createStorm = (): Power => {
     if (!still) iceField(ctx, box, floor, 1, t)
   }
 
-  const opening = ({ ctx, t, age, w, h, top, bottom, view }: Cover) => {
+  const opening = ({ ctx, t, age, w, h, start, end, view }: Cover) => {
     const split = w * 0.6
     const cell = clamp(w / 7, 110, 230)
     const bank: { x: number; y: number; size: number; turn: number; k: number; image: HTMLCanvasElement }[] = []
@@ -291,47 +323,58 @@ export const createStorm = (): Power => {
     }
     ctx.fill()
     for (const { x, y, size, turn, k, image } of bank) if (k < 1) stamp(ctx, image, x, y, size * (1 - 0.45 * k), turn, clamp((1 - k) * 3))
-    greatStrike(ctx, split, top, bottom, w, age - STRIKE, view)
+    // From border to border, so neither end shows however the visitor scrolls
+    greatStrike(ctx, split, start(split), end(split), w, age - STRIKE, view)
   }
 
   const scene = (frame: Frame) => {
-    const { ctx, t, box, grown, age, still, density, view } = frame
+    const { ctx, t, box, roof, floor, grown, age, still, density, view } = frame
     const small = clamp(box.w / 1200, 0.55, 1)
-    // A bank of cloud hangs under the border
-    const across = Math.round(box.y + 300 < view.top ? 0 : clamp(box.w / 210, 3, 7))
-    const rand = seeded(12)
-    for (let i = 0; i < across; i++) {
-      const size = (230 + rand() * 130) * lerp(0.8, 1, small)
-      const x = mod((i / across) * (box.w + 300) + t * (6 + rand() * 6), box.w + 300) - 150
-      stamp(ctx, clouds[i % 3]!, x, box.y + 40 + rand() * 50 + Math.sin(t * 0.5 + i) * 5, size, 0, 0.5 * grown)
+    // A far-off strike now and then, out of the clouds and down into the ice
+    const beat = 17
+    const strike = Math.floor(t / beat)
+    const since = t - strike * beat
+    if (!still && age > 5 && since < 0.6 && box.y + box.h > view.top) {
+      const r = seeded(strike * 13 + 5)
+      const x = box.w * (r() > 0.5 ? 0.66 + r() * 0.3 : 0.04 + r() * 0.2)
+      inkBolt(ctx, boltStrokes(strike + 3, [x, roof(x) + 40], [x + (r() - 0.5) * 60, floor(x) + 10], 6 * small, 3), 1 - (since / 0.6) ** 2)
+    }
+    if (still) inkBolt(ctx, boltStrokes(921, [box.w * 0.93, roof(box.w * 0.93) + 40], [box.w * 0.9, floor(box.w * 0.9) + 10], 9 * small, 4))
+
+    // Storm clouds hang under the border and follow its slant
+    if (box.y + 460 > view.top) {
+      packBank(box.w, small)
+      ctx.save()
+      ctx.globalAlpha = grown
+      ctx.transform(1, (roof(box.w) - roof(0)) / box.w, 0, 1, 0, roof(0) - (1 - grown) * 60)
+      for (const [i, strip] of bank.entries()) {
+        const lap = strip.width - SEAM
+        const x = mod(t * (i ? 9 : 5), lap)
+        const y = Math.sin(t * 0.5 + i * 2) * 5 - BANK / 2
+        for (const at of [x - lap, x]) if (at < box.w) ctx.drawImage(strip, at, y)
+      }
+      ctx.restore()
     }
 
     ice(frame)
     rain(frame, clamp(age - 0.5))
-    if (age > 1.5 && density > 0) spark(frame)
-
-    // A far-off strike now and then
-    const beat = 17
-    const strike = Math.floor(t / beat)
-    const since = t - strike * beat
-    if (!still && age > 5 && since < 0.6 && box.y + box.h * 0.8 > view.top) {
-      const r = seeded(strike * 13 + 5)
-      const x = box.w * (r() > 0.5 ? 0.66 + r() * 0.3 : 0.04 + r() * 0.2)
-      inkBolt(ctx, boltStrokes(strike + 3, [x, box.y + 40], [x + (r() - 0.5) * 200, box.y + box.h * 0.8], 5, 3), 1 - (since / 0.6) ** 2)
-    }
 
     const reach = clamp(box.w / 1150, 0.5, 1)
     if (!still) {
       // It keeps flying out of sight, but only what can be seen is drawn
       const spine = flight(frame, reach)
       const ys = spine.map(([, y]) => y)
-      if (Math.max(...ys) > view.top - 130 * reach && Math.min(...ys) < view.bottom + 130 * reach) dragon(ctx, spine, t, reach)
+      if (Math.max(...ys) > view.top - 130 * reach && Math.min(...ys) < view.bottom + 130 * reach) {
+        // Behind the body, so each arc comes out from under it
+        if (age > 1.5 && density > 0) sparks(ctx, spine, t, reach, density < 1 ? 1 : 3)
+        dragon(ctx, spine, t, reach)
+      }
       return
     }
     // The still picture catches it above the page, with a bolt coming down beside it
-    inkBolt(ctx, boltStrokes(921, [box.w * 0.93, box.y - 20], [box.w * 0.9, box.y + box.h * 0.62], 9 * small, 4))
     const pose = Array.from({ length: JOINTS }, (_, i): Point => [box.w * 0.84 - i * 17 * reach, box.y + box.h * 0.2 + Math.sin(i * 0.24 + 0.6) * 52 * reach])
+    sparks(ctx, pose, 0.02, reach, 1)
     dragon(ctx, pose, 7.6, reach)
   }
-  return { scene, opening, lasts: 2, solid: STRIKE, settles: STRIKE }
+  return { scene, opening, gather: (cover, k) => billows(cover, k, (x) => 1 - Math.abs(x * 2 - 1)), lasts: 2, solid: STRIKE, settles: STRIKE }
 }
