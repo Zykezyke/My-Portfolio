@@ -5,25 +5,30 @@ import { Disclaimer } from '../../sections/Contact'
 import '../../styles/forge.css'
 import { createForge, strike } from './anvil'
 import { Blank } from './Blank'
-import { questions } from './questions'
+import { loadOptions, saveOption, type Option } from './options'
+import { draw, pool, ROUND } from './questions'
 import { Quiz } from './Quiz'
 import { loadForgeResult, saveForgeResult, type ForgeResult } from './result'
 import { Reasons, Result } from './Result'
 import { score } from './scoring'
 import { Stage } from './Stage'
+import { Tracker } from './Tracker'
 
 type Step = { name: 'start' } | { name: 'quiz'; at: number } | { name: 'result'; result: ForgeResult }
 
 export default function ForgeApp() {
   const [step, setStep] = useState<Step>({ name: 'start' })
+  const [questions, setQuestions] = useState(() => draw())
   const [answers, setAnswers] = useState<readonly number[]>([])
   const [last, setLast] = useState(loadForgeResult)
+  const [options, setOptions] = useState(loadOptions)
 
   useEffect(() => {
     document.title = step.name === 'result' ? `${bladeNames[step.result.blade]} | The Forge` : 'The Forge | Zyke R. Victoria'
   }, [step])
 
   const start = () => {
+    setQuestions(draw(questions))
     setAnswers([])
     setStep({ name: 'quiz', at: 0 })
   }
@@ -32,10 +37,15 @@ export default function ForgeApp() {
     setAnswers(next)
     strike()
     if (at + 1 < questions.length) return setStep({ name: 'quiz', at: at + 1 })
-    const result = score(next)
+    const result = score(questions, next)
     saveForgeResult(result)
     setLast(result)
     setStep({ name: 'result', result })
+  }
+
+  const setOption = (option: Option, on: boolean) => {
+    setOptions({ ...options, [option]: on })
+    saveOption(option, on)
   }
 
   return (
@@ -62,9 +72,20 @@ export default function ForgeApp() {
             <Result result={step.result} onAgain={start} />
           </Stage>
         ) : (
-          <Stage key="quiz" blade="kumeyuri" power={createForge} anchor="anvil" edge={<Blank done={step.name === 'quiz' ? step.at : 0} of={questions.length} />} below={<About />}>
+          <Stage
+            key="quiz"
+            blade="kumeyuri"
+            power={createForge}
+            anchor="anvil"
+            edge={<Blank done={step.name === 'quiz' ? step.at : 0} of={ROUND} />}
+            aside={step.name === 'quiz' && options.live && <Tracker questions={questions} answers={answers} />}
+            below={<About made={step.name === 'quiz' ? step.at : 0} />}
+          >
             {step.name === 'quiz' ? (
               <Quiz
+                questions={questions}
+                options={options}
+                onOption={setOption}
                 answers={answers}
                 at={step.at}
                 onAnswer={(choice) => choose(step.at, choice)}
@@ -76,7 +97,7 @@ export default function ForgeApp() {
                   The Forge
                 </h1>
                 <p className="quiet mt-6 max-w-[36ch] text-2xl leading-snug">
-                  Answer eight questions and find out which of six blades you’d carry.
+                  Answer ten questions and find out which of six blades you’d carry.
                 </p>
                 <div className="mt-8 flex flex-wrap gap-4">
                   <button type="button" className="button button-primary" onClick={start}>
@@ -100,23 +121,29 @@ export default function ForgeApp() {
   )
 }
 
-function About() {
+function About({ made }: { made: number }) {
   return (
-    <div className="grid gap-x-16 gap-y-8 md:grid-cols-2">
-      <div>
-        <h2 className="forge-heading">How it picks</h2>
-        <p className="mt-4 max-w-[46ch]">
-          Each answer adds points to three of seven traits, and each blade is tied to three. The highest three win.
-          Nothing is random, so the same answers always forge the same blade.
-        </p>
+    <>
+      <p className="mb-10 text-base text-muted">
+        {made === 0 ? 'Your blade, not forged yet. It grows with every answer.' : `Your blade so far: ${made} of ${ROUND} lengths forged.`}
+      </p>
+      <div className="grid gap-x-16 gap-y-8 md:grid-cols-2">
+        <div>
+          <h2 className="forge-heading">How it picks</h2>
+          <p className="mt-4 max-w-[46ch]">
+            You get {ROUND} questions out of {pool.length}. Each answer adds 6 points, spread over one to three of seven traits.
+            Each blade is tied to three traits, and the highest three win. The questions change, but the scoring never
+            does: the same answers to them always forge the same blade.
+          </p>
+        </div>
+        <div>
+          <h2 className="forge-heading">Before you start</h2>
+          <p className="mt-4 max-w-[46ch]">
+            It’s for fun, not a personality test. Your last result is kept in this browser only. Results mention
+            powers from recent chapters of Kagurabachi, so expect spoilers.
+          </p>
+        </div>
       </div>
-      <div>
-        <h2 className="forge-heading">Before you start</h2>
-        <p className="mt-4 max-w-[46ch]">
-          It’s for fun, not a personality test. Your last result is kept in this browser only. Results mention
-          powers from recent chapters of Kagurabachi, so expect spoilers.
-        </p>
-      </div>
-    </div>
+    </>
   )
 }

@@ -1,6 +1,6 @@
 import type { Blade } from '../../content/sections'
 import type { TechniqueId } from '../../content/techniques'
-import { questions, type Question } from './questions'
+import { gains, type Answer, type Question } from './questions'
 import { traits, type ForgeResult, type Trait, type Traits } from './result'
 
 /**
@@ -39,7 +39,7 @@ export const forgedTechniques: Record<Blade, { picks: readonly [Pick, Pick, Pick
   kumeyuri: { picks: ['yu', 'en', 'yu'] },
 }
 /** Traits this close together count as even. */
-const EVEN = 12
+const EVEN = 18
 
 const pickTechnique = (blade: Blade, scores: Traits): TechniqueId => {
   const order = [...bladeTraits[blade]].sort((a, b) => scores[b] - scores[a]) as [Trait, Trait, Trait]
@@ -49,29 +49,38 @@ const pickTechnique = (blade: Blade, scores: Traits): TechniqueId => {
   return typeof pick === 'string' ? pick : order[1] === pick.over ? pick.yes : pick.no
 }
 
-const points = (trait: Trait, { leans }: Question['answers'][number]) => {
-  const at = leans.indexOf(trait)
-  return at < 0 ? 0 : 3 - at
-}
+const points = (trait: Trait, answer: Answer) => gains(answer).find(([gained]) => gained === trait)?.[1] ?? 0
 
-/** The most points each trait can get, so that every trait is scored on the same scale. */
-const most = Object.fromEntries(
-  traits.map((trait) => [trait, questions.reduce((sum, { answers }) => sum + Math.max(...answers.map((a) => points(trait, a))), 0)]),
-) as Traits
-
-/** `answers` holds the index of the chosen answer to each question. The same answers always give the same result. */
-export const score = (answers: readonly number[]): ForgeResult => {
-  if (answers.length !== questions.length) throw new Error(`Expected ${questions.length} answers, got ${answers.length}`)
-  const chosen = questions.map(({ answers: options }, i) => {
-    const option = options[answers[i]!]
-    if (!option) throw new Error(`Question ${i + 1} has no answer ${answers[i]}`)
-    return option
-  })
-  const scores = Object.fromEntries(
-    traits.map((trait) => [trait, Math.round((100 * chosen.reduce((sum, a) => sum + points(trait, a), 0)) / most[trait])]),
+/**
+ * Each trait from 0 to 100, where 100 is the most these questions could have given it. `answers`
+ * holds the index of the chosen answer to each question so far.
+ */
+export const tally = (questions: readonly Question[], answers: readonly number[]) =>
+  Object.fromEntries(
+    traits.map((trait) => {
+      let sum = 0
+      let most = 0
+      for (const [i, { answers: options }] of questions.entries()) {
+        const chosen = options[answers[i] ?? -1]
+        if (chosen) sum += points(trait, chosen)
+        most += Math.max(...options.map((option) => points(trait, option)))
+      }
+      return [trait, most ? Math.round((100 * sum) / most) : 0]
+    }),
   ) as Traits
+
+/** The blade and technique for a set of trait scores. */
+export const forge = (scores: Traits): ForgeResult => {
   const { blade } = rank(scores)[0]!
   return { v: 1, blade, technique: pickTechnique(blade, scores), traits: scores }
+}
+
+/** The same answers to the same questions always give the same result. */
+export const score = (questions: readonly Question[], answers: readonly number[]): ForgeResult => {
+  if (answers.length !== questions.length) throw new Error(`Expected ${questions.length} answers, got ${answers.length}`)
+  for (const [i, answer] of answers.entries())
+    if (!questions[i]!.answers[answer]) throw new Error(`Question ${i + 1} has no answer ${answer}`)
+  return forge(tally(questions, answers))
 }
 
 /**

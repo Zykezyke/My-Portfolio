@@ -13,22 +13,34 @@ interface StageProps {
   power?: () => Power
   anchor?: string
   edge: ReactNode
+  /** Shares the figure's column, above it. */
+  aside?: ReactNode
   below: ReactNode
   children: ReactNode
 }
 
 /** An opening and a living power behind `children`, closed off by `edge`, with `below` on plain ground. */
-export function Stage({ blade, power, anchor = anchors[blade], edge, below, children }: StageProps) {
+export function Stage({ blade, power, anchor = anchors[blade], edge, aside, below, children }: StageProps) {
   const places = useMemo((): readonly Place[] => [{ id: 'forge', blade, power }], [blade, power])
   useEffect(() => {
     document.documentElement.dataset.blade = blade
   }, [blade])
+  // The artwork measures the page again, since the figure can move without the section changing size
+  const crowded = Boolean(aside)
+  useEffect(() => {
+    window.dispatchEvent(new Event('resize'))
+  }, [crowded])
   return (
     <>
       <section id="forge" data-blade={blade} aria-labelledby="page-title" className="bg-ground pt-16">
         <div className="above-powers wrap forge-stage">
           <div className="min-w-0">{children}</div>
-          {anchor && <div data-power-anchor={anchor} data-figure={anchor} className="forge-figure" />}
+          {anchor && (
+            <div className="min-w-0">
+              {aside}
+              <div data-power-anchor={anchor} data-figure={anchor} data-small={Boolean(aside)} className="forge-figure" />
+            </div>
+          )}
         </div>
       </section>
       <section id="below-forge" data-blade={blade} aria-label="How it works" className="forge-below">

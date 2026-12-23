@@ -213,7 +213,9 @@ Content must be scannable. Each project states its purpose, role, technologies, 
 
 A functional questionnaire that assigns a blade from the visitor's answers.
 
-- Deterministic, transparent, test-covered scoring; no randomness. Define a fixed tie-break rule.
+- Each round draws 10 questions from a pool of about 50. An answer raises three traits, or one or two by more, and no two answers to a question raise the same set.
+- Deterministic, transparent, test-covered scoring: only the draw is random. Define a fixed tie-break rule.
+- Optional switches show what each answer raises, and the visitor's traits as they change.
 - Trait dimensions: Precision, Adaptability, Aggression, Control, Resilience, Versatility, Instinct.
 - Map scores to a curated set of known blades/techniques. Where canon is insufficient, use a clearly labeled original concept or omit the result.
 - No sensitive, intrusive, or identifying questions.

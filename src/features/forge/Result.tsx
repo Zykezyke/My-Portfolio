@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { bladeNames } from '../../content/sections'
 import { techniques } from '../../content/techniques'
-import { traits, type ForgeResult } from './result'
+import type { ForgeResult } from './result'
 import { readings, techniqueNotes, traitNames } from './results'
 import { bladeTraits, rank } from './scoring'
+import { TraitBars } from './TraitBars'
 
 export function Result({ result, onAgain }: { result: ForgeResult; onAgain: () => void }) {
   const { blade } = result
@@ -49,28 +50,14 @@ export function Reasons({ result }: { result: ForgeResult }) {
       <div>
         <h2 className="forge-heading">Why {bladeNames[blade]}</h2>
         <p className="mt-4 max-w-[46ch]">
-          Every answer adds points to three of seven traits, and each blade is tied to three. You got the blade whose three
+          Every answer adds points to one, two or three of seven traits, and each blade is tied to three. You got the blade whose three
           came out highest together: {first}, {second} and {third}.
         </p>
         <p className="mt-4 max-w-[46ch]">
-          {bladeNames[next.blade]} came second. The same answers always forge the same blade.
+          {bladeNames[next.blade]} came second. The same answers to the same questions always forge the same blade.
         </p>
       </div>
-      <dl className="grid content-start gap-4">
-        {traits.map((trait) => {
-          const decides = deciding.includes(trait)
-          return (
-            <div key={trait} className="trait" data-decides={decides}>
-              <dt>{traitNames[trait]}</dt>
-              <dd>{scores[trait]}</dd>
-              <svg viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true">
-                <rect width="100" height="1" className="trait-track" />
-                <rect width={scores[trait]} height="1" className="trait-fill" />
-              </svg>
-            </div>
-          )
-        })}
-      </dl>
+      <TraitBars scores={scores} strong={deciding} className="gap-4" />
     </div>
   )
 }
