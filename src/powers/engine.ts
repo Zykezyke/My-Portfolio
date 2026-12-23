@@ -7,7 +7,8 @@ import { AWAY, type Box, type Cover, type Power, type Range } from './kit'
 import { createPond } from './koi'
 import type { Motion } from './motion'
 import { onReplay } from './replay'
-import { play as playSound } from '../sound/sound'
+import { play as playSound, type CueName } from '../sound/sound'
+import type { Cue } from '../sound/studio'
 import { createStorm } from './storm'
 
 const makers: Record<Blade, () => Power> = {
@@ -60,12 +61,26 @@ const onPage = (el: Element): Box => {
   return { x: left, y: top + window.scrollY, w: width, h: height }
 }
 
+/** Where a power is drawn: a section's id. */
+export interface Place {
+  id: string
+  blade: Blade
+  /** Drawn in place of the blade's own power. */
+  power?: () => Power
+  /** What its opening starts from, in place of the blade's own. */
+  ground?: string
+  /** Heard as it opens, in place of the blade's own. */
+  sound?: CueName | Cue
+}
+
 /** A blade's section with its power, and how far along its visit is. */
 interface Item {
   el: HTMLElement
   /** The slanted cut above it, unless it begins flat. */
   edge: HTMLElement | null
   blade: Blade
+  make: () => Power
+  sound: CueName | Cue
   power: Power | null
   /** Lies over the section until its opening has begun, and backs the opening up while it plays. */
   veil: HTMLCanvasElement
@@ -101,8 +116,9 @@ interface Layout {
  * Until then a cover hides the section. It is an element of its own that lies on the page, not
  * something drawn along with the visitor, so no scrolling is fast enough to see past it. An
  * opening that has begun plays to its end, wherever the visitor goes.
+ * `end` selects what follows the last place and holds the cut between them.
  */
-export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void) => {
+export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections, end = 'footer') => {
   const context = canvas.getContext('2d')
   const cover = front.getContext('2d')
   delete front.dataset.waiting
@@ -127,18 +143,18 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   /** Seconds since the page last scrolled. */
   let resting = 0
   const pointer = { ...AWAY }
-  const stage = sections.flatMap(({ id, blade }): Item[] => {
+  const stage = places.flatMap(({ id, blade, power: make = makers[blade], ground = GROUNDS[blade], sound = blade }: Place): Item[] => {
     const el = document.getElementById(id)
     if (!el) return []
     const veil = document.createElement('canvas')
     veil.className = 'powers-cover'
     veil.dataset.covers = id
     veil.ariaHidden = 'true'
-    veil.style.background = GROUNDS[blade]
+    veil.style.background = ground
     front.before(veil)
-    return [{ el, edge: el.querySelector('.cut-edge'), blade, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }]
+    return [{ el, edge: el.querySelector('.cut-edge'), blade, make, sound, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }]
   })
-  const lastEdge = document.querySelector('footer .cut-edge')
+  const lastEdge = document.querySelector(`${end} .cut-edge`)
 
   let layout: Layout | null = null
   const measure = (): Layout => {
@@ -153,8 +169,8 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       const slope = edge.parentElement?.dataset.flip === 'true' ? SLANT : -SLANT
       return (x: number) => y + tall / 2 + slope * (x - w / 2)
     }
-    const end = boxes.at(-1)?.box
-    return { boxes, borders: [...stage.map(({ edge }, i) => border(edge, boxes[i]!.box.y)), border(lastEdge, end ? end.y + end.h : 0)] }
+    const final = boxes.at(-1)?.box
+    return { boxes, borders: [...stage.map(({ edge }, i) => border(edge, boxes[i]!.box.y)), border(lastEdge, final ? final.y + final.h : 0)] }
   }
 
   /** The part of a section its visitor is looking at, or is about to be while it scrolls in. */
@@ -196,7 +212,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     const item = stage[i]!
     if (item.painted || item.seen || !moving) return
     item.painted = true
-    item.power ??= makers[item.blade]()
+    item.power ??= item.make()
     const { box } = layout!.boxes[i]!
     const [high, low] = reachOf(i)
     const sharp = Math.min(front.width / w, Math.sqrt(MOST_COVER / (w * (low - high))))
@@ -231,7 +247,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
 
   const begin = (item: Item, closed: number) => {
     Object.assign(item, { seen: true, playing: true, closed, age: 0 })
-    if (closed === 1) playSound(item.blade)
+    if (closed === 1) playSound(item.sound)
   }
 
   const finish = (item: Item) => {
@@ -294,7 +310,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       if (item.playing) {
         if (item.closed < 1) {
           item.closed = Math.min(1, item.closed + dt / GATHER)
-          if (item.closed === 1) playSound(item.blade)
+          if (item.closed === 1) playSound(item.sound)
         } else item.age += dt
         if (item.age >= item.power!.lasts) finish(item)
       } else if (item.seen) item.age += away ? 0 : dt
@@ -306,7 +322,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
         showCover(i, !item.seen || hidden ? 'whole' : 'gone')
         continue
       }
-      item.power ??= makers[item.blade]()
+      item.power ??= item.make()
       const { scene, opening, gather, solid = 0, settles = 0 } = item.power
       if (!item.playing || item.age <= settles) item.stage = lookingAt(box)
       // It waits until most of the window shows the section and the visitor slows down. Between two of
@@ -461,7 +477,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   // Prepare the other sections one at a time, so scrolling to them doesn't stutter
   const warming = stage.map((item, i) =>
     window.setTimeout(() => {
-      item.power ??= makers[item.blade]()
+      item.power ??= item.make()
       if (layout) paintCover(i)
     }, 2800 + i * 250),
   )

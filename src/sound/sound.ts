@@ -1,4 +1,4 @@
-import type { Blade } from '../content/sections'
+import type { Surroundings } from './ambience'
 import type { Cue, Studio } from './studio'
 
 /*
@@ -23,9 +23,9 @@ const load = () => {
 }
 
 let on = load()
-let ambience: Blade | null = null
+let ambience: Surroundings | null = null
 let context: AudioContext | null = null
-let ready: { studio: Studio; cues: Cues['cues']; setScene: (blade: Blade | null) => void } | null = null
+let ready: { studio: Studio; cues: Cues['cues']; setScene: (blade: Surroundings | null) => void } | null = null
 const listeners = new Set<() => void>()
 
 /** Browsers only allow sound after a click, tap or key press, so this runs from one. */
@@ -82,7 +82,7 @@ export const play = (cue: CueName | Cue, wait = 0) => {
 }
 
 /** Sets which blade's surroundings are heard behind the page. */
-export const setAmbience = (blade: Blade | null) => {
+export const setAmbience = (blade: Surroundings | null) => {
   if (ambience === blade) return
   ambience = blade
   refresh()

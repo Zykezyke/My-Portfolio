@@ -108,6 +108,7 @@ These are original design interpretations of each blade's themes, not official o
 | Kumeyuri | The Forge | Banquet and play | `#CC8BA6` plum rose | `#7DAEA6` silk teal | Soft ripple or sway as answers are chosen |
 
 - **Contact** returns to Enten to close the loop.
+- **Public blog:** each post wears one blade, chosen by the owner: its palette, sword, opening and power, kept to the top of the page so the text is read on a plain background. The blog's front page wears the newest post's blade.
 - **Blog admin** uses neutrals plus one calm accent (Kuregumo mist blue), with no motifs.
 - **Game** follows the equipped blade; enemy attacks and hazards must stay distinguishable from it by shape and motion, not only color.
 - **The Forge** uses Kumeyuri while asking questions, then switches to the palette of the resulting blade.
@@ -157,6 +158,7 @@ Where this differs from sections 3.1 to 3.5, this wins.
 - Sound: each opening has its own effects and each section a subtle ambience, all made in code. Off until the visitor turns it on, and the choice is remembered.
 - No "Inspired by" labels in the sections: the disclaimer in the footer covers it.
 - On mobile, FormFix's screenshots are a carousel that turns by itself and can be swiped, stepped through or paused.
+- The Forge has its own opening and background instead of Kumeyuri's, whose palette it keeps while asking: an ingot goes into a furnace, the view zooms in, then out to a hammer forging the hot ingot on an anvil, together with the content. Each blade is tied to at least three traits.
 - The hero photo is a plain square with a solid border.
 - Hilts are based on the owner's reference photos, redrawn from scratch rather than traced.
 
@@ -170,7 +172,7 @@ The inspiration guides visual and interaction direction. It does not permit repr
 - **Kuregumo / Cloud Gouger:** Mei, Yui, Kou
 - **Tobimune:** Karasu, Fukuro, Suzaku
 - **Kumeyuri:** En, Yu; the third technique is unrevealed
-- **Magatsumi / Shin'uchi:** Kumo, Tonbo, Mukade, Chou, Hachi, Kodoku
+- **Magatsumi / Shin'uchi:** Kumo, Tonbo, Mukade, Chou, Kodoku
 - **Koyoi** (prototype blade): Yuri, Yuri: Type 0, Mimosa, Mimosa: Type 0
 - **True Realm / Honryō** terminology
 
@@ -214,12 +216,16 @@ Content must be scannable. Each project states its purpose, role, technologies, 
 
 A functional questionnaire that assigns a blade from the visitor's answers.
 
-- Deterministic, transparent, test-covered scoring; no randomness. Define a fixed tie-break rule.
+- Each round draws 10 questions from a pool of about 50. An answer raises three traits, or one or two by more, and no two answers to a question raise the same set.
+- Deterministic, transparent, test-covered scoring: only the draw is random. Define a fixed tie-break rule.
+- Optional switches show what each answer raises, and the visitor's traits as they change.
 - Trait dimensions: Precision, Adaptability, Aggression, Control, Resilience, Versatility, Instinct.
 - Map scores to a curated set of known blades/techniques. Where canon is insufficient, use a clearly labeled original concept or omit the result.
 - No sensitive, intrusive, or identifying questions.
 - Explain results in an entertaining, non-diagnostic way; make no claims about real personality or mental health.
 - Allow replay without an account.
+- Before the first round, ask for a username. No two visitors may have the same one, whatever its capitals. It stays with the visitor until they clear the site's data.
+- The Forge is connected to the game: see "Forged blade" in section 7.
 - Keyboard-accessible, responsive, and fully usable without motion.
 
 ## 7. The Endless Trial: playable game
@@ -251,22 +257,37 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - Scale difficulty through mechanics and encounter variety, not only HP.
 - Keep effects stylized and non-graphic; offer effect/motion settings where practical.
 
+### Forged blade
+
+- The blade a visitor forged in The Forge starts the game with bonus stats and a free ability card when they choose it.
+- The blade selection highlights the forged blade.
+
 ### Scores and leaderboard
 
+- Runs are listed under the username picked in The Forge. Someone who opens the game first is asked for one there.
 - Supabase-backed, pseudonymous; never expose emails or account identifiers.
 - Validate and rate-limit submissions server-side; never trust client scores. Server checks reduce cheating but cannot fully prevent it in a browser game, so document this limitation.
 - Local/offline mode when the backend is unavailable.
 - No paid loot boxes, gambling mechanics, or real-money rewards.
 - Explain what leaderboard data is stored and collect no more than necessary.
 
-## 8. Private owner-only blog CMS
+## 8. Blog: public posts, private CMS
 
-A complete content-management system for the owner, not a password-gated text box. All posts, drafts, categories, and media are private.
+Owner decision, 2026-12-24: published posts are public, on a Kagurabachi-themed blog at `/blog`. Drafts, scheduled and archived posts, the editor, and the media library stay visible only to the owner. This replaces the earlier rule that all posts are private.
+
+The CMS is a complete content-management system for the owner, not a password-gated text box.
+
+### Public blog
+
+- A front page listing published posts, newest first, filtered by category, section, or tag.
+- A page per post, with its cover, media, labels, and links to the posts before and after it.
+- Visitors can read published posts, the categories, tags, and sections those posts use, and the media those posts use. Nothing else.
+- Themed like the portfolio: same ink style, swords, and three motion modes.
 
 ### Access
 
 - Protected route such as `/admin/blog`; no public admin registration.
-- Only the authorized owner can access the interface and content.
+- Only the authorized owner can access the admin interface, drafts, and the media library.
 - Supabase Auth with an explicit owner allowlist or role, backend authorization, and RLS. Frontend route guards are not a security boundary.
 
 ### Dashboard
@@ -278,7 +299,7 @@ A complete content-management system for the owner, not a password-gated text bo
 - Create, edit, preview, publish/unpublish, delete, and archive if supported.
 - Session and account controls.
 
-"Published" is an editorial status only; it does not make a post publicly visible.
+"Published" makes a post public from its publication date. A later date schedules it. Edits to a published post stay private until the owner updates it.
 
 ### Editor
 
@@ -314,8 +335,8 @@ A complete content-management system for the owner, not a password-gated text bo
 Use Supabase PostgreSQL, Auth, Storage, Row Level Security, and Edge Functions where server logic is needed.
 
 - Enable and test RLS on every table holding private or user-associated data, for both authorized and unauthorized users.
-- Private storage buckets; authenticated access or short-lived signed URLs. No permanent public URLs for private content.
-- Anonymous users cannot read private posts, drafts, categories, or media.
+- Private storage buckets; authenticated access or short-lived signed URLs. No permanent public URLs, including for media in public posts.
+- Anonymous users can read published posts and the labels and media those posts use. They cannot read drafts, scheduled or archived posts, unused labels, or the rest of the library. Test both sides.
 - Never expose the service-role key or other secrets in frontend code, public environment variables, source control, or bundles.
 - The publishable/anon key is acceptable only with correct RLS.
 - Commit `.env.example` with placeholder values only.
@@ -329,7 +350,7 @@ React, TypeScript, Tailwind CSS, Phaser 3, Supabase, Vitest, React Testing Libra
 
 ### Modules
 
-Keep the portfolio, The Forge, The Endless Trial, and the blog admin as separate, independently maintainable modules in one React application, with clear interfaces, separate state and logic, and shared utilities only where they genuinely fit. Inspect and preserve useful existing code; adapt this layout rather than forcing a rewrite.
+Keep the portfolio, The Forge, The Endless Trial, the public blog, and the blog admin as separate, independently maintainable modules in one React application, with clear interfaces, separate state and logic, and shared utilities only where they genuinely fit. Inspect and preserve useful existing code; adapt this layout rather than forcing a rewrite.
 
 ```text
 /
@@ -341,6 +362,7 @@ Keep the portfolio, The Forge, The Endless Trial, and the blog admin as separate
 │   ├── features/
 │   │   ├── forge/
 │   │   ├── game/
+│   │   ├── blog/
 │   │   └── blog-admin/
 │   ├── hooks/
 │   ├── lib/
@@ -429,7 +451,7 @@ Inspect the repository first. Build in small, tested increments, resolving regre
 4. **The Forge:** scoring, results, tests.
 5. **Game foundation:** lazy-loaded Phaser and a playable core loop.
 6. **Endless progression:** schedules, cards, stats, milestones, scoring, validated leaderboard.
-7. **Private blog CMS:** auth, RLS, private media, editor, organization, CRUD.
+7. **Blog:** public pages, auth, RLS, private media, editor, organization, CRUD.
 8. **Security and optimization:** access-policy review, upload validation, responsive and accessibility testing, bundle and media optimization, deployment verification.
 
 ## 14. Acceptance criteria
@@ -455,9 +477,10 @@ A feature is complete only when it works, is tested, and is secure where applica
 - Progression and milestone schedules behave as specified.
 - Scores are validated server-side; combat is non-graphic.
 
-### Private blog
+### Blog
+- Visitors can read published posts and their media, and nothing else.
 - Only the owner can access admin routes and private content.
-- Full post management and private image, audio, and video attachments work.
+- Full post management and image, audio, and video attachments work.
 - Destructive actions are confirmed; referenced media is protected.
 
 ### Backend and security
