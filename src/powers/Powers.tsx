@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import type { startPowers } from './engine'
+import type { Place, startPowers } from './engine'
 import { choices, loadChoice, pickMotion, readSpecs, saveChoice, stepDown, type Choice, type Motion } from './motion'
 
 const labels: Record<Motion, string> = { full: 'full', reduced: 'reduced', none: 'none' }
 
-/** The blades' powers, drawn around the content, with a control for how much they move. */
-export function Powers() {
+/**
+ * The blades' powers, drawn around the content, with a control for how much they move.
+ * `places` has to keep its identity between renders. Left out, it is the portfolio's sections.
+ */
+export function Powers({ places }: { places?: readonly Place[] }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const front = useRef<HTMLCanvasElement>(null)
   const powers = useRef<ReturnType<typeof startPowers> | null>(null)
@@ -19,14 +22,14 @@ export function Powers() {
     // Loaded separately so the page's text and links never wait for the artwork
     void import('./engine').then(({ startPowers }) => {
       if (gone || !canvas.current || !front.current) return
-      powers.current = startPowers(canvas.current, front.current, wanted.current, () => setFitting(stepDown))
+      powers.current = startPowers(canvas.current, front.current, wanted.current, () => setFitting(stepDown), places)
     })
     return () => {
       gone = true
       powers.current?.stop()
       powers.current = null
     }
-  }, [])
+  }, [places])
 
   useEffect(() => {
     wanted.current = motion

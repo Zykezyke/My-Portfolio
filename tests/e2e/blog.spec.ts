@@ -1,0 +1,292 @@
+import { randomUUID } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test, type Page } from '@playwright/test'
+import { configured, owner, png, resetBlog, signIn, stranger } from '../support/local'
+
+if (!configured) throw new Error('Start the local Supabase stack and build the site first: npm run db:start && npm run build')
+
+const files = 'tests/support/files'
+const still = (page: Page) => page.addInitScript(() => localStorage.setItem('motion', 'none'))
+
+/** Collects anything the browser complains about, blocked requests included. */
+const watch = (page: Page) => {
+  const problems: string[] = []
+  page.on('console', (message) => {
+    if (['error', 'warning'].includes(message.type())) problems.push(message.text())
+  })
+  page.on('pageerror', (error) => problems.push(error.message))
+  return problems
+}
+const violations = async (page: Page) =>
+  (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)
+
+const enter = async (page: Page, account = owner) => {
+  await page.goto('/admin/blog')
+  await page.getByLabel('Email').fill(account.email)
+  await page.getByLabel('Password').fill(account.password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+}
+
+const publish = async (over: Record<string, unknown> = {}) => {
+  const client = await signIn(owner)
+  const content = { title: 'A test post', slug: 'a-test-post', excerpt: 'Its summary.', body: 'First paragraph.', blade: 'koyoi', status: 'published', ...over }
+  const { data, error } = await client.rpc('save_post', { post: randomUUID(), content: content as never })
+  if (error) throw error
+  return data
+}
+
+test.beforeEach(resetBlog)
+
+test('an empty blog says so', async ({ page }) => {
+  await still(page)
+  await page.goto('/blog')
+  await expect(page.getByText('Nothing is published yet')).toBeVisible()
+  expect(await violations(page)).toEqual([])
+})
+
+test('visitors find a post, read it and move on to the next', async ({ page }) => {
+  const problems = watch(page)
+  await still(page)
+  await publish({ published_at: '2026-01-01T00:00:00Z', title: 'The older one', slug: 'older', blade: 'magatsumi' })
+  await publish({ body: '# Top\n\n<script>window.hacked = true</script>\n\n[bad](javascript:alert(1)) ![away](https://example.com/x.png)\n\n```\ncode\n```' })
+  await publish({ title: 'A secret draft', slug: 'secret', status: 'draft' })
+
+  await page.goto('/blog')
+  await expect(page.getByRole('heading', { level: 1, name: 'Blog' })).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3 }) })).toHaveCount(2)
+  await expect(page.getByText('A secret draft')).toHaveCount(0)
+  expect(await violations(page)).toEqual([])
+
+  await page.getByRole('heading', { level: 3 }).getByRole('link', { name: 'A test post' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'A test post' })).toBeVisible()
+  await expect(page).toHaveTitle(/A test post/)
+  await expect(page.locator('html')).toHaveAttribute('data-blade', 'koyoi')
+  await expect(page.getByRole('heading', { level: 2, name: 'Top' })).toBeVisible()
+  expect(await page.evaluate(() => 'hacked' in window)).toBe(false)
+  expect(await page.locator('.prose a[href^="javascript"], .prose img').count()).toBe(0)
+  expect(await violations(page)).toEqual([])
+
+  await page.getByRole('navigation', { name: 'More posts' }).getByRole('link', { name: 'The older one' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'The older one' })).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-blade', 'magatsumi')
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+
+  await page.goto('/blog/secret')
+  await expect(page.getByRole('heading', { level: 1, name: 'No post here' })).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('the blog never scrolls sideways, down to 320px', async ({ page }) => {
+  await still(page)
+  await publish({ title: 'Averyveryverylongunbrokenwordinatitle and more', body: `${'x'.repeat(200)}\n\n\`\`\`\n${'y '.repeat(200)}\n\`\`\`` })
+  for (const path of ['/blog', '/blog/a-test-post']) {
+    await page.goto(path)
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    for (const width of [320, 768, 1440]) {
+      await page.setViewportSize({ width, height: 800 })
+      expect(await page.evaluate(() => (window.scrollTo(500, 0), window.scrollX)), `${path} at ${width}px`).toBe(0)
+    }
+  }
+})
+
+test('a post opens with its blade’s power, then clears for reading', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('motion', 'full'))
+  await publish()
+  await page.goto('/blog/a-test-post')
+  const painted = (name: string) =>
+    page.locator(name).evaluate((canvas: HTMLCanvasElement) => {
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+      let count = 0
+      for (let i = 3; i < data.length; i += 44) if (data[i]) count++
+      return count / (data.length / 44)
+    })
+  await expect.poll(() => painted('.powers-front'), { intervals: [30] }).toBeGreaterThan(0.3)
+  await expect.poll(() => painted('.powers-front'), { timeout: 10_000 }).toBe(0)
+  expect(await painted('.powers:not(.powers-front)')).toBeGreaterThan(0.01)
+})
+
+test('only the owner gets into the admin', async ({ page }) => {
+  await page.goto('/admin/blog/media')
+  await expect(page.getByRole('heading', { name: 'Sign in to the blog' })).toBeVisible()
+  expect(await violations(page)).toEqual([])
+  await enter(page, { email: owner.email, password: 'wrong-password-here' })
+  await expect(page.getByRole('alert')).toContainText('don’t match')
+  await enter(page, stranger)
+  await expect(page.getByRole('heading', { name: 'This account can’t manage the blog' })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to the blog' })).toBeVisible()
+  await enter(page)
+  await expect(page.getByRole('heading', { name: 'Posts' })).toBeVisible()
+})
+
+test('the owner writes, previews, publishes, edits and takes down a post', async ({ page, browser, baseURL }) => {
+  const problems = watch(page)
+  const visitor = await (await browser.newContext({ baseURL })).newPage()
+  await still(visitor)
+  await enter(page)
+  await page.getByRole('button', { name: 'New post' }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Hello, Blog!')
+  await expect(page.getByLabel(/^Address/)).toHaveValue('hello-blog')
+  await page.getByLabel('Text', { exact: true }).fill('plain')
+  await page.getByLabel('Text', { exact: true }).selectText()
+  await page.getByRole('button', { name: 'Bold' }).click()
+  await expect(page.getByLabel('Text', { exact: true })).toHaveValue('**plain**')
+  await page.getByLabel('Blade').selectOption('tobimune')
+  await page.getByLabel('New category').fill('Notes')
+  await page.getByLabel('New category').press('Enter')
+  await expect(page.getByRole('checkbox', { name: 'Notes' })).toBeChecked()
+  await expect(page.getByText('All changes saved')).toBeVisible()
+  expect(await violations(page)).toEqual([])
+
+  // It survives a reload, and visitors can't see it yet
+  await page.reload()
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Hello, Blog!')
+  await visitor.goto('/blog/hello-blog')
+  await expect(visitor.getByRole('heading', { name: 'No post here' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Preview' }).click()
+  await expect(page.locator('.prose strong')).toHaveText('plain')
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click()
+  await expect(page.getByText('Published', { exact: true })).toBeVisible()
+  await visitor.reload()
+  await expect(visitor.getByRole('heading', { level: 1, name: 'Hello, Blog!' })).toBeVisible()
+  await expect(visitor.getByRole('link', { name: 'Notes' })).toBeVisible()
+
+  // Autosave on a live post stays private until the owner updates it
+  await page.getByRole('button', { name: 'Write' }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Hello again')
+  await expect(page.getByText('Published, with edits visitors can’t see yet')).toBeVisible()
+  await expect(page.getByText('All changes saved')).toBeVisible()
+  await visitor.reload()
+  await expect(visitor.getByRole('heading', { level: 1, name: 'Hello, Blog!' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Hello again')
+  await page.getByRole('button', { name: 'Update post' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Update' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await visitor.reload()
+  await expect(visitor.getByRole('heading', { level: 1, name: 'Hello again' })).toBeVisible()
+
+  await page.getByLabel('Title', { exact: true }).fill('Not this')
+  await expect(page.getByText('All changes saved')).toBeVisible()
+  await page.getByRole('button', { name: 'Discard edits' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard edits' }).click()
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Hello again')
+
+  await page.getByRole('button', { name: 'Unpublish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Unpublish' }).click()
+  await expect(page.getByText('Draft, only you can see it')).toBeVisible()
+  await visitor.reload()
+  await expect(visitor.getByRole('heading', { name: 'No post here' })).toBeVisible()
+
+  await page.getByRole('button', { name: 'Delete' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete post' }).click()
+  await expect(page.getByText('You haven’t written anything yet')).toBeVisible()
+  expect(problems).toEqual([])
+})
+
+test('work is not lost when saving fails or the page closes', async ({ page }) => {
+  await enter(page)
+  await page.getByRole('button', { name: 'New post' }).click()
+  await page.getByLabel('Title', { exact: true }).fill('Saved')
+  await expect(page.getByText('All changes saved')).toBeVisible()
+  await page.route('**/rest/v1/rpc/save_post', (route) => route.abort())
+  await page.getByLabel('Title', { exact: true }).fill('Typed while offline')
+  await expect(page.getByRole('alert')).toContainText('kept in this browser')
+  await page.getByRole('link', { name: 'Media' }).click()
+  await expect(page.getByRole('dialog', { name: 'Save before leaving?' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  page.on('dialog', (dialog) => void dialog.accept())
+  await page.unroute('**/rest/v1/rpc/save_post')
+  await page.reload()
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Saved')
+  await page.getByRole('button', { name: 'Restore them' }).click()
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Typed while offline')
+  await expect(page.getByText('All changes saved')).toBeVisible()
+})
+
+test('pictures, sound and video go from the library to a public post', async ({ page, browser, baseURL }) => {
+  const problems = watch(page)
+  await enter(page)
+  await page.getByRole('link', { name: 'Media' }).click()
+  await page.getByLabel('Upload files').setInputFiles([
+    { name: 'dot.png', mimeType: 'image/png', buffer: png },
+    ...[['tone.mp3', 'audio/mpeg'], ['clip.webm', 'video/webm'], ['fake.png', 'image/png']].map(([name, mimeType]) => ({ name: name!, mimeType: mimeType!, buffer: readFileSync(`${files}/${name}`) })),
+  ])
+  await expect(page.getByRole('alert')).toHaveText('This isn’t a file type the blog can show.')
+  for (const name of ['dot.png', 'tone.mp3', 'clip.webm']) await expect(page.getByRole('button', { name: new RegExp(name) })).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss' }).click()
+  expect(await violations(page)).toEqual([])
+
+  await page.getByRole('button', { name: /clip\.webm/ }).click()
+  await page.getByLabel('Name for screen readers').fill('A test clip')
+  await page.getByLabel('Poster image').selectOption('dot.png')
+  await page.getByLabel(/Captions file/).setInputFiles(`${files}/clip.vtt`)
+  await expect(page.getByText('Captions added')).toBeVisible()
+  await page.getByRole('button', { name: 'Save details' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await page.getByRole('link', { name: 'Posts' }).click()
+  await page.getByRole('button', { name: 'New post' }).click()
+  await page.getByLabel('Title', { exact: true }).fill('With media')
+  for (const name of [/tone\.mp3/, /A test clip/]) {
+    await page.getByRole('button', { name: 'Add media' }).click()
+    await page.getByRole('dialog').getByRole('button', { name }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'Choose cover' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: /dot\.png/ }).click()
+  await expect(page.getByText('All changes saved')).toBeVisible()
+  await page.getByRole('button', { name: 'Publish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click()
+  await expect(page.getByText('Published', { exact: true })).toBeVisible()
+
+  const visitor = await (await browser.newContext({ baseURL })).newPage()
+  const theirs = watch(visitor)
+  await still(visitor)
+  await visitor.goto('/blog/with-media')
+  await expect.poll(() => visitor.locator('.media img').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2)
+  await visitor.locator('audio').scrollIntoViewIfNeeded()
+  await expect.poll(() => visitor.locator('audio').evaluate((audio: HTMLAudioElement) => audio.duration)).toBeGreaterThan(0.5)
+  await expect.poll(() => visitor.locator('video').evaluate((video: HTMLVideoElement) => video.videoWidth)).toBe(160)
+  await expect.poll(() => visitor.locator('video').evaluate((video: HTMLVideoElement) => video.textTracks[0]?.cues?.length)).toBe(1)
+  expect(await visitor.locator('video, audio').evaluateAll((all) => all.some((el) => (el as HTMLMediaElement).autoplay))).toBe(false)
+  expect(await violations(visitor)).toEqual([])
+  expect(theirs).toEqual([])
+
+  // In use, so it can be replaced but not deleted
+  await page.getByRole('link', { name: 'Media' }).click()
+  await page.getByRole('button', { name: /tone\.mp3/ }).click()
+  await page.getByRole('button', { name: 'Delete file' }).click()
+  await expect(page.getByRole('dialog', { name: 'This file is in use' })).toContainText('With media')
+  await page.getByRole('button', { name: 'OK' }).click()
+  await page.getByLabel(/Replace with another file/).setInputFiles({ name: 'dot.png', mimeType: 'image/png', buffer: png })
+  await expect(page.getByRole('alert')).toHaveText('This has to be an audio file.')
+  await page.getByLabel(/Replace with another file/).setInputFiles(`${files}/tone.mp3`)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await visitor.reload()
+  await expect.poll(() => visitor.locator('audio').evaluate((audio: HTMLAudioElement) => audio.duration)).toBeGreaterThan(0.5)
+  expect(problems).toEqual([])
+})
+
+test('categories can be added, renamed and deleted', async ({ page }) => {
+  await enter(page)
+  await page.getByRole('link', { name: 'Organize' }).click()
+  const list = page.getByRole('region', { name: 'Categories' })
+  for (let i = 0; i < 2; i++) {
+    await list.getByLabel('Name', { exact: true }).fill('Notes')
+    await list.getByRole('button', { name: 'Add category' }).click()
+    if (i === 0) await expect(list.getByRole('listitem')).toHaveCount(1)
+  }
+  await expect(list.getByRole('alert')).toBeVisible()
+  await list.getByRole('button', { name: 'Rename Notes' }).click()
+  await page.getByRole('dialog').getByLabel('Name', { exact: true }).fill('Field notes')
+  await page.getByRole('dialog').getByRole('button', { name: 'Rename' }).click()
+  await list.getByRole('button', { name: 'Delete Field notes' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete category' }).click()
+  await expect(list.getByRole('listitem')).toHaveCount(0)
+  expect(await violations(page)).toEqual([])
+})

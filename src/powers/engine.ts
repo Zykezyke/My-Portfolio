@@ -33,12 +33,18 @@ const toBox = (el: Element): Box => {
   return { x: left, y: top, w: width, h: height }
 }
 
+/** Where a power is drawn: a section's id. One without a blade only marks the border of the section above it. */
+export interface Place {
+  id: string
+  blade?: Blade
+}
+
 /**
  * Runs all powers on two viewport-sized canvases: `canvas` behind the content, and
  * `front` over it for the openings that cover a section and then reveal it. Only
  * sections on screen are drawn, and nothing runs while the tab is hidden or motion is off.
  */
-export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void) => {
+export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections) => {
   const context = canvas.getContext('2d')
   const over = front.getContext('2d')
   delete front.dataset.waiting
@@ -52,7 +58,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   let frame = 0
   let covered = true
   const pointer = { x: -1e4, y: -1e4 }
-  const stage = sections.flatMap(({ id, blade }) => {
+  const stage = places.flatMap(({ id, blade }) => {
     const el = document.getElementById(id)
     return el ? [{ el, edge: el.querySelector<HTMLElement>('.cut-edge'), blade, power: null as Power | null, age: 0 }] : []
   })
@@ -73,6 +79,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       return (x: number) => box.y + box.h / 2 + slope * (x - w / 2)
     }
     for (const [i, item] of stage.entries()) {
+      if (!item.blade) continue
       const box = toBox(item.el)
       if (box.y > h || box.y + box.h + w * 0.08 < 0) {
         // Out of sight: the next visit gets the opening again
@@ -187,7 +194,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   resize()
   play()
   // Prepare the other sections one at a time, so scrolling to them doesn't stutter
-  const warming = stage.map((item, i) => window.setTimeout(() => (item.power ??= makers[item.blade]()), 2800 + i * 250))
+  const warming = stage.map((item, i) => window.setTimeout(() => item.blade && (item.power ??= makers[item.blade]()), 2800 + i * 250))
   window.addEventListener('resize', resize)
   window.addEventListener('scroll', scroll, { passive: true })
   window.addEventListener('pointermove', point, { passive: true })
