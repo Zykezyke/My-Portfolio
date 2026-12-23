@@ -40,6 +40,10 @@ them the site builds and works, and has no blog link.
 
 - `src/content/`: all text and facts shown on the site. Edit these files to change wording.
 - `src/sections/`: one component per section.
+- `src/sound/`: the site's sound, off until the visitor turns it on. Every sound is made in the
+  browser as it plays, so there are no audio files. `sound.ts` is what the rest of the site uses:
+  `play(name)` for the short sounds in `cues.ts`, `setAmbience(blade)` for the quiet background in
+  `ambience.ts`. `SoundToggle.tsx` is the button.
 - `src/powers/`: the moving artwork behind each section, plus the opening that covers and
   reveals it (a second canvas, in front of the content). Each blade has its
   own file (`koi.ts` Enten, `storm.ts` Kuregumo, `birds.ts` Tobimune, `garden.ts` Magatsumi,
@@ -104,9 +108,13 @@ The tests refuse to run against anything but a local stack.
    insert into private.blog_owners (user_id) select id from auth.users where email = 'you@example.com';
    ```
 
-5. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` where the site is built. In GitHub, add them as
-   repository variables. Both are public by design. Never use a secret key here. The build adds the project's address to the
-   Content-Security-Policy.
+5. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` where the site is built. GitHub's build sets them in
+   `.github/workflows/ci.yml`. Both are public by design. Never use a secret key here. The build adds the project's
+   address to the Content-Security-Policy.
+
+The site's project is `txtuahpxsrcuklkooshw`. Its first three migrations were applied through Supabase's connector, which
+recorded them under other version numbers than their files have. Before the first `npx supabase db push`, compare them with
+`npx supabase migration list` and correct the record with `npx supabase migration repair`.
 
 ### Known limits
 

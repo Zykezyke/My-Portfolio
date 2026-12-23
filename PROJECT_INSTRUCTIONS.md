@@ -155,6 +155,7 @@ Where this differs from sections 3.1 to 3.5, this wins.
 - Koyoi: a pink mimosa pops into smoke to reveal the section, under a giant white lily. The guard is not symmetrical, and the sword is a slightly long wakizashi.
 - Kumeyuri: its wielder's strapped hat is sliced open. The banquet behind it is blurred and drifts slightly, then steadies into focus; it must not be dizzying. No confetti.
 - Links to other websites open in a new tab.
+- Sound: each opening has its own effects and each section a subtle ambience, all made in code. Off until the visitor turns it on, and the choice is remembered.
 - No "Inspired by" labels in the sections: the disclaimer in the footer covers it.
 - On mobile, FormFix's screenshots are a carousel that turns by itself and can be swiped, stepped through or paused.
 - The hero photo is a plain square with a solid border.

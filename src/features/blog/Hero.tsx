@@ -3,6 +3,7 @@ import { CutEdge } from '../../components/SectionParts'
 import { bladeNames, type Blade } from '../../content/sections'
 import type { Place } from '../../powers/engine'
 import { Powers } from '../../powers/Powers'
+import { setAmbience } from '../../sound/sound'
 
 /** Where each power puts its largest figure. The others need no spot of their own. */
 const anchors: Partial<Record<Blade, string>> = { tobimune: 'owl', magatsumi: 'butterfly', koyoi: 'lily', kumeyuri: 'stage' }
@@ -15,6 +16,8 @@ export function Hero({ blade, children, below }: { blade: Blade; children: React
   const places = useMemo((): readonly Place[] => [{ id: 'hero', blade }], [blade])
   useEffect(() => {
     document.documentElement.dataset.blade = blade
+    setAmbience(blade)
+    return () => setAmbience(null)
   }, [blade])
   return (
     <>

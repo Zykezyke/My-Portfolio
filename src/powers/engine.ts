@@ -7,6 +7,7 @@ import { AWAY, type Box, type Cover, type Power, type Range } from './kit'
 import { createPond } from './koi'
 import type { Motion } from './motion'
 import { onReplay } from './replay'
+import { play as playSound } from '../sound/sound'
 import { createStorm } from './storm'
 
 const makers: Record<Blade, () => Power> = {
@@ -233,7 +234,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     if (veil.style.clipPath !== clip) veil.style.clipPath = clip
   }
 
-  const begin = (item: Item, closed: number) => Object.assign(item, { seen: true, playing: true, closed, age: 0 })
+  const begin = (item: Item, closed: number) => {
+    Object.assign(item, { seen: true, playing: true, closed, age: 0 })
+    if (closed === 1) playSound(item.blade)
+  }
 
   const finish = (item: Item) => {
     if (!item.playing) return
@@ -252,6 +256,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     if (shown < Math.min(h * 0.65, box.h * 0.9)) window.scrollTo({ top: Math.max(high, low - h), behavior: 'smooth' })
     // One that still waits begins by itself once it is on screen
     if (item.seen) begin(item, 0)
+    playSound('unsheathe')
   }
 
   const draw = (dt: number) => {
@@ -292,8 +297,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       // An opening keeps going out of sight, and one that waits is drawn just before it is needed
       const away = high > view.bottom || low < view.top
       if (item.playing) {
-        if (item.closed < 1) item.closed = Math.min(1, item.closed + dt / GATHER)
-        else item.age += dt
+        if (item.closed < 1) {
+          item.closed = Math.min(1, item.closed + dt / GATHER)
+          if (item.closed === 1) playSound(item.blade)
+        } else item.age += dt
         if (item.age >= item.power!.lasts) finish(item)
       } else if (item.seen) item.age += away ? 0 : dt
       if (item.playing || (item.seen && !away)) item.t += dt

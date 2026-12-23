@@ -28,9 +28,10 @@ jobs:
       - run: npm test
       - run: npm run build
         env:
-          # Public by design. Empty until the blog has a Supabase project.
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ vars.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          # The real project, for the build that gets deployed. Both are public by design. The browser
+          # tests below build without them, so they never touch it.
+          VITE_SUPABASE_URL: https://txtuahpxsrcuklkooshw.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_PCTScelOsZMmST6RofMB2Q_DbihLVmV
       - uses: actions/upload-artifact@v7
         with:
           name: dist
