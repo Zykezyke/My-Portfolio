@@ -386,6 +386,8 @@ test('reduced motion shows finished artwork without animating', async ({ page })
 
 for (const path of ['/', '/forge', '/trial'])
   test(`the first click on the sound button starts sound on ${path}`, async ({ page }) => {
+    // The game's opening asks for a press of its own, which would start sound first
+    if (path === '/trial') await page.addInitScript(() => localStorage.setItem('motion', 'none'))
     await page.goto(path)
     const running = page.getByRole('button', { name: 'Sound: on' })
     await page.getByRole('button', { name: 'Start sound' }).click()

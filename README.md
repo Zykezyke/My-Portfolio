@@ -242,7 +242,7 @@ every check passes.
   `src/content/techniques.ts` hold them. The ids behind them (`enten`, `kuro`) stay, because saved results, the database and
   the sound files use them. `/trial?blade=` takes both the new name and the old id.
 - **Techniques in the game are its own versions** of the series' ones, and the page says so. Kumeyuri's third is
-  unrevealed in the series, so its special, Last Call, is original and labeled that way.
+  unrevealed in the series, so its special, Last Call, is this site's own.
 - **Supabase comes with the blog and the leaderboard**, not before The Forge, because nothing earlier needed it.
 - **The blog was built alongside The Forge and the game**, at the owner's request.
 - **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). It
