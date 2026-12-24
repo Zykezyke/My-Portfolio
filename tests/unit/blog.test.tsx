@@ -49,6 +49,12 @@ it('opens only links to other sites in a new tab', () => {
   expect(screen.getByRole('link', { name: /^out ?\(opens in a new tab\)$/ })).not.toHaveAttribute('node')
 })
 
+it('names the boxes of a checklist for screen readers', () => {
+  render(<PostBody body={'- [x] one\n- [ ] two'} media={new Map()} />)
+  expect(screen.getByRole('checkbox', { name: 'Done' })).toBeChecked()
+  expect(screen.getByRole('checkbox', { name: 'Not done' })).not.toBeChecked()
+})
+
 describe('file checks', () => {
   const bytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0))
   it.each([
