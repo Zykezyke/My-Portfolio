@@ -15,7 +15,7 @@ export function Preview({ blade, motion, arriving }: { blade: Blade; motion: Mot
   return (
     <>
       <Fighter {...shown} motion={motion} held={arriving} />
-      <Transition blade={blade} motion={motion} onCovered={swap} />
+      <Transition blade={blade} motion={motion} held={arriving} onCovered={swap} />
     </>
   )
 }

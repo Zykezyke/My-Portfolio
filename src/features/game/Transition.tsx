@@ -9,12 +9,14 @@ import { playOpening } from '../../sound/sound'
 interface Props {
   blade: Blade
   motion: Motion
+  /** The page's opening is still playing over this. */
+  held: boolean
   /** Called once nothing of the old scene can be seen, with the seconds until the new one shows. */
   onCovered: (blade: Blade, shows: number) => void
 }
 
 /** Plays the picked blade's own opening from the portfolio over the scenery, under the text. */
-export function Transition({ blade, motion, onCovered }: Props) {
+export function Transition({ blade, motion, held, onCovered }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const powers = useRef<Partial<Record<Blade, Power>>>({})
   const current = useRef(blade)
@@ -23,12 +25,12 @@ export function Transition({ blade, motion, onCovered }: Props) {
     covered.current = onCovered
   }, [onCovered])
 
-  // Prepared one at a time, so the first pick doesn't stutter
+  // Prepared one at a time, so the first pick doesn't stutter. This is heavy, so it waits until the page's opening and the fighter's first swings are over
   useEffect(() => {
-    if (motion === 'none' || !ref.current?.getContext('2d')) return
-    const warming = (Object.keys(makers) as Blade[]).map((id, i) => window.setTimeout(() => (powers.current[id] ??= makers[id]()), 1500 + i * 250))
+    if (held || motion === 'none' || !ref.current?.getContext('2d')) return
+    const warming = (Object.keys(makers) as Blade[]).map((id, i) => window.setTimeout(() => (powers.current[id] ??= makers[id]()), 2200 + i * 250))
     return () => warming.forEach((id) => window.clearTimeout(id))
-  }, [motion])
+  }, [motion, held])
 
   useEffect(() => {
     if (blade === current.current) {
