@@ -109,7 +109,7 @@ const kumeyuri: Cue = (studio, at) => {
   }
 }
 
-/** When the first sound of each opening's file should be heard, in seconds, to match what is drawn. */
-export const starts: Partial<Record<string, number>> = { enten: 0.4, kuregumo: 0.3, tobimune: 0.2, magatsumi: 0.62, koyoi: 0.75 }
+/** When each opening’s file starts, in seconds, so that its loudest moment meets what is drawn. */
+export const starts: Partial<Record<string, number>> = { enten: 0.05, kuregumo: 0.3, tobimune: 0.2, magatsumi: 0.62, koyoi: 0.75 }
 
 export const cues = { slash, unsheathe, thud, parry, hit, dash, tap, reward, enten, kuregumo, tobimune, magatsumi, koyoi, kumeyuri }
