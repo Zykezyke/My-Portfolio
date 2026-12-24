@@ -1,6 +1,6 @@
 import type { Blade } from '../../../content/sections'
 import { at, fuse, INK, lerp, paint, PAPER, place, ribbon, type Ctx } from '../../../powers/kit'
-import { drawSword, swordLength } from './swords'
+import { drawPlain, drawSword, swordLength } from './swords'
 
 /* Every fighter is one jointed figure in ink, dressed differently. It faces right, stands on
    the origin and is about 90 tall. Angles are in degrees from straight down, forward positive. */
@@ -94,10 +94,7 @@ const drawWeapon = (ctx: Ctx, look: Look, hand: Point, angle: number, size: numb
       case 'twin':
       case 'short': {
         const long = look.weapon === 'short' ? 40 : look.weapon === 'twin' ? 52 : 68
-        paint(ctx, new Path2D(`M6 -2.6 C${long * 0.5} -5 ${long * 0.85} -5 ${long} -9 C${long * 0.92} -1 ${long * 0.5} 2.4 6 2.6z`), steel, INK, 1.4)
-        paint(ctx, new Path2D(`M10 0.6 C${long * 0.5} -1.2 ${long * 0.8} -2 ${long * 0.95} -6`), undefined, 'rgba(255,255,255,.75)', 1)
-        paint(ctx, new Path2D('M-15 -2.4 H5 V2.4 H-15z'), INK, 'rgba(235,231,223,.35)', 0.8)
-        paint(ctx, new Path2D('M4 -6 h3.4 v12 h-3.4z'), metal, INK, 1)
+        drawPlain(ctx, long, steel, metal)
         break
       }
       case 'spear':

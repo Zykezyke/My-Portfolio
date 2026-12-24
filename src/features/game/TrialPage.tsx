@@ -23,6 +23,7 @@ import { giftText } from './rules/forged'
 import { kits } from './rules/blades'
 import { difficulties, difficultyIds } from './rules/difficulty'
 import { loadBest, loadBestTape, loadDifficulty, loadKeys, loadRun, saveDifficulty, saveKeys } from './saves'
+import type { Slot } from './rules/realms'
 import type { Run } from './sim/types'
 import { startRun } from './sim/world'
 import { CARD_CAP, CARD_EVERY, SKILL_EVERY } from './rules/growth'
@@ -127,6 +128,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
   const [posts, setPosts] = useState(0)
   const [forged] = useState(() => loadForgeResult()?.blade)
   const [difficulty, setDifficulty] = useState(loadDifficulty)
+  const [showing, setShowing] = useState<Slot | null>(null)
   const kit = kits[blade]
   const { player, lost, claim } = usePlayer()
   const pick = (next: Blade) => {
@@ -151,7 +153,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
       <Header page="/trial" />
       <main id="main" tabIndex={-1} className="overflow-x-clip pt-16 outline-none" data-blade={blade}>
         <section className="trial-hero" aria-labelledby="page-title">
-          <Preview blade={blade} motion={motion} arriving={arriving} />
+          <Preview blade={blade} motion={motion} arriving={arriving} onShowing={setShowing} />
           <div className="wrap trial-menu">
             <div className="trial-intro">
               <h1 id="page-title" className="font-display font-black">
@@ -221,7 +223,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
                 <dd>{kit.passive.does}</dd>
               </div>
               {kit.abilities.map((ability, i) => (
-                <div key={ability.name}>
+                <div key={ability.name} data-showing={showing === i || undefined}>
                   <dt>
                     <kbd>{settings.keys[(['primary', 'secondary', 'special'] as const)[i]!].label}</kbd> {ability.name}
                   </dt>

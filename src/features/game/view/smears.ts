@@ -70,7 +70,10 @@ export const floated = (up: boolean, reach: number): Edge[] => {
 /** Uneven, but the same every time. */
 const rough = (i: number) => (((i * 7919 + 13) % 31) / 31)
 
-export const createSmears = (front: GameObjects.Graphics, behind: GameObjects.Graphics) => {
+/** What the trails need of whatever they are drawn with. */
+type Pen = Pick<GameObjects.Graphics, 'clear' | 'fillStyle' | 'fillTriangle'>
+
+export const createSmears = (front: Pen, behind: Pen) => {
   let live: Smear[] = []
   const draw = (s: Smear) => {
     const last = s.edges.length - 1

@@ -1,28 +1,37 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Blade } from '../../content/sections'
+import { clamp } from '../../powers/kit'
 import type { Motion } from '../../powers/motion'
 import { Transition } from './Transition'
-import { drawFigure } from './view/figure'
-import { playerLook } from './view/looks'
-import { flourish } from './view/moves'
-import { stand } from './view/poses'
+import type { Slot } from './rules/realms'
+import { createShow } from './view/show'
 import { layoutOf, vistaOf } from './view/vista'
 
 /** The chosen blade's fighter and scenery. Picking another blade plays that blade's own opening in between. */
-export function Preview({ blade, motion, arriving }: { blade: Blade; motion: Motion; arriving: boolean }) {
+export function Preview({ blade, motion, arriving, onShowing }: { blade: Blade; motion: Motion; arriving: boolean; onShowing: (slot: Slot | null) => void }) {
   const [shown, setShown] = useState({ blade, wait: 0 })
   const scenery = useRef<HTMLCanvasElement>(null)
   const swap = useCallback((next: Blade, wait: number) => setShown({ blade: next, wait }), [])
   return (
     <>
-      <Fighter {...shown} canvasRef={scenery} motion={motion} held={arriving} />
+      <Fighter {...shown} canvasRef={scenery} motion={motion} held={arriving} onShowing={onShowing} />
       <Transition blade={blade} motion={motion} behind={scenery} held={arriving} onCovered={swap} />
     </>
   )
 }
 
-/** Stands in the game's own scenery, and swings `wait` seconds after the blade changes, or once it is no longer `held`. */
-function Fighter({ canvasRef: ref, blade, wait, motion, held }: { canvasRef: RefObject<HTMLCanvasElement | null>; blade: Blade; wait: number; motion: Motion; held: boolean }) {
+interface FighterProps {
+  canvasRef: RefObject<HTMLCanvasElement | null>
+  blade: Blade
+  wait: number
+  motion: Motion
+  held: boolean
+  /** Told which technique is being shown, so that its description can be marked. */
+  onShowing: (slot: Slot | null) => void
+}
+/** Stands in the game's own scenery and shows what the blade can do, `wait` seconds after it changes, or once
+    the fighter is no longer `held`. */
+function Fighter({ canvasRef: ref, blade, wait, motion, held, onShowing }: FighterProps) {
   const holding = useRef(held)
   useEffect(() => {
     holding.current = held
@@ -33,7 +42,7 @@ function Fighter({ canvasRef: ref, blade, wait, motion, held }: { canvasRef: Ref
     const ctx = canvas.getContext('2d')
     if (!ctx) return
     const vista = vistaOf(blade)
-    const look = playerLook(blade)
+    const show = createShow(blade, motion === 'full' ? 1 : 0.5)
     const still = motion === 'none'
     // The scenery only changes with the size, so it is drawn once and reused
     let scenery: HTMLCanvasElement | null = null
@@ -54,22 +63,35 @@ function Fighter({ canvasRef: ref, blade, wait, motion, held }: { canvasRef: Ref
       return paper
     }
 
-    let began = performance.now() + wait * 1000
-    let shown = ''
-    const draw = (now: number) => {
-      if (holding.current) began = now
-      const t = Math.max(0, now - began) / 1000
-      // Every frame while it swings, then half as many, since breathing is slow
-      const key = still ? 'still' : t === 0 ? 'ready' : t < 2 ? String(now) : `i${Math.floor(t * 30)}`
-      if (key === shown || !canvas.width) return
-      shown = key
+    const starts = performance.now() + wait * 1000
+    let last: number | null = null
+    let told: Slot | null = null
+    const paint = (dt: number) => {
+      if (!canvas.width) return
       scenery ??= backdrop()
       const { w, x, floor, size } = layout()
       const k = canvas.width / Math.max(1, w)
       ctx.setTransform(1, 0, 0, 1, 0, 0)
       ctx.drawImage(scenery, 0, 0)
       ctx.setTransform(-k * size, 0, 0, k * size, x * k, (floor + 3) * k)
-      drawFigure(ctx, look, still ? stand : flourish(t * 60))
+      if (still) show.still(ctx)
+      else show.draw(ctx, dt)
+    }
+    const draw = (now: number) => {
+      const waiting = holding.current || now < starts
+      if (waiting) {
+        // The first moment, held
+        if (last === null) paint(0)
+        last = now
+        return
+      }
+      const gone = (now - (last ?? now)) / 1000
+      // Every frame while something happens, then half as many, since breathing is slow
+      if (show.calm() && gone < 0.03) return
+      last = now
+      paint(clamp(gone, 0, 0.05))
+      const slot = show.slot()
+      if (slot !== told) onShowing((told = slot))
     }
 
     let frame = 0
@@ -82,8 +104,7 @@ function Fighter({ canvasRef: ref, blade, wait, motion, held }: { canvasRef: Ref
       canvas.width = Math.round(canvas.clientWidth * k)
       canvas.height = Math.round(canvas.clientHeight * k)
       scenery = null
-      shown = ''
-      draw(performance.now())
+      paint(0)
     }
     const watcher = new ResizeObserver(fit)
     watcher.observe(canvas)
@@ -91,8 +112,9 @@ function Fighter({ canvasRef: ref, blade, wait, motion, held }: { canvasRef: Ref
     return () => {
       cancelAnimationFrame(frame)
       watcher.disconnect()
+      onShowing(null)
     }
-  }, [ref, blade, wait, motion])
+  }, [ref, blade, wait, motion, onShowing])
 
   return <canvas ref={ref} className="trial-preview" aria-hidden="true" />
 }

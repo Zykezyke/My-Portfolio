@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useControls, type Keys } from './controls'
 import { TurnPhone, useUpright } from './Landscape'
+import { Passage } from './Passage'
 import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
 import type { Kit } from './rules/blades'
 import { Speaker } from '../../sound/SoundToggle'
@@ -24,7 +25,7 @@ interface Between {
   next: Run
   done: Deed[]
 }
-type Over = { name: 'none' } | { name: 'paused' } | ({ name: 'cards'; cards: Card[]; replacing?: Card } & Between) | { name: 'over'; best: boolean; tape: Tape | null }
+type Over = { name: 'none' } | { name: 'paused' } | { name: 'passing' } | ({ name: 'cards'; cards: Card[]; replacing?: Card } & Between) | { name: 'over'; best: boolean; tape: Tape | null }
 
 interface PlayProps {
   first: Run
@@ -44,6 +45,8 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   const [hud, setHud] = useState<Hud | null>(null)
   const [over, setOver] = useState<Over>({ name: 'none' })
   const [failed, setFailed] = useState(false)
+  /** The next level, while the way there is shown. */
+  const [passage, setPassage] = useState<{ run: Run; tape: Tape | null } | null>(null)
   const playing = over.name === 'none' && !failed
   const kit = kitWith(run.blade, run.realms)
 
@@ -69,14 +72,21 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     saveRun(next, nextTape)
     tape.current = nextTape
     setRun(next)
-    setOver({ name: 'none' })
     trial.current?.play(next)
   }
   const leave = ({ next, done }: Between) => {
     const ready = structuredClone(next)
     nextLevel(ready)
     prepare(fightFiles(ready))
-    begin(ready, tape.current && turnTape(tape.current, done))
+    const nextTape = tape.current && turnTape(tape.current, done)
+    if (motion === 'none') {
+      begin(ready, nextTape)
+      setOver({ name: 'none' })
+      return
+    }
+    playFile('sprint')
+    setPassage({ run: ready, tape: nextTape })
+    setOver({ name: 'passing' })
   }
   /** Deals the cards that were earned, one after another, and then starts the next level. */
   const goOn = ({ next, done }: Between) => {
@@ -143,7 +153,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     trial.current?.setMotion(motion)
     trial.current?.mute(settings.muted)
   }, [motion, settings.muted])
-  useEffect(() => trial.current?.pause(['paused', 'cards'].includes(over.name)), [over.name])
+  useEffect(() => trial.current?.pause(['paused', 'cards', 'passing'].includes(over.name)), [over.name])
 
   const take = (card: Card | null, replace = -1) => {
     if (over.name !== 'cards') return
@@ -166,6 +176,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   const again = () => {
     const next = startRun(run.blade, newSeed(), run.forged, run.difficulty)
     begin(next, startTape(next))
+    setOver({ name: 'none' })
   }
 
   if (failed)
@@ -307,6 +318,17 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
         ) : (
           <CardChoice key={`cards ${over.next.cards}`} run={over.next} cards={over.cards} onTake={take} onReroll={dealAgain} />
         ))}
+      {passage && (
+        <Passage
+          key={passage.run.level}
+          level={passage.run.level}
+          blade={passage.run.blade}
+          motion={motion}
+          onCovered={() => begin(passage.run, passage.tape)}
+          onOpening={() => setOver({ name: 'none' })}
+          onDone={() => setPassage(null)}
+        />
+      )}
       {over.name === 'over' && <Over run={run} best={over.best} tape={over.tape} onAgain={again} onLeave={onLeave} />}
     </main>
   )

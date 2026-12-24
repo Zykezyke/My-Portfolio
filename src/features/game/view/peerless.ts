@@ -1,6 +1,7 @@
 import { segmentSprites } from '../../../powers/garden'
 import { at, blob, INK, lerp, paint, PAPER, seeded, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { canvasOf } from './art'
+import { paintBlade, paintGrip } from './swords'
 
 /* What belongs to The Peerless One alone. He brings it to every blade's trial, so it doesn't depend on the player's. */
 
@@ -73,20 +74,23 @@ const body = (ctx: Ctx) => {
 
 /** His blade, pointing right from the middle. */
 const drawn = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M-44 -4 C0 -8 60 -8 92 -16 C84 -2 30 5 -44 4z'), 'rgba(176,150,230,.55)', 'rgba(176,150,230,.4)', 9)
-  paint(ctx, new Path2D('M-44 -3.4 C0 -7 60 -7 92 -14 C84 -2 30 4 -44 3.4z'), '#e9ebf0', INK, 1.8)
-  paint(ctx, new Path2D('M-38 1 C6 -1 56 -2 84 -9'), undefined, '#fff', 1.6)
-  paint(ctx, new Path2D('M-84 -4 H-48 V4 H-84z'), INK, RIM, 1.2)
-  paint(ctx, new Path2D('M-80 -4 l6 8 M-72 -4 l6 8 M-64 -4 l6 8 M-56 -4 l6 8'), undefined, PEERLESS.accent, 1.6)
-  paint(ctx, new Path2D('M-49 -10 h5 v20 h-5z'), PEERLESS.gold, INK, 1.4)
+  paint(ctx, new Path2D('M-44 0 C0 -1 60 -4 90 -9'), undefined, 'rgba(176,150,230,.4)', 11)
+  at(ctx, -52, 0, 0, 1.55, () => {
+    paintBlade(ctx, { long: 93, curve: 8, half: 2, steel: '#d6d9e0', edge: '#ffffff', metal: PEERLESS.gold })
+    hilt(ctx)
+  })
 }
 const sheathed = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M-46 -6 C0 -9 60 -9 96 -14 L98 -5 C60 1 0 7 -46 6z'), '#131118', RIM, 2.4)
-  paint(ctx, new Path2D('M-20 -8 l2 14 M8 -8.6 l2 13 M62 -11 l2 11'), undefined, PEERLESS.gold, 2.4)
-  paint(ctx, new Path2D('M-10 4 C-16 18 -4 24 -12 38 M-6 4 C-6 16 4 22 0 34'), undefined, PEERLESS.accent, 2.6)
-  paint(ctx, new Path2D('M-86 -4 H-50 V4 H-86z'), INK, RIM, 1.2)
-  paint(ctx, new Path2D('M-82 -4 l6 8 M-74 -4 l6 8 M-66 -4 l6 8 M-58 -4 l6 8'), undefined, PEERLESS.accent, 1.6)
-  paint(ctx, new Path2D('M-51 -10 h5 v20 h-5z'), PEERLESS.gold, INK, 1.4)
+  paint(ctx, new Path2D('M-46 -5 C0 -7 60 -9 96 -14 L98 -6 C60 0 0 5 -46 5z'), '#131118', RIM, 2)
+  paint(ctx, new Path2D('M-20 -6.4 l1 11 M8 -7 l1 11 M62 -10 l1 10'), undefined, PEERLESS.gold, 2.2)
+  paint(ctx, new Path2D('M-10 4 C-16 18 -4 24 -12 38 M-6 4 C-6 16 4 22 0 34'), undefined, PEERLESS.accent, 2.4)
+  at(ctx, -52, 0, 0, 1.55, () => hilt(ctx))
+}
+/** The same hoop of beads as Magatsumi's own. */
+const hilt = (ctx: Ctx) => {
+  paintGrip(ctx, { cord: INK, wrap: PEERLESS.accent, metal: PEERLESS.gold }, 22)
+  paint(ctx, new Path2D('M3.4 -7 h3 v14 h-3z'), PEERLESS.gold, INK, 0.9)
+  paint(ctx, new Path2D('M3.4 -3.6 h3 M3.4 0 h3 M3.4 3.6 h3'), undefined, INK, 0.7)
 }
 
 /** Long and thin, with two pairs of clear wings swept back. Faces right. */

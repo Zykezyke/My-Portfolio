@@ -252,6 +252,17 @@
     max-width: 44ch;
     line-height: 1.4;
   }
+  kbd {
+    transition:
+      background 0.25s,
+      color 0.25s;
+  }
+  /* The technique the fighter is showing just now */
+  [data-showing] kbd {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--canvas);
+  }
 }
 .trial-always {
   margin-right: 0.35rem;
@@ -340,7 +351,12 @@
   .trial-intro {
     min-height: 24rem;
     p {
+      --shade: color-mix(in srgb, var(--ground) 78%, transparent);
+      width: fit-content;
       max-width: 17ch;
+      /* Keeps it readable while a technique passes behind it */
+      background: var(--shade);
+      box-shadow: 0 0 1rem 0.75rem var(--shade);
     }
   }
   .trial-rack label {
@@ -891,6 +907,52 @@
   }
   .trial-by-touch {
     display: inline;
+  }
+}
+/* The way from one level to the next */
+.trial-passage {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  canvas {
+    width: 100%;
+    height: 100%;
+  }
+  p {
+    position: absolute;
+    top: 11%;
+    left: 50%;
+    translate: -50% 0;
+    display: grid;
+    justify-items: center;
+    font-family: var(--font-display);
+    font-size: min(13vw, 25svh, 11rem);
+    font-weight: 900;
+    line-height: 0.9;
+    white-space: nowrap;
+    color: #ebe7df;
+    text-shadow: 0 0 18px #121217, 0 0 5px #121217;
+    animation:
+      trial-passes-in 420ms var(--shut) cubic-bezier(0.2, 0.9, 0.3, 1) backwards,
+      trial-passes-out 260ms var(--open) ease-in forwards;
+  }
+  span {
+    margin-top: 0.4em;
+    font-size: 0.26em;
+    font-weight: 700;
+  }
+}
+@keyframes trial-passes-in {
+  from {
+    opacity: 0;
+    transform: translateX(-3rem);
+  }
+}
+@keyframes trial-passes-out {
+  to {
+    opacity: 0;
+    transform: translateX(3rem);
   }
 }
 .trial-scene {
