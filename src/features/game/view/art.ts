@@ -7,6 +7,8 @@ import { drawKoi } from '../../../powers/koi'
 import { boltStrokes, inkBolt } from '../../../powers/storm'
 import { drawFigure, things, type Look, type Pose } from './figure'
 import { palettes } from './looks'
+import type { Mood } from '../rules/levels'
+import { drawProps, gorge, harbor, hours, pines, PROPS, ruins, tones } from './places'
 
 /* Every picture the game uses, drawn once in code into canvases before play. */
 
@@ -247,11 +249,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
     ring: sprite(260, (ctx) => ring(ctx, accent)),
     halo: sprite(260, (ctx) => ring(ctx, PAPER)),
     snare: canvasOf(320, 60, (ctx) => at(ctx, 160, 30, 0, 1, () => web(ctx, '#a59db0'))),
-    ledge: canvasOf(270, 44, (ctx) => {
-      paint(ctx, ribbon([[8, 14], [70, 11], [200, 13], [262, 12]], (k) => 9 - Math.abs(k - 0.5) * 6), '#4c4a55', INK, 3)
-      paint(ctx, new Path2D('M12 8 C80 3 190 5 258 8'), undefined, PAPER, 2)
-      paint(ctx, new Path2D('M40 20 l10 -8 M58 20 l10 -8 M196 20 l10 -8 M214 20 l10 -8'), undefined, INK, 1.4)
-    }),
+    ...drawGifts(),
     shade: sprite(100, (ctx) => {
       ctx.scale(1, 0.18)
       ctx.fillStyle = 'rgba(5,5,8,.5)'
@@ -413,7 +411,9 @@ export const drawDigits = () =>
 
 export const LAYER = { w: 1024, h: 512 } as const
 export interface Backdrop {
-  sky: string
+  /** Darker overhead, lighter along the horizon. */
+  sky: HTMLCanvasElement
+  props: HTMLCanvasElement
   ground: string
   line: string
   far: HTMLCanvasElement
@@ -536,17 +536,59 @@ const scenery: ((ctx: Ctx, near: boolean, fill: string, line: string) => void)[]
       })
     }
   },
+  harbor,
+  gorge,
+  pines,
+  ruins,
 ]
-/** The backdrop of the flower field, after those that take turns. */
+/** The backdrop of the flower field, which has no turn among the others. */
 export const FIELD = 4
 
-export const drawBackdrop = (blade: Blade, scene: number): Backdrop => {
+export const drawBackdrop = (blade: Blade, scene: number, mood: Mood): Backdrop => {
   const { accent } = palettes[blade]
-  const sky = mixColor(accent, '#141519', 0.09)
-  const shade = (share: number) => mixColor(mixColor(accent, PAPER, 0.45), sky, share)
+  const hour = hours[mood]
+  // The blade's own color stays in it, under that of the place and the hour
+  const tone = mixColor(tones[scene]!, accent, 0.72)
+  const sky = mixColor(hour.sky, mixColor(tone, '#141519', 0.16), hour.share)
+  const horizon = mixColor(hour.glow, sky, hour.glows)
+  const shade = (share: number) => mixColor(mixColor(tone, PAPER, 0.5), sky, share)
   const layer = (near: boolean, fill: string, line: string) => canvasOf(LAYER.w, LAYER.h, (ctx) => scenery[scene]!(ctx, near, fill, line), 1)
-  return { sky, ground: shade(0.045), line: shade(0.55), far: layer(false, shade(0.035), shade(0.1)), near: layer(true, shade(0.075), shade(0.17)) }
+  return {
+    sky: canvasOf(8, 256, (ctx) => {
+      const light = ctx.createLinearGradient(0, 0, 0, 256)
+      light.addColorStop(0, mixColor(sky, '#08080b', 0.8))
+      light.addColorStop(0.45, sky)
+      light.addColorStop(0.84, horizon)
+      light.addColorStop(1, sky)
+      ctx.fillStyle = light
+      ctx.fillRect(0, 0, 8, 256)
+    }, 1),
+    ground: mixColor(shade(0.1), '#08080b', 0.7),
+    line: shade(0.6),
+    // Further things take on more of the light behind them
+    far: layer(false, mixColor(shade(0.1), horizon, 0.45), mixColor(shade(0.2), horizon, 0.6)),
+    near: layer(true, mixColor(shade(0.09), '#08080b', 0.8), shade(0.2)),
+    props: canvasOf(PROPS.w, PROPS.h, (ctx) => drawProps(ctx, scene, mixColor(shade(0.14), '#08080b', 0.75), shade(0.36))),
+  }
 }
+
+/** What waits on a ledge: a gourd that heals, a scroll for the gauge, and a crest that adds strength. */
+const drawGifts = (): Record<string, HTMLCanvasElement> => ({
+  'gift-heal': sprite(64, (ctx) => {
+    paint(ctx, new Path2D('M-5 -22 h10 v7 C14 -13 13 -2 7 1 C20 6 18 25 0 25 C-18 25 -20 6 -7 1 C-13 -2 -14 -13 -5 -15z'), '#7fc8a4', INK, 3)
+    paint(ctx, new Path2D('M-9 1 q9 5 18 0 M-8 12 q-1 6 5 8'), undefined, '#e9fff4', 2.6)
+    paint(ctx, new Path2D('M0 -23 q4 -7 10 -5'), undefined, INK, 3)
+  }),
+  'gift-gauge': sprite(64, (ctx) => {
+    paint(ctx, new Path2D('M-20 -13 H20 V13 H-20z'), '#f1dfb4', INK, 3)
+    for (const x of [-20, 20]) paint(ctx, new Path2D(`M${x - 5} -18 h10 v36 h-10z`), '#8b6fc4', INK, 3)
+    paint(ctx, new Path2D('M-6 7 C-15 -2 0 -14 7 -5 C11 3 0 8 -1 1'), undefined, '#6a4fa3', 3)
+  }),
+  'gift-might': sprite(64, (ctx) => {
+    paint(ctx, new Path2D('M0 -25 C15 -12 20 2 13 14 C8 24 -8 24 -13 14 C-18 5 -9 -1 -9 -10 C-3 -8 0 -15 0 -25z'), '#ec7a4f', INK, 3)
+    paint(ctx, new Path2D('M1 -7 C8 1 9 8 6 14 C2 19 -5 17 -6 11 C-6 5 0 2 1 -7z'), '#ffe0a0')
+  }),
+})
 
 /** The big brushed sun behind everything, in the blade's color. */
 export const drawSun = (blade: Blade) => {

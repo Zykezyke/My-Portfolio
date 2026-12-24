@@ -1,6 +1,7 @@
 import type { Blade } from '../../../content/sections.ts'
 import type { Kit } from '../rules/blades.ts'
-import type { CardLevels, ExtraId, StatCounts, Stats, TechniqueCardId } from '../rules/cards.ts'
+import type { Card, CardStacks, ExtraId, StatCounts, Stats, TechniqueCardId } from '../rules/cards.ts'
+import type { Difficulty } from '../rules/difficulty.ts'
 import type { BossId, FoeId, FoeType, Move, Trait } from '../rules/foes.ts'
 import type { LevelPlan } from '../rules/levels.ts'
 import type { RealmId, Slot } from '../rules/realms.ts'
@@ -20,7 +21,7 @@ export const SECONDARY = 32
 export const SPECIAL = 64
 export const DASH = 128
 export const PARRY = 256
-/** Held to aim slashes and flying techniques up, or down in the air. */
+/** Held to aim slashes and flying techniques. Down also crouches, slides, and drops through a ledge. */
 export const UP = 512
 export const DOWN = 1024
 /** Every button at once. */
@@ -38,7 +39,7 @@ export interface Body {
   face: Facing
 }
 
-export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'down' | 'sweep' | 'plunge' | 'cast' | 'dash' | 'block' | 'hurt' | 'dead'
+export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'block' | 'hurt' | 'dead'
 
 export interface Player extends Body {
   gauge: number
@@ -55,15 +56,24 @@ export interface Player extends Body {
   dashes: number
   dashRest: number
   airJumps: number
-  /** Whether a downward slash threw the player up, which letting go of jump doesn't cut short. */
-  bounced: boolean
+  /** Whether a rising slash threw the player up, which letting go of jump doesn't cut short. One for each time off the ground. */
+  risen: boolean
+  /** Ticks of running at full speed, which a slide needs. */
+  ran: number
+  /** Ticks left of falling through ledges. */
+  drop: number
+  /** Where a slam began, since a longer fall hits harder. */
+  above: number
+  /** The next slash of the combo, and the ticks left to carry on with it. */
+  follow: number
+  followT: number
   /** Which way the player sprints, or 0. */
   sprint: Facing | 0
   /** Ticks left of being dragged, and which way. */
   dragged: number
-  /** Ticks left of the strength after a trained special. */
+  /** Ticks left of the strength after a high level special. */
   zeal: number
-  /** Slashes and hits counted for the small effects of trained cards. */
+  /** Slashes and hits counted for the small effects of stacked cards. */
   counted: number
   /** Ticks since leaving the ground by walking, for late jumps. */
   coyote: number
@@ -153,6 +163,13 @@ export interface Foe extends Body {
   last: number
   /** Ground it holds instead of following the player: a ledge. */
   perch: number | null
+  /** Ticks the player has been out of its reach above or below, and left of falling through ledges. */
+  climb: number
+  drop: number
+  /** How fast it crosses while jumping after the player. */
+  leaps: number
+  /** How well it holds its ground, from being hit again and again. */
+  brace: number
   status: Record<Status, number>
 }
 
@@ -180,7 +197,7 @@ export interface Shot {
   from: Slot | null
 }
 
-export type ZoneKind = 'kodoku' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare' | 'garden'
+export type ZoneKind = 'haven' | 'tide' | 'kodoku' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare' | 'garden'
 export interface Zone {
   key: number
   kind: ZoneKind
@@ -195,13 +212,24 @@ export interface Zone {
   from: Slot | null
 }
 
-export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest'
+export type GiftKind = 'heal' | 'gauge' | 'might'
+/** Something worth climbing for. It waits on a ledge until the player touches it. */
+export interface Gift {
+  key: number
+  kind: GiftKind
+  x: number
+  y: number
+  t: number
+}
+
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
-  | { type: 'hit'; x: number; y: number; amount: number; strong: boolean; key: number }
+  /** `way` is the side it was pushed to, or 0. */
+  | { type: 'hit'; x: number; y: number; amount: number; strong: boolean; key: number; way: number; slash: boolean }
   | { type: 'hurt'; x: number; y: number; amount: number }
-  | { type: 'ward' | 'clang' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'strike' | 'heal' | 'jump' | 'dash' | 'sprint' | 'pogo'; x: number; y: number; key?: number; big?: boolean }
+  | { type: 'ward' | 'clang' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'strike' | 'heal' | 'jump' | 'dash' | 'sprint' | 'launch' | 'slide' | 'leap'; x: number; y: number; key?: number; big?: boolean }
   /** The player reached this level of their own. */
   | { type: 'grown'; grade: number; x: number; y: number }
   /** The combo reached a new rank, or was lost. */
@@ -212,8 +240,9 @@ export type GameEvent =
 
 /** What carries over from level to level. Saved between levels, so a run can be continued. */
 export interface Run {
-  v: 2
+  v: 3
   blade: Blade
+  difficulty: Difficulty
   seed: number
   rng: Rng
   level: number
@@ -221,14 +250,17 @@ export interface Run {
   gauge: number
   stats: StatCounts
   techniques: TechniqueCardId[]
-  /** How far the held cards have been trained. */
-  trained: CardLevels
-  /** Levels of the blade's three techniques. */
+  /** Copies of the held ability cards, and the one taken last. */
+  stacks: CardStacks
+  latest: TechniqueCardId | null
+  /** The cards on offer, and how often each place has been dealt again. */
+  hand: Card[] | null
+  rerolls: number[]
+  /** Levels of the blade's three techniques, which follow the player's own. */
   skills: [number, number, number]
-  /** The player's own level, the experience towards the next, points to train with, and cards still to be dealt. */
+  /** The player's own level, the experience towards the next, and cards still to be dealt. */
   grade: number
   exp: number
-  points: number
   cards: number
   /** Played with the blade The Forge gave, so it started with that blade's gift. */
   forged: boolean
@@ -263,6 +295,7 @@ export interface World {
   foes: Foe[]
   shots: Shot[]
   zones: Zone[]
+  gifts: Gift[]
   events: GameEvent[]
   nextKey: number
   held: number
@@ -274,7 +307,7 @@ export interface World {
   comboT: number
   /** Hits taken since the combo began. */
   slips: number
-  /** Small effects of trained cards, and how many times each is at work. */
+  /** Small effects of stacked cards, and how many times each is at work. */
   extras: Partial<Record<ExtraId, number>>
   /** Which technique is behind what is happening now, or null for slashes and cards. */
   from: Slot | null

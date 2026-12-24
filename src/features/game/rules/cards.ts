@@ -1,11 +1,11 @@
 import { draw, roll, type Rng } from './rng.ts'
 import type { Blade } from '../../../content/sections.ts'
 import { realmsLeft, type RealmId } from './realms.ts'
-import { EXTRA_EVERY, growth } from './growth.ts'
+import { CARD_CAP, CARD_EXTRAS, growth } from './growth.ts'
 import { power } from './steady.ts'
 
-/* Cards offered between levels, one for every five of the player's own. Stat cards stack without limit, each copy adding less than the
-   one before. Technique cards are unique, and five can be equipped. True Realms are in realms.ts. */
+/* Cards offered between levels, one for every four of the player's own. Stat cards stack without limit, each copy adding less than the
+   one before. Five different technique cards can be held, and copies of one stack up to a cap. True Realms are in realms.ts. */
 
 export const MAX_TECHNIQUES = 5
 
@@ -25,12 +25,12 @@ export type ExtraId = 'reach' | 'sharp' | 'swift' | 'tough' | 'quick' | 'gauge' 
 
 interface TechniqueCard {
   name: string
-  /** `{}` stands for its number, which grows as the card is trained. */
+  /** `{}` stands for its number, which grows with every copy. */
   does: string
-  /** The number at level 1, what each further level adds, and how it reads. */
+  /** The number with one copy, what each further one adds, and how it reads. */
   value: readonly [number, number]
   unit: '%' | 's' | 'n'
-  /** What it gains at levels 3 and 6. The words are in growth.ts. */
+  /** What it gains at 3 and 5 copies. The words are in growth.ts. */
   extras: readonly [ExtraId, ExtraId]
   /** Which kind it is, for those built around parrying or the combo. */
   about?: 'parry' | 'combo'
@@ -84,28 +84,28 @@ export const techniqueCards = {
 export type TechniqueCardId = keyof typeof techniqueCards
 export const techniqueCardIds = Object.keys(techniqueCards) as TechniqueCardId[]
 
-/** How high each held card has been trained. Those not listed are at 1. */
-export type CardLevels = Partial<Record<TechniqueCardId, number>>
+/** How many copies of each held card there are. Those not listed have one. */
+export type CardStacks = Partial<Record<TechniqueCardId, number>>
 
-/** The card's number at a level. */
-export const valueOf = (id: TechniqueCardId, level: number) => {
+/** The card's number with so many copies. */
+export const valueOf = (id: TechniqueCardId, copies: number) => {
   const [base, step] = techniqueCards[id].value
-  return base + step * (level - 1)
+  return base + step * (copies - 1)
 }
-/** What a card does at a level, in words. */
-export const cardText = (id: TechniqueCardId, level = 1) => {
+/** What a card does with so many copies, in words. */
+export const cardText = (id: TechniqueCardId, copies = 1) => {
   const { does, unit } = techniqueCards[id]
-  const value = valueOf(id, level)
+  const value = valueOf(id, copies)
   const short = (n: number) => String(Math.round(n * 10) / 10)
   return does.replace('{}', unit === '%' ? `${short(value * 100)}%` : unit === 's' ? `${short(value)} seconds` : short(value))
 }
 
-/** How many times each small effect is at work, from cards trained far enough. */
-export const extrasOf = (techniques: readonly TechniqueCardId[], levels: CardLevels) => {
+/** How many times each small effect is at work, from cards stacked high enough. */
+export const extrasOf = (techniques: readonly TechniqueCardId[], stacks: CardStacks) => {
   const found: Partial<Record<ExtraId, number>> = {}
   for (const id of techniques)
     techniqueCards[id].extras.forEach((extra, i) => {
-      if ((levels[id] ?? 1) >= EXTRA_EVERY * (i + 1)) found[extra] = (found[extra] ?? 0) + 1
+      if ((stacks[id] ?? 1) >= CARD_EXTRAS[i]!) found[extra] = (found[extra] ?? 0) + 1
     })
   return found
 }
@@ -133,11 +133,11 @@ export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record
   const { health, damage } = growth(grade)
   return {
     maxHp: Math.round((100 + towards(200, counts.vigor, 0.15)) * health),
-    damage: (1 + towards(1.8, counts.edge, 0.14)) * damage * (1 + 0.07 * (small.sharp ?? 0)),
-    speed: 1 + towards(0.4, counts.stride, 0.2) + 0.05 * (small.swift ?? 0),
-    mend: 0.16 + towards(0.44, counts.mend, 0.22),
-    taken: (1 - towards(0.6, counts.guard, 0.16)) * power(0.95, small.tough ?? 0),
-    cooldown: (1 - towards(0.5, counts.focus, 0.2)) * power(0.94, small.quick ?? 0),
+    damage: (1 + towards(1.3, counts.edge, 0.13)) * damage * (1 + 0.05 * (small.sharp ?? 0)),
+    speed: 1 + towards(0.3, counts.stride, 0.2) + 0.05 * (small.swift ?? 0),
+    mend: 0.14 + towards(0.36, counts.mend, 0.2),
+    taken: (1 - towards(0.5, counts.guard, 0.15)) * power(0.95, small.tough ?? 0),
+    cooldown: (1 - towards(0.42, counts.focus, 0.18)) * power(0.94, small.quick ?? 0),
   }
 }
 
@@ -148,26 +148,59 @@ export interface Owned {
   blade: Blade
   techniques: readonly TechniqueCardId[]
   realms: readonly RealmId[]
+  stacks: CardStacks
+  /** The ability card taken last. Its next copy is sure to be on offer. */
+  latest: TechniqueCardId | null
 }
 
 /** The ability card that is sure to be a True Realm. Techniques and True Realms both count. */
 const SURE_REALM = 5
 
-/**
- * Three different cards. Beating a boss makes them all techniques, while there are any left.
- * One of them is now and then a True Realm. With four ability cards held, every ability card on offer
- * is one, so the fifth is sure to be.
- */
-export const offerCards = (rng: Rng, { blade, techniques, realms }: Owned, afterBoss: boolean): Card[] => {
-  const left = techniqueCardIds.filter((id) => !techniques.includes(id))
-  const asleep = realmsLeft(blade, realms)
-  const lucky = roll(rng) < REALM_ODDS[afterBoss ? 1 : 0]
+/** How many cards are dealt at a time, and how often each place can be dealt again. */
+export const HAND = 5
+export const REROLLS = 2
+
+const same = (a: Card, b: Card) => a.type === b.type && a.id === b.id
+
+/** Whether another copy of this ability card can be taken. */
+const grows = ({ techniques, stacks }: Owned, id: TechniqueCardId) => techniques.includes(id) && (stacks[id] ?? 1) < CARD_CAP
+
+/** The fifth ability card is sure to be a True Realm, so with four in hand no other new one is dealt. */
+const isDue = ({ blade, techniques, realms }: Owned) => {
   const held = techniques.length + realms.length
-  // Older saved runs can hold more without one
-  const due = asleep.length > 0 && (held === SURE_REALM - 1 || (held >= SURE_REALM && realms.length === 0))
-  const found: Card[] = lucky || due ? draw(rng, asleep, due && afterBoss ? 3 : 1).map((id) => ({ type: 'realm', id })) : []
-  let count = 0
-  if (!due) for (let i = found.length; i < 3; i++) if (afterBoss || roll(rng) < 0.7) count++
-  found.push(...draw(rng, left, count).map((id): Card => ({ type: 'technique', id })))
-  return [...found, ...draw(rng, statIds, 3 - found.length).map((id): Card => ({ type: 'stat', id }))]
+  return realmsLeft(blade, realms).length > 0 && (held === SURE_REALM - 1 || (held >= SURE_REALM && realms.length === 0))
+}
+
+/** One card that isn't among those `out` already. Bosses leave ability cards, for as long as there are any. */
+const dealOne = (rng: Rng, owned: Owned, afterBoss: boolean, out: readonly Card[]): Card => {
+  const fresh = <T extends Card>(cards: T[]) => cards.filter((card) => !out.some((one) => same(one, card)))
+  const realms = fresh(realmsLeft(owned.blade, owned.realms).map((id) => ({ type: 'realm' as const, id })))
+  const copies = fresh(owned.techniques.filter((id) => grows(owned, id)).map((id) => ({ type: 'technique' as const, id })))
+  const others = isDue(owned) ? [] : fresh(techniqueCardIds.filter((id) => !owned.techniques.includes(id)).map((id) => ({ type: 'technique' as const, id })))
+  const stats = fresh(statIds.map((id) => ({ type: 'stat' as const, id })))
+  const luck = roll(rng)
+  if (realms.length && luck < REALM_ODDS[afterBoss ? 1 : 0] / HAND) return draw(rng, realms, 1)[0]!
+  const wants = roll(rng)
+  // Those already held come more often once there is little room for others
+  const pools = wants < (owned.techniques.length >= MAX_TECHNIQUES ? 0.45 : 0.18) ? [copies, others, stats] : wants < 0.68 || afterBoss ? [others, copies, stats] : [stats, others, copies]
+  return draw<Card>(rng, pools.find((pool) => pool.length)!, 1)[0]!
+}
+
+/**
+ * Five different cards: the next copy of the ability card taken last, while it can still grow, and four others.
+ * With four ability cards held, one of them is sure to be a True Realm, and no other new ability card comes up.
+ */
+export const offerCards = (rng: Rng, owned: Owned, afterBoss: boolean): Card[] => {
+  const found: Card[] = []
+  if (owned.latest && grows(owned, owned.latest)) found.push({ type: 'technique', id: owned.latest })
+  if (isDue(owned)) found.push({ type: 'realm', id: draw(rng, realmsLeft(owned.blade, owned.realms), 1)[0]! })
+  while (found.length < HAND) found.push(dealOne(rng, owned, afterBoss, found))
+  return found
+}
+
+/** Deals one place of the hand again. A True Realm that was sure to come becomes another one. */
+export const dealAgain = (rng: Rng, owned: Owned, afterBoss: boolean, hand: readonly Card[], at: number): Card => {
+  const asleep = realmsLeft(owned.blade, owned.realms).filter((id) => !hand.some((card) => card.id === id))
+  if (hand[at]!.type === 'realm' && isDue(owned) && asleep.length) return { type: 'realm', id: draw(rng, asleep, 1)[0]! }
+  return dealOne(rng, owned, afterBoss, hand)
 }

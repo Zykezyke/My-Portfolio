@@ -1,9 +1,11 @@
 import type { GameObjects, Scene } from 'phaser'
 import { at, blob, clamp, INK, lerp, paint, PAPER, seeded, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { canvasOf, mixColor } from './art'
+import { drawFigure, type Look, type Pose } from './figure'
+import { foeLooks } from './looks'
 
-/* The empty level before The Peerless One: fields of flowers with butterflies, bees, and beetles and ants on
-   the ground. His own level goes on in the same field, which dries up as he arrives. */
+/* The empty level before The Peerless One: a field of flowers with butterflies and bees, where
+   those who came before lie overgrown. His own level goes on in the same field, which dries up as he arrives. */
 
 /** In front of the fighters. */
 const FRONT = 12.6
@@ -69,15 +71,29 @@ const bee = (ctx: Ctx) => {
   paint(ctx, new Path2D('M-5 -5.4 V5.4 M1 -6 V6'), undefined, INK, 3)
   paint(ctx, new Path2D('M11 -2 l4 -5'), undefined, INK, 1.4)
 }
-const beetle = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M-9 6 l-4 5 M0 7 l0 5 M8 6 l4 5'), undefined, 'rgba(235,231,223,.6)', 1.8)
-  paint(ctx, new Path2D('M-14 6 C-14 -9 8 -11 12 2 L18 3 L17 7z'), '#3c5a54', 'rgba(235,231,223,.6)', 1.6)
-  paint(ctx, new Path2D('M-12 2 C-6 -2 4 -3 11 2 M-6 -5 C-2 -7 3 -7 6 -4'), undefined, 'rgba(235,231,223,.45)', 1.2)
-}
-const ant = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M-6 2 l-3 6 M0 2 l0 6 M5 2 l3 6 M10 -2 l5 -4'), undefined, 'rgba(235,231,223,.55)', 1.4)
-  paint(ctx, new Path2D('M-14 0 C-14 -6 -4 -6 -4 0 C-4 5 -14 5 -14 0z M-4 0 C-3 -4 3 -4 4 0 C3 4 -3 4 -4 0z M4 0 C5 -5 12 -5 12 0 C12 4 5 4 4 0z'), '#1d1a20', 'rgba(235,231,223,.55)', 1.2)
-}
+/** Someone who fell here long ago: lying still, with grass and flowers growing over and out of them. */
+const FALLEN = { w: 230, h: 110 } as const
+const fallen = (look: Look, seed: number) =>
+  canvasOf(FALLEN.w, FALLEN.h, (ctx) => {
+    const rand = seeded(seed)
+    const stem = '#5f7a52'
+    const sprout = (x: number, foot: number, tall: number, size: number) => {
+      const [bend, kind, color] = [(rand() - 0.5) * 22, Math.floor(rand() * 3), petals[Math.floor(rand() * petals.length)]!]
+      // `flower` grows from the bottom of a strip
+      at(ctx, 0, foot - TILE.h, 0, 1, () => flower(ctx, x, tall, bend, kind, color, stem, size))
+    }
+    for (let i = 0; i < 6; i++) sprout(26 + i * 36 + rand() * 12, 98, 30 + rand() * 24, 0.7)
+    at(ctx, 116, 92, -Math.PI / 2, 1, () => drawFigure(ctx, look, resting))
+    // Moss and leaves over whatever has lain longest
+    for (let i = 0; i < 9; i++) paint(ctx, new Path2D(`M${34 + i * 19} ${93 + (i % 3) * 3} q8 ${-12 - rand() * 9} 20 -2 q-8 9 -20 2z`), i % 2 ? stem : '#48603f', 'rgba(8,8,11,.6)', 1.1)
+    for (let i = 0; i < 7; i++) sprout(44 + i * 22 + rand() * 8, 90 - rand() * 12, 18 + rand() * 30, 0.62 + rand() * 0.3)
+  })
+const resting: Pose = { hip: 40, shift: 0, lean: 4, front: [10, 2], back: [-12, -4], arm: [34, 58], off: [-30, -12], blade: 60, wind: 0 }
+const rested = (['blade', 'spear', 'shield', 'bow', 'brute'] as const).map((id) => {
+  const { look } = foeLooks[id]
+  const faded = (color: string) => mixColor(color, '#4a5248', 0.55)
+  return { ...look, robe: faded(look.robe), under: faded(look.under), trim: faded(look.trim), skin: '#8a8a78', steel: '#8b8f88' }
+})
 
 export const drawMeadow = (): Record<string, HTMLCanvasElement> => ({
   'md-back': blooms(false, false),
@@ -88,14 +104,13 @@ export const drawMeadow = (): Record<string, HTMLCanvasElement> => ({
   'md-flutter1': sprite(56, flutter('#9fbfe8')),
   'md-flutter2': sprite(56, flutter(PAPER)),
   'md-bee': sprite(44, bee),
-  'md-beetle': sprite(50, beetle),
-  'md-ant': sprite(44, ant),
+  ...Object.fromEntries(rested.map((look, i) => [`md-fallen${i}`, fallen(look, 60 + i * 7)])),
 })
 export const meadowDetail = (key: string) => (/md-(back|front)/.test(key) ? 1.5 : 2)
 
 interface Creature {
   image: GameObjects.Image
-  kind: 'flutter' | 'bee' | 'beetle' | 'ant'
+  kind: 'flutter' | 'bee'
   /** Where it belongs, and a number of its own that sets it apart from the others. */
   home: number
   high: number
@@ -110,19 +125,21 @@ export const createMeadow = (scene: Scene, wide: number, alive: boolean) => {
   const strips = [strip('md-back', 3.4), strip('md-back-dry', 3.41).setAlpha(0), strip('md-front', FRONT), strip('md-front-dry', FRONT + 0.01).setAlpha(0)]
   for (const near of strips.slice(2)) near.setY(34)
   const creatures: Creature[] = []
+  // None where the player starts
+  const bodies = Array.from({ length: Math.floor((wide - 620) / 300) }, (_, i) =>
+    scene.add.image(620 + i * 300 + ((i * 53) % 90), 9 + (i % 3) * 3, `md-fallen${(i * 2) % rested.length}`).setOrigin(0.5, 0.94).setDepth(5.5).setScale(((i % 2 ? -1 : 1) * (0.98 + (i % 3) * 0.06)) / 2, (0.98 + (i % 3) * 0.06) / 2),
+  )
   const add = (kind: Creature['kind'], count: number) => {
     for (let i = 0; i < count; i++) {
       const own = ((i * 37 + kind.length * 11) % 101) / 101
       const key = kind === 'flutter' ? `md-flutter${i % 3}` : `md-${kind}`
-      const image = scene.add.image(0, 0, key).setDepth(kind === 'flutter' || kind === 'bee' ? (i % 2 ? 12.2 : 8) : 12.4)
+      const image = scene.add.image(0, 0, key).setDepth(i % 2 ? 12.2 : 8)
       creatures.push({ image, kind, home: ((i + 0.3 + own * 0.5) / count) * wide, high: 50 + own * 130, own, away: 0 })
     }
   }
   if (alive) {
     add('flutter', 18)
     add('bee', 12)
-    add('beetle', 9)
-    add('ant', 14)
   }
   return {
     /** `dry` is how far the flowers have withered, 0 to 1. */
@@ -134,6 +151,7 @@ export const createMeadow = (scene: Scene, wide: number, alive: boolean) => {
         tile.setAlpha(i % 2 ? dry : 1 - dry).setVisible(i % 2 ? dry > 0 : dry < 1)
       }
       const time = still ? 0 : clock
+      for (const body of bodies) body.setTint(dry > 0.5 ? 0x9a92a4 : 0xffffff)
       for (const c of creatures) {
         const t = time + c.own * 40
         const near = Math.abs(c.home - playerX) < 130
@@ -146,25 +164,19 @@ export const createMeadow = (scene: Scene, wide: number, alive: boolean) => {
           const y = -c.high - Math.sin(t * 2.3) * 22 - c.away * 210
           const beat = still ? 1 : 0.25 + 0.75 * Math.abs(Math.sin(t * lerp(9, 17, c.away)))
           c.image.setPosition(x, y).setScale(0.5 * beat * (0.8 + c.own * 0.5), 0.5 * (0.8 + c.own * 0.5)).setRotation(Math.sin(t * 1.3) * 0.4)
-        } else if (c.kind === 'bee') {
+        } else {
           // From flower to flower: a while at one, then a quick line to the next
           const leg = Math.floor(t / 1.6)
           const spot = (n: number) => c.home + (((n * 61 + c.own * 97) % 100) / 100 - 0.5) * 240
           const k = clamp(((t / 1.6) % 1) * 3 - 1.6)
           const x = lerp(spot(leg), spot(leg + 1), k * k * (3 - 2 * k))
           c.image.setPosition(x + Math.sin(t * 17) * 2, -34 - c.own * 44 - Math.sin(k * Math.PI) * 34 + Math.sin(t * 23) * 1.6).setScale(0.34).setFlipX(spot(leg + 1) < spot(leg))
-        } else {
-          const pace = c.kind === 'ant' ? 24 : 11
-          const run = 190
-          const lap = (t * pace * (1 + c.away * 2.4)) % (run * 2)
-          const back = lap > run
-          c.image.setPosition(c.home + (back ? run * 2 - lap : lap) - run / 2, 3 + c.own * 16 - (still ? 0 : Math.abs(Math.sin(t * pace * 0.5)) * 1.2)).setScale(c.kind === 'ant' ? 0.3 : 0.42).setFlipX(back)
         }
       }
     },
     destroy: () => {
       for (const tile of strips) tile.destroy()
-      for (const { image } of creatures) image.destroy()
+      for (const image of [...bodies, ...creatures.map((c) => c.image)]) image.destroy()
     },
   }
 }

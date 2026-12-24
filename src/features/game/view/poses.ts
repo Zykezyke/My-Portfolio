@@ -57,6 +57,12 @@ export const lowCut = [
   p({ hip: 25, shift: 6, lean: 26, front: [82, -6], back: [-30, -92], arm: [120, 130], off: [-70, -100], blade: 128, wind: 0.8 }),
 ]
 export const plunge = [p({ ...rise, hip: 50, front: [40, -70], back: [10, -80], arm: [100, 40], off: [80, 40], blade: 2, wind: 0 })]
+/** Down low: waiting, and sliding with the sword trailing behind. */
+export const crouch = p({ hip: 23, shift: -2, lean: 34, front: [84, 4], back: [-24, -104], arm: [30, 74], off: [30, 80], blade: 78, wind: 0.15 })
+export const slide = [
+  p({ hip: 24, shift: 4, lean: 20, front: [82, 20], back: [-20, -96], arm: [-30, -50], off: [50, 90], blade: -70, wind: 0.8 }),
+  p({ hip: 15, shift: 10, lean: -38, front: [86, 80], back: [44, -46], arm: [-60, -80], off: [-20, 10], blade: -88, wind: 1 }),
+]
 export const casting = [
   p({ hip: 38, lean: 12, front: [38, 4], back: [-32, -42], arm: [-30, -60], off: [70, 100], blade: -84, wind: 0.5 }),
   p({ hip: 38, shift: 4, lean: 6, front: [40, 2], back: [-34, -40], arm: [96, 92], off: [-50, -70], blade: 92, wind: 1 }),

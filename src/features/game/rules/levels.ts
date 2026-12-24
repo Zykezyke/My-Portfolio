@@ -1,3 +1,4 @@
+import type { GiftKind } from '../sim/types.ts'
 import { bosses, foes, type BossId, type CommonId, type EliteId, type FoeId, type Trait } from './foes.ts'
 import { between, draw, pick, roll, type Rng } from './rng.ts'
 import { power } from './steady.ts'
@@ -70,13 +71,16 @@ export interface Ledge {
 export interface Stretch {
   waves: Spawn[][]
   ledges: Ledge[]
+  /** What waits on the highest ledges, for whoever climbs them. */
+  gifts: { x: number; y: number; kind: GiftKind }[]
 }
 export interface LevelPlan {
   level: number
   kind: LevelKind
   boss: BossId | null
-  /** Which backdrop. It changes every five levels. */
+  /** Which backdrop, and the hour and weather over it. */
   scene: number
+  mood: Mood
   /** Width of each stretch. The player is held inside the one being fought over. */
   wide: number
   stretches: Stretch[]
@@ -109,11 +113,11 @@ export const budget = (level: number) => 5 + 13 * (1 - power(0.945, level)) + le
 
 /**
  * Enemies and bosses get tougher with every level, a little faster the later it is. The player's own
- * levels and training keep up for a long time, but not forever: otherwise a strong run would never end.
+ * levels and cards keep up for a long time, but not forever: otherwise a strong run would never end.
  */
 export const toughness = (level: number) => ({
-  hp: (1 + 0.08 * (level - 1)) * power(1.026, level - 1),
-  damage: (1 + 0.045 * (level - 1)) * power(1.017, level - 1),
+  hp: (1 + 0.095 * (level - 1)) * power(1.024, level - 1),
+  damage: (1 + 0.055 * (level - 1)) * power(1.016, level - 1),
 })
 /** How much sooner enemies strike, and how much faster they move. */
 export const pace = (level: number) => ({ windup: Math.max(0.68, 1 - level * 0.006), speed: Math.min(1.35, 1 + level * 0.006) })
@@ -146,34 +150,81 @@ const makeWave = (rng: Rng, level: number, spend: number): Spawn[] => {
   return wave.map((id) => spawn(rng, level, id))
 }
 
-/** Steps to fight from, spread over the stretch. High ones only ever stand above a low one's reach. */
-const makeLedges = (rng: Rng, wide: number): Ledge[] => {
-  const places = Math.floor(wide / 420)
-  const found: Ledge[] = []
-  for (let i = 0; i < places; i++) {
-    if (roll(rng) < 0.3) continue
-    const x = Math.round((wide * (i + 0.5)) / places + between(rng, -60, 60))
-    const low = { x, y: Math.round(between(rng, 92, 112)), w: Math.round(between(rng, 180, 270)) }
-    found.push(low)
-    if (roll(rng) < 0.4) found.push({ x: x + Math.round(between(rng, -90, 90)), y: low.y + Math.round(between(rng, 92, 108)), w: Math.round(between(rng, 150, 210)) })
-  }
-  return found
+/** Shapes of ledges, about 520 wide each. Low ones are one jump up, the next tier a second, and what waits on top is worth it. */
+const shapes: readonly (readonly (readonly [x: number, y: number, w: number])[])[] = [
+  // Stairs up to a lookout
+  [[-170, 100, 190], [10, 204, 170], [190, 306, 180]],
+  // Two towers with a gap to leap
+  [[-180, 106, 170], [-190, 214, 130], [180, 106, 170], [190, 214, 130]],
+  // A long bridge over the fight, with a step at each end
+  [[-240, 102, 130], [0, 204, 330], [240, 102, 130]],
+  // A broad terrace with a roof
+  [[0, 98, 380], [40, 208, 170]],
+  // Stones across
+  [[-200, 112, 130], [-20, 198, 130], [160, 112, 140]],
+  // A tall post beside a low step
+  [[-90, 100, 210], [110, 212, 120], [-40, 316, 130]],
+]
+const giftKinds: readonly GiftKind[] = ['heal', 'gauge', 'might']
+
+const top = (ledges: readonly Ledge[]) => ledges.reduce((high, ledge) => (ledge.y > high.y ? ledge : high))
+
+/** Shapes side by side over the stretch, each one different, with open ground left between some of them. */
+const makeLedges = (rng: Rng, wide: number): Pick<Stretch, 'ledges' | 'gifts'> => {
+  const places = Math.floor(wide / 560)
+  const open = places > 2 ? Math.floor(roll(rng) * places) : -1
+  const ledges: Ledge[] = []
+  const tops: Ledge[] = []
+  draw(rng, shapes, places).forEach((shape, i) => {
+    if (i === open) return
+    const flip = roll(rng) < 0.5 ? -1 : 1
+    const middle = (wide * (i + 0.5)) / places + between(rng, -20, 20)
+    const own = shape.map(([x, y, w]) => ({ x: Math.round(middle + x * flip), y: y + Math.round(between(rng, -5, 6)), w }))
+    ledges.push(...own)
+    tops.push(top(own))
+  })
+  return { ledges, gifts: draw(rng, tops, 1 + (tops.length > 2 ? 1 : 0)).map(({ x, y }) => ({ x, y, kind: pick(rng, giftKinds) })) }
+}
+
+/** Bosses are fought in the same few places, with somewhere to stand on both sides when the ground isn't safe. */
+const arenas: readonly (readonly (readonly [x: number, y: number, w: number])[])[] = [
+  [[0.18, 102, 230], [0.5, 208, 250], [0.82, 102, 230]],
+  [[0.16, 104, 200], [0.36, 206, 170], [0.64, 206, 170], [0.84, 104, 200]],
+  [[0.27, 100, 270], [0.73, 100, 270], [0.5, 214, 160]],
+]
+const makeArena = (rng: Rng, wide: number): Pick<Stretch, 'ledges' | 'gifts'> => {
+  const ledges = pick(rng, arenas).map(([x, y, w]) => ({ x: Math.round(wide * x), y, w }))
+  const { x, y } = top(ledges)
+  return { ledges, gifts: [{ x, y, kind: 'heal' }] }
+}
+
+/** The hour and the weather. */
+export type Mood = 'day' | 'dusk' | 'rain' | 'night' | 'mist'
+const moods: readonly Mood[] = ['day', 'dusk', 'mist', 'night', 'rain']
+/** Places in the order they are passed through. The numbers are those of the backdrops in view/art.ts. */
+const journey = [0, 5, 1, 6, 2, 7, 3, 8] as const
+
+/** Somewhere new every second level, and by the time a place comes back it is another hour there. */
+const placeOf = (level: number) => {
+  const leg = Math.floor((level - 1) / 2)
+  return { scene: journey[leg % journey.length]!, mood: moods[(leg + Math.floor(leg / journey.length)) % moods.length]! }
 }
 
 export const planLevel = (rng: Rng, level: number): LevelPlan => {
   const kind = levelKind(level)
   const boss = bossFor(level)
-  const scene = Math.floor((level - 1) / 5) % 4
-  if (boss) return { level, kind, boss, scene, wide: 1560, stretches: [{ waves: [[]], ledges: kind === 'special' ? [] : makeLedges(rng, 1560).filter(({ y }) => y < 130) }] }
-  if (kind === 'meadow') return { level, kind, boss, scene, wide: 2600, stretches: [{ waves: [], ledges: [] }] }
+  const place = placeOf(level)
+  if (kind === 'special') return { level, kind, boss, scene: place.scene, mood: 'night', wide: 1560, stretches: [{ waves: [[]], ledges: [], gifts: [] }] }
+  if (boss) return { level, kind, boss, ...place, wide: 1560, stretches: [{ waves: [[]], ...makeArena(rng, 1560) }] }
+  if (kind === 'meadow') return { level, kind, boss, scene: place.scene, mood: 'day', wide: 2600, stretches: [{ waves: [], ledges: [], gifts: [] }] }
   const count = level < 4 ? 1 : 2
   const waves = level < 10 ? 2 : 3
   const wide = 1680 + Math.min(720, level * 24)
   const spend = (budget(level) * crowding(level)) / waves
   const stretches = Array.from({ length: count }, () => ({
     waves: Array.from({ length: waves }, () => makeWave(rng, level, spend * between(rng, 0.85, 1.15))),
-    ledges: makeLedges(rng, wide),
+    ...makeLedges(rng, wide),
   }))
   if (roll(rng) < eliteOdds(level)) stretches.at(-1)!.waves.at(-1)!.push({ id: pick(rng, elites), traits: [] })
-  return { level, kind, boss, scene, wide, stretches }
+  return { level, kind, boss, ...place, wide, stretches }
 }

@@ -1,28 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useControls, type Keys } from './controls'
 import { TurnPhone, useUpright } from './Landscape'
-import { CardChoice, Over, Pause, Replace, Training, type Settings } from './Panels'
+import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
 import type { Kit } from './rules/blades'
 import { Speaker } from '../../sound/SoundToggle'
 import { playFile, prepare, prepareLater, setAmbience } from '../../sound/sound'
-import { kitWith } from './rules/realms'
+import { kitWith, realmCard } from './rules/realms'
 import { cardFiles, fightFiles, loopsAhead } from './sounds'
-import { MAX_TECHNIQUES, type Card } from './rules/cards'
+import { statCards, statIds, techniqueCards, type Card } from './rules/cards'
+import { CARD_EVERY, SKILL_EVERY } from './rules/growth'
+import { looksOf, Sign } from './Signs'
 import { ranks } from './rules/combo'
 import { musicFor } from './rules/levels'
 import { keepBest, saveRun, tapeFor } from './saves'
 import { record, rewound, startTape, turnTape, type Deed, type Tape } from './sim/tape'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Run } from './sim/types'
-import { canTrain, nextLevel, offer, startRun, takeCard, train } from './sim/world'
+import { copiesOf, needsRoom, nextLevel, offer, reroll, startRun, takeCard } from './sim/world'
 import type { Motion } from '../../powers/motion'
 import type { Hud, Trial } from './view/start'
 
-/** Between two levels: the run as it will go on, and what has been done with its cards and points so far. */
+/** Between two levels: the run as it will go on, and what has been done with its cards so far. */
 interface Between {
   next: Run
   done: Deed[]
 }
-type Over = { name: 'none' } | { name: 'paused' } | ({ name: 'cards'; cards: Card[]; replacing?: Card } & Between) | ({ name: 'training' } & Between) | { name: 'over'; best: boolean; tape: Tape | null }
+type Over = { name: 'none' } | { name: 'paused' } | ({ name: 'cards'; cards: Card[]; replacing?: Card } & Between) | { name: 'over'; best: boolean; tape: Tape | null }
 
 interface PlayProps {
   first: Run
@@ -76,14 +78,13 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     prepare(fightFiles(ready))
     begin(ready, tape.current && turnTape(tape.current, done))
   }
-  /** Deals the cards that were earned, then the points, and starts the next level once nothing is left to do. */
+  /** Deals the cards that were earned, one after another, and then starts the next level. */
   const goOn = ({ next, done }: Between) => {
     if (next.cards > 0) {
       const cards = offer(next)
       prepare(cards.flatMap(cardFiles))
       setOver({ name: 'cards', cards, next, done })
-    } else if (Array.from({ length: 3 + next.techniques.length }, (_, at) => at).some((at) => canTrain(next, at))) setOver({ name: 'training', next, done })
-    else leave({ next, done })
+    } else leave({ next, done })
   }
 
   // What the running game calls. Kept current without restarting it
@@ -142,26 +143,28 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     trial.current?.setMotion(motion)
     trial.current?.mute(settings.muted)
   }, [motion, settings.muted])
-  useEffect(() => trial.current?.pause(['paused', 'cards', 'training'].includes(over.name)), [over.name])
+  useEffect(() => trial.current?.pause(['paused', 'cards'].includes(over.name)), [over.name])
 
   const take = (card: Card | null, replace = -1) => {
     if (over.name !== 'cards') return
-    if (card?.type === 'technique' && over.next.techniques.length >= MAX_TECHNIQUES && replace < 0) return setOver({ ...over, replacing: card })
+    if (card && needsRoom(over.next, card) && replace < 0) return setOver({ ...over, replacing: card })
     const next = structuredClone(over.next)
     takeCard(next, card, replace < 0 ? undefined : replace)
     if (card) cardFiles(card).some((file) => playFile(file))
     goOn({ next, done: [...over.done, ['card', card ? over.cards.indexOf(card) : -1, replace]] })
   }
-  const learnAt = (at: number) => {
-    if (over.name !== 'training') return
+  const dealAgain = (at: number) => {
+    if (over.name !== 'cards') return
     const next = structuredClone(over.next)
-    if (!train(next, at)) return
+    if (!reroll(next, at)) return
+    const cards = offer(next)
+    prepare(cardFiles(cards[at]!))
     playFile('train')
-    setOver({ name: 'training', next, done: [...over.done, ['train', at]] })
+    setOver({ name: 'cards', cards, next, done: [...over.done, ['deal', at]] })
   }
 
   const again = () => {
-    const next = startRun(run.blade, newSeed(), run.forged)
+    const next = startRun(run.blade, newSeed(), run.forged, run.difficulty)
     begin(next, startTape(next))
   }
 
@@ -193,13 +196,12 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
                   </span>
                 </div>
                 <progress className="trial-gauge" aria-label="Special gauge" data-full={hud.gauge >= 100} value={hud.gauge} max={100} />
-                <div className="trial-grade">
-                  <span>
-                    <span className="sr-only">Your level </span>
-                    {hud.grade}
-                  </span>
-                  <progress aria-label="Experience" value={hud.learned} max={1} />
-                </div>
+                <progress className="trial-learned" aria-label="Experience" value={hud.learned} max={1} />
+                <p key={hud.grade} className="trial-grade">
+                  <span className="sr-only">Your level </span>
+                  <span>{hud.grade}</span>
+                </p>
+                <Deck run={run} />
               </div>
               <p className="trial-level">Level {hud.level}</p>
               <p className="trial-score">
@@ -252,6 +254,8 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
             {hud.grown > 0 && (
               <p key={`grown ${hud.grown}`} className="trial-grown">
                 Level up
+                {(hud.grade - 1) % SKILL_EVERY === 0 && <span>Techniques stronger</span>}
+                {hud.grade % CARD_EVERY === 0 && <span>A card is waiting</span>}
               </p>
             )}
             {hud.intro && (
@@ -278,11 +282,15 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
                 <span>Awakened</span> {hud.realm}
               </p>
             )}
-            {hud.phase === 'open' && <p className="trial-go">Go right</p>}
+            {hud.phase === 'open' && (
+              <p className="trial-go">
+                Go right <Sign id="dash" />
+              </p>
+            )}
           </>
         )}
       </div>
-      <Buttons kit={kit} hud={hud} keys={settings.keys} touch={touch} />
+      <Buttons kit={kit} level={run.skills[0]} hud={hud} keys={settings.keys} touch={touch} />
 
       {upright && ['none', 'paused'].includes(over.name) ? (
         <TurnPhone onLeave={onLeave} />
@@ -293,9 +301,8 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
         (over.replacing ? (
           <Replace key="replace" run={over.next} card={over.replacing} onReplace={(at) => take(over.replacing!, at)} onBack={() => setOver({ ...over, replacing: undefined })} />
         ) : (
-          <CardChoice key={`cards ${over.next.cards}`} run={over.next} cards={over.cards} onTake={take} />
+          <CardChoice key={`cards ${over.next.cards}`} run={over.next} cards={over.cards} onTake={take} onReroll={dealAgain} />
         ))}
-      {over.name === 'training' && <Training run={over.next} onTrain={learnAt} onGo={() => leave(over)} />}
       {over.name === 'over' && <Over run={run} best={over.best} tape={over.tape} onAgain={again} onLeave={onLeave} />}
     </main>
   )
@@ -305,8 +312,29 @@ export const newSeed = () => crypto.getRandomValues(new Int32Array(1))[0]!
 
 type Touch = (button: number, down: boolean) => void
 
+/** What the run has gathered so far, as a row of small signs. */
+function Deck({ run }: { run: Run }) {
+  const held: { card: Card; name: string; copies: number }[] = [
+    ...run.realms.map((id) => ({ card: { type: 'realm' as const, id }, name: realmCard(id).name, copies: 1 })),
+    ...run.techniques.map((id) => ({ card: { type: 'technique' as const, id }, name: techniqueCards[id].name, copies: copiesOf(run, id) })),
+    ...statIds.filter((id) => run.stats[id] > 0).map((id) => ({ card: { type: 'stat' as const, id }, name: statCards[id].name, copies: run.stats[id] })),
+  ]
+  if (held.length === 0) return null
+  return (
+    <ul className="trial-deck" aria-label="Your cards">
+      {held.map(({ card, name, copies }) => (
+        <li key={card.id} data-type={card.type} data-tone={looksOf(card).tone}>
+          <Sign id={looksOf(card).sign} />
+          <span className="sr-only">{name}</span>
+          {copies > 1 && <b>{copies}</b>}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** The techniques with their cooldowns, which are also the buttons on touch screens. */
-function Buttons({ kit, hud, keys, touch }: { kit: Kit; hud: Hud | null; keys: Keys; touch: Touch }) {
+function Buttons({ kit, level, hud, keys, touch }: { kit: Kit; level: number; hud: Hud | null; keys: Keys; touch: Touch }) {
   const hold = (button: number) => ({
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -362,10 +390,16 @@ function Buttons({ kit, hud, keys, touch }: { kit: Kit; hud: Hud | null; keys: K
           const ready = left[i]! <= 0
           return (
             <li key={ability.name}>
-              <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} data-realm={ability.realm} {...hold(button)}>
+              <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} data-realm={ability.realm} data-slot={i} style={{ '--full': 1 - left[i]! } as React.CSSProperties} {...hold(button)}>
                 <progress aria-hidden="true" value={1 - left[i]!} max={1} />
                 <kbd>{key.label}</kbd>
                 <span>{ability.name}</span>
+                {level > 1 && (
+                  <b>
+                    <span className="sr-only">level </span>
+                    {level}
+                  </b>
+                )}
                 {ability.realm && <span className="sr-only">, Awakened</span>}
                 <span className="sr-only">{ready ? ' ready' : ' not ready'}</span>
               </button>
@@ -374,10 +408,10 @@ function Buttons({ kit, hud, keys, touch }: { kit: Kit; hud: Hud | null; keys: K
         })}
       </ul>
       <div className="trial-acts" aria-hidden="true">
-        <button type="button" tabIndex={-1} data-act="parry" {...hold(PARRY)}>Parry</button>
-        <button type="button" tabIndex={-1} data-act="dash" {...hold(DASH)}>Dash</button>
-        <button type="button" tabIndex={-1} data-act="jump" {...hold(JUMP)}>Jump</button>
-        <button type="button" tabIndex={-1} data-act="slash" {...hold(SLASH)}>Slash</button>
+        <button type="button" tabIndex={-1} data-act="parry" {...hold(PARRY)}><Sign id="parry" />Parry</button>
+        <button type="button" tabIndex={-1} data-act="dash" {...hold(DASH)}><Sign id="dash" />Dash</button>
+        <button type="button" tabIndex={-1} data-act="jump" {...hold(JUMP)}><Sign id="jump" />Jump</button>
+        <button type="button" tabIndex={-1} data-act="slash" {...hold(SLASH)}><Sign id="sharp" />Slash</button>
       </div>
     </div>
   )

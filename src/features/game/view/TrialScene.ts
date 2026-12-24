@@ -1,14 +1,17 @@
 import type { GameObjects, Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, breathing, card, clamp, comboLasts, isSealed, realm, tall, varied } from '../sim/combat'
-import { risesFor } from '../sim/foes'
-import type { Foe, GameEvent, Player, Run, Shot, World, Zone } from '../sim/types'
+import { alive, breathing, card, clamp, comboLasts, floorAt, inside, isSealed, realm, tall, varied } from '../sim/combat'
+import { haste, risesFor } from '../sim/foes'
+import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
 import { BED, GATHER } from '../sim/abilities'
 import { createWorld, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { needed } from '../rules/growth'
 import { rankOf, timesOf } from '../rules/combo'
-import { musicFor, STAGE } from '../rules/levels'
+import { musicFor, STAGE, type LevelPlan } from '../rules/levels'
+import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
+import { hours, ledgeLook, PROPS } from './places'
+import { drawWeather } from './weather'
 import { drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, drawThing, FIELD, FRAME, LAYER, toNumber, type Sheet } from './art'
 import { createEffects, type Effects } from './effects'
 import { foeLooks, palettes, playerLook } from './looks'
@@ -94,6 +97,8 @@ const bedSpot = (i: number) => {
   return { off: ((i + 0.5) / BLOOMS - 0.5) * 2 * BED.to + (stray(17) - 0.5) * 12, high: 14 + stray(11) * 30, size: 0.3 + stray(7) * 0.2 }
 }
 
+const giftTints: Record<GiftKind, number> = { heal: 0x9be0bd, gauge: 0xc3a8f2, might: 0xffb27a }
+
 export class TrialScene extends Scene {
   private options: SceneOptions
   private world!: World
@@ -120,7 +125,18 @@ export class TrialScene extends Scene {
   private foeImages = new Map<number, GameObjects.Image>()
   private shotImages = new Map<number, GameObjects.Image>()
   private zoneImages = new Map<number, GameObjects.Image[]>()
-  private ledges: GameObjects.Image[] = []
+  private shelves!: GameObjects.Graphics
+  private props!: GameObjects.TileSprite
+  private sky!: GameObjects.Image
+  private gifts = new Map<number, GameObjects.Image>()
+  /** Danger on the ground, under the fighters. */
+  private below!: GameObjects.Graphics
+  /** Health bars, warnings and arrows, above every effect. */
+  private above!: GameObjects.Graphics
+  private air!: GameObjects.Graphics
+  /** How far each enemy is knocked back by the last hit, how long it flashes, and the health its bar still shows. */
+  private felt = new Map<number, { jar: number; flash: number; bar: number; sum: number; told: number }>()
+  private stepped = 0
   private icons: GameObjects.Image[] = []
   private lines!: GameObjects.Graphics
   private ground!: GameObjects.Graphics
@@ -146,7 +162,7 @@ export class TrialScene extends Scene {
   private closing = false
   /** The tick of the bed's last cut that has been drawn. */
   private cutAt = -1
-  private backdrop = -1
+  private backdrop = ''
   private floor = 0
   private meadow: Meadow | null = null
   /** How far the flowers have dried up. */
@@ -191,10 +207,16 @@ export class TrialScene extends Scene {
 
     this.figure = this.textures.createCanvas('who-player', FRAME.w * 2, FRAME.h * 2)!
     this.echoes = [0, 1, 2, 3, 4].map((i) => this.textures.createCanvas(`echo${i}`, FRAME.w, FRAME.h)!)
+    this.sky = this.add.image(0, 0, 'sun').setDepth(-1)
     this.sun = this.add.image(0, 0, 'sun').setDepth(0).setScale(1 / 1.5)
     this.far = this.add.tileSprite(0, 0, 100, LAYER.h, 'sun').setDepth(1).setOrigin(0.5, 1)
     this.near = this.add.tileSprite(0, 0, 100, LAYER.h, 'sun').setDepth(2).setOrigin(0.5, 1)
     this.ground = this.add.graphics().setDepth(3)
+    this.props = this.add.tileSprite(0, 0, 100, PROPS.h, 'sun').setDepth(3.1).setOrigin(0.5, 1)
+    this.shelves = this.add.graphics().setDepth(4.5)
+    this.below = this.add.graphics().setDepth(5.8)
+    this.air = this.add.graphics().setDepth(3.6)
+    this.above = this.add.graphics().setDepth(14.6)
     this.lines = this.add.graphics().setDepth(12)
     this.player = this.add.image(0, 0, 'who-player').setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11)
     this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
@@ -223,15 +245,16 @@ export class TrialScene extends Scene {
     this.told = null
     this.introAt = 0
     this.lifted = 0
-    for (const image of this.ledges) image.destroy()
-    this.ledges = plan.stretches.flatMap((stretch, i) =>
-      stretch.ledges.map((ledge) => this.add.image(i * plan.wide + ledge.x, -ledge.y - 4, 'ledge').setOrigin(0.5, 0.2).setDepth(5).setScale(ledge.w / 540, 0.5)),
-    )
+    for (const image of this.gifts.values()) image.destroy()
+    this.gifts.clear()
+    this.felt.clear()
+    this.drawShelves(plan)
     this.prepareCast()
     const field = plan.kind === 'meadow' || plan.kind === 'special'
     const scene = field ? FIELD : plan.scene
     const wide = plan.wide * plan.stretches.length
-    if (this.backdrop !== scene || wide > this.floor) this.setBackdrop(scene, wide)
+    if (this.backdrop !== `${scene} ${plan.mood}` || wide > this.floor) this.setBackdrop(scene, plan.mood, wide)
+    this.props.setVisible(!field)
     this.meadow?.destroy()
     this.meadow = null
     this.dry = this.wings = 0
@@ -294,17 +317,22 @@ export class TrialScene extends Scene {
     this.sheets.set(key, sheet)
   }
 
-  private setBackdrop(scene: number, wide: number) {
-    this.backdrop = scene
+  private setBackdrop(scene: number, mood: LevelPlan['mood'], wide: number) {
+    const { sky, ground, line, far, near, props } = drawBackdrop(this.options.run.blade, scene, mood)
+    this.cameras.main.setBackgroundColor(ground)
+    const past = this.backdrop
+    this.backdrop = `${scene} ${mood}`
     this.floor = wide
-    const { sky, ground, line, far, near } = drawBackdrop(this.options.run.blade, scene)
-    this.cameras.main.setBackgroundColor(sky)
-    for (const [key, canvas] of [['far', far], ['near', near]] as const) {
-      if (this.textures.exists(`${key}${scene}`)) continue
-      this.textures.addCanvas(`${key}${scene}`, canvas)
+    const layers = { sky, far, near, props }
+    for (const [key, canvas] of Object.entries(layers)) {
+      const name = `${key} ${this.backdrop}`
+      if (!this.textures.exists(name)) this.textures.addCanvas(name, canvas)
+      this[key as keyof typeof layers].setTexture(name)
     }
-    this.far.setTexture(`far${scene}`)
-    this.near.setTexture(`near${scene}`)
+    // Each place is drawn again when it comes back, rather than kept
+    if (past && past !== this.backdrop) for (const key of Object.keys(layers)) this.textures.remove(`${key} ${past}`)
+    const { sun } = hours[mood]
+    this.sun.setScale(sun.size / 1.5).setAlpha(sun.alpha).setTint(sun.tint)
     const g = this.ground.clear()
     const [from, to] = [-1200, wide + 1200]
     g.fillStyle(toNumber(ground)).fillRect(from, 0, to - from, 700)
@@ -315,6 +343,36 @@ export class TrialScene extends Scene {
       const y = 14 + ((x * 37) % 61 + 61) % 61
       g.lineBetween(x, y, x + 34 + (((x * 13) % 40) + 40) % 40, y)
     }
+  }
+
+  /** The ledges: a bright edge to land on, made of what the place is made of, and held up by posts or rock. */
+  private drawShelves({ stretches, wide, scene }: LevelPlan) {
+    const g = this.shelves.clear()
+    const { top, side, held } = ledgeLook(scene)
+    const [light, dark] = [toNumber(top), toNumber(side)]
+    for (const [i, { ledges }] of stretches.entries())
+      for (const ledge of [...ledges].sort((a, b) => b.y - a.y)) {
+        const [x, y, half] = [i * wide + ledge.x, -ledge.y, ledge.w / 2]
+        /** What a post comes down on. */
+        const under = (at: number) => Math.max(0, ...ledges.filter((other) => other.y < ledge.y && Math.abs(i * wide + other.x - at) < other.w / 2).map((other) => other.y))
+        if (held === 'posts') {
+          for (const way of [-1, 1]) {
+            const at = x + way * (half - 18)
+            const foot = -under(at)
+            g.fillStyle(0x0d0c10, 0.6).fillRect(at - 6, y, 12, foot - y)
+            g.fillStyle(dark, 0.75).fillRect(at - 4, y, 8, foot - y)
+            g.lineStyle(4, dark, 0.75).lineBetween(at, y + 38, at - way * 30, y + 10)
+          }
+        } else {
+          g.fillStyle(0x0d0c10, 0.6).fillTriangle(x - half + 4, y + 6, x + half - 4, y + 6, x + half * 0.12, y + 62)
+          g.fillStyle(dark, 0.8).fillTriangle(x - half + 12, y + 6, x + half - 12, y + 6, x + half * 0.1, y + 52)
+        }
+        g.fillStyle(0x0d0c10, 1).fillRoundedRect(x - half - 3, y - 3, ledge.w + 6, 21, 5)
+        g.fillStyle(dark, 1).fillRoundedRect(x - half, y, ledge.w, 15, 4)
+        g.fillStyle(light, 1).fillRoundedRect(x - half, y - 1, ledge.w, 6, 3)
+        g.lineStyle(1.6, 0x0d0c10, 0.5)
+        for (let at = -half + 26; at < half - 10; at += 34) g.lineBetween(x + at, y + 5, x + at - 3, y + 14)
+      }
   }
 
   private resize() {
@@ -357,12 +415,18 @@ export class TrialScene extends Scene {
     this.watchSpeed(delta)
     this.risen = w.player.flames > 0 ? Math.min(1, this.risen + dt * 2.5) : 0
     this.lines.clear()
+    this.below.clear()
+    this.above.clear()
     this.introduce(dt)
     this.drawPlayer(dt)
     this.drawFoes()
     this.drawShots()
     this.drawZones()
+    this.drawGifts()
     this.follow(dt)
+    guide(w, this.below, this.above, options.motion === 'none' ? 0.2 : this.clock, this.cameras.main.worldView)
+    this.air.clear()
+    if (this.density > 0) drawWeather(this.air, w.plan.mood, w.plan.scene === 7 && !this.meadow, this.clock, this.cameras.main.worldView, this.density)
     this.fx.update(dt)
     options.sound.linger(lingeringIn(w))
 
@@ -485,12 +549,13 @@ export class TrialScene extends Scene {
     if (motion === 'none') [this.spring, this.turned] = [0, p.face]
     const wide = Math.abs(this.turned) < 0.25 ? 0.25 * p.face : this.turned
     this.player.setPosition(x, y).setScale((wide * (1 - this.spring * 0.8)) / this.fine, (1 + this.spring) / this.fine).setAlpha(p.mask > 0 ? 0.4 : blink && motion !== 'none' ? 0.55 : 1)
-    const fast = p.state === 'dash' || p.state === 'plunge' || (p.state === 'slash' && p.step === 2 && p.t < 14) || (p.sprint !== 0 && p.state === 'free')
+    const fast = p.state === 'dash' || p.state === 'plunge' || (p.state === 'slash' && p.step === 2 && p.t < 14) || (p.sprint !== 0 && p.state === 'free') || (p.state === 'slide' && p.t < 18)
     if (fast && motion !== 'none' && this.clock > this.echoAt) {
       this.echoAt = this.clock + 0.04
       this.trail(x, y, p.face, motion === 'full' ? 0.5 : 0.28)
     }
-    this.shade(0, x, 1)
+    this.shade(0, x, 1, floorAt(this.world, p.x, p.y))
+    this.kickUp(p, x, y)
 
     this.drawRealms(p, x, y)
     if (p.state === 'block' && p.step === 1 && p.t < 12) this.fx.add({ key: 'mark', x: x + p.face * 28, y: y - 62, life: 0, from: 0.7, fade: 1, rotate: this.clock * 6 })
@@ -637,13 +702,28 @@ export class TrialScene extends Scene {
     return `${this.world.player.imbue > 0 && varied(this.world, 'kuregumo', 0) ? 'dark' : 'bolt'}${Math.floor(Math.random() * 3)}`
   }
 
-  private shade(i: number, x: number, size: number) {
+  /** Dust from the feet: a puff with every other step, and a trail behind a slide. */
+  private kickUp(p: Player, x: number, y: number) {
+    if (this.density === 0 || (p.y > 0 && Math.abs(p.vy) > 0.01)) return
+    if (p.state === 'slide' && this.clock > this.stepped) {
+      this.stepped = this.clock + 0.035
+      this.fx.add({ key: 'dust', x: x - p.face * 26, y: y - 5, life: 0.42, from: 0.09, to: 0.3, tall: 0.65, alpha: 0.6, vx: -p.face * 50, vy: -26, fade: 0.1, depth: 9 })
+      this.fx.add({ key: 'streak', x: x + p.face * 6, y: y - 3, life: 0.12, from: 0.6, to: 0.2, vx: -p.face * 240, vy: -40, rotate: 0.2 * p.face, fade: 0.2, depth: 11.2 })
+    } else if (['free', 'slash'].includes(p.state) && Math.abs(p.vx) > 3.4 && this.clock > this.stepped) {
+      this.stepped = this.clock + (p.sprint ? 0.07 : 0.13)
+      const way = Math.sign(p.vx)
+      this.fx.add({ key: 'dust', x: x - way * 13, y: y - 4, life: 0.36, from: 0.045, to: p.sprint ? 0.2 : 0.14, tall: 0.7, alpha: 0.5, vx: -way * (30 + Math.random() * 30), vy: -14 - Math.random() * 16, fade: 0.1, depth: 9 })
+    }
+  }
+
+  private shade(i: number, x: number, size: number, floor = 0) {
     const image = (this.shades[i] ??= this.add.image(0, 0, 'shade').setDepth(4))
-    image.setPosition(x, 3).setScale(size).setVisible(true)
+    image.setPosition(x, 3 - floor).setScale(size).setVisible(true)
   }
 
   private drawFoes() {
     const { foes } = this.world
+    const dt = Math.min(this.game.loop.delta / 1000, 0.1)
     let icon = 0
     let shade = 1
     for (const foe of foes) {
@@ -661,27 +741,35 @@ export class TrialScene extends Scene {
       const waiting = foe.state === 'windup'
       const move = foe.moves[foe.move]!
       // Trembles as it is about to strike
-      const near = waiting && foe.t > move.windup - 12
+      const near = waiting && foe.t > move.windup * haste(this.world, foe) - 12
+      const felt = this.feel(foe)
+      felt.flash = Math.max(0, felt.flash - dt)
+      felt.jar *= Math.exp(-dt * 15)
+      felt.bar += (foe.hp - felt.bar) * (foe.hp > felt.bar ? 1 : 1 - Math.exp(-dt * 5))
       const tremble = near && this.options.motion === 'full' ? Math.sin(this.clock * 90) * 1.6 : 0
       // Structures come up out of the ground
       const grown = foe.type.still && foe.state === 'arrive' ? clamp(foe.t / 16, 0.05, 1) : 1
       image
         .setTexture(`who-${sheet}`, this.foeFrame(foe, coming))
-        .setPosition(x + tremble, y)
-        .setScale(scale * foe.face, scale * grown)
+        .setPosition(x + tremble + felt.jar, y)
+        // Gives under a blow
+        .setScale(scale * foe.face * (1 - Math.min(0.14, Math.abs(felt.jar) * 0.012)), scale * grown * (1 + Math.min(0.1, Math.abs(felt.jar) * 0.008)))
         .setAlpha((foe.state === 'dead' ? Math.max(0, 1 - foe.t / 40) : 1) * (coming?.alpha ?? 1) * (foe.id === 'shade' ? 0.82 : 1))
-      if (foe.state === 'flinch' && foe.t < 5) image.setTintFill(0xebe7df)
+      if (felt.flash > 0) image.setTintFill(0xebe7df)
       else if (near && Math.floor(this.clock * 20) % 2 && this.options.motion !== 'none') image.setTint(0xffd9c0)
       else if (foe.status.frozen > 0) image.setTint(0xa9d8ee)
       else image.clearTint()
       if (foe.id === 'shadow') this.drawPeerless(foe, x, y)
       if (!alive(foe)) continue
-      if ((coming?.alpha ?? 1) > 0) this.shade(shade++, x, size)
+      if ((coming?.alpha ?? 1) > 0) this.shade(shade++, x, size, floorAt(this.world, foe.x, foe.y))
       if (foe.state === 'intro') continue
       if (foe.seals !== null) this.drawLink(foe, x, y)
 
       const top = y - tall(foe) - 18
-      if (waiting) this.telegraph(foe, x, y, top, move.windup)
+      if (waiting) {
+        telegraph(this.world, this.below, this.above, foe, x, y, top)
+        this.fx.add({ key: 'mark', x, y: top - 24, life: 0, from: (foe.boss ? 0.62 : 0.4) * (near ? 1.35 : 1), fade: 1, rotate: near ? 0.785 : 0, depth: 14.7, tint: near ? 0xffffff : 0xffb08c })
+      }
       if (foe.status.frozen > 0) this.icon(icon++, 'ice', x, y - 45 * size, size)
       if (foe.ward > 0) this.icon(icon++, 'ward', x, y - 48 * size, size)
       let slot = 0
@@ -693,10 +781,12 @@ export class TrialScene extends Scene {
       if (this.world.rallied && !foe.type.rallies && !foe.type.still && foe.state !== 'arrive')
         // Two strokes upwards: stronger while the flag stands
         for (const up of [0, 6]) this.lines.lineStyle(2.4, 0xe2675c, 0.95).lineBetween(x + 26, top + 8 - up, x + 31, top + 3 - up).lineBetween(x + 31, top + 3 - up, x + 36, top + 8 - up)
-      if (foe.type.shield && foe.shield > 0) for (let i = 0; i < foe.type.shield; i++) this.lines.fillStyle(i < foe.shield ? 0xd8c48c : 0x3a3840, 0.95).fillRect(x - 20 + i * 11, top - 8, 9, 4)
+      if (foe.type.shield && foe.shield > 0) for (let i = 0; i < foe.type.shield; i++) this.above.fillStyle(i < foe.shield ? 0xd8c48c : 0x3a3840, 0.95).fillRect(x - 20 + i * 11, top - 8, 9, 4)
       if (!foe.boss && !foe.type.name && foe.hp < foe.maxHp) {
-        this.lines.fillStyle(0x08080b, 0.85).fillRect(x - 22, top, 44, 6)
-        this.lines.fillStyle(0xebe7df).fillRect(x - 21, top + 1, 42 * clamp(foe.hp / foe.maxHp, 0, 1), 4)
+        const share = (hp: number) => 46 * clamp(hp / foe.maxHp, 0, 1)
+        this.above.fillStyle(0x08080b, 0.92).fillRect(x - 25, top - 1, 50, 9)
+        this.above.fillStyle(0xfff1e2).fillRect(x - 23, top + 1, share(felt.bar), 5)
+        this.above.fillStyle(foe.seals === null ? 0xe2604c : GOLD).fillRect(x - 23, top + 1, share(foe.hp), 5)
       }
     }
     for (const [key, image] of this.foeImages)
@@ -709,7 +799,7 @@ export class TrialScene extends Scene {
   }
 
   private icon(i: number, key: string, x: number, y: number, size: number) {
-    const image = (this.icons[i] ??= this.add.image(0, 0, key).setDepth(12))
+    const image = (this.icons[i] ??= this.add.image(0, 0, key).setDepth(14.5))
     image.setTexture(key).setPosition(x, y).setScale(size / 2).setVisible(true)
   }
 
@@ -746,32 +836,24 @@ export class TrialScene extends Scene {
     }
   }
 
-  /** Shows what is coming, by shape as well as color: a filling mark, and where it will reach. */
-  private telegraph(foe: Foe, x: number, y: number, top: number, windup: number) {
-    const move = foe.moves[foe.move]!
-    const k = clamp(foe.t / windup, 0, 1)
-    const g = this.lines
-    g.lineStyle(2, 0xebe7df, 0.35 + k * 0.5)
-    if (move.kind === 'cut') {
-      const reach = move.reach! * foe.face
-      g.lineBetween(x, y + 6, x + reach, y + 6)
-      g.lineBetween(x + reach, y - 6, x + reach, y + 6)
-      g.lineStyle(5, 0xebe7df, 0.9).lineBetween(x, y + 6, x + reach * k, y + 6)
-    } else if (move.kind === 'rush') for (let i = 0; i < 4 * k; i++) {
-      const at = x + foe.face * (50 + i * 34)
-      g.lineBetween(at, y - 58, at + foe.face * 14, y - 46).lineBetween(at + foe.face * 14, y - 46, at, y - 34)
+  /** What waits on the ledges, bobbing in its own light, with an arrow while the player hasn't found it. */
+  private drawGifts() {
+    const { gifts } = this.world
+    const time = this.options.motion === 'none' ? 0 : this.clock
+    for (const gift of gifts) {
+      let image = this.gifts.get(gift.key)
+      if (!image) this.gifts.set(gift.key, (image = this.add.image(0, 0, `gift-${gift.kind}`).setDepth(8.6).setScale(0.55)))
+      const y = -gift.y - 34 + Math.sin(time * 2.4 + gift.key) * 5
+      image.setPosition(gift.x, y).setVisible(gift.t >= 0)
+      if (gift.t < 0) continue
+      this.fx.add({ key: 'halo', x: gift.x, y, life: 0, from: 0.34 + 0.03 * Math.sin(time * 3), alpha: 0.8, fade: 1, rotate: time * 0.8, depth: 8.5, tint: giftTints[gift.kind] })
+      if (Math.abs(this.world.player.x - gift.x) < 380) arrows(this.above, gift.x, y - 30, 0, 1, giftTints[gift.kind], time, 0.85, 7)
     }
-    else if (move.kind === 'pull') {
-      const reach = move.reach! * foe.face
-      for (let i = 0; i < 12; i++) if (i % 2 === 0) g.lineBetween(x + (reach * i) / 12, y - 50, x + (reach * (i + 1)) / 12, y - 50)
-      g.lineStyle(4, 0xe2c4a8, 0.9).lineBetween(x, y - 50, x + reach * k * k, y - 50)
-    } else if (move.kind === 'leap') g.strokeEllipse(this.world.player.x, 0, 120 * (1.4 - k * 0.4), 26)
-    else if (move.kind === 'swarm') for (let i = 0; i <= 8; i++) {
-      const a = Math.PI * (i / 8)
-      const from = 60 + (1 - k) * 60
-      g.lineBetween(x + Math.cos(a) * from, y - 50 - Math.sin(a) * from, x + Math.cos(a) * (from + 26), y - 50 - Math.sin(a) * (from + 26))
-    } else if (move.kind === 'garden') g.strokeEllipse(this.world.player.x, 2, 420 * k, 70 * k)
-    this.fx.add({ key: 'mark', x, y: top - 22, life: 0, from: 0.35 + k * 0.6, fade: 1, rotate: k * 1.57, depth: 14 })
+    for (const [key, image] of this.gifts)
+      if (!gifts.some((gift) => gift.key === key)) {
+        image.destroy()
+        this.gifts.delete(key)
+      }
   }
 
   private drawShots() {
@@ -797,14 +879,15 @@ export class TrialScene extends Scene {
       }
   }
 
-  private warnShot({ kind, x, y, w, h, vx, wait }: Shot) {
-    const g = this.lines
+  private warnShot({ kind, mine, x, y, w, h, vx, wait }: Shot) {
+    if (mine) return
+    const g = this.below
     if (kind === 'barb') {
       // Something is coming up out of the ground here
-      const k = clamp(1 - wait / 45, 0, 1)
-      g.fillStyle(0xb096e6, 0.16 + k * 0.2).fillEllipse(x, 2, w * 2.1, w * 0.5)
-      g.lineStyle(2.5, 0xe4dafa, 0.35 + k * 0.6).strokeEllipse(x, 2, w * 2.1, w * 0.5)
-      for (const at of [-0.5, 0, 0.5]) g.lineBetween(x + at * w, 0, x + at * w * 0.8, -k * h * 0.5)
+      const [k, floor] = [clamp(1 - wait / 45, 0, 1), Math.max(0, y - 24 > 60 ? y - 24 : 0)]
+      warnSpot(g, x, floor, w, h, k)
+      g.lineStyle(3, 0xffd9c0, 0.4 + k * 0.6)
+      for (const at of [-0.5, 0, 0.5]) g.lineBetween(x + at * w, -floor, x + at * w * 0.8, -floor - k * h * 0.6)
       return
     }
     if (kind === 'needle' || kind === 'crescent') {
@@ -812,22 +895,24 @@ export class TrialScene extends Scene {
       const view = this.cameras.main.worldView
       const k = clamp(1 - wait / 32, 0.15, 1)
       const to = vx > 0 ? view.right : view.left
-      g.lineStyle(kind === 'needle' ? 2 : 4, 0xc9b8f0, 0.5 * k).lineBetween(x, -y, to, -y)
+      g.fillStyle(0xf0704f, 0.2 * k).fillRect(Math.min(x, to), -y - h, Math.abs(to - x), h * 2)
+      g.lineStyle(3, 0xffc2a6, 0.8 * k).lineBetween(x, -y, to, -y)
       return
     }
     if (kind === 'drop') {
       const k = clamp(1 - wait / 46, 0, 1)
-      const flat = y > 100 ? 0 : -y
-      g.lineStyle(2.5, 0xebe7df, 0.4 + k * 0.5).strokeEllipse(x, flat, w * 2.4, w * 0.7)
-      g.fillStyle(0xebe7df, 0.28).fillEllipse(x, flat, w * 2.4 * k, w * 0.7 * k)
-    } else if (kind === 'quake') g.lineStyle(3, 0xebe7df, 0.7).lineBetween(x - 20, 2, x + 20, 2)
+      // One from the sky comes down on whatever is under it
+      const floor = y > 400 ? floorAt(this.world, x, 340) : Math.max(0, y - 24)
+      warnSpot(g, x, floor, w * 1.15, y > 400 ? 26 : h, k)
+    } else if (kind === 'quake') g.lineStyle(5, 0xf0704f, 0.8).lineBetween(x - 24, 20 - y, x + 24, 20 - y)
   }
 
   /** The first moment of something that only lasts a few ticks, drawn for longer than it hurts. */
-  private launch({ kind, vx, vy, w }: Shot, x: number) {
+  private launch({ kind, vx, vy, w, y }: Shot, x: number) {
+    const floor = y - 24
     if (vx || vy) return
-    if (kind === 'barb') this.fx.add({ key: 'px-bramble', x, y: 8, life: 0.42, from: w / 62, tall: 1.2, originY: 0.97, fade: 0.45, depth: 12.3 })
-    if (kind === 'drop') this.fx.add({ key: 'flame', x, y: -w * 0.5, life: 0.36, from: w / 30, to: w / 44, fade: 0.35, depth: 12.3 })
+    if (kind === 'barb') this.fx.add({ key: 'px-bramble', x, y: 8 - floor, life: 0.42, from: w / 62, tall: 1.2, originY: 0.97, fade: 0.45, depth: 12.3 })
+    if (kind === 'drop') this.fx.add({ key: 'flame', x, y: -floor - w * 0.5, life: 0.36, from: w / 30, to: w / 44, fade: 0.35, depth: 12.3 })
   }
 
   private dressShot(image: GameObjects.Image, shot: Shot, x: number, y: number) {
@@ -865,11 +950,11 @@ export class TrialScene extends Scene {
         for (const i of [1, 2, 3]) this.fx.add({ key: 'segment', x: x - Math.cos(angle) * i * 24, y: y - Math.sin(angle) * i * 24, life: 0, from: 1.25, fade: 1, rotate: angle, depth: 11 })
         break
       case 'flood':
-        set('flood', 1.15).setFlipX(way < 0).setPosition(x, -108)
+        set('flood', 1.15).setFlipX(way < 0).setPosition(x, y - 28)
         break
       case 'spike': {
         const grow = clamp((34 - shot.life) / 5, 0.2, 1) * clamp(shot.life / 6, 0, 1)
-        set('spike', 1).setPosition(x, -38 * grow)
+        set('spike', 1).setPosition(x, y + 34 - 38 * grow)
         image.scaleY *= grow
         break
       }
@@ -900,7 +985,7 @@ export class TrialScene extends Scene {
         set('px-crescent', (shot.h * 2.2) / 236).setFlipX(way < 0)
         break
       case 'quake':
-        set('quake', 0.95).setPosition(x, -20 - (beat ? 3 : 0)).setFlipX(way < 0)
+        set('quake', 0.95).setPosition(x, y - (beat ? 3 : 0)).setFlipX(way < 0)
     }
   }
 
@@ -918,24 +1003,24 @@ export class TrialScene extends Scene {
         image.setAlpha(alpha * (zone.kind === 'smoke' ? 0.8 : 1))
         if (zone.kind === 'bed') return
         if (zone.kind === 'smoke') image.setScale((opened * Math.min(1, zone.w / 110) * (0.85 + 0.08 * Math.sin(this.clock * 1.6 + i * 2))) / 1.5).setX(zone.x + (i - 1) * 78 * Math.min(1, zone.w / 110) + Math.sin(this.clock * 0.9 + i) * 8)
-        else if (zone.kind === 'lily') image.setPosition(zone.x, i ? 0 : -165).setScale((opened * (i ? 0.5 : (2.3 * zone.w) / 210) * (1 + (zone.t % 34 > 28 ? 0.08 : 0))) / 2).setRotation(i ? this.clock + i : Math.sin(this.clock * 0.7) * 0.06)
+        else if (zone.kind === 'lily') image.setPosition(zone.x, -zone.y - (i ? 0 : 165)).setScale((opened * (i ? 0.5 : (2.3 * zone.w) / 210) * (1 + (zone.t % 34 > 28 ? 0.08 : 0))) / 2).setRotation(i ? this.clock + i : Math.sin(this.clock * 0.7) * 0.06)
         else if (zone.kind === 'pool') image.setScale(((zone.w / 300) * opened * (1 + 0.03 * Math.sin(this.clock * 5))) / 2, (1.2 * opened) / 2)
         else if (zone.kind === 'kodoku') image.setScale(((zone.w / 300) * opened * (1 + 0.02 * Math.sin(this.clock * 3))) / 2, (Math.min(1.25, zone.w / 300) * opened) / 2)
         else if (zone.kind === 'garden') image.setScale(((zone.w / 210) * opened) / 2, (opened * (1 + 0.04 * Math.sin(this.clock * 4))) / 2)
         else image.setScale(((zone.w / 146) * opened) / 2)
       })
       if (zone.kind === 'bed') this.drawBed(zone, images, alpha)
-      if (zone.kind === 'lily') for (const [i, image] of images.entries()) if (i) image.setPosition(zone.x + Math.cos(this.clock * 0.9 + i * 1.26) * zone.w, -26 - 20 * Math.sin(this.clock * 1.7 + i * 2))
+      if (zone.kind === 'lily') for (const [i, image] of images.entries()) if (i) image.setPosition(zone.x + Math.cos(this.clock * 0.9 + i * 1.26) * zone.w, -zone.y - 26 - 20 * Math.sin(this.clock * 1.7 + i * 2))
     }
     for (const zone of zones)
-      if (zone.kind === 'garden' && Math.random() < 0.4 * this.density) this.fx.add({ key: 'px-flit', x: zone.x + (Math.random() - 0.5) * zone.w * 1.8, y: 0, life: 0.9, from: 0.3, to: 0.12, vy: -110, vx: (Math.random() - 0.5) * 60, wide: 0.7, fade: 0.4, depth: 12 })
+      if (zone.kind === 'garden' && Math.random() < 0.4 * this.density) this.fx.add({ key: 'px-flit', x: zone.x + (Math.random() - 0.5) * zone.w * 1.8, y: -zone.y, life: 0.9, from: 0.3, to: 0.12, vy: -110, vx: (Math.random() - 0.5) * 60, wide: 0.7, fade: 0.4, depth: 12 })
     for (const zone of zones) {
       if (zone.kind !== 'pool' || this.density === 0) continue
       // Spray circling inwards
       for (const i of [0, 1, 2]) {
         const a = this.clock * 5 + i * 2.1
         const far = zone.w * (0.95 - ((this.clock * 0.7 + i / 3) % 1) * 0.8)
-        this.fx.add({ key: 'drop', x: zone.x + Math.cos(a) * far, y: 4 + Math.sin(a) * far * 0.17, life: 0.25, from: 1.1, to: 0.4, rotate: a + Math.PI / 2, vy: -30, depth: Math.sin(a) > 0 ? 12 : 6 })
+        this.fx.add({ key: 'drop', x: zone.x + Math.cos(a) * far, y: 4 - zone.y + Math.sin(a) * far * 0.17, life: 0.25, from: 1.1, to: 0.4, rotate: a + Math.PI / 2, vy: -30, depth: Math.sin(a) > 0 ? 12 : 6 })
       }
     }
     for (const [key, images] of this.zoneImages)
@@ -958,34 +1043,38 @@ export class TrialScene extends Scene {
       const grown = 1 - (1 - open) ** 3 + (still ? 0 : Math.sin(open * Math.PI) * 0.25)
       const sway = still ? 0 : Math.sin(this.clock * 2.4 + i * 1.7)
       const scale = (size * grown * (1 + snap * 0.22)) / 2
-      image.setAlpha(alpha).setPosition(zone.x + off + sway * 3, -high * grown).setScale(scale, scale * 0.72).setRotation(sway * 0.12 + (off / BED.to) * 0.5)
-      if (open > 0) this.lines.lineStyle(3, 0x5c7a52, alpha).lineBetween(zone.x + off, 2, image.x, image.y)
+      image.setAlpha(alpha).setPosition(zone.x + off + sway * 3, -zone.y - high * grown).setScale(scale, scale * 0.72).setRotation(sway * 0.12 + (off / BED.to) * 0.5)
+      if (open > 0) this.lines.lineStyle(3, 0x5c7a52, alpha).lineBetween(zone.x + off, 2 - zone.y, image.x, image.y)
       // The edge throws up petals as it creeps on
       if (open > 0 && open < 0.4 && Math.random() < 0.3 * this.density) this.fx.add({ key: 'petal', x: image.x, y: image.y, life: 0.7, from: 0.8, to: 0.3, vx: Math.sign(off) * 90, vy: -170, gravity: 420, spin: 6, rotate: i })
     })
     if (snap < 0.9 || this.cutAt === zone.t) return
     this.cutAt = zone.t
     for (const foe of this.world.foes)
-      if (alive(foe) && Math.abs(foe.x - zone.x) < zone.w + 10 && foe.y <= zone.h)
+      if (alive(foe) && Math.abs(foe.x - zone.x) < zone.w + 10 && inside(zone, foe.y))
         for (const way of [-1, 1]) this.fx.add({ key: 'streak', x: foe.x, y: -foe.y - 34, life: 0.2, from: 1.5, to: 0.9, wide: 1.2, rotate: way * 0.8, vy: way * 60, fade: 0.4, depth: 13 })
   }
 
-  private dressZone({ kind, x }: Zone): GameObjects.Image[] {
+  private dressZone({ kind, x, y }: Zone): GameObjects.Image[] {
     switch (kind) {
+      // Drawn in signs.ts
+      case 'tide':
+      case 'haven':
+        return []
       case 'garden':
-        return [this.add.image(x, 6, 'px-garden').setDepth(3.8)]
+        return [this.add.image(x, 6 - y, 'px-garden').setDepth(3.8)]
       case 'kodoku':
-        return [this.add.image(x, 5, 'kodoku').setDepth(3.8)]
+        return [this.add.image(x, 5 - y, 'kodoku').setDepth(3.8)]
       case 'pool':
-        return [this.add.image(x, 5, 'pool').setDepth(3.8)]
+        return [this.add.image(x, 5 - y, 'pool').setDepth(3.8)]
       case 'snare':
-        return [this.add.image(x, 3, 'snare').setDepth(6)]
+        return [this.add.image(x, 3 - y, 'snare').setDepth(6)]
       case 'smoke':
-        return [0, 1, 2].map((i) => this.add.image(x + (i - 1) * 78, -46 - (i % 2) * 26, 'smoke').setDepth(i === 1 ? 7 : 12))
+        return [0, 1, 2].map((i) => this.add.image(x + (i - 1) * 78, -y - 46 - (i % 2) * 26, 'smoke').setDepth(i === 1 ? 7 : 12))
       case 'bed':
         return Array.from({ length: BLOOMS }, (_, i) => this.add.image(x + bedSpot(i).off, 0, 'lily').setDepth(i % 3 ? 6 + i / 100 : 12).setTint(i % 4 === 2 ? 0xf6c3d6 : 0xffffff).setScale(0))
       case 'lily':
-        return [this.add.image(x, -165, 'lily').setDepth(6), ...[1, 2, 3, 4, 5].map(() => this.add.image(x, 0, 'petal').setDepth(12))]
+        return [this.add.image(x, -y - 165, 'lily').setDepth(6), ...[1, 2, 3, 4, 5].map(() => this.add.image(x, 0, 'petal').setDepth(12))]
     }
   }
 
@@ -1015,7 +1104,10 @@ export class TrialScene extends Scene {
     const x = this.cameraX + (Math.random() - 0.5) * this.shake
     const y = -(GROUND_AT - 0.5) * h - this.lifted + (Math.random() - 0.5) * this.shake
     camera.centerOn(x, y)
-    this.sun.setPosition(x + w * 0.2 - (this.cameraX - STAGE / 2) * 0.03, y - h * 0.12)
+    const { sun } = hours[this.world.plan.mood]
+    this.sun.setPosition(x + w * sun.x - (this.cameraX - STAGE / 2) * 0.03, y + h * sun.y)
+    this.sky.setPosition(x, y).setDisplaySize(w + 40, h + 40)
+    this.props.setPosition(x, 6).setSize(w + 4, PROPS.h).setTilePosition(this.cameraX - w / 2, 0)
     for (const [layer, speed] of [[this.far, 0.18], [this.near, 0.45]] as const) layer.setPosition(x, -this.lifted * (speed < 0.3 ? 0.8 : 0.5)).setSize(w + 4, LAYER.h).setTilePosition(this.cameraX * speed - w / 2 + 2048, 0)
     this.meadow?.update(this.clock, dt, { x, w }, player.x, this.dry, this.options.motion === 'none')
     // Points to enemies out of view, which matters most on a narrow screen
@@ -1024,7 +1116,7 @@ export class TrialScene extends Scene {
       const side = foe.x < x - w / 2 - 10 ? -1 : foe.x > x + w / 2 + 10 ? 1 : 0
       if (!side || !alive(foe)) continue
       const at = x + side * (w / 2 - 10)
-      this.lines.fillStyle(0xebe7df, foe.state === 'windup' ? 1 : 0.55).fillTriangle(at, -foe.y - 50, at - side * 16, -foe.y - 62, at - side * 16, -foe.y - 38)
+      this.above.fillStyle(foe.seals !== null ? GOLD : foe.state === 'windup' ? 0xf0704f : 0xebe7df, foe.state === 'windup' || foe.seals !== null ? 1 : 0.55).fillTriangle(at, -foe.y - 50, at - side * 16, -foe.y - 62, at - side * 16, -foe.y - 38)
     }
     this.flash.setPosition(x, y).setSize(w + 20, h + 20)
     if (this.flash.alpha > 0) this.flash.alpha = Math.max(0, this.flash.alpha - dt * 2.4)
@@ -1167,9 +1259,8 @@ export class TrialScene extends Scene {
     this.shake = Math.max(this.shake, amount)
   }
 
-  private number(x: number, y: number, amount: number, strong: boolean, tint?: number) {
+  private number(x: number, y: number, amount: number, strong: boolean, tint?: number, size = strong ? 1.1 : 0.8) {
     const digits = String(amount)
-    const size = strong ? 1 : 0.7
     const drift = (Math.random() - 0.5) * 60
     for (const [i, digit] of [...digits].entries())
       this.fx.add({ key: `digit${digit}`, x: x + (i - (digits.length - 1) / 2) * 15 * size, y: y - 20, life: 0.6, from: size * 1.3, to: size, vy: -110, vx: drift, gravity: 240, depth: 15, tint })
@@ -1181,6 +1272,36 @@ export class TrialScene extends Scene {
       const v = speed * (0.4 + Math.random() * 0.6)
       this.fx.add({ key, x, y, life: life * (0.6 + Math.random() * 0.4), from: size * (0.6 + Math.random() * 0.6), to: size * 0.2, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.4, gravity, spin: (Math.random() - 0.5) * 12, rotate: a })
     }
+  }
+
+  private feel(foe: Foe) {
+    let felt = this.felt.get(foe.key)
+    if (!felt) this.felt.set(foe.key, (felt = { jar: 0, flash: 0, bar: foe.hp, sum: 0, told: -1 }))
+    return felt
+  }
+
+  /** How a hit looks. Damage that ticks away by itself only counts up, so it never buries the fight. Says whether it was a blow. */
+  private landed({ x, y, amount, strong, key, way, slash }: Extract<GameEvent, { type: 'hit' }>) {
+    const foe = this.world.foes.find((one) => one.key === key)
+    if (!foe) return false
+    const felt = this.feel(foe)
+    if (way === 0) {
+      felt.sum += amount
+      if (this.clock - felt.told < 0.45) return false
+      felt.told = this.clock
+      this.number(x, -y - 24, felt.sum, false, 0xd9cfc0, 0.55)
+      felt.sum = 0
+      return false
+    }
+    this.number(x, -y - 30, amount, strong)
+    felt.flash = strong ? 0.1 : 0.065
+    felt.jar = clamp(felt.jar + way * (strong ? 17 : 10) * (foe.boss ? 0.5 : 1), -22, 22)
+    // One clean line through the enemy, a glint where it lands, and ink thrown off the far side
+    if (slash) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 2.1 : 1.5, to: strong ? 2.9 : 2, wide: 1.25, tall: strong ? 1.5 : 1, rotate: way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
+    this.fx.add({ key: 'mark', x, y: -y, life: strong ? 0.18 : 0.12, from: strong ? 2 : 1.25, to: 0.3, rotate: 0.4 + (key % 3) * 0.3, depth: 13.5 })
+    this.scatter('ink', strong ? 6 : 3, x + way * 12, -y, 300, 0.42, 0.45)
+    this.sparks(x, -y, strong ? 8 : 4, strong ? 640 : 430)
+    return true
   }
 
   /** Streaks flying away from the player's side of a hit. */
@@ -1234,15 +1355,12 @@ export class TrialScene extends Scene {
         break
       }
       case 'hit':
-        this.number(event.x, -event.y - 30, event.amount, event.strong)
-        fx.add({ key: 'mark', x: event.x, y: -event.y, life: 0.14, from: event.strong ? 1.5 : 0.9, to: 0.4, rotate: Math.random() * 3, tall: 1.4 })
-        this.scatter('ink', event.strong ? 7 : 3, event.x, -event.y, 260, 0.4)
-        this.sparks(event.x, -event.y, event.strong ? 7 : 3, event.strong ? 520 : 340)
+        if (!this.landed(event)) break
         if (event.strong) {
           fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.22, from: 0.12, to: 0.5, alpha: 0.8, fade: 0.2 })
-          this.punch = Math.max(this.punch, 0.018)
-          this.jolt(7)
-        }
+          this.punch = Math.max(this.punch, 0.026)
+          this.jolt(9)
+        } else if (event.slash) this.jolt(3.5)
         sound.play(event.strong ? 'heavy' : 'hit', 'hit')
         break
       case 'hurt':
@@ -1272,10 +1390,18 @@ export class TrialScene extends Scene {
         for (const i of [0, 1]) fx.add({ key: 'dust', x: event.x - this.world.player.face * i * 18, y: -event.y - 6, life: 0.35, from: 0.1, to: 0.34, tall: 0.6, alpha: 0.5, vx: -this.world.player.face * 90, fade: 0, depth: 9 })
         sound.playFile('sprint')
         break
-      case 'pogo':
-        fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.22, from: 0.1, to: 0.42, tall: 0.4 })
-        this.spring = 0.16
+      case 'launch':
+        fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.24, from: 0.1, to: 0.46, tall: 0.3, depth: 9 })
+        for (const way of [-1, 1]) fx.add({ key: 'dust', x: event.x + way * 12, y: -event.y - 5, life: 0.3, from: 0.06, to: 0.22, tall: 0.6, alpha: 0.5, vx: way * 110, fade: 0, depth: 9 })
+        this.spring = 0.2
         sound.playFile('pogo')
+        break
+      case 'slide':
+        this.spring = -0.12
+        sound.playFile('sprint')
+        break
+      case 'leap':
+        fx.add({ key: 'dust', x: event.x, y: -event.y - 5, life: 0.3, from: 0.06, to: 0.22, tall: 0.6, alpha: 0.4, fade: 0, depth: 8 })
         break
       case 'grown':
         this.grown++
@@ -1305,7 +1431,14 @@ export class TrialScene extends Scene {
       }
       case 'jump':
       case 'dash':
-        if (event.type === 'jump') this.spring = 0.15
+        if (event.type === 'jump') this.spring = event.big ? 0.2 : 0.15
+        if (event.big) {
+          // The air itself gives under the second jump
+          for (const [i, size] of [0.62, 0.36].entries()) fx.add({ key: 'ring', x: event.x, y: -event.y - 2, life: 0.3, from: 0.08, to: size, tall: 0.26, alpha: 1 - i * 0.35, delay: i * 0.05, vy: 40, fade: 0.25, depth: 10.5 })
+          for (const way of [-1, 1]) fx.add({ key: 'streak', x: event.x + way * 14, y: -event.y, life: 0.18, from: 0.55, to: 0.25, vx: way * 210, vy: 50, rotate: way * 0.2, fade: 0.2, depth: 10.5 })
+          sound.play('jump', 'jump')
+          break
+        }
         else if (this.density > 0) for (const high of [22, 48, 70]) fx.add({ key: 'streak', x: event.x - this.world.player.face * 20, y: -event.y - high, life: 0.24, from: 1.1, to: 0.7, wide: 1.8, alpha: 0.6, vx: -this.world.player.face * 160, fade: 0.2, depth: 9 })
         fx.add({ key: 'dust', x: event.x, y: -event.y - 6, life: 0.4, from: 0.1, to: 0.42, tall: 0.6, alpha: 0.5, fade: 0, depth: 9 })
         sound.play(event.type, event.type)

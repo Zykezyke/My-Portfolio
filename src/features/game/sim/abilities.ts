@@ -1,5 +1,5 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, card, clamp, emit, has, heal, hurtFoe, living, realm, tall, touches, varied } from './combat.ts'
+import { addShot, addZone, afflict, bounds, card, clamp, emit, floorAt, footing, has, heal, hurtFoe, hurtPlayer, inside, living, realm, tall, touches, varied } from './combat.ts'
 import { techniqueUsed } from './passives.ts'
 import type { Slot } from '../rules/realms.ts'
 import { DOWN, UP, type Facing, type Foe, type Shot, type World } from './types.ts'
@@ -10,6 +10,9 @@ type Effect = (w: World, power: number) => void
 
 /** Yuri's bed of lilies: how wide it starts and ends on each side, in ticks how long it lasts and creeps, and how often it cuts. */
 export const BED = { from: 40, to: 220, tall: 70, life: 240, creeps: 150, every: 24, damage: 6 } as const
+
+/** Ticks of warning before the ground of a boss's arena can't be stood on. Ledges are safe. */
+export const TIDE_WARNS = 95
 
 const ahead = (w: World, reach: number, behind = 30) => {
   const p = w.player
@@ -54,7 +57,7 @@ const swoop = (w: World, foe: Foe, damage: number) => {
 
 /** One of Last Call's rounds. */
 const round = (w: World, damage: number, drunkDamage: number) => {
-  emit(w, { type: 'burst', kind: 'call', x: w.player.x, y: 60, face: w.player.face, r: 700 })
+  emit(w, { type: 'burst', kind: 'call', x: w.player.x, y: w.player.y + 60, face: w.player.face, r: 700 })
   for (const foe of living(w)) {
     hurtFoe(w, foe, { damage: foe.status.drunk > 0 ? drunkDamage : damage, push: away(w, foe) * 6, lift: 7 })
     afflict(foe, 'drunk', 300)
@@ -85,7 +88,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const hit = near.slice(0, 3)
       // Water carries it to everyone else who is soaked
       if (hit.some((foe) => foe.status.soaked > 0)) for (const foe of living(w)) if (foe.status.soaked > 0 && !hit.includes(foe)) hit.push(foe)
-      if (!hit.length) emit(w, { type: 'burst', kind: 'bolt', x: w.player.x + w.player.face * 180, y: 0, face: w.player.face, r: 30 })
+      if (!hit.length) emit(w, { type: 'burst', kind: 'bolt', x: w.player.x + w.player.face * 180, y: floorAt(w, w.player.x + w.player.face * 180, w.player.y), face: w.player.face, r: 30 })
       for (const foe of hit) {
         emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: w.player.face, r: 40 })
         hurtFoe(w, foe, { damage: 22 * power * (foe.status.soaked > 0 ? 1.5 : 1), push: away(w, foe) * 3, lift: 3 })
@@ -93,12 +96,14 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       const { x, face } = w.player
-      for (let i = 0; i < 6; i++) addShot(w, { kind: 'spike', mine: true, x: x + face * (60 + i * 56), y: 34, w: 32, h: 40, damage: 12, wait: i * 4, life: 34, pierce: true })
-      emit(w, { type: 'burst', kind: 'ice', x, y: 0, face, r: 360 })
+      const y = footing(w)
+      // Off the edge of a ledge, the rest comes up from whatever is below
+      for (let i = 0; i < 6; i++) addShot(w, { kind: 'spike', mine: true, x: x + face * (60 + i * 56), y: floorAt(w, x + face * (60 + i * 56), y) + 34, w: 32, h: 40, damage: 12, wait: i * 4, life: 34, pierce: true })
+      emit(w, { type: 'burst', kind: 'ice', x, y, face, r: 360 })
     },
     (w) => {
       const { x, face } = w.player
-      addShot(w, { kind: 'flood', mine: true, x: x - face * 160, y: 80, vx: face * 12, w: 60, h: 110, damage: 34, life: 90, pierce: true })
+      addShot(w, { kind: 'flood', mine: true, x: x - face * 160, y: footing(w) + 80, vx: face * 12, w: 60, h: 110, damage: 34, life: 90, pierce: true })
     },
   ],
   tobimune: [
@@ -140,24 +145,25 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       centipede(w, 1)
     },
     (w) => {
-      emit(w, { type: 'burst', kind: 'kodoku', x: w.player.x, y: 10, face: w.player.face, r: 280 })
-      addZone(w, { kind: 'kodoku', x: w.player.x, y: 0, w: 280, h: 200, life: 330, damage: 13 })
+      emit(w, { type: 'burst', kind: 'kodoku', x: w.player.x, y: footing(w) + 10, face: w.player.face, r: 280 })
+      addZone(w, { kind: 'kodoku', x: w.player.x, y: footing(w), w: 280, h: 200, life: 330, damage: 13 })
     },
   ],
   koyoi: [
     (w, power) => {
-      addZone(w, { kind: 'bed', x: w.player.x, y: 0, w: BED.from, h: BED.tall, life: BED.life, damage: BED.damage * power })
+      addZone(w, { kind: 'bed', x: w.player.x, y: footing(w), w: BED.from, h: BED.tall, life: BED.life, damage: BED.damage * power })
     },
     (w) => {
       const { x, face } = w.player
-      addZone(w, { kind: 'smoke', x: x + face * 150, y: 0, w: 140, h: 130, life: 240, damage: 3 })
-      emit(w, { type: 'burst', kind: 'smoke', x: x + face * 150, y: 50, face, r: 140 })
-      for (const foe of living(w)) if (touches(foe, x + face * 150, 60, 140, 80)) hurtFoe(w, foe, { damage: 8 })
+      const y = footing(w)
+      addZone(w, { kind: 'smoke', x: x + face * 150, y, w: 140, h: 130, life: 240, damage: 3 })
+      emit(w, { type: 'burst', kind: 'smoke', x: x + face * 150, y: y + 50, face, r: 140 })
+      for (const foe of living(w)) if (touches(foe, x + face * 150, y + 60, 140, 80)) hurtFoe(w, foe, { damage: 8 })
     },
     (w) => {
       // Unleashing it wears the body down, but never kills
       w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.1)
-      addZone(w, { kind: 'lily', x: w.player.x, y: 0, w: 210, h: 190, life: 300, damage: 13 })
+      addZone(w, { kind: 'lily', x: w.player.x, y: footing(w), w: 210, h: 190, life: 300, damage: 13 })
     },
   ],
   kumeyuri: [
@@ -207,8 +213,8 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       const { x, face } = w.player
       // These only show the ice, as far as anyone can see
-      for (let i = -8; i < 8; i++) addShot(w, { kind: 'spike', mine: true, x: x + 40 + i * 80, y: 34, w: 30, h: 40, damage: 0, wait: Math.round(Math.abs(40 + i * 80) / 60), life: 50, pierce: true })
-      emit(w, { type: 'burst', kind: 'ice', x, y: 0, face, r: 1100 })
+      for (let i = -8; i < 8; i++) addShot(w, { kind: 'spike', mine: true, x: x + 40 + i * 80, y: floorAt(w, x + 40 + i * 80, w.player.y) + 34, w: 30, h: 40, damage: 0, wait: Math.round(Math.abs(40 + i * 80) / 60), life: 50, pierce: true })
+      emit(w, { type: 'burst', kind: 'ice', x, y: footing(w), face, r: 1100 })
       for (const foe of living(w)) {
         hurtFoe(w, foe, { damage: 24 })
         afflict(foe, 'frozen', 180)
@@ -262,7 +268,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.12)
-      addZone(w, { kind: 'lily', x: w.player.x, y: 0, w: 260, h: 230, life: 420, damage: 20 })
+      addZone(w, { kind: 'lily', x: w.player.x, y: footing(w), w: 260, h: 230, life: 420, damage: 20 })
     },
   ],
   kumeyuri: [
@@ -320,13 +326,14 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       w.player.rime = 360
-      emit(w, { type: 'burst', kind: 'ice', x: w.player.x, y: 0, face: w.player.face, r: 160 })
+      emit(w, { type: 'burst', kind: 'ice', x: w.player.x, y: footing(w), face: w.player.face, r: 160 })
     },
     (w) => {
       const { left, right } = bounds(w)
       const x = clamp(w.player.x + w.player.face * 240, left + 120, right - 120)
-      emit(w, { type: 'burst', kind: 'pool', x, y: 20, face: w.player.face, r: 340 })
-      addZone(w, { kind: 'pool', x, y: 0, w: 340, h: 200, life: 300, damage: 17 })
+      const y = floorAt(w, x, w.player.y)
+      emit(w, { type: 'burst', kind: 'pool', x, y: y + 20, face: w.player.face, r: 340 })
+      addZone(w, { kind: 'pool', x, y, w: 340, h: 200, life: 300, damage: 17 })
     },
   ],
   tobimune: [
@@ -355,8 +362,8 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       w.player.burrow = 84
     },
     (w) => {
-      emit(w, { type: 'burst', kind: 'kodoku', x: w.player.x, y: 10, face: w.player.face, r: 380 })
-      addZone(w, { kind: 'kodoku', x: w.player.x, y: 0, w: 380, h: 240, life: 380, damage: 24 })
+      emit(w, { type: 'burst', kind: 'kodoku', x: w.player.x, y: footing(w) + 10, face: w.player.face, r: 380 })
+      addZone(w, { kind: 'kodoku', x: w.player.x, y: footing(w), w: 380, h: 240, life: 380, damage: 24 })
     },
   ],
   koyoi: [
@@ -365,7 +372,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       w.player.pollen = 600
-      emit(w, { type: 'burst', kind: 'smoke', x: w.player.x, y: 50, face: 1, r: 100 })
+      emit(w, { type: 'burst', kind: 'smoke', x: w.player.x, y: w.player.y + 50, face: 1, r: 100 })
     },
     (w) => {
       w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.15)
@@ -481,7 +488,7 @@ export const sustain = (w: World) => {
   w.from = 1
   if (p.burrow > 0 && --p.burrow % 28 === 0)
     for (const foe of living(w).filter(({ state }) => state !== 'arrive').slice(0, 5)) {
-      emit(w, { type: 'burst', kind: 'erupt', x: foe.x, y: 0, face: away(w, foe), r: 60 })
+      emit(w, { type: 'burst', kind: 'erupt', x: foe.x, y: floorAt(w, foe.x, foe.y), face: away(w, foe), r: 60 })
       hurtFoe(w, foe, { damage: 25, lift: 9 })
     }
   w.from = 0
@@ -520,11 +527,17 @@ export const sustain = (w: World) => {
     zone.life--
     w.from = zone.from
     if (zone.kind === 'snare') {
-      if (Math.abs(p.x - zone.x) < zone.w && p.y < 10) p.slowed = 6
+      if (Math.abs(p.x - zone.x) < zone.w && Math.abs(p.y - zone.y) < 10) p.slowed = 6
+      continue
+    }
+    if (zone.kind === 'haven') continue
+    if (zone.kind === 'tide') {
+      if (zone.t === TIDE_WARNS) emit(w, { type: 'burst', kind: 'tide', x: zone.x, y: 0, face: 1, r: zone.w })
+      if (zone.t >= TIDE_WARNS && p.y < zone.h && w.phase === 'fight') hurtPlayer(w, zone.damage, p.x)
       continue
     }
     if (zone.kind === 'garden') {
-      if (Math.abs(p.x - zone.x) > zone.w || p.y > 70 || p.state === 'dead' || w.phase !== 'fight' || p.safe > 0 || zone.t < 30) continue
+      if (Math.abs(p.x - zone.x) > zone.w || p.y - zone.y > 70 || p.y < zone.y - 10 || p.state === 'dead' || w.phase !== 'fight' || p.safe > 0 || zone.t < 30) continue
       // Standing in it is a bad idea, but never what finishes the player
       if (zone.t % 20 === 0 && w.run.hp > zone.damage) {
         w.run.hp -= zone.damage
@@ -537,13 +550,16 @@ export const sustain = (w: World) => {
       }
       continue
     }
-    if (zone.kind === 'smoke' && Math.abs(p.x - zone.x) < zone.w && p.y < zone.h) p.pollen = Math.max(p.pollen, realm(w, 'koyoi', 1) ? 600 : 300)
-    if (zone.kind === 'lily' && realm(w, 'koyoi', 2)) zone.x += (p.x - zone.x) * 0.08
+    if (zone.kind === 'smoke' && Math.abs(p.x - zone.x) < zone.w && inside(zone, p.y)) p.pollen = Math.max(p.pollen, realm(w, 'koyoi', 1) ? 600 : 300)
+    if (zone.kind === 'lily' && realm(w, 'koyoi', 2)) {
+      zone.x += (p.x - zone.x) * 0.08
+      zone.y += (footing(w) - zone.y) * 0.2
+    }
     if (zone.kind === 'bed') zone.w = BED.from + (BED.to - BED.from) * Math.min(1, zone.t / BED.creeps)
     const jar = zone.kind === 'kodoku' && varied(w, 'magatsumi', 2)
     let sapped = 0
     for (const foe of living(w)) {
-      if (Math.abs(foe.x - zone.x) > zone.w + 10 || foe.y > zone.h) continue
+      if (Math.abs(foe.x - zone.x) > zone.w + 10 || !inside(zone, foe.y)) continue
       if (zone.kind === 'smoke') {
         afflict(foe, 'slowed', 16)
         afflict(foe, 'blinded', 16)

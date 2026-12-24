@@ -23,7 +23,7 @@ const misty = (layer: HTMLCanvasElement) =>
   }, 1)
 
 const createVista = (blade: Blade) => {
-  const { sky, ground, line, far, near } = drawBackdrop(blade, 0)
+  const { sky, ground, line, far, near } = drawBackdrop(blade, 0, 'day')
   const rows = [{ layer: far, shift: 200, small: 0.5 }, { layer: near, shift: 380, small: 0.4 }]
   const sun = drawSun(blade)
   let mists: HTMLCanvasElement[] | null = null
@@ -36,8 +36,10 @@ const createVista = (blade: Blade) => {
     const spot = layoutOf(frame.w, frame.h)
     const cx = w / 2
     const floor = floorAt(h, frame, close)
-    ctx.fillStyle = sky
-    ctx.fillRect(0, 0, w, h)
+    // The sky fits the start page's picture, and its top row goes on above
+    const [skyTop, skyTall] = [lerp(0, frame.y, close), lerp(h, frame.h, close)]
+    ctx.drawImage(sky, 0, 0, sky.width, 1, 0, 0, w, skyTop + 1)
+    ctx.drawImage(sky, 0, 0, sky.width, sky.height, 0, skyTop, w, skyTall)
     // Waits at the end of the road, and moves to its own place on the way in
     const full = Math.min(frame.h * 0.95, frame.w * 0.62)
     const disc = lerp(Math.min(w, h) * 0.5, full, close)
@@ -73,7 +75,7 @@ const createVista = (blade: Blade) => {
     ctx.fillStyle = line
     ctx.fillRect(0, floor, w, 2)
   }
-  return { sky, ground, draw }
+  return { ground, draw }
 }
 
 /** Where the ground begins, from the horizon far off to its place on the start page. */

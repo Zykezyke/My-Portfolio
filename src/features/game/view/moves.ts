@@ -1,7 +1,7 @@
 import { aimedSlashes, slashes } from '../sim/player'
 import type { Player } from '../sim/types'
 import { blend, type Pose } from './figure'
-import { airCut, block, breathe, casting, cut1, cut2, cut3, dash, downCut, downed, fall, hurt, lowCut, plunge, rise, stand, stride, upCut } from './poses'
+import { airCut, block, breathe, casting, crouch, cut1, cut2, cut3, dash, downCut, downed, fall, hurt, lowCut, plunge, rise, slide, stand, stride, upCut } from './poses'
 
 /* How the player's figure moves from one key pose to the next. It is worked out for every frame
    drawn, so motion is as smooth as the screen allows, and nothing ever snaps between poses. */
@@ -29,8 +29,10 @@ const airTrack: Track = [[0, blend(rise, airCut[0]!, 0.6)], [2.5, airCut[0]!], [
 const aimed = (poses: readonly Pose[], { from, to, end }: { from: number; to: number; end: number }, rest: Pose): Track => [
   [0, blend(rest, poses[0]!, 0.6)], [Math.min(2.5, from - 0.5), poses[0]!], [from + 1.5, poses[1]!], [to, poses[2]!], [end, blend(poses[2]!, rest, 0.6)],
 ]
-const aimedTracks = { up: aimed(upCut, aimedSlashes.up, stand), down: aimed(downCut, aimedSlashes.down, fall), sweep: aimed(lowCut, aimedSlashes.sweep, stand) }
+const aimedTracks = { up: aimed(upCut, aimedSlashes.up, rise), sweep: aimed(lowCut, aimedSlashes.sweep, stand) }
 const dashTrack: Track = [[0, blend(stand, dash[0]!, 0.5)], [2, dash[0]!], [9, dash[0]!], [13, blend(dash[0]!, stride[0]!, 0.6)]]
+const slamTrack: Track = [[0, blend(rise, downCut[0]!, 0.7)], [4, downCut[0]!], [7, plunge[0]!]]
+const slideTrack: Track = [[0, blend(crouch, slide[0]!, 0.5)], [3, slide[0]!], [7, slide[1]!], [26, slide[1]!], [36, crouch]]
 const downTrack: Track = [[0, hurt[0]!], [8, downed[0]!], [24, downed[1]!]]
 
 /** The three slashes one after another, then standing ready. For the start page. `t` is in ticks. */
@@ -62,7 +64,6 @@ export const aim = (p: Player, t: number, clock: number, windup: number, face: n
     case 'air':
       return along(airTrack, t)
     case 'up':
-    case 'down':
     case 'sweep':
       return along(aimedTracks[p.state], t)
     case 'cast':
@@ -72,7 +73,11 @@ export const aim = (p: Player, t: number, clock: number, windup: number, face: n
     case 'dead':
       return along(downTrack, t)
     case 'plunge':
-      return plunge[0]!
+      return along(slamTrack, t)
+    case 'crouch':
+      return blend(crouch, { ...crouch, hip: crouch.hip - 1.5, arm: [32, 78] }, 0.5 - 0.5 * Math.cos(clock * 2.6))
+    case 'slide':
+      return along(slideTrack, t)
     case 'block':
       return block[0]!
     case 'hurt':

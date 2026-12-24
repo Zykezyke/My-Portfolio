@@ -3,25 +3,35 @@ import type { Slot } from './realms.ts'
 import type { ExtraId } from './cards.ts'
 
 /* How a player grows during a run. Beaten enemies give experience, experience gives levels, and
-   each level gives stats and one point to train a technique or an ability card with. */
+   each level gives stats. The blade's three techniques level up along with the player, all at once.
+   Ability cards grow by taking them again. */
 
-/** A card is dealt on every fifth of the player's own levels. */
-export const CARD_EVERY = 5
-/** The highest a technique and an ability card can be trained. */
+/** A card is dealt on every fourth of the player's own levels. */
+export const CARD_EVERY = 4
+/** The highest the blade's techniques get, and how many of the player's levels each of theirs takes. */
 export const SKILL_CAP = 10
-export const CARD_CAP = 6
-/** Every third level of either adds something new. */
+export const SKILL_EVERY = 4
+/** Every third level of them adds something new. */
 export const EXTRA_EVERY = 3
+/** How many copies of an ability card stack, and with which ones it gains something new. */
+export const CARD_CAP = 5
+export const CARD_EXTRAS = [3, 5] as const
+
+/** The levels of the three techniques at a level of the player's own. */
+export const skillsAt = (grade: number): [number, number, number] => {
+  const level = Math.min(SKILL_CAP, 1 + Math.floor((grade - 1) / SKILL_EVERY))
+  return [level, level, level]
+}
 
 /** Experience from one level to the next. Each level asks a little more than the last. */
-export const needed = (grade: number) => 40 + 20 * (grade - 1)
+export const needed = (grade: number) => 50 + 24 * (grade - 1)
 
 /** What a level of the player's own multiplies their health and damage by. */
-export const growth = (grade: number) => ({ health: 1 + 0.04 * (grade - 1), damage: 1 + 0.045 * (grade - 1) })
+export const growth = (grade: number) => ({ health: 1 + 0.028 * (grade - 1), damage: 1 + 0.024 * (grade - 1) })
 
 /** What each level of a technique adds. */
-export const skillDamage = (level: number) => 1 + 0.1 * (level - 1)
-export const skillCooldown = (level: number) => 1 - 0.03 * (level - 1)
+export const skillDamage = (level: number) => 1 + 0.07 * (level - 1)
+export const skillCooldown = (level: number) => 1 - 0.02 * (level - 1)
 
 /** What the first technique gains at level 3, one for each blade. */
 const signatures: Record<Blade, string> = {
@@ -41,7 +51,7 @@ export const skillExtras = (blade: Blade, slot: Slot): readonly [string, string,
       ? ['Using it heals 4% of your health.', 'Nothing can hurt you for a moment after using it.', 'It readies your first technique.']
       : ['It readies your other two techniques.', 'You do 25% more damage for 8 seconds after it.', 'It leaves a quarter of the gauge.']
 
-/** What ability cards gain at levels 3 and 6: small effects that add up across cards. */
+/** What ability cards gain at 3 and 5 copies: small effects that add up across cards. */
 export const extras: Record<ExtraId, string> = {
   reach: 'Slashes reach 8% further.',
   sharp: 'You do 7% more damage.',

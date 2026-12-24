@@ -1,7 +1,8 @@
 import { bladeNames, type Blade } from '../../content/sections'
 import { defaultKeys, parseKeys, type Keys } from './controls'
-import { MAX_TECHNIQUES, statIds, techniqueCardIds, type CardLevels } from './rules/cards'
-import { CARD_CAP, SKILL_CAP } from './rules/growth'
+import { MAX_TECHNIQUES, statIds, techniqueCardIds, type CardStacks } from './rules/cards'
+import { isDifficulty, type Difficulty } from './rules/difficulty'
+import { CARD_CAP, skillsAt } from './rules/growth'
 import { realmsOf, slotOf } from './rules/realms'
 import { parseTape, RULES, startTape, type Tape } from './sim/tape'
 import type { Run } from './sim/types'
@@ -14,6 +15,7 @@ const TAPE = 'trial-tape'
 const BEST = 'trial-best'
 const BEST_TAPE = 'trial-best-tape'
 const KEYS = 'trial-keys'
+const DIFFICULTY = 'trial-difficulty'
 
 export interface Best {
   score: number
@@ -42,22 +44,22 @@ const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as nu
 const isBlade = (v: unknown): v is Blade => typeof v === 'string' && Object.hasOwn(bladeNames, v)
 
 /** Checks a stored run, which visitors can edit, so a broken one can't break the game. Runs from before
-    the player had levels of their own (v 1) can't go on, because the fight is another one now. */
+    difficulties and stacking cards (v 1 and 2) can't go on, because the fight is another one now. */
 export const parseRun = (value: unknown): Run | null => {
   const run = value as Run | null
-  if (!run || typeof run !== 'object' || run.v !== 2 || !isBlade(run.blade)) return null
-  if (![run.level, run.score, run.beaten, run.bosses, run.damage, run.combo, run.bestCombo, run.ticks, run.grade, run.exp, run.points, run.cards].every(isCount) || run.level < 1 || run.grade < 1) return null
+  if (!run || typeof run !== 'object' || run.v !== 3 || !isBlade(run.blade) || !isDifficulty(run.difficulty)) return null
+  if (![run.level, run.score, run.beaten, run.bosses, run.damage, run.combo, run.bestCombo, run.ticks, run.grade, run.exp, run.cards].every(isCount) || run.level < 1 || run.grade < 1) return null
   if (!Number.isInteger(run.rng?.state) || !Number.isFinite(run.hp) || run.hp <= 0 || !Number.isFinite(run.gauge)) return null
   if (!run.stats || !statIds.every((id) => isCount(run.stats[id]))) return null
   if (!Array.isArray(run.techniques) || run.techniques.length > MAX_TECHNIQUES || !run.techniques.every((id) => techniqueCardIds.includes(id))) return null
   const within = (v: unknown, cap: number) => isCount(v) && v >= 1 && v <= cap
-  if (!Array.isArray(run.skills) || run.skills.length !== 3 || !run.skills.every((v) => within(v, SKILL_CAP))) return null
-  const trained = (run.trained ?? {}) as CardLevels
-  if (typeof trained !== 'object' || !Object.entries(trained).every(([id, v]) => (run.techniques as string[]).includes(id) && within(v, CARD_CAP))) return null
+  const stacks = (run.stacks ?? {}) as CardStacks
+  if (typeof stacks !== 'object' || !Object.entries(stacks).every(([id, v]) => (run.techniques as string[]).includes(id) && within(v, CARD_CAP))) return null
   // A run may have none of these yet
   const realms = run.realms ?? []
   if (!Array.isArray(realms) || !realms.every((id) => realmsOf(run.blade).includes(id)) || new Set(realms.map(slotOf)).size !== realms.length) return null
-  return { ...run, trained, realms, forged: run.forged === true }
+  const latest = run.techniques.includes(run.latest!) ? run.latest : null
+  return { ...run, stacks, latest, hand: null, rerolls: [], skills: skillsAt(run.grade), realms, forged: run.forged === true }
 }
 
 export const loadRun = () => parseRun(read(RUN))
@@ -69,7 +71,7 @@ export const saveRun = (run: Run | null, tape: Tape | null = null) => {
 export const tapeFor = (run: Run): Tape | null => {
   if (run.level === 1 && run.ticks === 0) return startTape(run)
   const tape = parseTape(read(TAPE))
-  return tape && tape.rules === RULES && tape.seed === run.seed && tape.blade === run.blade && tape.forged === run.forged && tape.levels.length === run.level ? tape : null
+  return tape && tape.rules === RULES && tape.seed === run.seed && tape.blade === run.blade && tape.forged === run.forged && tape.difficulty === run.difficulty && tape.levels.length === run.level ? tape : null
 }
 
 export const loadBest = (): Best | null => {
@@ -92,6 +94,12 @@ export const markPosted = ({ seed, blade }: Tape) => {
   const kept = loadBestTape()
   if (kept?.seed === seed && kept.blade === blade) write(BEST_TAPE, null)
 }
+
+export const loadDifficulty = (): Difficulty => {
+  const kept = read(DIFFICULTY)
+  return isDifficulty(kept) ? kept : 'steady'
+}
+export const saveDifficulty = (difficulty: Difficulty) => write(DIFFICULTY, difficulty)
 
 export const loadKeys = () => parseKeys(read(KEYS))
 export const saveKeys = (keys: Keys) => write(KEYS, keys === defaultKeys ? null : keys)

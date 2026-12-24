@@ -29,13 +29,26 @@ export interface Effect {
   tint?: number
 }
 
+/** Always shown in full: what the player reads a fight by. */
+const CRISP = /^(digit|mark|slash|streak|echo|gift|px-)/
+/** The most of one kind of picture at a time, and the number of pictures from which the rest fade back. */
+const MOST = 26
+const CROWDED = 45
+
 /** Short-lived pictures: slashes, smoke, sparks, numbers. They are reused rather than created anew. */
 export const createEffects = (scene: Scene, pictureScale: (key: string) => number) => {
   const pool: { image: GameObjects.Image; e: Effect; age: number; seen: boolean }[] = []
   const live: typeof pool = []
+  const counts = new Map<string, number>()
+  const drop = ({ e }: { e: Effect }) => counts.set(e.key, (counts.get(e.key) ?? 1) - 1)
   return {
     add: (e: Effect) => {
-      if (live.length > 220) return
+      const soft = e.life > 0 && !CRISP.test(e.key)
+      const alike = counts.get(e.key) ?? 0
+      if (live.length > 200 || (soft && alike >= MOST)) return
+      // The more is going on, the less each cloud and spark gets in the way
+      if (soft && live.length > CROWDED) e = { ...e, alpha: (e.alpha ?? 1) * Math.max(0.35, 1 - (live.length - CROWDED) / 110) }
+      counts.set(e.key, alike + 1)
       const item = pool.pop() ?? { image: scene.add.image(0, 0, e.key), e, age: 0, seen: false }
       item.e = e
       item.seen = false
@@ -56,6 +69,7 @@ export const createEffects = (scene: Scene, pictureScale: (key: string) => numbe
         if (k >= 1) {
           image.setVisible(false)
           live.splice(i, 1)
+          drop(item)
           pool.push(item)
           continue
         }
@@ -75,6 +89,7 @@ export const createEffects = (scene: Scene, pictureScale: (key: string) => numbe
         item.image.setVisible(false)
         pool.push(item)
       }
+      counts.clear()
     },
   }
 }

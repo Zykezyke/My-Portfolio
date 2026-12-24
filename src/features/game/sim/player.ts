@@ -3,30 +3,34 @@ import { cast, unleash } from './abilities.ts'
 import { dashed, slashed } from './passives.ts'
 import { skillCooldown } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
-import { addShot, afflict, blackFire, breathing, bounds, card, clamp, emit, flow, has, hurtFoe, imbued, living, realm, shock, small, touches, varied } from './combat.ts'
+import { addShot, afflict, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, realm, shock, small, touches, varied } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Player, type World } from './types.ts'
 
-const RUN = 4.7
-const JUMP_SPEED = 12.6
+const RUN = 5
+const JUMP_SPEED = 14.4
+const AIR_JUMP = 13
 const GRAVITY = 0.62
 const DASH_TICKS = 12
 const DASH_SPEED = 15
 const DASH_REST = 40
 /** How long an early press still counts. */
 const BUFFER = 9
-const COYOTE = 6
+const COYOTE = 7
 /** How soon the second of two taps has to follow to start a sprint, and how much faster that is. */
 export const DOUBLE_TAP = 15
-const SPRINT = 1.65
-/** Bouncing up off whatever a downward slash hits. */
-const POGO = 10.8
-/** Share of the difference made up each tick when changing speed on the ground: a short push off, and a quick stop. */
-const PICK_UP = 0.45
-const SETTLE = 0.6
+const SPRINT = 1.6
+/** How hard a rising slash throws the player up, from the ground and once more in the air. */
+const RISE = 12.4
+const AIR_RISE = 9
+/** A slide: how fast it starts, what it loses each tick, how long it can last, and the running it takes. */
+const SLIDE = { speed: 13.5, slows: 0.27, ticks: 34, after: 18 } as const
+/** Share of the difference made up each tick when changing speed: setting off, turning round and stopping on the
+    ground, steering in the air, and what the air alone takes off. */
+const GRIP = { go: 0.24, turn: 0.36, stop: 0.28, air: 0.15, drift: 0.03 } as const
 /** The most a boost speeds up the feet. Any faster and the player only bounces between the edges. */
-const TOP_PACE = 3
-/** Falling Star's radius. */
-const SHAKE = 135
+const TOP_PACE = 2.2
+/** A slam: damage and reach when it lands, what each step of the fall adds, and the most it can. */
+const SLAM = { damage: 12, reach: 92, perFall: 0.07, most: 22 } as const
 
 /** The three slashes: when they start and stop hitting, when they end, and what they do. */
 export const slashes = [
@@ -34,19 +38,19 @@ export const slashes = [
   { from: 4, to: 8, next: 12, end: 21, reach: 102, damage: 11, push: 3, lift: 0, step: 3 },
   { from: 8, to: 13, next: 22, end: 30, reach: 124, damage: 20, push: 9, lift: 6, step: 6 },
 ] as const
-/** Slashes aimed another way than ahead. Straight up, straight down in the air, and low on both sides at once. */
+/** Slashes aimed another way than ahead. Rising with the player, down with a slam, and low on both sides at once. */
 export const aimedSlashes = {
-  up: { from: 4, to: 10, end: 20, reach: 112, damage: 12, push: 1, lift: 10 },
-  down: { from: 3, to: 13, end: 20, reach: 96, damage: 12, push: 1, lift: -6 },
+  up: { from: 3, to: 13, end: 22, reach: 112, damage: 13, push: 1, lift: 12 },
+  plunge: { from: 5, to: 999, end: 999, reach: 84, damage: 11, push: 1, lift: -6 },
   sweep: { from: 5, to: 9, end: 23, reach: 92, damage: 9, push: 6, lift: 5 },
 } as const
-const aims = { up: 'up', down: 'down', sweep: 'low' } as const satisfies Record<keyof typeof aimedSlashes, Aim>
-const airSlash = { from: 3, to: 10, end: 20, reach: 98, damage: 11, push: 3, lift: 3 } as const
+const aims = { up: 'up', plunge: 'down', sweep: 'low' } as const satisfies Record<keyof typeof aimedSlashes, Aim>
+const airSlash = { from: 3, to: 9, end: 17, reach: 98, damage: 11, push: 3, lift: 3 } as const
 
 export const createPlayer = (x: number, gauge: number): Player => ({
   x, y: 0, vx: 0, vy: 0, face: 1,
   gauge, state: 'free', t: 0, step: 0, struck: [],
-  cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, bounced: false, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
+  cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, risen: false, ran: 0, drop: 0, above: 0, follow: 0, followT: 0, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
   guard: 0, absorbed: 0, cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
   parryRest: 0, riposte: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, crows: 0, night: 0, burrow: 0, venom: 0, mask: 0, share: 0,
@@ -85,10 +89,11 @@ const tryAbility = (w: World) => {
   return false
 }
 
-const tryDash = (w: World) => {
+const tryDash = (w: World, grounded = false) => {
   const p = w.player
   if (!wants(w, DASH) || p.dashes >= (has(w, 'second-step') ? 2 : 1)) return false
   take(w, DASH)
+  const low = grounded && (p.state === 'crouch' || (w.held & DOWN) > 0)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
   if (way) p.face = way as Facing
   p.dashes++
@@ -96,6 +101,15 @@ const tryDash = (w: World) => {
   if (!w.kit.abilities[1].realm) p.guard = 0
   if (has(w, 'long-shadow')) addShot(w, { kind: 'wave', mine: true, x: p.x, y: p.y + 48, vx: p.face * 2, w: 60, h: 46, damage: card(w, 'long-shadow'), wait: 20, life: 12, pierce: true })
   if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'bolt', x: p.x, y: p.y, face: p.face, r: 30 })
+  if (low) {
+    // Under whatever comes, and further than a dash
+    enter(p, 'slide', 1)
+    p.safe = Math.max(p.safe, DASH_TICKS)
+    dashed(w)
+    shock(w)
+    emit(w, { type: 'slide', x: p.x, y: p.y })
+    return true
+  }
   enter(p, 'dash')
   p.safe = Math.max(p.safe, DASH_TICKS + 3)
   dashed(w)
@@ -124,26 +138,36 @@ const tryJump = (w: World, grounded: boolean) => {
     p.airJumps++
   }
   take(w, JUMP)
-  p.vy = JUMP_SPEED
-  p.bounced = false
+  const again = !grounded && p.coyote > COYOTE
+  p.vy = again ? AIR_JUMP : JUMP_SPEED
+  p.risen = false
   p.y += 0.1
   p.coyote = 99
   if (p.state !== 'free') enter(p, 'free')
-  emit(w, { type: 'jump', x: p.x, y: p.y })
+  emit(w, { type: 'jump', x: p.x, y: p.y, big: again })
   return true
 }
 
 /** Pressing it slashes. Holding it carries on slashing. */
-const trySlash = (w: World, grounded: boolean, step = 0, held = true) => {
+const trySlash = (w: World, grounded: boolean, step = w.player.followT > 0 ? w.player.follow : 0, held = true) => {
   if (!wants(w, SLASH) && !(held && w.held & SLASH)) return false
   take(w, SLASH)
   const p = w.player
   // Turn with the held direction, so a combo can be aimed
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
   if (way) p.face = way as Facing
-  if (w.held & UP) enter(p, 'up')
-  else if (w.held & DOWN) enter(p, grounded ? 'sweep' : has(w, 'falling-star') ? 'plunge' : 'down')
-  else enter(p, grounded ? 'slash' : 'air', step)
+  if (w.held & UP && (grounded || !p.risen)) {
+    enter(p, 'up')
+    // Leaves the ground with the blade
+    p.vy = grounded ? RISE : Math.max(p.vy, AIR_RISE)
+    p.y += 0.1
+    p.risen = true
+    p.coyote = 99
+    emit(w, { type: 'launch', x: p.x, y: p.y })
+  } else if (w.held & DOWN) {
+    enter(p, grounded ? 'sweep' : 'plunge')
+    p.above = p.y
+  } else enter(p, grounded ? 'slash' : 'air', grounded ? step : 0)
   return true
 }
 
@@ -185,30 +209,19 @@ const swing = (w: World, { reach, damage, push, lift, from: low, to: high }: { r
   }
   if (p.t < low || p.t > high) return
   const area = covers(p, aim, far)
-  let bounced = false
   for (const foe of living(w)) {
     if (p.struck.includes(foe.key) || !touches(foe, area.x, area.y, area.w, area.h)) continue
     p.struck.push(foe.key)
     const way = aim === 'low' ? Math.sign(foe.x - p.x) || 1 : p.face
     if (!hurtFoe(w, foe, { damage: damage * (running ? 1.3 : 1), push: way * push, lift, slash: true, last: p.state === 'slash' && p.step === 2 })) continue
-    bounced = true
-    w.hold = Math.max(w.hold, damage >= 18 ? 6 : 3)
+    w.hold = Math.max(w.hold, damage >= 18 ? 7 : aim === 'side' ? 4 : 3)
   }
   // Spirits come apart at the edge of a blade
   for (const shot of w.shots) {
     if (shot.mine || shot.kind !== 'wisp' || shot.wait > 0 || shot.life <= 0 || Math.abs(shot.x - area.x) > area.w + shot.w || Math.abs(shot.y - area.y) > area.h + shot.h) continue
     shot.life = 0
-    bounced = true
     emit(w, { type: 'burst', kind: 'spark', x: shot.x, y: shot.y, face: p.face, r: 10 })
   }
-  if (aim !== 'down' || !bounced) return
-  // Off whatever it hit, with everything a landing gives back
-  p.vy = POGO
-  p.bounced = true
-  p.airJumps = 0
-  p.dashes = 0
-  p.t = high + 1
-  emit(w, { type: 'pogo', x: p.x, y: p.y })
 }
 
 /** A second tap the same way starts a sprint, which lasts for as long as that way is held. */
@@ -220,6 +233,55 @@ const trySprint = (w: World) => {
     emit(w, { type: 'sprint', x: p.x, y: p.y })
   }
   for (const button of [LEFT, RIGHT]) if (w.pressed[button] === 0) w.tapped = { button, at: w.tick }
+}
+
+/** Changes speed towards `want`, gently enough to feel the weight and quickly enough to obey. */
+const steer = (p: Player, want: number, grounded: boolean) => {
+  // Speed that was earned by a slide or a dash is carried through the air
+  const carried = !grounded && want * p.vx > 0 && Math.abs(p.vx) > Math.abs(want)
+  const grip = grounded ? (want === 0 ? GRIP.stop : want * p.vx < 0 ? GRIP.turn : GRIP.go) : want === 0 || carried ? GRIP.drift : GRIP.air
+  p.vx += (want - p.vx) * grip
+  if (Math.abs(want - p.vx) < 0.08) p.vx = want
+}
+
+/** Down in the air: a slam. Too close to the ground, it waits for the landing instead. */
+const trySlam = (w: World, grounded: boolean) => {
+  const p = w.player
+  if (grounded || !wants(w, DOWN) || p.y - floorAt(w, p.x, p.y) < 46) return false
+  take(w, DOWN)
+  enter(p, 'plunge')
+  p.above = p.y
+  return true
+}
+
+/** Down on the ground: through a ledge, into a slide at a run, or into a crouch. */
+const tryDown = (w: World, grounded: boolean) => {
+  const p = w.player
+  if (!grounded || !(w.held & DOWN)) return false
+  if (wants(w, DOWN) && p.y > 0) {
+    take(w, DOWN)
+    Object.assign(p, { drop: 9, vy: -3, y: p.y - 0.5, coyote: 99 })
+    if (p.state !== 'free') enter(p, 'free')
+    return true
+  }
+  if (p.state === 'crouch') return false
+  if (p.ran >= SLIDE.after || (p.sprint && Math.abs(p.vx) > RUN)) {
+    p.face = p.vx < 0 ? -1 : 1
+    enter(p, 'slide')
+    emit(w, { type: 'slide', x: p.x, y: p.y })
+  } else enter(p, 'crouch')
+  return true
+}
+
+/** The end of a slam: the ground shakes, the more the longer the fall was. */
+const crash = (w: World) => {
+  const p = w.player
+  const fell = Math.min(SLAM.most, Math.max(0, p.above - p.y) * SLAM.perFall)
+  const reach = SLAM.reach + fell * 2.4 + (has(w, 'falling-star') ? 45 : 0)
+  emit(w, { type: 'burst', kind: 'plunge', x: p.x, y: p.y, face: p.face, r: reach })
+  for (const foe of living(w))
+    if (touches(foe, p.x, p.y + 24, reach, 46)) hurtFoe(w, foe, { damage: SLAM.damage + fell + card(w, 'falling-star'), push: Math.sign(foe.x - p.x) * 6, lift: 8, slash: true })
+  w.hold = Math.max(w.hold, 5)
 }
 
 export const movePlayer = (w: World) => {
@@ -235,7 +297,10 @@ export const movePlayer = (w: World) => {
 
   p.t++
   if (p.safe > 0) p.safe--
+  if (p.drop > 0) p.drop--
   if (p.slowed > 0) p.slowed--
+  if (p.followT > 0) p.followT--
+  p.ran = grounded && way !== 0 && way * p.vx > speed * 0.8 ? p.ran + 1 : p.state === 'slide' ? p.ran : 0
   const recovers = p.cloak > 0 ? (realm(w, 'enten', 2) ? 2 : varied(w, 'enten', 2) ? 5 : 1) : blackFire(w) ? 2 : breathing(w) ? 1.5 : 1
   p.cooldowns[0] = Math.max(0, p.cooldowns[0] - recovers * flow(w) * (p.boost > 0 ? p.might : 1))
   // A shield still up doesn't recover, and what it swallowed doesn't bring it back sooner
@@ -247,22 +312,44 @@ export const movePlayer = (w: World) => {
   if (grounded) {
     p.coyote = 0
     p.airJumps = 0
-    p.bounced = false
+    p.risen = false
   } else p.coyote++
 
   let gravity = true
   switch (p.state) {
-    case 'free': {
-      const want = way * pace
-      p.vx += (want - p.vx) * (way ? PICK_UP : SETTLE)
-      if (Math.abs(want - p.vx) < 0.1) p.vx = want
+    case 'free':
+      steer(p, way * pace, grounded)
       if (way) p.face = way as Facing
-      if (!tryDash(w) && !tryBlock(w) && !tryAbility(w) && !trySlash(w, grounded)) tryJump(w, grounded)
+      if (!tryDash(w, grounded) && !tryBlock(w) && !tryAbility(w) && !trySlash(w, grounded) && !tryJump(w, grounded) && !trySlam(w, grounded)) tryDown(w, grounded)
       break
-    }
+    case 'crouch':
+      p.vx *= 0.78
+      if (way) p.face = way as Facing
+      if (tryDash(w, grounded) || tryBlock(w) || tryAbility(w) || trySlash(w, grounded) || tryJump(w, grounded) || tryDown(w, grounded)) break
+      if (!(w.held & DOWN) || !grounded) enter(p, 'free')
+      break
+    case 'slide':
+      p.vx = p.face * Math.max(0, SLIDE.speed - p.t * SLIDE.slows) * Math.max(1, Math.min(1.35, speed / RUN))
+      // Takes the feet from under whoever is in the way
+      for (const foe of living(w))
+        if (!p.struck.includes(foe.key) && touches(foe, p.x + p.face * 14, p.y + 16, 24, 16)) {
+          p.struck.push(foe.key)
+          hurtFoe(w, foe, { damage: 6 + card(w, 'ghost-step'), push: p.face * 2, lift: 7 })
+        }
+      if (!grounded) {
+        enter(p, 'free')
+        break
+      }
+      if (p.t > 4 && (trySlash(w, grounded, 0, false) || tryJump(w, grounded) || tryAbility(w))) break
+      if (p.t > 12 && tryBlock(w)) break
+      if (p.t >= SLIDE.ticks || way === -p.face || (p.t > 10 && !(w.held & DOWN) && p.step === 0)) enter(p, w.held & DOWN ? 'crouch' : 'free')
+      break
     case 'slash': {
       const s = slashes[p.step]!
-      p.vx = p.t < s.to ? p.face * s.step * (p.sprint ? 2.4 : 1) : p.vx * 0.7
+      // The feet carry on under the blade. Standing still, each cut takes a step
+      if (way) steer(p, way * pace * (p.step === 2 ? 0.7 : 0.88), grounded)
+      else if (p.t < s.to) p.vx += (p.face * s.step - p.vx) * 0.5
+      else p.vx *= 0.8
       const cut = () => {
         swing(w, s)
         if (p.t === s.to && p.step === 2 && has(w, 'third-wave')) addShot(w, { kind: 'wave', mine: true, x: p.x + p.face * 50, y: p.y + 48, vx: p.face * 10, w: 20, h: 40, damage: card(w, 'third-wave'), life: 40, pierce: true })
@@ -273,52 +360,55 @@ export const movePlayer = (w: World) => {
         p.t++
         cut()
       }
-      // Getting out of danger works before the cut lands too, just not in the middle of it
-      if ((p.t < s.from || p.t > s.to) && (tryDash(w) || tryBlock(w))) break
-      if (p.t > s.to && (tryAbility(w) || tryJump(w, grounded))) break
-      if (p.t >= s.next && trySlash(w, grounded, (p.step + 1) % 3)) break
+      p.follow = (p.step + 1) % 3
+      p.followT = 24
+      // Getting away works before the cut lands too, just not in the middle of it
+      if ((p.t < s.from || p.t > s.to) && (tryDash(w, grounded) || tryBlock(w) || tryJump(w, grounded))) break
+      if (p.t > s.to && tryAbility(w)) break
+      if (p.t >= s.next && trySlash(w, grounded, p.follow)) break
       if (p.t >= s.end || (p.t >= s.next && way)) enter(p, 'free')
       break
     }
     case 'air':
-      p.vx = way * pace
+      steer(p, way * pace, grounded)
+      // Hangs for the length of the cut
+      if (p.t < airSlash.to && p.vy < -2) p.vy = -2
       swing(w, airSlash)
-      if (p.t > airSlash.to && (tryDash(w) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded))) break
+      if (p.t > airSlash.to && (tryDash(w) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded) || trySlam(w, grounded) || (p.t > airSlash.to + 3 && trySlash(w, grounded)))) break
       if (grounded || p.t >= airSlash.end) enter(p, 'free')
       break
     case 'up':
-    case 'down':
     case 'sweep': {
       const s = aimedSlashes[p.state]
-      p.vx = grounded ? p.vx * 0.7 : way * pace
+      steer(p, way * pace * (p.state === 'sweep' && grounded ? 0.45 : 1), p.state === 'sweep' && Math.abs(p.vx) > pace ? false : grounded)
       swing(w, s, aims[p.state])
       // Quick to follow up, whichever way is held next
-      if (p.t > s.to && (tryDash(w) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded) || (p.t > s.to + 4 && trySlash(w, grounded)))) break
-      if (p.t >= s.end || (p.state === 'down' && grounded)) enter(p, 'free')
+      if (p.t > s.to && (tryDash(w, grounded) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded) || trySlam(w, grounded) || (p.t > s.to + 3 && trySlash(w, grounded)))) break
+      if (p.t >= s.end || (p.state === 'up' && grounded && p.t > 4)) enter(p, 'free')
       break
     }
     case 'plunge':
-      p.vx = p.face * 3
-      p.vy = p.t < 6 ? 0 : -19
-      if (!grounded) break
-      emit(w, { type: 'burst', kind: 'plunge', x: p.x, y: p.y, face: p.face, r: SHAKE })
-      for (const foe of living(w)) if (touches(foe, p.x, p.y + 30, SHAKE, 60)) hurtFoe(w, foe, { damage: card(w, 'falling-star'), push: Math.sign(foe.x - p.x) * 5, lift: 7, slash: true })
-      w.hold = Math.max(w.hold, 5)
+      steer(p, way * speed * 0.7, false)
+      p.vy = p.t < aimedSlashes.plunge.from ? 1 : -21
+      swing(w, aimedSlashes.plunge, 'down')
+      if (tryDash(w) || tryAbility(w)) break
+      if (!grounded || p.t < aimedSlashes.plunge.from) break
+      crash(w)
       enter(p, 'free')
       break
     case 'cast': {
       const { windup, lasts } = w.kit.abilities[p.step as 0 | 1 | 2]
-      p.vx = grounded ? p.vx * 0.6 : way * speed * 0.6
+      steer(p, way * speed * 0.6, grounded)
       if (p.t < windup) gravity = grounded
       if (p.t === windup) cast(w, p.step as Slot)
       if (p.step === 2) p.safe = Math.max(p.safe, 2)
-      if (p.t > windup + 4 && tryDash(w)) break
+      if (p.t > windup + 4 && (tryDash(w, grounded) || tryJump(w, grounded))) break
       if (p.t >= lasts) enter(p, 'free')
       break
     }
     case 'block':
-      p.vx = grounded ? p.vx * 0.75 : way * speed * 0.5
-      if (tryDash(w) || trySlash(w, grounded, 0, false) || tryAbility(w)) break
+      steer(p, way * speed * 0.35, grounded)
+      if (tryDash(w, grounded) || trySlash(w, grounded, 0, false) || tryAbility(w) || tryJump(w, grounded)) break
       if (!(w.held & PARRY) && p.t >= 8) {
         // A missed parry has to be paid for, so tapping it all the time doesn't work
         if (p.riposte === 0) p.parryRest = 22
@@ -338,8 +428,10 @@ export const movePlayer = (w: World) => {
             afflict(foe, 'stunned', varied(w, 'kuregumo', 0) ? 140 : 80)
             emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: p.face, r: 40 })
           }
+      // Straight on into a slash or a jump, once it has covered some ground
+      if (p.t >= DASH_TICKS - 3 && (trySlash(w, grounded, 0, false) || tryJump(w, grounded))) break
       if (p.t >= DASH_TICKS) {
-        p.vx = p.face * pace
+        p.vx = p.face * Math.max(pace, 8)
         enter(p, 'free')
       }
       break
@@ -348,7 +440,7 @@ export const movePlayer = (w: World) => {
         p.dragged--
         p.vx = p.face * 22
       } else p.vx *= 0.92
-      if (p.t >= 18) enter(p, 'free')
+      if (p.t >= 16) enter(p, 'free')
       break
     case 'dead':
       p.vx *= 0.9
@@ -358,13 +450,13 @@ export const movePlayer = (w: World) => {
   p.x = clamp(p.x + p.vx, left + 24, right - 24)
   if (gravity) {
     // A short press makes a short jump
-    const cut = p.vy > 3 && !(w.held & JUMP) && p.state === 'free' && !p.bounced ? 2.2 : 1
+    const cut = p.vy > 3 && !(w.held & JUMP) && p.state === 'free' && !p.risen ? 2.2 : 1
     // A moment of float at the top while the button is held, to aim from
-    const float = w.held & JUMP && Math.abs(p.vy) < 1.6 ? 0.6 : 1
-    p.vy = Math.max(p.vy - GRAVITY * cut * float, -20)
+    const float = w.held & JUMP && Math.abs(p.vy) < 1.8 ? 0.55 : 1
+    p.vy = Math.max(p.vy - GRAVITY * cut * float, -21)
     p.y += p.vy
   }
-  if (p.vy <= 0) {
+  if (p.vy <= 0 && p.drop === 0) {
     const ledge = ledgeUnder(w, p.x, before)
     if (ledge !== null && p.y <= ledge) {
       p.y = ledge
@@ -377,13 +469,4 @@ export const movePlayer = (w: World) => {
   }
 }
 
-/** The highest ledge at x that is at or below `y`. Ledges are only solid from above. */
-export const ledgeUnder = (w: World, x: number, y: number) => {
-  let found: number | null = null
-  const stretches = w.phase === 'open' ? [w.stretch, w.stretch + 1] : [w.stretch]
-  for (const i of stretches)
-    for (const ledge of w.plan.stretches[i]?.ledges ?? [])
-      if (Math.abs(x - ledge.x - i * w.plan.wide) <= ledge.w / 2 + 8 && ledge.y <= y + 0.01 && (found === null || ledge.y > found)) found = ledge.y
-  return found
-}
-const standing = (w: World) => w.player.vy <= 0 && ledgeUnder(w, w.player.x, w.player.y) === w.player.y
+const standing = (w: World) => w.player.vy <= 0 && w.player.drop === 0 && ledgeUnder(w, w.player.x, w.player.y) === w.player.y

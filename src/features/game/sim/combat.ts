@@ -1,18 +1,35 @@
 import type { Blade } from '../../../content/sections.ts'
 import { deriveStats, extrasOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
-import { CARD_EVERY, needed, skillDamage } from '../rules/growth.ts'
+import { difficulties } from '../rules/difficulty.ts'
+import { CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
 import type { Slot } from '../rules/realms.ts'
 import { rise } from './foes.ts'
 import { fallen, soaking, strength } from './passives.ts'
 import type { Foe, GameEvent, Shot, Status, World, Zone } from './types.ts'
 
 export const PLAYER_TALL = 88
+/** How tall the player stands right now. Plenty passes over someone crouching or sliding. */
+export const height = ({ state }: World['player']) => (state === 'crouch' || state === 'slide' ? 46 : PLAYER_TALL)
+
+/** The highest ledge at `x` that isn't above `y`, or null where there is only the ground. */
+export const ledgeUnder = (w: World, x: number, y: number) => {
+  let found: number | null = null
+  const stretches = w.phase === 'open' ? [w.stretch, w.stretch + 1] : [w.stretch]
+  for (const i of stretches)
+    for (const ledge of w.plan.stretches[i]?.ledges ?? [])
+      if (Math.abs(x - ledge.x - i * w.plan.wide) <= ledge.w / 2 + 8 && ledge.y <= y + 0.01 && (found === null || ledge.y > found)) found = ledge.y
+  return found
+}
+/** Where something falling from `y` at `x` comes down. */
+export const floorAt = (w: World, x: number, y: number) => ledgeUnder(w, x, y) ?? 0
+/** The ground the player stands on or is above, which is where techniques of the ground come up. */
+export const footing = (w: World) => floorAt(w, w.player.x, w.player.y)
 
 export const has = (w: World, id: TechniqueCardId) => w.run.techniques.includes(id)
-/** An ability card's number at the level it has been trained to, or 0 without the card. */
-export const card = (w: World, id: TechniqueCardId) => (has(w, id) ? valueOf(id, w.run.trained[id] ?? 1) : 0)
-/** How many trained cards bring this small effect. */
+/** An ability card's number with the copies held, or 0 without the card. */
+export const card = (w: World, id: TechniqueCardId) => (has(w, id) ? valueOf(id, w.run.stacks[id] ?? 1) : 0)
+/** How many stacked cards bring this small effect. */
 export const small = (w: World, id: keyof World['extras']) => w.extras[id] ?? 0
 /** Whether this blade's technique has turned into its True Realm. */
 export const realm = (w: World, blade: Blade, slot: Slot) => w.run.blade === blade && w.run.realms.includes(`${blade}-${slot}`)
@@ -54,6 +71,9 @@ export const afflict = (foe: Foe, status: Status, ticks: number) => {
   foe.status[status] = Math.max(foe.status[status], Math.round(kept))
 }
 
+/** How many times an enemy can be made to flinch before it shrugs that off for a while. */
+export const FIRM = 3
+
 export interface Hit {
   damage: number
   /** Which way it pushes, and how hard. */
@@ -71,7 +91,7 @@ export interface Hit {
 
 /** Adds to the score, times what the combo is worth. */
 export const earn = (w: World, points: number) => {
-  w.run.score += Math.round(points * timesOf(w.combo, card(w, 'encore')))
+  w.run.score += Math.round(points * difficulties[w.run.difficulty].score * timesOf(w.combo, card(w, 'encore')))
 }
 
 /** Counts a hit that landed, and keeps the combo going. */
@@ -108,28 +128,28 @@ const slip = (w: World) => {
 
 /** Works out the player's stats and small effects again, after they have grown. */
 const refresh = (w: World) => {
-  w.extras = extrasOf(w.run.techniques, w.run.trained)
+  w.run.skills = skillsAt(w.run.grade)
+  w.extras = extrasOf(w.run.techniques, w.run.stacks)
   w.stats = deriveStats(w.run.stats, w.run.grade, w.extras)
 }
 
 /** Experience towards the player's own next level. */
 export const learn = (w: World, amount: number) => {
   const { run } = w
-  run.exp += Math.round(amount * (1 + 0.1 * small(w, 'wise')))
+  run.exp += Math.round(amount * difficulties[run.difficulty].exp * (1 + 0.1 * small(w, 'wise')))
   while (run.exp >= needed(run.grade)) {
     run.exp -= needed(run.grade)
     run.grade++
-    run.points++
     if (run.grade % CARD_EVERY === 0) run.cards++
     const before = w.stats.maxHp
     refresh(w)
     // The new health comes with it, and a little more
-    run.hp = Math.min(w.stats.maxHp, run.hp + w.stats.maxHp - before + w.stats.maxHp * 0.06)
+    run.hp = Math.min(w.stats.maxHp, run.hp + w.stats.maxHp - before + w.stats.maxHp * 0.05)
     emit(w, { type: 'grown', grade: run.grade, x: w.player.x, y: w.player.y })
   }
 }
 
-/** The small shake that trained cards add to a dash, a parry or a hit taken. */
+/** The small shake that stacked cards add to a dash, a parry or a hit taken. */
 export const shock = (w: World) => {
   const p = w.player
   const count = small(w, 'shock')
@@ -137,6 +157,9 @@ export const shock = (w: World) => {
   emit(w, { type: 'burst', kind: 'shock', x: p.x, y: p.y + 40, face: p.face, r: 110 })
   for (const foe of living(w)) if (touches(foe, p.x, p.y + 45, 110, 80)) hurtFoe(w, foe, { damage: 8 * count, quiet: true, push: Math.sign(foe.x - p.x) * 4 })
 }
+
+/** Zones that enemies left. */
+export const hostile = ({ kind }: Zone) => kind === 'garden' || kind === 'snare' || kind === 'tide' || kind === 'haven'
 
 const beat = (w: World, foe: Foe) => {
   foe.state = 'dead'
@@ -150,7 +173,7 @@ const beat = (w: World, foe: Foe) => {
   if (w.run.skills[0] >= 9) w.player.cooldowns[0] = Math.max(0, w.player.cooldowns[0] - 60)
   heal(w, w.stats.maxHp * ((w.stats.mend - 0.14) * 0.12 + 0.01 * small(w, 'leech')))
   if (foe.traits.includes('cinder'))
-    addShot(w, { kind: 'drop', mine: false, x: foe.x, y: 24, w: 74, h: 54, damage: 9 * foe.strength, wait: 46, life: 5, pierce: true })
+    addShot(w, { kind: 'drop', mine: false, x: foe.x, y: floorAt(w, foe.x, foe.y) + 24, w: 74, h: 54, damage: 9 * foe.strength, wait: 46, life: 5, pierce: true })
   if (foe.status.burning > 0 && has(w, 'kindling')) {
     emit(w, { type: 'burst', kind: 'cinder', x: foe.x, y: foe.y + 30, face: 1, r: 120 })
     for (const near of living(w))
@@ -171,7 +194,7 @@ const beat = (w: World, foe: Foe) => {
   if (foe.boss) {
     w.hold = 16
     w.shots = w.shots.filter((shot) => shot.mine)
-    w.zones = w.zones.filter((zone) => zone.kind !== 'garden' && zone.kind !== 'snare')
+    w.zones = w.zones.filter((zone) => !hostile(zone))
     for (const other of living(w)) beat(w, other)
   }
 }
@@ -251,7 +274,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   const amount = Math.max(1, Math.round(power))
   w.run.damage += stray ? 0 : Math.min(amount, Math.max(0, foe.hp))
   foe.hp -= amount
-  emit(w, { type: 'hit', ...at, amount, strong: !quiet && damage >= 18, key: foe.key })
+  emit(w, { type: 'hit', ...at, amount, strong: !quiet && damage >= 18, key: foe.key, way: quiet ? 0 : Math.sign(push) || p.face, slash })
 
   if (!quiet && !stray) {
     p.counted++
@@ -301,22 +324,29 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   if (shatters) shatter(w, foe)
   if (foe.hp <= 0) {
     // The ice may have finished it already
-    if (alive(foe) && !(foe.boss && rise(w, foe))) beat(w, foe)
+    if (alive(foe) && !(foe.boss && rise(w, foe))) {
+      foe.vx = push * 1.6
+      if (slash) w.hold = Math.max(w.hold, 6)
+      beat(w, foe)
+    }
     return true
   }
   if (quiet) return true
   const heavy = slash ? 1 + card(w, 'heavy-hand') : 1
-  foe.shaken += amount * heavy
+  foe.shaken += damage * heavy * (last ? 1.5 : 1)
   if (foe.type.still) return true
-  if (foe.shaken >= foe.type.poise) {
+  // Whoever has been knocked about for long enough stands firm and strikes back through the blows
+  const firm = foe.boss ? foe.type.poise * (1 + foe.brace * 0.7) : foe.brace >= FIRM ? Infinity : foe.type.poise
+  if (foe.shaken >= firm) {
     foe.shaken = 0
+    foe.brace++
     foe.state = 'flinch'
     foe.t = 0
-    foe.vx = (push * heavy) / foe.type.size
+    foe.vx = (push * heavy * 1.3) / foe.type.size
     foe.vy = lift / foe.type.size
     if (foe.y === 0 && foe.vy > 0) foe.y = 0.1
     if (foe.perch !== null) foe.perch = null
-  } else if (foe.state !== 'strike') foe.vx += (push * 0.12) / foe.type.size
+  } else if (foe.state !== 'strike') foe.vx += (push * 0.2) / foe.type.size
   return true
 }
 
@@ -392,7 +422,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
       return true
     }
   }
-  const sheltered = w.zones.some((zone) => zone.kind === 'lily' && Math.abs(zone.x - p.x) < zone.w)
+  const sheltered = w.zones.some((zone) => zone.kind === 'lily' && Math.abs(zone.x - p.x) < zone.w && inside(zone, p.y))
   const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
   if (blackFire(w)) {
     // It hurts, but it all grows back
@@ -439,6 +469,9 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
 
 export const addShot = (w: World, shot: Partial<Shot> & Pick<Shot, 'kind' | 'mine' | 'x' | 'y' | 'damage'>) =>
   void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...shot })
+
+/** Whether something at this height is in a zone. They pour over the edge of a ledge, down to the ground below it. */
+export const inside = (zone: Zone, y: number) => y <= zone.y + zone.h && y >= zone.y - 130
 
 export const addZone = (w: World, zone: Omit<Zone, 'key' | 't' | 'from'>) => void w.zones.push({ key: w.nextKey++, t: 0, from: w.from, ...zone })
 

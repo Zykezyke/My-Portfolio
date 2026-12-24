@@ -1,8 +1,10 @@
 import { bosses, foes, phasesOf, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
+import { difficulties } from '../rules/difficulty.ts'
 import { attackers, pace, toughness } from '../rules/levels.ts'
 import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
-import { addShot, addZone, afflict, alive, bounds, clamp, emit, hurtFoe, hurtPlayer, living, might, PLAYER_TALL, tall, touches, wide, varied } from './combat.ts'
+import { TIDE_WARNS } from './abilities.ts'
+import { addShot, addZone, afflict, alive, bounds, clamp, emit, FIRM, floorAt, height, hostile, hurtFoe, hurtPlayer, ledgeUnder, living, might, tall, touches, wide, varied } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
@@ -20,6 +22,8 @@ const BEAT = 7
 const PATIENCE = 46
 /** Ticks a boss takes to stand up again. */
 export const RISE = 80
+/** Ticks the ground stays deadly. */
+const TIDE_LASTS = 70
 /** The Peerless One takes his time over it. */
 export const risesFor = (foe: Pick<Foe, 'id'>) => (foe.id === 'shadow' ? 130 : RISE)
 
@@ -32,13 +36,14 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
   const boss = isBoss(id)
   const type = boss ? bosses[id] : foes[id]
   const tough = toughness(w.run.level)
+  const hard = difficulties[w.run.difficulty]
   // Bosses come back many levels later, so they grow a little faster than the rest
-  const maxHp = Math.round(type.hp * tough.hp * (id === 'shadow' ? shadowMight(w.run.level) : 1))
+  const maxHp = Math.round(type.hp * tough.hp * (boss ? hard.boss : hard.hp) * (id === 'shadow' ? shadowMight(w.run.level) : 1))
   const foe: Foe = {
     key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
-    hp: maxHp, maxHp, strength: tough.damage * (id === 'shadow' ? 0.72 * shadowMight(w.run.level) : boss ? 0.78 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
-    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch,
+    hp: maxHp, maxHp, strength: tough.damage * hard.damage * (id === 'shadow' ? 0.88 * shadowMight(w.run.level) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
+    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, climb: 0, leaps: 0, drop: 0, brace: 0,
     shield: type.shield ?? 0, seals, phase: 0, sealed: 0, line: [], bag: [], last: -1,
     status: Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>,
   }
@@ -60,14 +65,14 @@ const begin = (w: World, foe: Foe, move: number) => {
 /** Everything in an area gets hit: the player, and with a drunk attacker, its own friends too. */
 const strikeArea = (w: World, foe: Foe, x: number, y: number, halfW: number, halfH: number, damage: number) => {
   const p = w.player
-  if (!foe.struck && Math.abs(p.x - x) < halfW + 16 && p.y < y + halfH && p.y + PLAYER_TALL > y - halfH) foe.struck = hurtPlayer(w, damage * might(w, foe), foe.x, foe)
+  if (!foe.struck && Math.abs(p.x - x) < halfW + 16 && p.y < y + halfH && p.y + height(p) > y - halfH) foe.struck = hurtPlayer(w, damage * might(w, foe), foe.x, foe)
   if (foe.status.drunk > 0 && foe.t === 1)
     for (const other of living(w)) if (other !== foe && touches(other, x, y, halfW, halfH)) hurtFoe(w, other, { damage: damage * might(w, foe) * 1.6, push: foe.face * 6, stray: true })
 }
 
 const quakes = (w: World, foe: Foe, damage: number, speed: number, count: number) => {
   const quake = (way: number, wait = 0) =>
-    addShot(w, { kind: 'quake', mine: false, x: foe.x + way * (wide(foe) + 20), y: 20, vx: way * speed, w: 20, h: 20, damage: damage * might(w, foe), wait, life: 120 + wait })
+    addShot(w, { kind: 'quake', mine: false, x: foe.x + way * (wide(foe) + 20), y: floorAt(w, foe.x, foe.y) + 20, vx: way * speed, w: 20, h: 20, damage: damage * might(w, foe), wait, life: 120 + wait })
   quake(foe.face)
   if (count >= 2) quake(-foe.face)
   if (count >= 3) quake(foe.face, 30)
@@ -112,7 +117,7 @@ const release = (w: World, foe: Foe, move: Move) => {
       quakes(w, foe, move.damage, move.speed!, count)
       break
     case 'web':
-      for (let i = 0; i < count; i++) addZone(w, { kind: 'snare', x: clamp(p.x + (i - 1) * 200, left + 60, right - 60), y: 0, w: 70, h: 20, life: 300, damage: 0 })
+      for (let i = 0; i < count; i++) addZone(w, { kind: 'snare', x: clamp(p.x + (i - 1) * 200, left + 60, right - 60), y: floorAt(w, clamp(p.x + (i - 1) * 200, left + 60, right - 60), p.y), w: 70, h: 20, life: 300, damage: 0 })
       break
     case 'blink': {
       emit(w, { type: 'blink', x: foe.x, y: foe.y + 45, key: foe.key })
@@ -137,12 +142,12 @@ const release = (w: World, foe: Foe, move: Move) => {
       for (let i = 0; i < count; i++) {
         // The first is always right where the player stands
         const x = clamp(p.x + (i === 0 ? 0 : (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 150 + p.vx * 14), left + 40, right - 40)
-        addShot(w, { kind: foe.id === 'shadow' ? 'barb' : 'drop', mine: false, x, y: 24, w: 56, h: 64, damage, wait: 40 + i * 5, life: 5, pierce: true })
+        addShot(w, { kind: foe.id === 'shadow' ? 'barb' : 'drop', mine: false, x, y: floorAt(w, x, p.y) + 24, w: 56, h: 64, damage, wait: 40 + i * 5, life: 5, pierce: true })
       }
       break
     case 'drum':
       for (let i = 0; i < count; i++)
-        for (const way of [-1, 1]) addShot(w, { kind: 'quake', mine: false, x: foe.x + way * (wide(foe) + 20), y: 20, vx: way * move.speed!, w: 20, h: 20, damage, wait: i * 30, life: 170 + i * 30 })
+        for (const way of [-1, 1]) addShot(w, { kind: 'quake', mine: false, x: foe.x + way * (wide(foe) + 20), y: floorAt(w, foe.x, foe.y) + 20, vx: way * move.speed!, w: 20, h: 20, damage, wait: i * 30, life: 170 + i * 30 })
       break
     case 'cheer':
       emit(w, { type: 'burst', kind: 'rally', x: foe.x, y: foe.y + tall(foe), face: foe.face, r: 300 })
@@ -199,7 +204,7 @@ const release = (w: World, foe: Foe, move: Move) => {
       }
       break
     case 'garden':
-      addZone(w, { kind: 'garden', x: clamp(p.x, left + 180, right - 180), y: 0, w: 210, h: 70, life: 330, damage })
+      addZone(w, { kind: 'garden', x: clamp(p.x, left + 180, right - 180), y: floorAt(w, clamp(p.x, left + 180, right - 180), p.y), w: 210, h: 70, life: 330, damage })
       break
     case 'gale':
       for (let i = 0; i < count; i++) addShot(w, { kind: 'crescent', mine: false, x: foe.x + foe.face * 40, y: i % 2 ? 150 : 34, vx: foe.face * move.speed!, w: 26, h: i % 2 ? 78 : 40, damage, wait: i * 34, life: 170, pierce: true })
@@ -209,17 +214,25 @@ const release = (w: World, foe: Foe, move: Move) => {
       const gap = 170
       emit(w, { type: 'burst', kind: 'harvest', x: (left + right) / 2, y: 0, face: 1, r: (right - left) / 2 })
       const safe = Array.from({ length: count }, (_, i) => left + ((right - left) * (i + between(rng, 0.25, 0.75))) / count)
+      for (const x of safe) addZone(w, { kind: 'haven', x, y: 0, w: gap / 2, h: 110, life: 70, damage: 0 })
       for (let x = left + 40; x < right; x += 80) if (!safe.some((at) => Math.abs(at - x) < gap / 2)) addShot(w, { kind: 'barb', mine: false, x, y: 90, w: 40, h: 110, damage, wait: 64, life: 6, pierce: true })
       break
     }
+    case 'tide':
+      addZone(w, { kind: 'tide', x: (left + right) / 2, y: 0, w: (right - left) / 2, h: 30, life: TIDE_WARNS + TIDE_LASTS, damage })
+      for (const ledge of w.plan.stretches[w.stretch]!.ledges) if (ledge.y < 130) addZone(w, { kind: 'haven', x: left + ledge.x, y: ledge.y, w: ledge.w / 2, h: 90, life: TIDE_WARNS + TIDE_LASTS, damage: 0 })
+      break
     case 'leap': {
-      // Lands where the player is now
-      foe.vy = (GRAVITY * move.active) / 2
+      // Lands where the player is now, up on a ledge too
+      foe.vy = (GRAVITY * move.active) / 2 + (floorAt(w, p.x, p.y) - foe.y) / move.active
       foe.vx = (clamp(p.x, left + 50, right - 50) - foe.x) / move.active
       foe.y += 0.1
     }
   }
 }
+
+/** Whether it has solid ground under it. */
+const rests = (w: World, foe: Foe) => foe.y <= 0 || (foe.vy === 0 && ledgeUnder(w, foe.x, foe.y) === foe.y)
 
 const strike = (w: World, foe: Foe, move: Move) => {
   const { left, right } = bounds(w)
@@ -228,7 +241,7 @@ const strike = (w: World, foe: Foe, move: Move) => {
     if (move.with !== undefined) release(w, foe, foe.moves[move.with]!)
   }
   let done = foe.t >= move.active
-  if (move.kind === 'hop' && foe.y <= 0 && foe.t > 4) done = true
+  if (move.kind === 'hop' && rests(w, foe) && foe.t > 4) done = true
   if (move.kind === 'cut') {
     const reach = move.reach!
     strikeArea(w, foe, foe.x + (foe.face * reach) / 2, foe.y + tall(foe) / 2, reach / 2, tall(foe) / 2, move.damage)
@@ -237,10 +250,10 @@ const strike = (w: World, foe: Foe, move: Move) => {
     strikeArea(w, foe, foe.x + foe.face * 20, foe.y + tall(foe) / 2, wide(foe) + 26, tall(foe) / 2, move.damage)
     if (foe.x <= left + 45 || foe.x >= right - 45) done = true
   } else if (move.kind === 'leap') {
-    done = foe.y <= 0 && foe.t > 4
+    done = rests(w, foe) && foe.t > 4
     if (done) {
-      emit(w, { type: 'burst', kind: 'land', x: foe.x, y: 0, face: foe.face, r: 110 })
-      strikeArea(w, foe, foe.x, 20, wide(foe) + 60, 24, move.damage)
+      emit(w, { type: 'burst', kind: 'land', x: foe.x, y: foe.y, face: foe.face, r: 110 })
+      strikeArea(w, foe, foe.x, foe.y + 20, wide(foe) + 60, 24, move.damage)
       quakes(w, foe, move.damage * 0.7, 5, 2)
     }
   }
@@ -258,7 +271,7 @@ const strike = (w: World, foe: Foe, move: Move) => {
 
 const choose = (w: World, foe: Foe, distance: number) => {
   const busy = w.foes.filter((other) => !other.type.still && (other.state === 'windup' || other.state === 'strike')).length
-  if (busy >= attackers(w.run.level) && !foe.type.still) return
+  if (busy >= attackers(w.run.level) + difficulties[w.run.difficulty].attackers && !foe.type.still) return
   const fits = foe.moves.flatMap((move, i) => (distance >= move.from && distance <= move.to ? [i] : []))
   if (!fits.length) return
   // Avoid repeating the last one, so patterns stay readable but not identical
@@ -308,15 +321,46 @@ export const rise = (w: World, foe: Foe) => {
   const next = phasesOf(foe.id as BossId, w.run.level)[foe.phase + 1]
   if (!next) return false
   foe.phase++
-  foe.maxHp = Math.round(bosses[foe.id as BossId].hp * toughness(w.run.level).hp * next.hp * (foe.id === 'shadow' ? shadowMight(w.run.level) : 1))
+  foe.maxHp = Math.round(bosses[foe.id as BossId].hp * toughness(w.run.level).hp * difficulties[w.run.difficulty].boss * next.hp * (foe.id === 'shadow' ? shadowMight(w.run.level) : 1))
   // It fills while it stands up
   Object.assign(foe, { hp: 1, moves: next.moves, move: 0, state: 'rise', t: 0, vx: 0, line: [], bag: [], last: -1, sealed: 0, shaken: 0 })
   for (const s of statuses) foe.status[s] = 0
   w.shots = w.shots.filter((shot) => shot.mine)
-  w.zones = w.zones.filter((zone) => zone.kind !== 'garden')
+  w.zones = w.zones.filter((zone) => !hostile(zone))
   w.hold = 14
   for (const other of living(w)) if (other !== foe) Object.assign(other, { state: 'dead', t: 0 })
   emit(w, { type: 'burst', kind: 'rise', x: foe.x, y: foe.y + tall(foe) / 2, face: foe.face, r: 260 })
+  return true
+}
+
+/** Bosses lose their patience when little of them is left. */
+export const angry = (foe: Foe) => foe.boss && foe.hp < foe.maxHp * 0.35
+
+/** What its windups are multiplied by. */
+export const haste = (w: World, foe: Foe) => (foe.traits.includes('swift') ? 0.72 : 1) * (foe.boss ? (angry(foe) ? 0.85 : 1) : pace(w.run.level).windup) * difficulties[w.run.difficulty].windup
+
+/** Goes after a player who stays on another height: up onto their ledge, or down through its own. */
+const climb = (w: World, foe: Foe, distance: number) => {
+  const p = w.player
+  if (foe.perch !== null || foe.type.still || !rests(w, foe)) return false
+  const above = floorAt(w, p.x, p.y) - foe.y
+  if (Math.abs(above) < 30 || distance > 380) {
+    foe.climb = 0
+    return false
+  }
+  if (++foe.climb < (above > 0 ? 34 : 16)) return false
+  foe.climb = 0
+  if (above < 0) {
+    foe.drop = 10
+    return true
+  }
+  // Too high for one jump: only as far as the ledge on the way
+  const high = Math.min(above, 150) + 26
+  foe.vy = Math.sqrt(2 * GRAVITY * high)
+  foe.y += 0.1
+  const airs = foe.vy / GRAVITY + 8
+  foe.leaps = clamp((p.x - foe.x) / airs, -9, 9)
+  emit(w, { type: 'leap', x: foe.x, y: foe.y, key: foe.key })
   return true
 }
 
@@ -329,13 +373,15 @@ const moveFoe = (w: World, foe: Foe) => {
   for (const s of statuses) if (status[s] > 0) status[s]--
   if (status.frozen > 0 || status.stunned > 0) {
     foe.vx = 0
-    if (foe.y > 0 && foe.perch === null) foe.y = Math.max(0, foe.y - 8)
+    if (foe.y > 0 && foe.perch === null) foe.y = Math.max(floorAt(w, foe.x, foe.y), foe.y - 8)
     return
   }
   // Slowed ones skip ticks, so everything they do takes longer
   if (status.slowed > 0 && w.tick % 5 < 2 && foe.state !== 'flinch') return
   if (foe.shaken > 0) foe.shaken = Math.max(0, foe.shaken - type.poise / 240)
   if (foe.rest > 0) foe.rest--
+  if (foe.drop > 0) foe.drop--
+  if (foe.brace > 0 && w.tick % (foe.boss ? 420 : 110) === 0) foe.brace--
   foe.t++
   const distance = Math.abs(p.x - foe.x)
 
@@ -367,12 +413,17 @@ const moveFoe = (w: World, foe: Foe) => {
       if (foe.boss) seal(w, foe)
       const wish = Math.abs(gap) < 14 ? 0 : gap > 0 ? face : -face * 0.7
       const hurry = (foe.boss ? BOSS_HASTE : HASTE * pace(w.run.level).speed) * (w.rallied && !type.rallies ? 1.2 : 1) * (distance > FAR ? 1.7 : 1)
-      foe.vx = foe.perch !== null || type.still ? 0 : wish * type.speed * hurry
+      foe.vx = foe.perch !== null || type.still ? 0 : foe.leaps && !rests(w, foe) ? foe.leaps : wish * type.speed * hurry
+      if (rests(w, foe)) foe.leaps = 0
       // Nobody holds a ledge forever
       if (foe.perch !== null && foe.t > 900) foe.perch = null
       // Drunk ones weave about
+      if (climb(w, foe, distance)) {
+        if (foe.leaps) foe.vx = foe.leaps
+        break
+      }
       if (status.drunk > 0) foe.vx += wave(w.tick * 0.09 + foe.key) * 1.6
-      if (foe.rest === 0 && status.blinded === 0 && w.phase === 'fight' && p.state !== 'dead') (foe.boss ? follow : choose)(w, foe, distance)
+      if (foe.rest === 0 && rests(w, foe) && status.blinded === 0 && w.phase === 'fight' && p.state !== 'dead') (foe.boss ? follow : choose)(w, foe, distance)
       break
     }
     case 'windup': {
@@ -383,7 +434,7 @@ const moveFoe = (w: World, foe: Foe) => {
         foe.t = 0
         break
       }
-      if (foe.t >= move.windup * (foe.traits.includes('swift') ? 0.72 : 1) * (foe.boss ? 1 : pace(w.run.level).windup)) {
+      if (foe.t >= move.windup * haste(w, foe)) {
         foe.state = 'strike'
         foe.t = 0
         emit(w, { type: 'strike', x: foe.x, y: foe.y, key: foe.key })
@@ -398,24 +449,29 @@ const moveFoe = (w: World, foe: Foe) => {
       if (foe.t >= foe.moves[foe.move]!.recover) {
         foe.state = 'walk'
         foe.t = 0
-        foe.rest = foe.boss && foe.line.length ? BEAT : Math.round(type.rest * between(w.run.rng, 0.7, 1.3) * Math.max(0.6, 1 - w.run.level * 0.004))
+        foe.rest = foe.boss && foe.line.length ? BEAT : Math.round(type.rest * between(w.run.rng, 0.7, 1.3) * Math.max(0.6, 1 - w.run.level * 0.004) * difficulties[w.run.difficulty].rest * (angry(foe) ? 0.6 : 1))
       }
       break
     case 'flinch':
       foe.vx *= 0.9
-      if (foe.t >= FLINCH && foe.y <= 0) {
+      if (foe.t >= FLINCH && rests(w, foe)) {
         foe.state = 'walk'
         foe.t = 0
-        foe.rest = Math.max(foe.rest, 18)
+        foe.rest = foe.brace >= FIRM ? 0 : Math.max(foe.rest, 18)
       }
   }
 
   foe.x += foe.vx
   if (foe.state !== 'arrive') foe.x = clamp(foe.x, left + 30, right - 30)
   if (foe.perch === null) {
+    const before = foe.y
     foe.vy -= GRAVITY
     foe.y += foe.vy
-    if (foe.y <= 0) foe.y = foe.vy = 0
+    const floor = foe.vy <= 0 && foe.drop === 0 ? floorAt(w, foe.x, before) : 0
+    if (foe.y <= floor) {
+      foe.y = floor
+      foe.vy = 0
+    }
   }
 }
 
@@ -469,6 +525,9 @@ export const moveShots = (w: World) => {
     shot.vy -= shot.gravity
     shot.x += shot.vx
     shot.y += shot.vy
+    // What runs along the ground runs off the end of a ledge, too
+    const rides = shot.kind === 'quake' ? 20 : shot.kind === 'flood' ? 80 : 0
+    if (rides) shot.y = Math.max(floorAt(w, shot.x, shot.y - rides) + rides, shot.y - 14)
     // A goldfish of the shoal only does something once it bursts
     if (shot.kind === 'shoal') {
       if (shot.life <= 0) {
@@ -500,7 +559,7 @@ export const moveShots = (w: World) => {
       // A flying slash also cuts arrows out of the air
       if (shot.kind === 'fish' || shot.kind === 'return' || shot.kind === 'flood')
         for (const other of w.shots) if (!other.mine && other.wait === 0 && (other.kind === 'arrow' || other.kind === 'wisp') && Math.abs(other.x - shot.x) < shot.w + 12 && Math.abs(other.y - shot.y) < shot.h) other.life = 0
-    } else if (Math.abs(p.x - shot.x) < shot.w + 14 && p.y < shot.y + shot.h && p.y + PLAYER_TALL > shot.y - shot.h && !shot.struck.length) {
+    } else if (Math.abs(p.x - shot.x) < shot.w + 14 && p.y < shot.y + shot.h && p.y + height(p) > shot.y - shot.h && !shot.struck.length) {
       const met = hurtPlayer(w, shot.damage, shot.x, shot)
       // Unless it was parried and is on its way back
       if (met && !shot.mine) {
@@ -508,11 +567,12 @@ export const moveShots = (w: World) => {
         if (!shot.pierce) shot.life = 0
       }
     }
-    if (shot.y < 0 && shot.vy < 0 && (shot.gravity > 0 || shot.kind === 'drop' || shot.kind === 'arrow')) {
+    const floor = shot.mine || shot.vy >= 0 ? 0 : floorAt(w, shot.x, shot.y - shot.vy)
+    if (shot.y < floor && shot.vy < 0 && (shot.gravity > 0 || shot.kind === 'drop' || shot.kind === 'arrow')) {
       shot.life = 0
       if (shot.kind === 'lantern' || shot.kind === 'drop') {
-        emit(w, { type: 'burst', kind: 'cinder', x: shot.x, y: 0, face: 1, r: 56 })
-        if (Math.abs(p.x - shot.x) < 52 && p.y < 44) hurtPlayer(w, shot.damage, shot.x)
+        emit(w, { type: 'burst', kind: 'cinder', x: shot.x, y: floor, face: 1, r: 56 })
+        if (Math.abs(p.x - shot.x) < 52 && p.y < floor + 44 && p.y > floor - 20) hurtPlayer(w, shot.damage, shot.x)
       }
     }
     if (shot.x < left - 260 || shot.x > right + 260) shot.life = 0
