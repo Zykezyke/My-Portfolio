@@ -52,18 +52,45 @@ test('a link hidden behind an opening is not followed by accident', async ({ pag
   expect(new URL(page.url()).pathname).toBe('/')
 })
 
-test('a replayed opening can be skipped too, but not by its hilt', async ({ page, isMobile }) => {
+test('a replayed opening can be skipped too, sound and all, but not by its hilt', async ({ page, isMobile }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('sound-sets-off', '["backgrounds"]')
+    // Listens in on the limiter that all sound goes through
+    const { createDynamicsCompressor } = AudioContext.prototype
+    AudioContext.prototype.createDynamicsCompressor = function () {
+      const master = createDynamicsCompressor.call(this)
+      const ear = this.createAnalyser()
+      master.connect(ear)
+      const heard = new Float32Array(ear.fftSize)
+      Object.assign(window, {
+        loudness: () => {
+          ear.getFloatTimeDomainData(heard)
+          return Math.max(...heard.map(Math.abs))
+        },
+      })
+      return master
+    }
+  })
+  const loudness = () => page.evaluate(() => (window as unknown as { loudness: () => number }).loudness())
   await page.goto('/')
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
   const hilt = page.getByRole('button', { name: 'Replay the Intro transition' })
   await hilt.click()
   // Clicked again where it is, without scrolling to it, since the page is on its way to the section
   await hilt.dispatchEvent('click')
-  await page.waitForTimeout(900)
   await expect(opening(page)).toBeAttached()
+  await expect.poll(() => page.evaluate(() => 'loudness' in window)).toBe(true)
+  // Past the sword leaving its sheath, and into the strike
+  await page.waitForTimeout(900)
+  await expect.poll(loudness, { intervals: [30] }).toBeGreaterThan(0.005)
   const { width, height } = page.viewportSize()!
   await twice(page, isMobile, width * 0.5, height * 0.4)
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 1000 })
+  await page.waitForTimeout(400)
+  for (let i = 0; i < 5; i++) {
+    expect(await loudness()).toBeLessThan(0.001)
+    await page.waitForTimeout(60)
+  }
 })
 
 test('the hammer rests after the opening and comes down only for an answer', async ({ page }) => {
