@@ -61,6 +61,9 @@ test('the opening plays once a visit, and two quick clicks skip it', async ({ pa
   const opening = page.locator('.trial-opening')
   await expect(opening).toBeVisible()
   await expect(page.locator('#main')).not.toHaveCSS('transform', 'none')
+  // Nothing to read or press shows through the gates
+  const parts = [page.locator('.trial-menu'), page.locator('header').first(), page.locator('.motion-control')]
+  for (const part of parts) await expect(part).toHaveCSS('opacity', '0')
   // The second click lands where the menu is about to be, and must not press anything on it
   const picked = page.getByRole('radio', { checked: true })
   const before = await picked.getAttribute('value')
@@ -71,6 +74,7 @@ test('the opening plays once a visit, and two quick clicks skip it', async ({ pa
   // The menu was still far off behind the gates, and is now where it belongs
   await expect(page.locator('#main')).toHaveCSS('transform', 'none')
   expect((await page.locator('#main').boundingBox())!.x).toBe(0)
+  for (const part of parts) await expect(part).toHaveCSS('opacity', '1')
 })
 
 test('picking a blade draws it and plays its opening, which can be skipped', async ({ page }) => {
@@ -116,7 +120,7 @@ test('the start page has no accessibility violations and never scrolls sideways'
 test('runs cleanly, pauses, and cleans up when the player leaves', async ({ page }) => {
   const problems: string[] = []
   // Software rendering on test machines makes the browser itself warn about WebGL speed
-  page.on('console', (message) => ['error', 'warning'].includes(message.type()) && !/WebGL|GPU/i.test(message.text()) && problems.push(message.text()))
+  page.on('console', (message) => ['error', 'warning'].includes(message.type()) && !/WebGL|GPU|AudioContext/i.test(message.text()) && problems.push(message.text()))
   page.on('pageerror', (error) => problems.push(error.message))
   await start(page, /Start with/)
   await expect(page.locator('.trial-canvas canvas')).toHaveCount(1)

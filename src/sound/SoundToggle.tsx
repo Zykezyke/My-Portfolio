@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import { siteSets, type SoundSet } from './sets'
-import { onSound, play, setIsOn, setSound, soundIsOn, switchSet } from './sound'
+import { onSound, setIsOn, soundIsOn, soundState, switchSet, toggleSound } from './sound'
 
 export function Speaker({ on }: { on: boolean }) {
   return (
@@ -11,13 +11,15 @@ export function Speaker({ on }: { on: boolean }) {
   )
 }
 
-/** Turns all of the page's sound on and off. It starts on, and the choice is remembered. */
+const labels = { on: 'On', off: 'Off', waiting: 'Start' }
+
+/** Turns all of the page's sound on and off. It starts on, and the choice is remembered. Until the browser allows sound, it offers to start it. */
 export function SoundToggle() {
-  const on = useSyncExternalStore(onSound, soundIsOn, () => true)
+  const state = useSyncExternalStore(onSound, soundState, () => 'waiting' as const)
   return (
-    <button type="button" className="sound-toggle" data-on={on} aria-label={`Sound: ${on ? 'on' : 'off'}`} onClick={() => void setSound(!on).then(() => play('tap'))}>
-      <Speaker on={on} />
-      <span aria-hidden="true">{on ? 'On' : 'Off'}</span>
+    <button type="button" className="sound-toggle" data-state={state} aria-label={state === 'waiting' ? 'Start sound' : `Sound: ${state}`} onClick={() => void toggleSound()}>
+      <Speaker on={state === 'on'} />
+      <span aria-hidden="true">{labels[state]}</span>
     </button>
   )
 }

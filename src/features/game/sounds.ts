@@ -70,7 +70,7 @@ export const lingeringIn = ({ run: { blade }, player: p, zones, foes, phase }: W
 export const cardFiles = (card: Card) => (card.type === 'realm' ? ['true-realm'] : card.type === 'technique' ? [`card-${card.id}`, 'reward'] : ['reward'])
 
 /** Everything a fight needs, to be loaded before it starts. */
-export const fightFiles = (run: Run) => [
+export const fightFiles = (run: Pick<Run, 'blade' | 'realms'>) => [
   ...['slash-1', 'slash-2', 'slash-3', 'hit', 'hurt', 'dash', 'parry', 'thud', 'boss', 'defeat', 'reward', 'true-realm', 'trial-loop'],
   ...kitWith(run.blade, run.realms).abilities.map((ability) => techniqueFile(run.blade, ability)),
   ...lingers.filter((name) => name.startsWith(run.blade)),

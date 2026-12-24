@@ -13,7 +13,8 @@ const still = (page: Page) => page.addInitScript(() => localStorage.setItem('mot
 const watch = (page: Page) => {
   const problems: string[] = []
   page.on('console', (message) => {
-    if (['error', 'warning'].includes(message.type())) problems.push(message.text())
+    // Chrome's note that sound waits for a click, which it does on purpose
+    if (['error', 'warning'].includes(message.type()) && !/AudioContext/.test(message.text())) problems.push(message.text())
   })
   page.on('pageerror', (error) => problems.push(error.message))
   return problems
@@ -333,4 +334,10 @@ test('categories can be added, renamed and deleted', async ({ page }) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Delete category' }).click()
   await expect(list.getByRole('listitem')).toHaveCount(0)
   expect(await violations(page)).toEqual([])
+})
+
+test('the first click on the sound button starts sound', async ({ page }) => {
+  await page.goto('/blog')
+  await page.getByRole('button', { name: 'Start sound' }).click()
+  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
 })

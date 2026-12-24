@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { bladeNames, type Blade } from '../../content/sections'
 import { clamp, INK, lerp, PAPER, seeded, TAU, type Ctx } from '../../powers/kit'
 import type { Motion } from '../../powers/motion'
@@ -147,7 +147,8 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
     done.current = onDone
   }, [onDone])
 
-  useEffect(() => {
+  // Before the first paint, or the page would flash through
+  useLayoutEffect(() => {
     const canvas = ref.current!
     const ctx = canvas.getContext('2d')
     if (!ctx || motion === 'none') {

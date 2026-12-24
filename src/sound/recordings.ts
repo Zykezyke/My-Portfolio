@@ -19,44 +19,66 @@ export const loopOf = (duration: number): [number, number] => {
 
 /** Seconds a sound joined partway takes to come in, so that it doesn't click. */
 const EASE = 0.008
+/** The same once it has already landed. */
+const LATE_EASE = 0.12
 
 export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = urls) => {
+  const fetching = new Map<string, Promise<ArrayBuffer>>()
   const loading = new Map<string, Promise<AudioBuffer | null>>()
   const ready = new Map<string, AudioBuffer>()
+  const failed = new Set<string>()
   const last = new Map<string, number>()
   /** The latest of each still playing, to stop it early. */
   const playing = new Map<string, { source: AudioBufferSourceNode; level: GainNode }>()
 
+  const get = (name: string) => {
+    let data = fetching.get(name)
+    if (!data) {
+      data = fetch(files[name]!).then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(response.statusText))))
+      fetching.set(name, data)
+      // Tried again the next time it is wanted
+      data.catch(() => fetching.delete(name))
+    }
+    return data
+  }
+
+  /** Only fetches a file, for a loop that would take up memory before it is played. */
+  const fetchAhead = async (name: string) => {
+    if (files[name] && !loading.has(name)) await get(name).catch(() => {})
+  }
+
   const load = (name: string) => {
-    const url = files[name]
-    if (!url) return Promise.resolve(null)
+    if (!files[name]) return Promise.resolve(null)
     let buffer = loading.get(name)
     if (!buffer) {
-      buffer = fetch(url)
-        .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(response.statusText))))
+      buffer = get(name)
         .then((data) => ctx.decodeAudioData(data))
         .then((decoded) => {
           ready.set(name, decoded)
           return decoded
         })
         .catch(() => {
-          // Tried again the next time it is wanted
           loading.delete(name)
+          failed.add(name)
           return null
         })
+        .finally(() => fetching.delete(name))
       loading.set(name, buffer)
     }
     return buffer
   }
 
-  const start = (buffer: AudioBuffer, at: number, gain: number, into: AudioNode, from = 0) => {
+  /** Whether there is a file that hasn't arrived yet, and still may. */
+  const expects = (name: string) => name in files && !ready.has(name) && !failed.has(name)
+
+  const start = (buffer: AudioBuffer, at: number, gain: number, into: AudioNode, from = 0, ease = EASE) => {
     const source = ctx.createBufferSource()
     source.buffer = buffer
     const level = ctx.createGain()
     level.gain.value = gain
     if (from) {
       level.gain.setValueAtTime(0, at)
-      level.gain.linearRampToValueAtTime(gain, at + EASE)
+      level.gain.linearRampToValueAtTime(gain, at + ease)
     }
     source.connect(level).connect(into)
     source.start(at, from)
@@ -70,11 +92,13 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
       void load(name)
       return false
     }
+    // Too little is left of it to be worth hearing
+    const begins = Math.max(at - (moments[name] ?? 0), ctx.currentTime)
+    const from = begins - (at - (moments[name] ?? 0))
+    if (from > 0 && from > buffer.duration - 0.1) return true
     if (Math.abs(at - (last.get(name) ?? -1)) >= APART) {
       last.set(name, at)
-      const moment = moments[name] ?? 0
-      const begins = Math.max(at - moment, Math.min(at, ctx.currentTime))
-      playing.set(name, start(buffer, begins, gain, into, Math.max(0, begins - (at - moment))))
+      playing.set(name, start(buffer, begins, gain, into, from, at < ctx.currentTime ? LATE_EASE : EASE))
     }
     return true
   }
@@ -106,5 +130,5 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
     }
   }
 
-  return { load, recording, silence, loop }
+  return { load, fetchAhead, expects, recording, silence, loop }
 }
