@@ -128,14 +128,14 @@ interface Layout {
  * Until then a cover hides the section. It is an element of its own that lies on the page, not
  * something drawn along with the visitor, so no scrolling is fast enough to see past it. An
  * opening that has begun plays to its end, wherever the visitor goes, unless they skip it.
- * `end` selects what follows the last place and holds the cut between them.
+ * `end` selects what follows the last place and holds the cut between them. With `held`, no opening begins until `go` is called.
  */
-export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections, end = 'footer') => {
+export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections, end = 'footer', held = false) => {
   const context = canvas.getContext('2d')
   const cover = front.getContext('2d')
   delete front.dataset.waiting
   document.documentElement.dataset.powers = ''
-  if (!context || !cover) return { setMotion: () => {}, stop: () => {} }
+  if (!context || !cover) return { setMotion: () => {}, go: () => {}, stop: () => {} }
 
   let moving = motion !== 'none'
   let w = 0
@@ -362,7 +362,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       // It waits until most of the window shows the section and the visitor slows down. Between two of
       // them, only the one that shows more may start, and only once the visitor has stopped there
       const shown = shownOf(box)
-      if (!item.seen) {
+      if (!item.seen && !held) {
         const here = shown >= Math.min(h * 0.65, box.h * 0.9)
         if (first ? shown === most : (here && calm > SETTLES) || (resting > 0.6 && shown === most)) begin(item, 1)
       }
@@ -424,10 +424,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
         })
       }
     }
-    first = false
+    if (!held) first = false
     skips.ready(stage.some(({ playing }, i) => playing && shownNow(i) > 0))
     // An empty layer the size of the window still costs the browser work
-    front.style.display = covered ? '' : 'none'
+    front.style.display = covered || (held && moving) ? '' : 'none'
   }
 
   // Time between screen refreshes, to notice a system that can't keep up
@@ -548,6 +548,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   document.addEventListener('visibilitychange', play)
 
   return {
+    go() {
+      held = false
+    },
     setMotion(next: Motion) {
       motion = next
       // Each mode starts out sharp, and is judged by itself
