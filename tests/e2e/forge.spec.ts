@@ -12,7 +12,8 @@ const audit = async (page: Page) => {
 test('can be finished with the keyboard alone and without motion, on every step accessible', async ({ page }) => {
   const problems: string[] = []
   page.on('console', (message) => {
-    if (['error', 'warning'].includes(message.type())) problems.push(message.text())
+    // Chrome's note that sound waits for a click, which it does on purpose
+    if (['error', 'warning'].includes(message.type()) && !/AudioContext/.test(message.text())) problems.push(message.text())
   })
   page.on('pageerror', (error) => problems.push(error.message))
   await page.emulateMedia({ reducedMotion: 'reduce' })

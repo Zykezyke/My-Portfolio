@@ -4,7 +4,8 @@ import { expect, test, type Page } from '@playwright/test'
 test('loads cleanly under the production security headers', async ({ page }) => {
   const problems: string[] = []
   page.on('console', (message) => {
-    if (['error', 'warning'].includes(message.type())) problems.push(message.text())
+    // Chrome's note that sound waits for a click, which it does on purpose
+    if (['error', 'warning'].includes(message.type()) && !/AudioContext/.test(message.text())) problems.push(message.text())
   })
   page.on('pageerror', (error) => problems.push(error.message))
   const response = await page.goto('/')
@@ -146,7 +147,7 @@ test('sound is on from the start, can be muted at once or by set, and that is re
   await page.goto('/')
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
   // Browsers wait for a click or key before they let a page make sound
-  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Start sound' })).toBeVisible()
   expect(await sounds()).toBe(0)
   await page.getByRole('heading', { level: 1 }).click()
   await expect.poll(sounds).toBeGreaterThan(0)
@@ -381,4 +382,24 @@ test('reduced motion shows finished artwork without animating', async ({ page })
   await expect.poll(async () => (await picture(page)).painted).toBeGreaterThan(300)
   expect(await covered(page)).toBe(0)
   await expect(page.locator('#experience .petal').first()).toHaveCSS('opacity', '1')
+})
+
+for (const path of ['/', '/forge', '/trial'])
+  test(`the first click on the sound button starts sound on ${path}`, async ({ page }) => {
+    await page.goto(path)
+    const running = page.getByRole('button', { name: 'Sound: on' })
+    await page.getByRole('button', { name: 'Start sound' }).click()
+    await expect(running).toBeVisible()
+    await running.click()
+    await page.getByRole('button', { name: 'Sound: off' }).click()
+    await expect(running).toBeVisible()
+  })
+
+test('what a page needs first is loaded before anyone clicks', async ({ page }) => {
+  const asked: string[] = []
+  page.on('requestfinished', (request) => /\.mp3$/.test(request.url()) && asked.push(request.url().replace(/.*\/(.+)-[\w-]{8}\.mp3$/, '$1')))
+  await page.goto('/')
+  await expect.poll(() => asked).toEqual(expect.arrayContaining(['unsheathe', 'tap', 'enten', 'koyoi', 'enten-loop']))
+  // The other sections' loops wait until someone is listening
+  expect(asked.filter((name) => name.endsWith('-loop'))).toEqual(['enten-loop'])
 })
