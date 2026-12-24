@@ -96,6 +96,8 @@ export interface Power {
   lasts: number
   /** Seconds for which it hides everything, so the scene behind it need not be drawn. */
   solid?: number
+  /** Seconds until most of the section can be seen again. Left out, it is halfway between `solid` and `lasts`. */
+  clears?: number
   /** Seconds before it shows anything placed by `top` and `bottom`. Until then they follow the visitor. */
   settles?: number
 }
