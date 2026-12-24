@@ -11,6 +11,8 @@ export const moments: Partial<Record<string, number>> = {
   magatsumi: 0.27,
   koyoi: 0.05,
   kumeyuri: 0.74,
+  // The final gate, in time with the picture. The rush before it is part of the file
+  'trial-opening': 2.58,
   // The Forge and small sounds
   'hammer-2': 0.02,
   'hammer-3': 0.04,
