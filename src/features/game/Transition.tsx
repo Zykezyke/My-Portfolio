@@ -3,8 +3,8 @@ import type { Blade } from '../../content/sections'
 import { DENSITY, GATHER, makers } from '../../powers/engine'
 import { clamp, type Cover, type Power } from '../../powers/kit'
 import type { Motion } from '../../powers/motion'
-import { onSkip } from '../../powers/skip'
-import { play } from '../../sound/sound'
+import { watchSkips } from '../../powers/skip'
+import { playOpening } from '../../sound/sound'
 
 interface Props {
   blade: Blade
@@ -65,8 +65,18 @@ export function Transition({ blade, motion, onCovered }: Props) {
     let closed = 0
     let age = 0
     let t = 0
+    let hush = () => {}
+    const skips = watchSkips({
+      skip: () => {
+        // The fighter is seen sooner than planned, so it doesn't wait either
+        shut(0)
+        hush()
+        done()
+      },
+    })
     const done = () => {
       cancelAnimationFrame(frame)
+      skips.ready(false)
       power.rest?.()
       canvas.style.display = 'none'
       canvas.width = canvas.height = 0
@@ -84,7 +94,7 @@ export function Transition({ blade, motion, onCovered }: Props) {
         closed = clamp(closed + dt / GATHER)
         if (closed === 1) {
           shut(power.solid ?? power.lasts * 0.4)
-          play(blade)
+          hush = playOpening(blade)
         }
       } else age += dt
       if (age >= power.lasts) return done()
@@ -92,21 +102,20 @@ export function Transition({ blade, motion, onCovered }: Props) {
       ctx.clearRect(0, 0, w, h)
       if (before) ctx.drawImage(before, 0, 0, w, h)
       ctx.save()
-      const cover: Cover = { ctx, t, age, w, h, top: 0, bottom: h, cx: w / 2, cy: h / 2, start: () => 0, end: () => h, view: { top: 0, bottom: h }, density: DENSITY[motion] }
-      if (closed < 1) ctx.clip(power.gather(cover, closed))
+      const cover: Cover = { ctx, t, age, w, h, top: 0, bottom: h, cx: w >= 900 ? w * 0.64 : w / 2, cy: h / 2, start: () => 0, end: () => h, view: { top: 0, bottom: h }, density: DENSITY[motion] }
+      // Measured from the further side, since the middle isn't always in the middle
+      if (closed < 1) ctx.clip(power.gather({ ...cover, w: Math.max(cover.cx, w - cover.cx) * 2 }, closed))
       power.opening(cover)
       ctx.restore()
       frame = requestAnimationFrame(tick)
     }
+    skips.ready(true)
     frame = requestAnimationFrame(tick)
-    const ignore = onSkip(() => {
-      if (closed < 1) shut(0)
-      done()
-    })
     return () => {
       cancelAnimationFrame(frame)
       power.rest?.()
-      ignore()
+      hush()
+      skips.stop()
     }
   }, [blade, motion])
 

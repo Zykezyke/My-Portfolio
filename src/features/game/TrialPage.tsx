@@ -124,7 +124,7 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
               <h1 id="page-title" className="font-display font-black">
                 The Endless Trial
               </h1>
-              <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how many levels you last. A boss waits every fifth one, and a special one every fiftieth.</p>
+              <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how many levels you last. A boss waits every fifth one.</p>
             </div>
             <fieldset className="trial-rack">
               <legend className="sr-only">Choose your blade</legend>
@@ -193,6 +193,7 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
             <ul className="mt-4 grid max-w-[52ch] list-disc gap-3 pl-5">
               <li>A pale mark over an enemy means it is about to attack. Dash through it, jump, or parry with {settings.keys.parry.label}.</li>
               <li>Parry just as an attack lands and it does nothing: attackers are stunned and arrows fly back. Too early, and you only block part of it.</li>
+              <li>Every fifth level ends with a boss, and every fiftieth with a special one.</li>
               <li>After each level you take one card. Stats stack for as long as you last. You can hold five techniques.</li>
               <li>A True Realm card is very rare, and turns one of your blade’s techniques into something else. Each technique has two, and can hold one. If you hold four ability cards, your fifth is sure to be a True Realm.</li>
               <li>

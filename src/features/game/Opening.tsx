@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 import { bladeNames, type Blade } from '../../content/sections'
 import { clamp, ease, INK, PAPER, seeded, TAU, type Ctx } from '../../powers/kit'
 import type { Motion } from '../../powers/motion'
-import { onSkip } from '../../powers/skip'
-import { play, playFile, prepare } from '../../sound/sound'
+import { watchSkips } from '../../powers/skip'
+import { play, playFile, prepare, silence } from '../../sound/sound'
 import { mixColor } from './view/art'
 import { palettes } from './view/looks'
 
@@ -209,13 +209,20 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
-    const ignore = onSkip(skip)
+    const skips = watchSkips({
+      skip: () => {
+        silence('unsheathe')
+        silence('slash-3')
+        skip()
+      },
+    })
+    skips.ready(true)
     const escape = (event: KeyboardEvent) => event.key === 'Escape' && skip()
     window.addEventListener('keydown', escape)
     window.addEventListener('resize', fit)
     return () => {
       cancelAnimationFrame(frame)
-      ignore()
+      skips.stop()
       window.removeEventListener('keydown', escape)
       window.removeEventListener('resize', fit)
     }
