@@ -5,7 +5,7 @@ import { configured, sql } from '../support/local'
 if (!configured) throw new Error('Start the local Supabase stack and build the site first: npm run db:start && npm run build')
 
 test.beforeEach(async ({ page }) => {
-  await sql('truncate public.trial_scores, private.trial_posts, private.players, private.name_claims')
+  await sql('truncate public.trial_records, private.trial_posts, private.players, private.name_claims cascade')
   await page.addInitScript(() => localStorage.setItem('motion', 'none'))
 })
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)
@@ -18,7 +18,7 @@ const lose = async (page: Page, name: string) => {
   await page.goto('/trial')
   await page.getByLabel('Pick a username').fill(name)
   await page.getByRole('button', { name: /Start with/ }).click()
-  await expect(page.getByRole('progressbar', { name: 'Health' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('progressbar', { name: 'Health', exact: true })).toBeVisible({ timeout: 20_000 })
   for (const key of ['d', 'j', 'j', 'k', 'a', 'j', ' ', 'j', 'l', 'd', 'j']) await page.keyboard.press(key, { delay: 90 })
   await expect(page.getByRole('button', { name: 'Post to the leaderboard' })).toBeVisible({ timeout: 90_000 })
   await page.setViewportSize(size)
@@ -27,7 +27,7 @@ const lose = async (page: Page, name: string) => {
 test('a run played in the browser is replayed to the same score, and posted', async ({ page }) => {
   test.setTimeout(150_000)
   await page.goto('/trial')
-  await expect(page.getByText('Nobody has posted a run yet.')).toBeVisible()
+  await expect(page.getByText('Nobody is on this list yet.')).toBeVisible()
   // Without a visit to The Forge, the name is asked for before the first run
   const name = 'Quiet_Heron'
   await sql(`insert into private.players (name, key_hash) values ('Late_Fox', '\\x00')`)
@@ -39,10 +39,14 @@ test('a run played in the browser is replayed to the same score, and posted', as
   await page.getByText('What gets stored').click()
   expect(await violations(page)).toEqual([])
   await page.getByRole('button', { name: 'Post to the leaderboard' }).click()
-  await expect(page.getByText(`${name} is 1st on the leaderboard.`)).toBeVisible()
+  await expect(page.getByText(`Where ${name} stands`)).toBeVisible()
+  await expect(page.locator('.trial-places')).toContainText('Highest score1st')
 
   await page.getByRole('button', { name: 'Choose another blade' }).click()
-  await expect(page.getByRole('row', { name: new RegExp(`1 ${name} Inkwater \\d+ ${score}`) })).toBeVisible()
+  await expect(page.getByRole('row', { name: new RegExp(`1 ${name} Inkwater ${score}`) })).toBeVisible()
+  await page.getByRole('button', { name: 'Most damage' }).click()
+  await expect(page.getByRole('columnheader', { name: 'Most damage' })).toBeVisible()
+  await expect(page.getByRole('row', { name: new RegExp(`1 ${name} Inkwater`) })).toBeVisible()
   // Already posted, so it isn't offered again
   await expect(page.getByRole('button', { name: 'Post to the leaderboard' })).toHaveCount(0)
   expect(await violations(page)).toEqual([])
@@ -62,6 +66,6 @@ test('without a connection the game still works, and the run can be posted later
   await page.unroute('**/{rest,functions}/v1/**')
   await page.reload()
   await page.getByRole('button', { name: 'Post to the leaderboard' }).click()
-  await expect(page.getByText(/is 1st on the leaderboard/)).toBeVisible()
+  await expect(page.getByText(/stands on the leaderboard/)).toBeVisible()
   await expect(page.getByRole('row', { name: /^1 / })).toBeVisible()
 })

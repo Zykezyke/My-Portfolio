@@ -1047,7 +1047,7 @@ export class TrialScene extends Scene {
     this.introAt = now
     const passes = (at: number) => from < at && now >= at
     // Each peaks with the last thing that happens on the way in
-    if (passes(1)) options.sound.playFile(peerless ? 'shadow-intro' : 'boss-intro', 1, Math.max(1.2, beats[boss].at(-1)! * TICK)) || options.sound.playFile('boss')
+    if (passes(1) && !options.sound.playFile(peerless ? 'shadow-intro' : 'boss-intro', 1, Math.max(1.2, beats[boss].at(-1)! * TICK))) options.sound.playFile('boss')
     if (peerless && passes(beats.shadow[0]! - 28)) options.sound.playFile('shadow-butterfly', 1, 28 * TICK)
     if (options.motion === 'none') return
     const view = this.cameras.main.worldView

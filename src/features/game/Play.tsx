@@ -56,9 +56,35 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
 
   // Held upright, a phone has no room for the fight and its buttons
   const upright = useUpright()
-  useEffect(() => {
+  const [wasUpright, setWasUpright] = useState(upright)
+  if (upright !== wasUpright) {
+    setWasUpright(upright)
     if (upright) pause()
-  }, [upright, pause])
+  }
+
+  const begin = (next: Run, nextTape: Tape | null) => {
+    // Saved as it stands at the start of the level, before the fight changes it
+    saveRun(next, nextTape)
+    tape.current = nextTape
+    setRun(next)
+    setOver({ name: 'none' })
+    trial.current?.play(next)
+  }
+  const leave = ({ next, done }: Between) => {
+    const ready = structuredClone(next)
+    nextLevel(ready)
+    prepare(fightFiles(ready))
+    begin(ready, tape.current && turnTape(tape.current, done))
+  }
+  /** Deals the cards that were earned, then the points, and starts the next level once nothing is left to do. */
+  const goOn = ({ next, done }: Between) => {
+    if (next.cards > 0) {
+      const cards = offer(next)
+      prepare(cards.flatMap(cardFiles))
+      setOver({ name: 'cards', cards, next, done })
+    } else if (Array.from({ length: 3 + next.techniques.length }, (_, at) => at).some((at) => canTrain(next, at))) setOver({ name: 'training', next, done })
+    else leave({ next, done })
+  }
 
   // What the running game calls. Kept current without restarting it
   const calls = useRef({ held, onStruggle, onWon: () => {}, onOver: () => {} })
@@ -118,29 +144,6 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   }, [motion, settings.muted])
   useEffect(() => trial.current?.pause(['paused', 'cards', 'training'].includes(over.name)), [over.name])
 
-  const begin = (next: Run, nextTape: Tape | null) => {
-    // Saved as it stands at the start of the level, before the fight changes it
-    saveRun(next, nextTape)
-    tape.current = nextTape
-    setRun(next)
-    setOver({ name: 'none' })
-    trial.current?.play(next)
-  }
-  /** Deals the cards that were earned, then the points, and starts the next level once nothing is left to do. */
-  const goOn = ({ next, done }: Between) => {
-    if (next.cards > 0) {
-      const cards = offer(next)
-      prepare(cards.flatMap(cardFiles))
-      setOver({ name: 'cards', cards, next, done })
-    } else if (Array.from({ length: 3 + next.techniques.length }, (_, at) => at).some((at) => canTrain(next, at))) setOver({ name: 'training', next, done })
-    else leave({ next, done })
-  }
-  const leave = ({ next, done }: Between) => {
-    const ready = structuredClone(next)
-    nextLevel(ready)
-    prepare(fightFiles(ready))
-    begin(ready, tape.current && turnTape(tape.current, done))
-  }
   const take = (card: Card | null, replace = -1) => {
     if (over.name !== 'cards') return
     if (card?.type === 'technique' && over.next.techniques.length >= MAX_TECHNIQUES && replace < 0) return setOver({ ...over, replacing: card })

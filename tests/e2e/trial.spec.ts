@@ -3,8 +3,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 /** A run strong enough to clear its level quickly. */
 const strongRun = (change: object = {}) => ({
-  v: 1, blade: 'kuregumo', seed: 3, rng: { state: 3 }, level: 1, hp: 200, gauge: 100,
-  stats: { vigor: 20, edge: 40, stride: 6, mend: 0, guard: 30, focus: 20 }, techniques: [], score: 0, beaten: 0, bestCombo: 0, ticks: 0,
+  v: 2, blade: 'kuregumo', seed: 3, rng: { state: 3 }, forged: false, level: 1, hp: 200, gauge: 100,
+  grade: 1, exp: 0, points: 0, cards: 0, skills: [1, 1, 1], trained: {}, realms: [],
+  stats: { vigor: 20, edge: 40, stride: 6, mend: 0, guard: 30, focus: 20 }, techniques: [], score: 0, beaten: 0, bosses: 0, damage: 0, combo: 0, bestCombo: 0, ticks: 0,
   ...change,
 })
 const withRun = (page: Page, run: object) =>
@@ -17,15 +18,20 @@ const withRun = (page: Page, run: object) =>
 const begin = (page: Page) => page.getByRole('button', { name: 'Press anywhere to begin' }).click()
 
 const start = async (page: Page, name: RegExp) => {
+  // Phones play sideways
+  const { width, height } = page.viewportSize()!
+  if (width < 600 && height > width) await page.setViewportSize({ width: height, height: width })
   await page.goto('/trial')
   if (await page.evaluate(() => localStorage.getItem('motion') !== 'none')) await begin(page)
   await page.getByRole('button', { name }).click()
-  await expect(page.getByRole('progressbar', { name: 'Health' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('progressbar', { name: 'Health', exact: true })).toBeVisible({ timeout: 20_000 })
 }
 
 // Someone who has already picked a username
 test.beforeEach(({ page }) =>
   page.addInitScript(() => {
+    // A test can't change the size of a full screen
+    Element.prototype.requestFullscreen = () => Promise.reject(new Error('Not in tests'))
     if (!localStorage.getItem('player')) localStorage.setItem('player', JSON.stringify({ v: 1, name: 'Tester', key: 'a'.repeat(32), claimed: true }))
   }),
 )
@@ -43,7 +49,8 @@ test('every page leads to every other, on any screen', async ({ page, isMobile }
   }
 })
 
-test('the portfolio never downloads the game', async ({ page }) => {
+test('the portfolio never downloads the game', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 844, height: 390 })
   const scripts: string[] = []
   page.on('request', (request) => request.resourceType() === 'script' && scripts.push(request.url()))
   await page.goto('/')
@@ -55,7 +62,7 @@ test('the portfolio never downloads the game', async ({ page }) => {
   scripts.length = 0
   await begin(page)
   await page.getByRole('button', { name: /Start with/ }).click()
-  await expect(page.getByRole('progressbar', { name: 'Health' })).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByRole('progressbar', { name: 'Health', exact: true })).toBeVisible({ timeout: 20_000 })
   // Phaser arrives only now
   expect(scripts.filter((url) => !menu.includes(url)).length).toBeGreaterThan(0)
 })
@@ -166,38 +173,66 @@ test('runs cleanly, pauses, and cleans up when the player leaves', async ({ page
   expect(problems).toEqual([])
 })
 
-test('clearing a level offers cards, and the next level starts with the one taken', async ({ page, isMobile }) => {
+test('clearing a level gives the cards and points that were earned, and the next one starts with them', async ({ page, isMobile }) => {
   test.slow()
-  await withRun(page, strongRun())
+  // The empty field before The Peerless One, so the way to its end is all there is to do
+  await withRun(page, strongRun({ level: 24, grade: 5, cards: 1, points: 2 }))
   // Fewer pixels, since test machines draw WebGL without a graphics card
-  await page.setViewportSize(isMobile ? { width: 360, height: 480 } : { width: 480, height: 300 })
-  await start(page, /Continue: level 1/)
-  const cards = page.getByRole('dialog', { name: 'Level 1 cleared' })
-  // Turns round each time, to face enemies on either side
-  let turn = false
-  const press = isMobile
-    ? async () => {
-        // The on-screen pad and buttons, held and let go like a thumb would
-        const pad = (await page.locator('.trial-pad').boundingBox())!
-        await page.mouse.move(pad.x + pad.width * (turn ? 0.2 : 0.8), pad.y + pad.height / 2)
-        await page.mouse.down()
-        await page.waitForTimeout(120)
-        await page.mouse.up()
-        for (const button of ['.trial-slash', '.trial-skill >> nth=0', '.trial-skill >> nth=2']) await page.locator(button).click({ delay: 60, timeout: 1000 }).catch(() => {})
-      }
-    : async () => {
-        await page.keyboard.press(turn ? 'a' : 'd', { delay: 120 })
-        for (const key of ['j', 'k', 'j', 'i']) await page.keyboard.press(key, { delay: 50 })
-      }
-  await expect(async () => {
-    if (!(await cards.isVisible())) await press()
-    turn = !turn
-    expect(await cards.isVisible()).toBe(true)
-  }).toPass({ timeout: 70_000, intervals: [50] })
+  await page.setViewportSize(isMobile ? { width: 640, height: 320 } : { width: 480, height: 300 })
+  await start(page, /Continue: level 24/)
+  if (isMobile) {
+    const pad = (await page.locator('.trial-pad').boundingBox())!
+    await page.mouse.move(pad.x + pad.width * 0.85, pad.y + pad.height / 2)
+    await page.mouse.down()
+  } else await page.keyboard.down('d')
+  const cards = page.getByRole('dialog', { name: 'A new card' })
+  await expect(cards).toBeVisible({ timeout: 70_000 })
+  if (isMobile) await page.mouse.up()
+  else await page.keyboard.up('d')
   await cards.locator('.trial-card').first().click()
   await expect(cards).toBeHidden()
-  await expect(page.getByText('Level 2')).toBeVisible()
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('trial-run')!).level)).toBe(2)
+  const training = page.getByRole('dialog', { name: 'Train' })
+  await expect(training).toContainText('2 points')
+  await training.getByRole('button', { name: /^Train Skybreak/ }).click()
+  await expect(training).toContainText('Level 2 of 10')
+  await training.getByRole('button', { name: /start level 25/ }).click()
+  await expect(training).toBeHidden()
+  await expect(page.locator('.trial-scene')).toBeVisible()
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('trial-run')!))
+  expect(saved).toMatchObject({ level: 25, cards: 0, points: 1, skills: [2, 1, 1] })
+  // It can be skipped, once a press left over from the last level can't do it by accident
+  await expect(async () => {
+    if (isMobile) await page.locator('.trial-scene').tap({ timeout: 500 }).catch(() => {})
+    else await page.keyboard.press('j', { delay: 100 })
+    await expect(page.locator('.trial-scene')).toHaveCount(0, { timeout: 500 })
+  }).toPass({ timeout: 15_000 })
+  await expect(page.getByText('The Peerless One')).toBeVisible()
+})
+
+test('a phone has to be turned sideways, and a tablet doesn’t', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Only devices without a mouse ask')
+  await withRun(page, strongRun())
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/trial')
+  await page.getByRole('button', { name: /Continue: level 1/ }).click()
+  await expect(page.getByText('Turn your phone sideways')).toBeVisible()
+  await expect(page.locator('.trial-canvas')).toHaveCount(0)
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(page.getByRole('progressbar', { name: 'Health', exact: true })).toBeVisible({ timeout: 20_000 })
+  // Turned back, the fight waits
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByText('Turn your phone sideways')).toBeVisible()
+  await page.setViewportSize({ width: 820, height: 1180 })
+  await expect(page.getByText('Turn your phone sideways')).toHaveCount(0)
+  await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' }).click()
+  // Every button is on the screen, large enough, and clear of the others
+  const boxes = await page.locator('.trial-acts button, .trial-skill').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON() as DOMRect))
+  expect(boxes).toHaveLength(7)
+  for (const [i, a] of boxes.entries()) {
+    expect(Math.min(a.width, a.height)).toBeGreaterThanOrEqual(44)
+    expect(a.left >= 0 && a.right <= 820 && a.bottom <= 1180).toBe(true)
+    for (const b of boxes.slice(i + 1)) expect(Math.hypot(a.x + a.width / 2 - b.x - b.width / 2, a.y + a.height / 2 - b.y - b.height / 2)).toBeGreaterThan((a.width + b.width) / 2)
+  }
 })
 
 test('losing ends the run and keeps the score', async ({ page }) => {
