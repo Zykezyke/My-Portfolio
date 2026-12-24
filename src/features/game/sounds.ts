@@ -57,7 +57,7 @@ export const lingeringIn = ({ run: { blade }, player: p, zones, foes, phase }: W
       add('kodoku', zone('kodoku'))
       break
     case 'koyoi':
-      add('yuri', p.imbue)
+      add('yuri', Math.max(p.imbue, zone('bed')))
       add('mimosa', p.pollen, zone('smoke'))
       add('yuri-type-0', zone('lily'))
       break

@@ -7,7 +7,12 @@ import { statuses, type Facing, type Foe, type Status, type World } from './type
 
 const GRAVITY = 0.62
 const FLINCH = 22
-const ARRIVE = 30
+const ARRIVE = 16
+/** How fast they run in. */
+const COMES = 6
+/** How much faster than their usual walk everyone moves. Bosses gain less, being quick enough to keep up. */
+const HASTE = 1.4
+const BOSS_HASTE = 1.2
 
 export const isBoss = (id: FoeId | BossId): id is BossId => id in bosses
 
@@ -21,7 +26,7 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
     key: w.nextKey++, id, boss, type, moves: type.moves,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
     hp: maxHp, maxHp, strength: tough.damage, traits, ward: traits.includes('warded') ? 3 : 0,
-    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 20, 70)), shaken: 0, struck: false, perch,
+    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch,
     status: Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>,
   }
   w.foes.push(foe)
@@ -176,7 +181,7 @@ const moveFoe = (w: World, foe: Foe) => {
 
   switch (foe.state) {
     case 'arrive':
-      foe.vx = foe.x < left + 60 ? 3.4 : foe.x > right - 60 ? -3.4 : 0
+      foe.vx = foe.x < left + 60 ? COMES : foe.x > right - 60 ? -COMES : 0
       if (foe.t >= ARRIVE && foe.vx === 0) {
         foe.state = 'walk'
         foe.t = 0
@@ -187,7 +192,7 @@ const moveFoe = (w: World, foe: Foe) => {
       foe.face = face
       const gap = distance - type.keeps
       const wish = Math.abs(gap) < 14 ? 0 : gap > 0 ? face : -face * 0.7
-      foe.vx = foe.perch !== null ? 0 : wish * type.speed
+      foe.vx = foe.perch !== null ? 0 : wish * type.speed * (foe.boss ? BOSS_HASTE : HASTE)
       // Nobody holds a ledge forever
       if (foe.perch !== null && foe.t > 900) foe.perch = null
       // Drunk ones weave about

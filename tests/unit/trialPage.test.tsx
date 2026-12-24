@@ -66,7 +66,9 @@ describe('the start page', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Kumeyuri/ }))
     expect(screen.getByRole('button', { name: 'Start with Kumeyuri' })).toBeInTheDocument()
     expect(screen.queryByText(/You forged this blade/)).not.toBeInTheDocument()
-    expect(screen.getByText('Original to this game')).toBeInTheDocument()
+    expect(screen.getByText('Last Call')).toBeInTheDocument()
+    expect(screen.queryByText(/original to this game/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/One More Cup/)).toBeInTheDocument()
   })
 
   it('takes the blade in the address first, and ignores an unknown one', () => {

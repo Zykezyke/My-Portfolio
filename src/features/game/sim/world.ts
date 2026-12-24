@@ -10,6 +10,8 @@ import { createPlayer, movePlayer } from './player.ts'
 import { DASH, JUMP, PARRY, PRIMARY, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
 
 export const TICK = 1 / 60
+/** Ticks before the next wave may come. */
+const BREATH = 14
 const BUTTONS = [JUMP, SLASH, PRIMARY, SECONDARY, SPECIAL, DASH, PARRY]
 
 export const startRun = (blade: Blade, seed: number, forged = false): Run => {
@@ -90,7 +92,7 @@ const direct = (w: World) => {
     return
   }
   const stretch = w.plan.stretches[w.stretch]!
-  if (w.phase === 'fight' && living(w).length === 0 && w.phaseT > 30) {
+  if (w.phase === 'fight' && living(w).length === 0 && w.phaseT > BREATH) {
     if (w.wave + 1 < stretch.waves.length) {
       w.wave++
       w.phaseT = 0

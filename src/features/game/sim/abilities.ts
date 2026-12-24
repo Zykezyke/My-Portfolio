@@ -1,5 +1,6 @@
 import type { Blade } from '../../../content/sections.ts'
 import { addShot, addZone, afflict, bounds, clamp, emit, has, heal, hurtFoe, living, realm, touches, varied } from './combat.ts'
+import { techniqueUsed } from './passives.ts'
 import type { Slot } from '../rules/realms.ts'
 import { STAGE } from '../rules/levels.ts'
 import type { Facing, Foe, World } from './types.ts'
@@ -7,6 +8,9 @@ import type { Facing, Foe, World } from './types.ts'
 /* What happens when a technique takes effect. `power` is below 1 for repeats of the Echo card. */
 
 type Effect = (w: World, power: number) => void
+
+/** Yuri's bed of lilies: how wide it starts and ends on each side, in ticks how long it lasts and creeps, and how often it cuts. */
+export const BED = { from: 40, to: 220, tall: 70, life: 240, creeps: 150, every: 24, damage: 6 } as const
 
 const ahead = (w: World, reach: number, behind = 30) => {
   const p = w.player
@@ -135,9 +139,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
   koyoi: [
     (w, power) => {
-      const p = w.player
-      emit(w, { type: 'burst', kind: 'lily', x: p.x, y: p.y + 45, face: p.face, r: 140 * (power < 1 ? 0.8 : 1) })
-      for (const foe of living(w)) if (touches(foe, p.x, p.y + 45, 130, 100)) hurtFoe(w, foe, { damage: 25 * power, push: away(w, foe) * 4, lift: 8 })
+      addZone(w, { kind: 'bed', x: w.player.x, y: 0, w: BED.from, h: BED.tall, life: BED.life, damage: BED.damage * power })
     },
     (w) => {
       const { x, face } = w.player
@@ -502,6 +504,7 @@ export const sustain = (w: World) => {
     }
     if (zone.kind === 'smoke' && Math.abs(p.x - zone.x) < zone.w && p.y < zone.h) p.pollen = Math.max(p.pollen, realm(w, 'koyoi', 1) ? 600 : 300)
     if (zone.kind === 'lily' && realm(w, 'koyoi', 2)) zone.x += (p.x - zone.x) * 0.08
+    if (zone.kind === 'bed') zone.w = BED.from + (BED.to - BED.from) * Math.min(1, zone.t / BED.creeps)
     const jar = zone.kind === 'kodoku' && varied(w, 'magatsumi', 2)
     let sapped = 0
     for (const foe of living(w)) {
@@ -514,10 +517,13 @@ export const sustain = (w: World) => {
         afflict(foe, 'soaked', 300)
         if (foe.perch === null) foe.x += clamp((zone.x - foe.x) * 0.04, -4.5, 4.5) * (foe.boss ? 0.3 : 1)
       }
+      if (zone.kind === 'bed') afflict(foe, 'slowed', 16)
       if (jar) afflict(foe, 'drunk', 60)
-      const every = zone.kind === 'lily' ? 34 : 40
+      const every = zone.kind === 'lily' ? 34 : zone.kind === 'bed' ? BED.every : 40
       if (zone.t % every !== every - 1) continue
-      hurtFoe(w, foe, { damage: zone.damage, quiet: zone.kind !== 'lily', push: 0, lift: zone.kind === 'lily' ? 2 : 0 })
+      // Every other cut of the bed is deep enough to flinch from
+      const quiet = zone.kind === 'bed' ? zone.t % (every * 2) !== every - 1 : zone.kind !== 'lily'
+      hurtFoe(w, foe, { damage: zone.damage, quiet, push: 0, lift: zone.kind === 'lily' ? 2 : 0 })
       if (zone.kind !== 'kodoku') continue
       if (!jar) sapped++
       else if (foe.hp <= 0) heal(w, w.stats.maxHp * 0.08)
@@ -532,6 +538,7 @@ export const sustain = (w: World) => {
 export const cast = (w: World, slot: number) => {
   const { blade } = w.run
   emit(w, { type: 'cast', slot, x: w.player.x, y: w.player.y })
+  techniqueUsed(w)
   const other = varied(w, blade, slot as Slot)
   if (other || realm(w, blade, slot as Slot)) {
     emit(w, { type: 'realm', slot, x: w.player.x, y: w.player.y + 45 })

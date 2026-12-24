@@ -256,7 +256,7 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - **Enemies:** ranged, mid-range extended-melee, short-range basic, and rare high-HP heavies.
 - Mini-boss every 5 levels; major boss every 15 levels, which takes priority when both coincide.
 - Rotating pool of original bosses.
-- Level 100: a special boss inspired by Akemura Soga as an original fan interpretation, using no official art and implying no official canon. Repeat this milestone every 100 levels.
+- Level 50: a special boss inspired by Akemura Soga as an original fan interpretation, using no official art and implying no official canon. Repeat this milestone every 50 levels.
 - Scale difficulty through mechanics and encounter variety, not only HP.
 - Keep effects stylized and non-graphic; offer effect/motion settings where practical.
 

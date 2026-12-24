@@ -23,10 +23,6 @@ const STRIKE = 2.35
 const BACK = 2.65
 const LASTS = 3.45
 
-/** Three strikes, then a rest. */
-const ROUND = 6
-const STRIKES = [0, 1, 2, ROUND]
-
 let calls = 0
 /** Seconds the hammer takes to come down. */
 const SWING = 0.15
@@ -223,7 +219,7 @@ const smithy = (ctx: Ctx, t: number, { since, before, turn }: Beat, share: numbe
 }
 
 interface Beat {
-  /** Seconds since the last strike and until the next. */
+  /** Seconds since the last strike and until the next, if one is coming. */
   since: number
   before: number
   /** Which strike it was, so that no two look the same. */
@@ -234,24 +230,22 @@ export const createForge = (): Power => {
   /** Where the ingot lies, from the top left of the section, and its size. */
   let spot = { x: 0, y: 0, size: 1 }
   let heard = calls
-  let called = -9
+  /** The age at which the hammer lands for the latest answer, or 0 before the first. */
+  let called = 0
   /** While the opening plays, it draws the smithy itself. */
   let covering = false
 
+  /** The opening's own blow, then one for each answer. In between the hammer stays raised. */
   const beat = (age: number): Beat => {
     if (heard !== calls) {
       heard = calls
-      if (age > LASTS) called = age + SWING
+      if (age > BACK) called = age + SWING
     }
-    const since = age - STRIKE
-    const inRound = mod(since, ROUND)
-    const next = STRIKES.findIndex((strike) => strike > inRound)
-    const planned: Beat = since < 0 ? { since: 9, before: -since, turn: 0 } : { since: inRound - STRIKES[next - 1]!, before: STRIKES[next]! - inRound, turn: Math.floor(since / ROUND) * 3 + next }
-    const extra = age - called
-    if (extra < 0) return { ...planned, before: Math.min(planned.before, -extra) }
-    // Two strikes in one breath would look like a stutter
-    if (extra < 0.7) return { since: extra, before: 9, turn: calls }
-    return planned
+    // The opening is being replayed, which starts its age over
+    if (called > age + SWING) called = 0
+    const since = age - (called || STRIKE)
+    const turn = called ? calls : 0
+    return since < 0 ? { since: 9, before: -since, turn } : { since, before: Infinity, turn }
   }
 
   const embers = Array.from({ length: 16 }, (_, i) => {
@@ -352,5 +346,5 @@ export const createForge = (): Power => {
     covering = false
   }
 
-  return { scene, opening, gather: (cover, k) => shutters(cover, k, 0), rest, lasts: LASTS }
+  return { scene, opening, gather: (cover, k) => shutters(cover, k, 0), rest, lasts: LASTS, clears: BACK + 0.3 }
 }

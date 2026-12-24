@@ -127,6 +127,7 @@ test('every sound belongs to the set a visitor would look for it in', async () =
 test('lingering sounds last as long as their effect', async () => {
   const { lingeringIn } = await import('../../src/features/game/sounds')
   const { createWorld, startRun, step } = await import('../../src/features/game/sim/world')
+  const { PRIMARY } = await import('../../src/features/game/sim/types')
   const world = createWorld(startRun('koyoi', 7))
   expect(lingeringIn(world)).toEqual({})
   world.player.imbue = 60
@@ -134,6 +135,12 @@ test('lingering sounds last as long as their effect', async () => {
   world.player.imbue = 10
   expect(lingeringIn(world)['koyoi-yuri-linger']).toBeLessThan(0.5)
   for (let i = 0; i < 40 && world.player.imbue > 0; i++) step(world, 0)
+  expect(lingeringIn(world)).toEqual({})
+  // Yuri's bed of lilies is heard for as long as it lies there
+  step(world, PRIMARY)
+  for (let i = 0; i < 20; i++) step(world, 0)
+  expect(lingeringIn(world)).toEqual({ 'koyoi-yuri-linger': 1 })
+  for (let i = 0; i < 260; i++) step(world, 0)
   expect(lingeringIn(world)).toEqual({})
   world.player.imbue = 60
   world.phase = 'over'
