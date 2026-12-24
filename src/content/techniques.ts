@@ -1,16 +1,17 @@
 import type { Blade } from './sections.ts'
 
 /**
- * Technique names used by the series, as listed in PROJECT_INSTRUCTIONS.md section 4.
- * Kumeyuri's third is unrevealed, so it is left out. Never add an original idea here.
+ * This site's own names for the techniques, as listed in PROJECT_INSTRUCTIONS.md section 4. The ids stay
+ * as they are, because saved results and the sound files use them. Kumeyuri's third is unrevealed in the
+ * series, so it is left out.
  */
 export const techniqueNames = {
-  enten: { kuro: 'Kuro', aka: 'Aka', nishiki: 'Nishiki' },
-  kuregumo: { mei: 'Mei', yui: 'Yui', kou: 'Kou' },
-  tobimune: { karasu: 'Karasu', fukuro: 'Fukuro', suzaku: 'Suzaku' },
-  magatsumi: { kumo: 'Kumo', tonbo: 'Tonbo', mukade: 'Mukade', chou: 'Chou', kodoku: 'Kodoku' },
-  koyoi: { yuri: 'Yuri', 'yuri-type-0': 'Yuri: Type 0', mimosa: 'Mimosa', 'mimosa-type-0': 'Mimosa: Type 0' },
-  kumeyuri: { en: 'En', yu: 'Yu' },
+  enten: { kuro: 'Inkstream', aka: 'Scarlet Maw', nishiki: 'Threefold Veil' },
+  kuregumo: { mei: 'Skybreak', yui: 'Frostlock', kou: 'Floodwall' },
+  tobimune: { karasu: 'Plumeshift', fukuro: 'Golden Gaze', suzaku: 'Pyre Mantle' },
+  magatsumi: { kumo: 'Snareweb', tonbo: 'Needle Flight', mukade: 'Carapace Rush', chou: 'Flutterfall', kodoku: 'Devouring Garden' },
+  koyoi: { yuri: 'White Requiem', 'yuri-type-0': 'White Requiem: Unbound', mimosa: 'Blinding Blush', 'mimosa-type-0': 'Blinding Blush: Unbound' },
+  kumeyuri: { en: 'Heady Haze', yu: 'Puppet Waltz' },
 } as const satisfies Record<Blade, Record<string, string>>
 
 type Named = typeof techniqueNames

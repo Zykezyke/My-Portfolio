@@ -166,6 +166,21 @@ Where this differs from sections 3.1 to 3.5, this wins.
 
 The inspiration guides visual and interaction direction. It does not permit reproducing protected work.
 
+### Names
+
+Owner decision, 2026-12-24: visitors read this site's own names, not the official ones or their usual English translations. The rest of this document, the code's ids, the sound files and the database keep the series' terms.
+
+| In code and in this document | What visitors read | Techniques, in the order of the canon list below |
+|---|---|---|
+| Enten | Inkwater | Inkstream, Scarlet Maw, Threefold Veil |
+| Kuregumo | Stormcoil | Skybreak, Frostlock, Floodwall |
+| Tobimune | Emberwing | Plumeshift, Golden Gaze, Pyre Mantle |
+| Kumeyuri | Nightrevel | Heady Haze, Puppet Waltz |
+| Magatsumi | Thornswarm | Snareweb, Needle Flight, Carapace Rush, Flutterfall, Devouring Garden |
+| Koyoi | Palebloom | White Requiem, White Requiem: Unbound, Blinding Blush, Blinding Blush: Unbound |
+
+True Realm reads as "Awakened". The special boss is The Nameless Shadow.
+
 ### Canon terms
 
 - **Enten:** Kuro, Aka, Nishiki
@@ -256,7 +271,7 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - **Enemies:** ranged, mid-range extended-melee, short-range basic, and rare high-HP heavies.
 - Mini-boss every 5 levels; major boss every 15 levels, which takes priority when both coincide.
 - Rotating pool of original bosses.
-- Level 100: a special boss inspired by Akemura Soga as an original fan interpretation, using no official art and implying no official canon. Repeat this milestone every 100 levels.
+- Level 50: a special boss inspired by Akemura Soga as an original fan interpretation, using no official art and implying no official canon. Repeat this milestone every 50 levels.
 - Scale difficulty through mechanics and encounter variety, not only HP.
 - Keep effects stylized and non-graphic; offer effect/motion settings where practical.
 

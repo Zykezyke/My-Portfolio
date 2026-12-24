@@ -3,10 +3,12 @@ import { supabase } from '../../lib/supabase/client'
 import { supabaseKey, supabaseUrl } from '../../lib/supabase/config'
 import type { Database } from '../../lib/supabase/database.types'
 import { extensionOf, type MediaKind } from '../../lib/validation/media'
-import { MEDIA, signMedia, type Media } from '../blog/api'
+import { MEDIA, signMedia, signWith, type Media } from '../blog/api'
 import { mediaIdsIn } from '../blog/mediaRefs'
 
 /* What the owner can load and change. The database checks who is asking on every call. */
+
+signWith(supabase.storage)
 
 export type Status = 'draft' | 'published' | 'archived'
 

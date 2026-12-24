@@ -94,6 +94,10 @@ export interface Player extends Body {
   might: number
   /** Health the black fire has yet to grow back. */
   mending: number
+  /** The blade's passive: slashes that still send a goldfish, ticks left of the wind behind a dash, enemies beaten this level. */
+  wake: number
+  wind: number
+  survived: number
   /** Whether the fire can still bring the player back. */
   ashes: boolean
 }
@@ -148,7 +152,7 @@ export interface Shot {
   struck: number[]
 }
 
-export type ZoneKind = 'kodoku' | 'pool' | 'smoke' | 'lily' | 'snare'
+export type ZoneKind = 'kodoku' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare'
 export interface Zone {
   key: number
   kind: ZoneKind

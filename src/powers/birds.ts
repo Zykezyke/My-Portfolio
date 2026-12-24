@@ -1,4 +1,4 @@
-import { shape, at, clamp, crescent, ease, INK, lerp, merge, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, billows, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, clamp, crescent, ease, INK, lerp, merge, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, trim, billows, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Tobimune: crow feathers and crows, the owl's watching eyes, and Suzaku's fire, known only by
    its embers. It opens under a mass of black feathers. A flaming slash cuts across them, and
@@ -122,20 +122,21 @@ const RISE = -0.26
 const LASTS = 2.2
 
 export const createBirds = (): Power => {
+  const slim = (image: HTMLCanvasElement) => trim(image, 120, -60, -22, 60, 18)
   const quill = (fill: string, line: string) =>
-    sprite(120, (ctx) => {
+    slim(sprite(120, (ctx) => {
       paint(ctx, shape('M-56 6 C-34 -14 6 -24 40 -14 L30 -10 L46 -10 C52 -6 56 -2 57 1 C44 12 12 16 -8 12 L-14 5 L-16 13 C-32 13 -46 10 -56 6z'), fill, line, 1.6)
       ctx.strokeStyle = line
       ctx.lineWidth = 1
       ctx.stroke(shape('M-59 7 C-30 2 20 -4 54 0 M-20 2 L-8 -12 M0 -1 L14 -15 M-6 0 L4 10 M20 -2 L30 8'))
-    })
+    }))
   const feather = quill(INK, RIM)
   // The same feather with more and more of it burnt off, the edge still glowing
   const burning = Array.from({ length: STAGES }, (_, stage) => {
     const edge = lerp(62, -58, stage / STAGES)
     const rand = seeded(90)
     const line = Array.from({ length: 13 }, (_, i) => [edge + (rand() - 0.5) * 13, -24 + i * 4] as const)
-    return sprite(120, (ctx) => {
+    return slim(sprite(120, (ctx) => {
       ctx.drawImage(feather, -60, -60, 120, 120)
       const burnt = new Path2D()
       burnt.moveTo(70, -30)
@@ -145,7 +146,7 @@ export const createBirds = (): Power => {
       for (const [width, color] of [[26, '#8f1f12'], [15, '#f2782c'], [7, '#ffc35c']] as const) paint(ctx, burnt, undefined, color, width)
       ctx.globalCompositeOperation = 'destination-out'
       paint(ctx, burnt, '#000')
-    })
+    }))
   })
   const face = sprite(800, (ctx) => owlFace(ctx, 800))
   const pall = document.createElement('canvas')

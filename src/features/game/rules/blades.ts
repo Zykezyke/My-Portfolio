@@ -1,11 +1,13 @@
 import type { Blade } from '../../../content/sections.ts'
 import { techniqueNames } from '../../../content/techniques.ts'
 
-/* What each blade does in the game. Technique names come from the series. What they do here is
-   this game's own version of them, and the page says so. */
+/* What each blade does in the game. The techniques are inspired by the series. Their names and
+   what they do here are this site's own, and the page says so. */
 
 export interface Ability {
   name: string
+  /** What its sound file is called, after the blade's id. Sound files keep the names of the owner's sound guide. */
+  sound: string
   /** One sentence for the player. */
   does: string
   /** Ticks (60 a second) before it can be used again. The special costs a full gauge instead. */
@@ -13,15 +15,20 @@ export interface Ability {
   /** Ticks from pressing the key until it takes effect, and until the player can act again. */
   windup: number
   lasts: number
-  /** Made up for this game, not from the series. */
-  original?: true
   /** Its full name once a True Realm card has changed it. */
   realm?: string
+}
+
+/** Always at work, whatever cards the run has. All six are this game's own. sim/passives.ts plays them. */
+export interface Passive {
+  name: string
+  does: string
 }
 
 export interface Kit {
   /** Primary (K), secondary (L) and special (I). */
   abilities: readonly [Ability, Ability, Ability]
+  passive: Passive
   /** How the plain slashes differ, as multipliers. */
   damage: number
   reach: number
@@ -34,68 +41,74 @@ const { enten, kuregumo, tobimune, magatsumi, koyoi, kumeyuri } = techniqueNames
 export const kits: Record<Blade, Kit> = {
   enten: {
     style: 'Balanced',
+    passive: { name: 'Goldfish Wake', does: 'After any technique, your next two slashes each send a small black goldfish flying on.' },
     damage: 1,
     reach: 1,
     speed: 1,
     abilities: [
-      { name: enten.kuro, does: 'A black goldfish rides a flying slash that cuts through everyone in its path.', cooldown: 150, windup: 8, lasts: 22 },
-      { name: enten.aka, does: 'A red goldfish swallows attacks for a moment, then throws their force back.', cooldown: 360, windup: 2, lasts: 48 },
-      { name: enten.nishiki, does: 'A tricolor goldfish cloaks you: faster, stronger, and both techniques are ready again.', cooldown: 0, windup: 10, lasts: 24 },
+      { name: enten.kuro, sound: 'kuro', does: 'A black goldfish rides a flying slash that cuts through everyone in its path.', cooldown: 150, windup: 8, lasts: 22 },
+      { name: enten.aka, sound: 'aka', does: 'A red goldfish swallows attacks for a moment, then throws their force back.', cooldown: 360, windup: 2, lasts: 48 },
+      { name: enten.nishiki, sound: 'nishiki', does: 'A tricolor goldfish cloaks you: faster, stronger, and both techniques are ready again.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },
   kuregumo: {
     style: 'Control the field',
+    passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer.' },
     damage: 0.95,
     reach: 1,
     speed: 1,
     abilities: [
-      { name: kuregumo.mei, does: 'Lightning strikes the three nearest enemies ahead, and jumps between soaked ones.', cooldown: 190, windup: 12, lasts: 26 },
-      { name: kuregumo.yui, does: 'Ice runs along the ground and freezes what it reaches. Soaked enemies stay frozen longer.', cooldown: 330, windup: 10, lasts: 26 },
-      { name: kuregumo.kou, does: 'A wall of water sweeps the field and soaks everyone it hits.', cooldown: 0, windup: 14, lasts: 34 },
+      { name: kuregumo.mei, sound: 'mei', does: 'Lightning strikes the three nearest enemies ahead, and jumps between soaked ones.', cooldown: 190, windup: 12, lasts: 26 },
+      { name: kuregumo.yui, sound: 'yui', does: 'Ice runs along the ground and freezes what it reaches. Soaked enemies stay frozen longer.', cooldown: 330, windup: 10, lasts: 26 },
+      { name: kuregumo.kou, sound: 'kou', does: 'A wall of water sweeps the field and soaks everyone it hits.', cooldown: 0, windup: 14, lasts: 34 },
     ],
   },
   tobimune: {
     style: 'Fast and slippery',
+    passive: { name: 'Tailwind', does: 'For a second after a dash, your slashes hit 40% harder.' },
     damage: 0.92,
     reach: 0.95,
     speed: 1.1,
     abilities: [
-      { name: tobimune.karasu, does: 'Trade places with a feather behind the nearest enemy, and cut on arrival.', cooldown: 170, windup: 5, lasts: 18 },
-      { name: tobimune.fukuro, does: 'Owl eyes open in the sky. Enemies slow down and take more damage.', cooldown: 540, windup: 8, lasts: 20 },
-      { name: tobimune.suzaku, does: 'Flames circle you, burning enemies and healing you.', cooldown: 0, windup: 10, lasts: 26 },
+      { name: tobimune.karasu, sound: 'karasu', does: 'Trade places with a feather behind the nearest enemy, and cut on arrival.', cooldown: 170, windup: 5, lasts: 18 },
+      { name: tobimune.fukuro, sound: 'fukuro', does: 'Owl eyes open in the sky. Enemies slow down and take more damage.', cooldown: 540, windup: 8, lasts: 20 },
+      { name: tobimune.suzaku, sound: 'suzaku', does: 'Flames circle you, burning enemies and healing you.', cooldown: 0, windup: 10, lasts: 26 },
     ],
   },
   magatsumi: {
     style: 'Heavy and slow',
+    passive: { name: 'Sole Survivor', does: 'Every enemy you beat makes you 3% stronger until the level ends, up to 30%.' },
     damage: 1.18,
     reach: 1.05,
     speed: 0.92,
     abilities: [
-      { name: magatsumi.tonbo, does: 'A dragonfly darts dead straight and pierces everyone in its line. Wards don’t stop it.', cooldown: 170, windup: 9, lasts: 24 },
-      { name: magatsumi.mukade, does: 'A centipede bursts out in every direction at once.', cooldown: 390, windup: 12, lasts: 30 },
-      { name: magatsumi.kodoku, does: 'Marks the ground around you and saps the life of every enemy on it. What they lose heals you.', cooldown: 0, windup: 16, lasts: 34 },
+      { name: magatsumi.tonbo, sound: 'tonbo', does: 'A dragonfly darts dead straight and pierces everyone in its line. Wards don’t stop it.', cooldown: 170, windup: 9, lasts: 24 },
+      { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede bursts out in every direction at once.', cooldown: 390, windup: 12, lasts: 30 },
+      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Marks the ground around you and saps the life of every enemy on it. What they lose heals you.', cooldown: 0, windup: 16, lasts: 34 },
     ],
   },
   koyoi: {
     style: 'Close and quick',
+    passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
     damage: 0.88,
     reach: 0.88,
     speed: 1.12,
     abilities: [
-      { name: koyoi.yuri, does: 'A lily opens around you, cutting and lifting enemies close by.', cooldown: 170, windup: 6, lasts: 22 },
-      { name: koyoi.mimosa, does: 'Mimosa flowers burst ahead and blind enemies, so they can’t attack. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
-      { name: koyoi['yuri-type-0'], does: 'Yuri fully unleashed: a giant lily strikes again and again, and shields you under it. It costs a tenth of your full health.', cooldown: 0, windup: 14, lasts: 30 },
+      { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies creeps out from your feet, cutting up and slowing everyone caught in it.', cooldown: 300, windup: 6, lasts: 22 },
+      { name: koyoi.mimosa, sound: 'mimosa', does: 'Mimosa flowers burst ahead and blind enemies, so they can’t attack. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
+      { name: koyoi['yuri-type-0'], sound: 'yuri-type-0', does: 'White Requiem fully unleashed: a giant lily strikes again and again, and shields you under it. It costs a tenth of your full health.', cooldown: 0, windup: 14, lasts: 30 },
     ],
   },
   kumeyuri: {
     style: 'Turn them on each other',
+    passive: { name: 'One More Cup', does: 'Drunk enemies take 15% more damage. When one falls, the two nearest get drunk.' },
     damage: 1,
     reach: 1,
     speed: 1,
     abilities: [
-      { name: kumeyuri.en, does: 'A banquet haze rolls out. Enemies in it get drunk, and their attacks hit each other.', cooldown: 220, windup: 8, lasts: 24 },
-      { name: kumeyuri.yu, does: 'Everyone nearby is called to dance, stumbling into one spot in front of you.', cooldown: 360, windup: 8, lasts: 24 },
-      { name: 'Last Call', does: 'The whole field gets one last round. It hits drunk enemies hardest.', cooldown: 0, windup: 16, lasts: 36, original: true },
+      { name: kumeyuri.en, sound: 'en', does: 'A banquet haze rolls out. Enemies in it get drunk, and their attacks hit each other.', cooldown: 220, windup: 8, lasts: 24 },
+      { name: kumeyuri.yu, sound: 'yu', does: 'Everyone nearby is called to dance, stumbling into one spot in front of you.', cooldown: 360, windup: 8, lasts: 24 },
+      { name: 'Last Call', sound: 'last-call', does: 'The whole field gets one last round. It hits drunk enemies hardest.', cooldown: 0, windup: 16, lasts: 36 },
     ],
   },
 }

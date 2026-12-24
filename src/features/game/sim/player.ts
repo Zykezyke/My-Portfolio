@@ -1,4 +1,5 @@
 import { cast, unleash } from './abilities.ts'
+import { dashed, slashed } from './passives.ts'
 import { STAGE } from '../rules/levels.ts'
 import { addShot, afflict, blackFire, breathing, bounds, clamp, emit, has, hurtFoe, imbued, living, realm, touches, varied } from './combat.ts'
 import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Facing, type Player, type World } from './types.ts'
@@ -35,7 +36,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   guard: 0, absorbed: 0, cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
   parryRest: 0, riposte: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, crows: 0, night: 0, burrow: 0, venom: 0, mask: 0, share: 0,
-  rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0,
+  rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, wake: 0, wind: 0, survived: 0,
 })
 
 const enter = (p: Player, state: Player['state'], step = 0) => {
@@ -83,6 +84,7 @@ const tryDash = (w: World) => {
   if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'bolt', x: p.x, y: p.y, face: p.face, r: 30 })
   enter(p, 'dash')
   p.safe = Math.max(p.safe, DASH_TICKS + 3)
+  dashed(w)
   emit(w, { type: 'dash', x: p.x, y: p.y })
   return true
 }
@@ -133,6 +135,7 @@ const swing = (w: World, reach: number, damage: number, push: number, lift: numb
   const far = reach * w.kit.reach * (has(w, 'long-cut') ? 1.25 : 1) * (imbued(w, 'kuregumo') ? 1.35 : 1)
   if (p.t === low) emit(w, { type: 'slash', step: p.state === 'air' ? 3 : p.step, x: p.x, y: p.y, face: p.face, reach: far })
   if (p.t === low && imbued(w, 'enten')) addShot(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 12, w: 28, h: 40, damage: 12, life: 40, pierce: true })
+  if (p.t === low) slashed(w)
   if (p.t === low && imbued(w, 'koyoi')) {
     const x = p.x + p.face * 70
     const black = varied(w, 'koyoi', 0)
@@ -146,7 +149,7 @@ const swing = (w: World, reach: number, damage: number, push: number, lift: numb
   for (const foe of living(w)) {
     if (p.struck.includes(foe.key) || !touches(foe, p.x + (p.face * far) / 2 - p.face * 8, p.y + 46, far / 2 + 8, 52)) continue
     p.struck.push(foe.key)
-    if (hurtFoe(w, foe, { damage, push: p.face * push, lift, slash: true })) w.hold = Math.max(w.hold, damage >= 18 ? 6 : 3)
+    if (hurtFoe(w, foe, { damage, push: p.face * push, lift, slash: true, last: p.state === 'slash' && p.step === 2 })) w.hold = Math.max(w.hold, damage >= 18 ? 6 : 3)
   }
 }
 
@@ -166,6 +169,7 @@ export const movePlayer = (w: World) => {
   if (p.guard === 0 && p.stored === 0 && p.rime === 0) p.cooldowns[1] = Math.max(0, p.cooldowns[1] - recovers)
   if (p.parryRest > 0) p.parryRest--
   if (p.riposte > 0) p.riposte--
+  if (p.wind > 0) p.wind--
   if (p.dashRest > 0 && --p.dashRest === 0) p.dashes = 0
   if (grounded) {
     p.coyote = 0

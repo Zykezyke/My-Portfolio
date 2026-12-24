@@ -374,6 +374,27 @@ test('steps down by itself when the system cannot keep up', async ({ page }) => 
   await expect(html).toHaveAttribute('data-motion', 'none', { timeout: 14_000 })
 })
 
+test('the artwork gets coarser while the system is busy, and sharp again after', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'hardwareConcurrency', { value: 16 })
+    Object.defineProperty(navigator, 'deviceMemory', { value: 16 })
+    // Refreshes come in real time or slower, but the page is told they are this far apart
+    let told = 0
+    window.requestAnimationFrame = (paint) => window.setTimeout(() => paint((told += document.documentElement.dataset.busy ? 60 : 16)), 16)
+    window.cancelAnimationFrame = (id) => window.clearTimeout(id)
+  })
+  await page.goto('/')
+  const width = () => page.locator('canvas').first().evaluate((canvas: HTMLCanvasElement) => canvas.width)
+  await expect.poll(width).toBeGreaterThan(300)
+  await page.waitForTimeout(500)
+  const sharp = await width()
+  await page.evaluate(() => (document.documentElement.dataset.busy = 'yes'))
+  await expect.poll(width, { timeout: 10_000 }).toBeLessThan(sharp * 0.6)
+  await page.evaluate(() => delete document.documentElement.dataset.busy)
+  await expect.poll(width, { timeout: 25_000 }).toBe(sharp)
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'full')
+})
+
 test('reduced motion shows finished artwork without animating', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')
@@ -386,6 +407,8 @@ test('reduced motion shows finished artwork without animating', async ({ page })
 
 for (const path of ['/', '/forge', '/trial'])
   test(`the first click on the sound button starts sound on ${path}`, async ({ page }) => {
+    // The game's opening asks for a press of its own, which would start sound first
+    if (path === '/trial') await page.addInitScript(() => localStorage.setItem('motion', 'none'))
     await page.goto(path)
     const running = page.getByRole('button', { name: 'Sound: on' })
     await page.getByRole('button', { name: 'Start sound' }).click()
@@ -399,7 +422,8 @@ test('what a page needs first is loaded before anyone clicks', async ({ page }) 
   const asked: string[] = []
   page.on('requestfinished', (request) => /\.mp3$/.test(request.url()) && asked.push(request.url().replace(/.*\/(.+)-[\w-]{8}\.mp3$/, '$1')))
   await page.goto('/')
-  await expect.poll(() => asked).toEqual(expect.arrayContaining(['unsheathe', 'tap', 'enten', 'koyoi', 'enten-loop']))
-  // The other sections' loops wait until someone is listening
+  await expect.poll(() => asked).toEqual(expect.arrayContaining(['unsheathe', 'tap', 'enten', 'kuregumo', 'enten-loop']))
+  // The other sections' loops wait until someone is listening, and openings further down until they are next
   expect(asked.filter((name) => name.endsWith('-loop'))).toEqual(['enten-loop'])
+  expect(asked).not.toContain('kumeyuri')
 })

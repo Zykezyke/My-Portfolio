@@ -1,5 +1,5 @@
 import type { Blade } from '../../content/sections'
-import { supabase } from '../../lib/supabase/client'
+import { reader, readerFiles } from '../../lib/supabase/reader'
 import { mediaIdsIn } from './mediaRefs'
 
 /* Everything visitors can load. The database only gives out published posts; the same
@@ -51,7 +51,7 @@ const tables = { category: 'categories', tag: 'tags', section: 'sections' } as c
 export const listPosts = async (pages: number, filter?: { kind: LabelKind; slug: string }) => {
   // The filter joins the labels a second time, so each post still lists all of its categories
   const wanted = filter ? `${SUMMARY}, wanted:${tables[filter.kind]}!inner(slug)` : SUMMARY
-  let query = supabase.from('posts').select(wanted, { count: 'exact' }).eq('status', 'published').lte('published_at', now())
+  let query = reader.from('posts').select(wanted, { count: 'exact' }).eq('status', 'published').lte('published_at', now())
   if (filter) query = query.eq('wanted.slug', filter.slug)
   const { data, error, count } = await query.order('published_at', { ascending: false }).order('id').range(0, pages * PAGE_SIZE - 1)
   if (error) throw error
@@ -61,7 +61,7 @@ export const listPosts = async (pages: number, filter?: { kind: LabelKind; slug:
 export const listLabels = async () => {
   const [categories, sections] = await Promise.all(
     (['categories', 'sections'] as const).map(async (table) => {
-      const { data, error } = await supabase.from(table).select('name, slug').order('name')
+      const { data, error } = await reader.from(table).select('name, slug').order('name')
       if (error) throw error
       return data
     }),
@@ -71,6 +71,12 @@ export const listLabels = async () => {
 
 type Unsigned = Omit<Media, 'url' | 'poster'> & { poster: { bucket: string; path: string } | null }
 
+let storage: Pick<typeof readerFiles, 'from'> = readerFiles
+/** Signs files as someone else from now on. The owner's pages also show files that visitors can't open. */
+export const signWith = (owner: typeof storage) => {
+  storage = owner
+}
+
 const HOUR = 3600
 /** Files are private, so each one needs a signed address before the page can show it. */
 export const signFiles = async (files: readonly { bucket: string; path: string }[]) => {
@@ -78,7 +84,7 @@ export const signFiles = async (files: readonly { bucket: string; path: string }
   await Promise.all(
     [...new Set(files.map((f) => f.bucket))].map(async (bucket) => {
       const paths = files.filter((f) => f.bucket === bucket).map((f) => f.path)
-      const { data, error } = await supabase.storage.from(bucket).createSignedUrls([...new Set(paths)], HOUR)
+      const { data, error } = await storage.from(bucket).createSignedUrls([...new Set(paths)], HOUR)
       if (error) throw error
       for (const { path, signedUrl } of data) if (path && signedUrl) urls.set(path, signedUrl)
     }),
@@ -96,13 +102,13 @@ export const signMedia = async (items: readonly Unsigned[]): Promise<Media[]> =>
 
 export const loadMedia = async (ids: readonly string[]) => {
   if (ids.length === 0) return new Map<string, Media>()
-  const { data, error } = await supabase.from('media').select(MEDIA).in('id', ids)
+  const { data, error } = await reader.from('media').select(MEDIA).in('id', ids)
   if (error) throw error
   return new Map((await signMedia(data as unknown as Unsigned[])).map((item) => [item.id, item]))
 }
 
 const neighbour = async (post: PostSummary, newer: boolean) => {
-  const query = supabase.from('posts').select('title, slug').eq('status', 'published').lte('published_at', now())
+  const query = reader.from('posts').select('title, slug').eq('status', 'published').lte('published_at', now())
   const side = newer ? query.gt('published_at', post.published_at) : query.lt('published_at', post.published_at)
   const { data, error } = await side.order('published_at', { ascending: newer }).limit(1).maybeSingle()
   if (error) throw error
@@ -111,7 +117,7 @@ const neighbour = async (post: PostSummary, newer: boolean) => {
 
 /** Null when there is no published post at that address. */
 export const loadPost = async (slug: string) => {
-  const { data, error } = await supabase
+  const { data, error } = await reader
     .from('posts')
     .select(`${SUMMARY}, body, cover_id, tags(name, slug), sections(name, slug)`)
     .eq('slug', slug)

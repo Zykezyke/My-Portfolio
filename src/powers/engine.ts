@@ -7,11 +7,12 @@ import { AWAY, type Box, type Cover, type Power, type Range } from './kit'
 import { createPond } from './koi'
 import type { Motion } from './motion'
 import { onReplay } from './replay'
-import { play as playSound, type CueName } from '../sound/sound'
+import { watchSkips } from './skip'
+import { play as playSound, playOpening, type CueName } from '../sound/sound'
 import type { Cue } from '../sound/studio'
 import { createStorm } from './storm'
 
-const makers: Record<Blade, () => Power> = {
+export const makers: Record<Blade, () => Power> = {
   enten: createPond,
   kuregumo: createStorm,
   tobimune: createBirds,
@@ -37,12 +38,18 @@ const SLOW: Record<Motion, number> = { full: 24, reduced: 45, none: Infinity }
 /** Milliseconds between drawings. Screens that refresh faster than this skip some. */
 const PACE: Record<Motion, number> = { full: 1000 / 60, reduced: 1000 / 30, none: Infinity }
 /** How many small things to draw. */
-const DENSITY: Record<Motion, number> = { full: 1, reduced: 0.4, none: 0 }
+export const DENSITY: Record<Motion, number> = { full: 1, reduced: 0.4, none: 0 }
 /** Most pixels to draw on each canvas, so large and sharp screens cost no more than others. */
 const PIXELS: Record<Motion, number> = { full: 2.6e6, reduced: 1.3e6, none: 6e6 }
+/** Refreshes watched at a time before judging whether the system keeps up. */
+const WATCHED = 30
+/** The least of the usual pixels each way that a system which can't keep up gets to draw. */
+const COARSEST = 0.5
+/** Smooth stretches in a row after which a system gets all its pixels back, once: it may only have been busy for a moment. */
+const RECOVERED = 8
 const GROW_SECONDS = 2.2
 /** Seconds an opening takes to close over its section again before it is replayed. */
-const GATHER = 0.4
+export const GATHER = 0.4
 /** Scrolling speed, in window heights a second, below which an opening may begin. */
 const CALM = 1.5
 /** Seconds it has to stay calm for, so turning around or flicking again doesn't count. */
@@ -93,8 +100,13 @@ interface Item {
   age: number
   t: number
   playing: boolean
+  /** Ends the sound of its opening early. */
+  hush: () => void
   stage: Range
 }
+
+/** The age at which most of a section can be seen again. */
+const clearsAt = ({ clears, solid = 0, lasts }: Power) => clears ?? (solid + lasts) / 2
 
 /** The height of a slanted border at x. */
 type Border = (x: number) => number
@@ -115,7 +127,7 @@ interface Layout {
  * plays once, the first time its visitor slows down on the section, and then again when asked to.
  * Until then a cover hides the section. It is an element of its own that lies on the page, not
  * something drawn along with the visitor, so no scrolling is fast enough to see past it. An
- * opening that has begun plays to its end, wherever the visitor goes.
+ * opening that has begun plays to its end, wherever the visitor goes, unless they skip it.
  * `end` selects what follows the last place and holds the cut between them.
  */
 export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections, end = 'footer') => {
@@ -152,7 +164,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     veil.ariaHidden = 'true'
     veil.style.background = ground
     front.before(veil)
-    return [{ el, edge: el.querySelector('.cut-edge'), blade, make, sound, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }]
+    return [{ el, edge: el.querySelector('.cut-edge'), blade, make, sound, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, hush: () => {}, stage: { top: 0, bottom: 0 } }]
   })
   const lastEdge = document.querySelector(`${end} .cut-edge`)
 
@@ -247,7 +259,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
 
   const begin = (item: Item, closed: number) => {
     Object.assign(item, { seen: true, playing: true, closed, age: 0 })
-    if (closed === 1) playSound(item.sound)
+    if (closed === 1) item.hush = playOpening(item.sound)
   }
 
   const finish = (item: Item) => {
@@ -269,6 +281,29 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     if (item.seen) begin(item, 0)
     playSound('unsheathe')
   }
+
+  /** How much of the window shows a section. */
+  const shownNow = (i: number) => {
+    const [high, low] = reachOf(i)
+    return Math.min(h, low - window.scrollY) - Math.max(0, high - window.scrollY)
+  }
+
+  const skips = watchSkips({
+    /** Ends one opening on screen: the one asked for, or else the one that shows most. Sections still waiting go on waiting. */
+    skip: ({ x, y }) => {
+      if (!layout) return
+      const { borders } = layout
+      const playing = stage.flatMap((item, i) => (item.playing && shownNow(i) > 0 ? [i] : []))
+      const under = playing.find((i) => borders[i]!(x) <= y + window.scrollY && y + window.scrollY < borders[i + 1]!(x))
+      const i = under ?? playing.sort((a, b) => shownNow(b) - shownNow(a))[0]
+      if (i === undefined) return
+      const item = stage[i]!
+      item.hush()
+      finish(item)
+      Object.assign(item, { closed: 1, age: SETTLED })
+    },
+    hides: (el) => stage.some((item) => item.playing && item.closed === 1 && item.age < clearsAt(item.power!) && item.el.contains(el) && !el.closest('.hilt')),
+  })
 
   const draw = (dt: number) => {
     const scrolled = window.scrollY
@@ -310,15 +345,14 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       if (item.playing) {
         if (item.closed < 1) {
           item.closed = Math.min(1, item.closed + dt / GATHER)
-          if (item.closed === 1) playSound(item.sound)
+          if (item.closed === 1) item.hush = playOpening(item.sound)
         } else item.age += dt
         if (item.age >= item.power!.lasts) finish(item)
       } else if (item.seen) item.age += away ? 0 : dt
       if (item.playing || (item.seen && !away)) item.t += dt
       if (!item.seen && high < h * 2 && low > -h) paintCover(i)
       if (away) {
-        const { solid = 0, lasts } = item.power ?? { lasts: 0 }
-        const hidden = item.playing && item.closed === 1 && item.age < (solid + lasts) / 2
+        const hidden = item.playing && item.closed === 1 && item.age < clearsAt(item.power!)
         showCover(i, !item.seen || hidden ? 'whole' : 'gone')
         continue
       }
@@ -341,7 +375,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       const open = !playing || closed < 1
       const age = open && item.age <= solid ? SETTLED : item.age
       // Past the edge of the canvas the cover stands in, until most of the section has been revealed
-      showCover(i, open || age >= (solid + item.power.lasts) / 2 ? 'gone' : age < solid ? 'whole' : 'around')
+      showCover(i, open || age >= clearsAt(item.power) ? 'gone' : age < solid ? 'whole' : 'around')
       const time = moving ? item.t : Math.max(item.t, STILL)
       const inSection = (ctx: CanvasRenderingContext2D, paint: () => void) => {
         ctx.save()
@@ -391,6 +425,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       }
     }
     first = false
+    skips.ready(stage.some(({ playing }, i) => playing && shownNow(i) > 0))
     // An empty layer the size of the window still costs the browser work
     front.style.display = covered ? '' : 'none'
   }
@@ -398,6 +433,13 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   // Time between screen refreshes, to notice a system that can't keep up
   let previous = 0
   let gaps: number[] = []
+  /** Times in a row it was too slow, even with the fewest pixels. */
+  let strained = 0
+  /** Share of the usual pixels each way. Fewer of them keeps everything moving, where the next mode down would leave things out. */
+  let share = 1
+  /** Smooth stretches in a row with fewer pixels, until it has had its second chance. */
+  let smooth = 0
+  let retried = false
   /** Draw on every nth refresh. */
   let every = 1
   let beat = 0
@@ -407,18 +449,32 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     // Long gaps are a hidden tab or a page still loading, not steady strain
     if (gap > 250) return
     gaps.push(gap)
-    if (gaps.length < 90) return
-    const usual = gaps.sort((a, b) => a - b)[45]!
+    if (gaps.length < WATCHED) return
+    const usual = gaps.sort((a, b) => a - b)[WATCHED / 2]!
     gaps = []
     every = Math.max(1, Math.round(PACE[motion] / usual))
-    if (usual > SLOW[motion]) onStruggle()
+    if (usual <= SLOW[motion]) {
+      strained = 0
+      if (share < 1 && !retried && ++smooth === RECOVERED) {
+        retried = true
+        share = 1
+        sharpen()
+      }
+      return
+    }
+    smooth = 0
+    if (share > COARSEST) {
+      share = Math.max(COARSEST, share * (usual > SLOW[motion] * 1.6 ? COARSEST : 0.7))
+      sharpen()
+    } else if (++strained === 3) onStruggle()
   }
 
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick)
+    const pixels = canvas.width
     watch(now)
     // Between drawings the page scrolls the canvases by itself, unless it is running off their edge
-    if (++beat % every && Math.abs(window.scrollY - drawnAt) < over * 0.4) return
+    if (++beat % every && canvas.width === pixels && Math.abs(window.scrollY - drawnAt) < over * 0.4) return
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     draw(dt)
@@ -436,13 +492,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       frame = requestAnimationFrame(tick)
     } else drawOnce()
   }
-  const resize = () => {
-    const width = document.documentElement.clientWidth
-    w = width
-    h = window.innerHeight
-    over = Math.round(moving ? Math.max(100, h * 0.12) : h * 0.75)
+  /** Gives the canvases as many pixels as the screen, the mode and the system can use. Emptied by it, they have to be drawn again at once. */
+  const sharpen = () => {
     const tall = h + over * 2
-    const ratio = Math.min(window.devicePixelRatio || 1, motion === 'reduced' ? 1 : 1.5, Math.sqrt(PIXELS[motion] / (w * tall)))
+    const ratio = (moving ? share : 1) * Math.min(window.devicePixelRatio || 1, motion === 'reduced' ? 1 : 1.5, Math.sqrt(PIXELS[motion] / (w * tall)))
     for (const layer of [canvas, front]) {
       // Openings are over in a moment and always moving, so they get by with fewer pixels
       const sharp = layer === front ? ratio * 0.75 : ratio
@@ -450,6 +503,12 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       layer.height = Math.round(tall * sharp)
       layer.style.height = `${tall}px`
     }
+  }
+  const resize = () => {
+    w = document.documentElement.clientWidth
+    h = window.innerHeight
+    over = Math.round(moving ? Math.max(100, h * 0.12) : h * 0.75)
+    sharpen()
     layout = null
     drawnAt = NaN
     if (!moving) drawOnce()
@@ -491,6 +550,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   return {
     setMotion(next: Motion) {
       motion = next
+      // Each mode starts out sharp, and is judged by itself
+      share = 1
+      strained = smooth = 0
+      retried = false
       moving = next !== 'none'
       resize()
       play()
@@ -506,6 +569,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       document.removeEventListener('visibilitychange', play)
       settle.disconnect()
       ignore()
+      skips.stop()
       stage.forEach(({ veil }) => veil.remove())
       delete document.documentElement.dataset.powers
     },

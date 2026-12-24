@@ -1,10 +1,12 @@
+import { useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useLoad } from '../../hooks/useLoad'
 import { listLabels, listPosts, PAGE_SIZE, type LabelKind, type PostSummary } from './api'
 import { longDate } from './dates'
 import { Hero } from './Hero'
 import { Loading, LoadFailed } from './Notice'
-import { SheathedSword } from './SheathedSword'
+import { SheathedSword } from '../../components/blades/SheathedSword'
+import { prepare } from '../../sound/sound'
 import { usePageTitle } from './Shell'
 
 const labelKinds = ['category', 'section', 'tag'] as const
@@ -20,6 +22,8 @@ function Meta({ post }: { post: PostSummary }) {
 
 /** Posts as sheathed swords on a rack. Pointing at one draws its blade a little. */
 function Rack({ posts }: { posts: readonly PostSummary[] }) {
+  // A post opens as soon as it is there
+  useEffect(() => prepare([...new Set(posts.map(({ blade }) => blade))]), [posts])
   return (
     <ul className="rack">
       {posts.map((post) => (

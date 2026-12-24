@@ -42,7 +42,8 @@ them the site builds and works, and has no blog link.
 
 - `src/content/`: all text and facts shown on the site. Edit these files to change wording.
 - `src/sections/`: one component per section.
-- `src/sound/`: the site's sound, off until the visitor turns it on. A sound with a file in
+- `src/sound/`: the site's sound. Only the files a visitor is about to need download by themselves; loops for other
+  sections wait until sound has started, and longer still on a slow connection. A sound with a file in
   `src/sound/files/` plays that file, and any other is made in the browser as it plays. `files/README.md` says how to
   add one. In the game, `src/features/game/sounds.ts` says which file goes with what. `sound.ts` is what the rest of the site uses:
   `play(name)` for the short sounds in `cues.ts`, `setAmbience(blade)` for the quiet background in
@@ -55,6 +56,7 @@ them the site builds and works, and has no blog link.
   Loaded after the page itself, and only sections on screen are drawn. The canvases lie on the
   page and scroll with it. Sections out of sight are paused, and each opening plays once per visit, when
   the visitor slows down on its section, and again when the hilt of the section's sword is clicked (`replay.ts`).
+  Two quick clicks or taps on empty space skip the opening on screen, with its sound (`skip.ts`, which other pages can use too).
   Until then a cover hides the section. It is an element of its own, so it scrolls with the page.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
@@ -76,7 +78,8 @@ them the site builds and works, and has no blog link.
 - `src/components/motifs.tsx`: the feather between projects and the lily beside milestones.
 - `src/styles/blades.css`: neutral colors and one accent palette per blade.
 - `src/styles/motion.css`: CSS animation, on only while motion is allowed.
-- `public/_headers`: security headers. `npm run preview` serves them too, so the browser
+- `public/_headers`: security headers, and a year of browser caching for the files under `/assets`, whose names change with their
+  contents. `npm run preview` serves them too, so the browser
   tests run under the real Content-Security-Policy.
 
 ## How The Forge picks a blade
@@ -98,7 +101,8 @@ Which traits suit a blade is this site's own idea. What the techniques do was ch
 and Koyoi's techniques follow the owner's descriptions.
 
 `anvil.ts` draws the Forge's own opening and background: an ingot goes into the furnace, and the
-view dives in and pulls back out to a hammer and anvil. The hammer also falls with each answer.
+view dives in and pulls back out to a hammer and anvil. After that the hammer stays raised,
+and falls only when a question is answered.
 With sound on, `anvil.ts` also makes the furnace and the hammer heard. Clicking the hilt of the unfinished
 blade plays the opening again, as on the portfolio.
 
@@ -236,15 +240,19 @@ every check passes.
   replayed exactly. Phaser does the drawing.
 - **The blade The Forge gives has an advantage in the game**, at the owner's request: three stat cards and one technique
   card from the start (`src/features/game/rules/forged.ts`).
-- **Techniques in the game are its own versions** of the named ones, and the page says so. Kumeyuri's third is
-  unrevealed in the series, so its special, Last Call, is original and labeled that way.
+- **Visitors read this site's own names** for the blades and techniques, at the owner's request. `src/content/sections.ts` and
+  `src/content/techniques.ts` hold them. The ids behind them (`enten`, `kuro`) stay, because saved results, the database and
+  the sound files use them. `/trial?blade=` takes both the new name and the old id.
+- **Techniques in the game are its own versions** of the series' ones, and the page says so. Kumeyuri's third is
+  unrevealed in the series, so its special, Last Call, is this site's own.
 - **Supabase comes with the blog and the leaderboard**, not before The Forge, because nothing earlier needed it.
 - **The blog was built alongside The Forge and the game**, at the owner's request.
 - **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). It
   has three modes: full, reduced (40% of the particles, half the frame rate, lower resolution)
   and none (a still picture for each blade, no particles). "Auto" picks one from processor threads, memory, data saver and the
-  reduced-motion setting, then steps down if frames keep arriving late.
-- **The openings have no skip button.** Each plays once per visit, over its section, for 2 to 3 seconds; the "none"
+  reduced-motion setting. If frames keep arriving late, the artwork is first drawn at a lower resolution, and only if that
+  isn't enough does it step down a mode.
+- **The openings have no skip button.** Two quick clicks or taps on empty space skip one. Each plays once per visit, over its section, for 2 to 3 seconds; the "none"
   motion mode has no openings at all.
 - **Contact uses Kumeyuri**, not Enten, so all six blades appear on the page.
 - **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the

@@ -88,37 +88,45 @@ export function PostPage() {
 
   const { post, media, newer, older } = data
   return (
-    <PostHero
-      post={post}
-      below={
-        <div className="mx-auto max-w-[44rem] pt-6">
-          <article aria-labelledby="page-title">
-            <PostContent post={post} media={media} />
-          </article>
-          <div className="mt-12 space-y-1 text-base">
-            <Labels kind="category" title="Filed under" labels={post.categories} />
-            <Labels kind="section" title="Part of" labels={post.sections} />
-            <Labels kind="tag" title="Tags" labels={post.tags} />
+    <>
+      <Link to="/blog" className="back-to-posts">
+        <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M9 4 3 10l6 6M3 10h14" />
+        </svg>
+        All posts
+      </Link>
+      <PostHero
+        post={post}
+        below={
+          <div className="mx-auto max-w-[44rem] pt-6">
+            <article aria-labelledby="page-title">
+              <PostContent post={post} media={media} />
+            </article>
+            <div className="mt-12 space-y-1 text-base">
+              <Labels kind="category" title="Filed under" labels={post.categories} />
+              <Labels kind="section" title="Part of" labels={post.sections} />
+              <Labels kind="tag" title="Tags" labels={post.tags} />
+            </div>
+            <nav aria-label="More posts" className="mt-12 grid gap-8 border-t border-divider pt-8 sm:grid-cols-2">
+              {older && (
+                <Link to={`/blog/${older.slug}`} className="group">
+                  <span className="block text-base text-muted">Older</span>
+                  <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{older.title}</span>
+                </Link>
+              )}
+              {newer && (
+                <Link to={`/blog/${newer.slug}`} className="group sm:col-start-2 sm:text-right">
+                  <span className="block text-base text-muted">Newer</span>
+                  <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{newer.title}</span>
+                </Link>
+              )}
+            </nav>
+            <Link to="/blog" className="button mt-10">
+              See every post
+            </Link>
           </div>
-          <nav aria-label="More posts" className="mt-12 grid gap-8 border-t border-divider pt-8 sm:grid-cols-2">
-            {older && (
-              <Link to={`/blog/${older.slug}`} className="group">
-                <span className="block text-base text-muted">Older</span>
-                <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{older.title}</span>
-              </Link>
-            )}
-            {newer && (
-              <Link to={`/blog/${newer.slug}`} className="group sm:col-start-2 sm:text-right">
-                <span className="block text-base text-muted">Newer</span>
-                <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{newer.title}</span>
-              </Link>
-            )}
-          </nav>
-          <Link to="/blog" className="button mt-10">
-            See every post
-          </Link>
-        </div>
-      }
-    />
+        }
+      />
+    </>
   )
 }

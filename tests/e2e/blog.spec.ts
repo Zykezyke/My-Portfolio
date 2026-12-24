@@ -73,6 +73,13 @@ test('visitors find a post, read it and move on to the next', async ({ page }) =
   await expect(page.locator('html')).toHaveAttribute('data-blade', 'magatsumi')
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 
+  // The way back to the list stays in reach at the far end of a post
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const back = page.getByRole('link', { name: 'All posts' })
+  await expect(back).toBeInViewport()
+  await back.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Blog' })).toBeVisible()
+
   await page.goto('/blog/secret')
   await expect(page.getByRole('heading', { level: 1, name: 'No post here' })).toBeVisible()
   expect(problems).toEqual([])
@@ -114,7 +121,7 @@ test('the hilt under a post’s title replays its opening', async ({ page }) => 
   const opening = page.locator('.powers-front')
   await expect(opening).toBeVisible()
   await expect(opening).toBeHidden({ timeout: 10_000 })
-  await page.getByRole('button', { name: 'Replay the Koyoi transition' }).click()
+  await page.getByRole('button', { name: 'Replay the Palebloom transition' }).click()
   await expect(opening).toBeVisible()
   await expect(opening).toBeHidden({ timeout: 10_000 })
   await expect(page.locator('.powers-cover')).toBeHidden()
@@ -130,7 +137,7 @@ test('a post can be read while the artwork is still loading', async ({ page }) =
   await expect(page.getByText('First paragraph.')).toBeVisible()
 })
 
-test('a Kumeyuri post’s text gives way to its blurred copy, as on the portfolio, then comes back', async ({ page }) => {
+test('a Nightrevel post’s text gives way to its blurred copy, as on the portfolio, then comes back', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('motion', 'full'))
   await publish({ blade: 'kumeyuri' })
   await page.goto('/blog/a-test-post')
@@ -167,8 +174,8 @@ test('the owner writes, previews, publishes, edits and takes down a post', async
   await expect(page.getByLabel('Text', { exact: true })).toHaveValue('**plain**')
   // One blade per post: choosing another lets go of the first
   const blades = page.getByRole('group', { name: 'Blade' })
-  await blades.getByRole('radio', { name: 'Koyoi' }).check()
-  await blades.getByRole('radio', { name: 'Tobimune' }).check()
+  await blades.getByRole('radio', { name: 'Palebloom' }).check()
+  await blades.getByRole('radio', { name: 'Emberwing' }).check()
   await expect(blades.getByRole('radio', { checked: true })).toHaveCount(1)
   await page.getByLabel('New category').fill('Notes')
   await page.getByLabel('New category').press('Enter')
@@ -186,10 +193,10 @@ test('the owner writes, previews, publishes, edits and takes down a post', async
   await expect(page.locator('.prose strong')).toHaveText('plain')
   // The preview wears the post's blade, and can try on another
   await expect(page.locator('html')).toHaveAttribute('data-blade', 'tobimune')
-  await blades.getByRole('radio', { name: 'Magatsumi' }).check()
+  await blades.getByRole('radio', { name: 'Thornswarm' }).check()
   await expect(page.locator('html')).toHaveAttribute('data-blade', 'magatsumi')
   expect(await violations(page)).toEqual([])
-  await blades.getByRole('radio', { name: 'Tobimune' }).check()
+  await blades.getByRole('radio', { name: 'Emberwing' }).check()
   await expect(page.getByText('All changes saved')).toBeVisible()
   await page.getByRole('button', { name: 'Publish' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Publish' }).click()

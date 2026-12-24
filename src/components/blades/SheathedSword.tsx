@@ -1,7 +1,7 @@
 import { useId } from 'react'
-import { steps } from '../../components/blades/shapes'
-import { Sword } from '../../components/blades/Sword'
 import type { Blade } from '../../content/sections'
+import { steps } from './shapes'
+import { Sword } from './Sword'
 
 /** Leaves 150 units at the right for the scabbard to slide into. Matches `.rack-saya` in blog.css. */
 const FRAME = 2500
@@ -10,15 +10,23 @@ const MOUTH = 478
 /** Koyoi is a wakizashi, so its scabbard is shorter too. */
 const tips: Partial<Record<Blade, number>> = { koyoi: 1520 }
 
+interface SheathedSwordProps {
+  blade: Blade
+  /** Where the scabbard ends, in drawing units. The sword reaches almost as far. */
+  tip?: number
+  /** Width of the drawing. */
+  frame?: number
+  className?: string
+}
+
 /** A blade resting in its scabbard. CSS slides the scabbard off it, showing the steel. */
-export function SheathedSword({ blade }: { blade: Blade }) {
+export function SheathedSword({ blade, tip = tips[blade] ?? 2310, frame = FRAME, className = 'rack-sword' }: SheathedSwordProps) {
   const clip = useId()
-  const tip = tips[blade] ?? 2310
   const body = `M${MOUTH} -30 H${tip - 60} C${tip - 14} -28 ${tip} -14 ${tip} 4 C${tip} 24 ${tip - 14} 33 ${tip - 60} 34 H${MOUTH}z`
   return (
-    <div className="rack-sword" aria-hidden="true">
-      <Sword blade={blade} length={tip - 40} frame={FRAME} />
-      <svg viewBox={`-10 -140 ${FRAME} 280`} className="rack-saya" data-blade={blade}>
+    <div className={className} aria-hidden="true">
+      <Sword blade={blade} length={tip - 40} frame={frame} />
+      <svg viewBox={`-10 -140 ${frame} 280`} className="rack-saya" data-blade={blade}>
         <clipPath id={clip}>
           <path d={body} />
         </clipPath>

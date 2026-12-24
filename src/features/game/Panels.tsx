@@ -6,6 +6,7 @@ import { PostScore } from './Board'
 import { boardEnabled } from './scores'
 import { Controls } from './Controls'
 import type { Keys } from './controls'
+import { kits } from './rules/blades'
 import { realmCard } from './rules/realms'
 import { deriveStats, MAX_TECHNIQUES, statCards, statIds, techniqueCards, type Card } from './rules/cards'
 import type { Tape } from './sim/tape'
@@ -183,6 +184,10 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
       <div className="mt-5 grid gap-x-12 gap-y-6 md:grid-cols-2">
         <Controls keys={settings.keys} onKeys={settings.onKeys} />
         <div>
+          <h3 className="text-2xl">Your blade</h3>
+          <p className="mt-2 mb-5">
+            <strong className="text-accent">{kits[run.blade].passive.name}.</strong> <span className="text-muted">{kits[run.blade].passive.does}</span>
+          </p>
           <h3 className="text-2xl">Your cards</h3>
           {run.techniques.length + run.realms.length + stats.length === 0 ? (
             <p className="mt-2 text-muted">None yet. You choose one after each level.</p>

@@ -1,23 +1,38 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Blade } from '../../content/sections'
-import { mod } from '../../powers/kit'
 import type { Motion } from '../../powers/motion'
-import { drawBackdrop, drawSun, LAYER } from './view/art'
+import { Transition } from './Transition'
 import { drawFigure } from './view/figure'
 import { playerLook } from './view/looks'
 import { flourish } from './view/moves'
 import { stand } from './view/poses'
+import { layoutOf, vistaOf } from './view/vista'
 
-/** The fighter with the chosen blade, standing in the game's own scenery. It swings when the blade changes. */
-export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
-  const ref = useRef<HTMLCanvasElement>(null)
+/** The chosen blade's fighter and scenery. Picking another blade plays that blade's own opening in between. */
+export function Preview({ blade, motion, arriving }: { blade: Blade; motion: Motion; arriving: boolean }) {
+  const [shown, setShown] = useState({ blade, wait: 0 })
+  const scenery = useRef<HTMLCanvasElement>(null)
+  const swap = useCallback((next: Blade, wait: number) => setShown({ blade: next, wait }), [])
+  return (
+    <>
+      <Fighter {...shown} canvasRef={scenery} motion={motion} held={arriving} />
+      <Transition blade={blade} motion={motion} behind={scenery} held={arriving} onCovered={swap} />
+    </>
+  )
+}
+
+/** Stands in the game's own scenery, and swings `wait` seconds after the blade changes, or once it is no longer `held`. */
+function Fighter({ canvasRef: ref, blade, wait, motion, held }: { canvasRef: RefObject<HTMLCanvasElement | null>; blade: Blade; wait: number; motion: Motion; held: boolean }) {
+  const holding = useRef(held)
+  useEffect(() => {
+    holding.current = held
+  }, [held])
 
   useEffect(() => {
     const canvas = ref.current!
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    const { sky, ground, line, far, near } = drawBackdrop(blade, 0)
-    const sun = drawSun(blade)
+    const vista = vistaOf(blade)
     const look = playerLook(blade)
     const still = motion === 'none'
     // The scenery only changes with the size, so it is drawn once and reused
@@ -25,39 +40,27 @@ export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
 
     const layout = () => {
       const { clientWidth: w, clientHeight: h } = canvas
-      const wide = w >= 900
-      return { w, h, x: wide ? w * 0.73 : w * 0.62, floor: h * (wide ? 0.72 : 0.86), size: wide ? Math.min(h / 250, w / 420) : h / 190 }
+      return { w, h, ...layoutOf(w, h) }
     }
     const backdrop = () => {
-      const { w, h, x, floor } = layout()
-      const k = canvas.width / Math.max(1, w)
+      const { w, h } = layout()
       const paper = document.createElement('canvas')
       paper.width = canvas.width
       paper.height = canvas.height
       const c = paper.getContext('2d')!
+      const k = canvas.width / Math.max(1, w)
       c.scale(k, k)
-      c.fillStyle = sky
-      c.fillRect(0, 0, w, h)
-      const disc = Math.min(h * 0.95, w * 0.62)
-      c.drawImage(sun, x - disc * 0.42, floor - disc * 0.93, disc, disc)
-      for (const [layer, shift] of [[far, 200], [near, 380]] as const) {
-        const tall = Math.max(LAYER.h, floor + 20)
-        const long = (LAYER.w * tall) / LAYER.h
-        for (let at = -mod(shift, long); at < w; at += long) c.drawImage(layer, at, floor - tall, long, tall)
-      }
-      c.fillStyle = ground
-      c.fillRect(0, floor, w, h - floor)
-      c.fillStyle = line
-      c.fillRect(0, floor, w, 2)
+      vista.draw(c, w, h)
       return paper
     }
 
-    const began = performance.now()
+    let began = performance.now() + wait * 1000
     let shown = ''
     const draw = (now: number) => {
+      if (holding.current) began = now
       const t = Math.max(0, now - began) / 1000
       // Every frame while it swings, then half as many, since breathing is slow
-      const key = still ? 'still' : t < 2 ? String(now) : `i${Math.floor(t * 30)}`
+      const key = still ? 'still' : t === 0 ? 'ready' : t < 2 ? String(now) : `i${Math.floor(t * 30)}`
       if (key === shown || !canvas.width) return
       shown = key
       scenery ??= backdrop()
@@ -89,7 +92,7 @@ export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
       cancelAnimationFrame(frame)
       watcher.disconnect()
     }
-  }, [blade, motion])
+  }, [ref, blade, wait, motion])
 
   return <canvas ref={ref} className="trial-preview" aria-hidden="true" />
 }

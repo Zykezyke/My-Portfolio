@@ -193,7 +193,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
             )}
             {hud.realm && (
               <p key={hud.realm} className="trial-realm">
-                <span>True Realm</span> {hud.realm}
+                <span>Awakened</span> {hud.realm}
               </p>
             )}
             {hud.phase === 'open' && <p className="trial-go">Go right</p>}
@@ -268,7 +268,7 @@ function Buttons({ kit, hud, keys, touch }: { kit: Kit; hud: Hud | null; keys: K
                 <progress aria-hidden="true" value={1 - left[i]!} max={1} />
                 <kbd>{key.label}</kbd>
                 <span>{ability.name}</span>
-                {ability.realm && <span className="sr-only">, True Realm</span>}
+                {ability.realm && <span className="sr-only">, Awakened</span>}
                 <span className="sr-only">{ready ? ' ready' : ' not ready'}</span>
               </button>
             </li>

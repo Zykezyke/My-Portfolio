@@ -74,7 +74,7 @@ export const foes: Record<FoeId, FoeType> = {
 
 export interface BossType extends FoeType {
   name: string
-  tier: 'mini' | 'major' | 'hundred'
+  tier: 'mini' | 'major' | 'special'
   /** Added once health falls to half. */
   later?: readonly Move[]
 }
@@ -159,7 +159,7 @@ export const bosses: Record<BossId, BossType> = {
   },
   // A fan's own take on the kind of swordsman Akemura Soga is. Not official.
   shadow: {
-    name: 'A Shadow of Soga', tier: 'hundred',
+    name: 'The Nameless Shadow', tier: 'special',
     hp: 1700, speed: 3, keeps: 120, size: 1.3, poise: 170, rest: 30, points: 25000,
     moves: [
       cut(140, 15, 24, 1),

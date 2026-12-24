@@ -29,12 +29,12 @@ const duel = (blade: Blade, change: (run: ReturnType<typeof startRun>) => void =
 }
 
 describe('levels', () => {
-  it('puts a mini-boss every 5, a major boss every 15 and the special one every 100', () => {
-    expect([4, 5, 10, 15, 30, 45, 99, 100, 200, 300].map(levelKind)).toEqual([
-      'normal', 'mini', 'mini', 'major', 'major', 'major', 'normal', 'hundred', 'hundred', 'hundred',
+  it('puts a mini-boss every 5, a major boss every 15 and the special one every 50', () => {
+    expect([4, 5, 10, 15, 30, 45, 49, 50, 100, 150].map(levelKind)).toEqual([
+      'normal', 'mini', 'mini', 'major', 'major', 'major', 'normal', 'special', 'special', 'special',
     ])
-    expect(bossFor(100)).toBe('shadow')
-    expect(bossFor(300)).toBe('shadow')
+    expect(bossFor(50)).toBe('shadow')
+    expect(bossFor(150)).toBe('shadow')
   })
 
   it('rotates bosses, each from its own tier', () => {
@@ -515,5 +515,105 @@ describe('a saved run', () => {
     for (const bad of [null, 5, {}, { ...run, v: 2 }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...startRun('enten', 1), realms: ['enten-0', 'enten-0-b'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
       expect(parseRun(bad)).toBeNull()
     expect(statIds).toHaveLength(6)
+  })
+})
+
+describe('passives', () => {
+  /** What one slash at a time, or one technique, takes from an enemy. */
+  const damage = (setup: (d: ReturnType<typeof duel>) => void, blade: Blade) => {
+    const d = duel(blade)
+    setup(d)
+    const before = d.foe.hp
+    hurtFoe(d.w, d.foe, { damage: 100, slash: true })
+    return before - d.foe.hp
+  }
+
+  it('Enten: two slashes after a technique each send a goldfish, and the third doesn’t', () => {
+    const { w } = duel('enten')
+    const fish = () => w.shots.filter(({ kind, mine }) => kind === 'fish' && mine).length
+    wait(w, 1, PRIMARY)
+    wait(w, 40)
+    const seen: number[] = []
+    for (let i = 0; i < 3; i++) {
+      w.shots.length = 0
+      wait(w, 1, SLASH)
+      wait(w, 6)
+      seen.push(fish())
+      wait(w, 60)
+    }
+    expect(seen).toEqual([1, 1, 0])
+  })
+
+  it('Kuregumo: only the last slash of a combo soaks', () => {
+    const { w, foe } = duel('kuregumo')
+    foe.hp = foe.maxHp = 1e5
+    const soaked: boolean[] = []
+    for (let i = 0; i < 3; i++) {
+      foe.x = w.player.x + 70
+      wait(w, 1, SLASH)
+      wait(w, 14)
+      soaked.push(foe.status.soaked > 0)
+    }
+    expect(soaked).toEqual([false, false, true])
+  })
+
+  it('Tobimune: slashes hit harder for a moment after a dash', () => {
+    const { w, foe } = duel('tobimune')
+    foe.x = w.player.x + 2000
+    wait(w, 1, DASH)
+    expect(w.player.wind).toBeGreaterThan(60)
+    wait(w, 80)
+    expect(w.player.wind).toBe(0)
+    expect(damage(({ w: other }) => (other.player.wind = 5), 'tobimune')).toBeGreaterThan(damage(() => {}, 'tobimune') * 1.3)
+  })
+
+  it('Magatsumi: each enemy beaten adds strength, up to a limit, until the level ends', () => {
+    const at = (survived: number) => damage(({ w }) => (w.player.survived = survived), 'magatsumi')
+    expect(at(5)).toBeGreaterThan(at(0))
+    expect(at(50)).toBe(at(10))
+    expect(createWorld(startRun('magatsumi', 1)).player.survived).toBe(0)
+  })
+
+  it('Koyoi: hits harder the less health is left', () => {
+    const at = (share: number) => damage(({ w, run }) => (run.hp = w.stats.maxHp * share), 'koyoi')
+    expect(at(0.1)).toBeGreaterThan(at(0.5))
+    expect(at(0.5)).toBeGreaterThan(at(1))
+  })
+
+  it('Kumeyuri: a drunk enemy passes it on to the two nearest as it falls', () => {
+    const { w, foe } = duel('kumeyuri')
+    for (const far of [100, 200, 300]) addFoe(w, 'brute', foe.x + far)
+    const [, ...others] = w.foes
+    for (const other of others) other.state = 'walk'
+    foe.status.drunk = 100
+    hurtFoe(w, foe, { damage: 1e6 })
+    expect(others.map(({ status }) => status.drunk > 0)).toEqual([true, true, false])
+  })
+})
+
+describe('Yuri', () => {
+  it('grows a bed that creeps outwards, slows and keeps cutting whoever is in it', () => {
+    const { w, foe } = duel('koyoi')
+    Object.assign(foe, { hp: 1e5, maxHp: 1e5, x: w.player.x + 60 })
+    addFoe(w, 'brute', w.player.x + 600)
+    const far = w.foes[1]!
+    Object.assign(far, { state: 'walk', rest: 9999, hp: 1e5, maxHp: 1e5 })
+    wait(w, 1, PRIMARY)
+    wait(w, 12)
+    const bed = w.zones.find(({ kind }) => kind === 'bed')!
+    const narrow = bed.w
+    const cuts = new Set<number>()
+    for (let i = 0; i < 200; i++) {
+      foe.x = w.player.x + 60
+      far.x = w.player.x + 600
+      step(w, 0)
+      cuts.add(foe.hp)
+    }
+    expect(bed.w).toBeGreaterThan(narrow * 3)
+    expect(cuts.size).toBeGreaterThan(6)
+    expect(foe.status.slowed).toBeGreaterThan(0)
+    expect(far.hp).toBe(1e5)
+    wait(w, 60)
+    expect(w.zones.some(({ kind }) => kind === 'bed')).toBe(false)
   })
 })

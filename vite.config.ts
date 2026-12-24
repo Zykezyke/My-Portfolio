@@ -32,6 +32,8 @@ export default defineConfig(({ mode }) => {
       { name: 'fill-headers', apply: 'build', closeBundle: () => writeFileSync('dist/_headers', text) },
     ],
     preview: { headers },
+    // A font inside the stylesheet is downloaded by everyone, also by those whose language never uses it
+    build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
     test: {
       environment: 'jsdom',
       include: ['tests/unit/**/*.test.{ts,tsx}'],

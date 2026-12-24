@@ -2,6 +2,7 @@ import type { Blade } from '../../../content/sections.ts'
 import type { TechniqueCardId } from '../rules/cards.ts'
 import { STAGE } from '../rules/levels.ts'
 import type { Slot } from '../rules/realms.ts'
+import { fallen, soaking, strength } from './passives.ts'
 import type { Foe, GameEvent, Shot, Status, World, Zone } from './types.ts'
 
 export const COMBO_TICKS = 150
@@ -50,6 +51,8 @@ export interface Hit {
   lift?: number
   /** A plain slash, which cards can add to. */
   slash?: boolean
+  /** The last slash of a combo. */
+  last?: boolean
   /** Damage that shouldn't flinch, count towards the combo or trigger anything. */
   quiet?: boolean
   /** Hit by another foe, so it earns no gauge. */
@@ -74,6 +77,7 @@ const beat = (w: World, foe: Foe) => {
         hurtFoe(w, near, { damage: 15, quiet: true })
       }
   }
+  fallen(w, foe)
   // Whatever a boss called in leaves with it
   if (foe.boss) {
     w.hold = 16
@@ -90,7 +94,7 @@ const shatter = (w: World, foe: Foe) => {
   for (const near of living(w)) if (near === foe || touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: near === foe ? 42 : 14, quiet: true })
 }
 
-export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, quiet = false, stray = false }: Hit) => {
+export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, stray = false }: Hit) => {
   if (!alive(foe) || foe.state === 'arrive') return false
   const at = { x: foe.x, y: foe.y + tall(foe) * 0.6 }
   if (foe.ward > 0 && !quiet) {
@@ -102,6 +106,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   let power = damage * w.stats.damage * w.kit.damage
   if (stray) power = damage
   else {
+    power *= strength(w, foe, slash)
     if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.2 : 1.4
     if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.6 : breathing(w) ? 1.45 : 1.2
     if (p.boost > 0) power *= p.might
@@ -149,6 +154,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       for (const near of living(w)) if (touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: 16, quiet: true })
     }
     if (slash) {
+      if (last) soaking(w, foe)
       if (imbued(w, 'kumeyuri')) afflict(foe, 'drunk', 300)
       if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'spark', x: p.x + p.face * 30, y: p.y + 50, face: p.face, r: 10, toX: at.x, toY: at.y })
       if (imbued(w, 'kuregumo') && varied(w, 'kuregumo', 0))

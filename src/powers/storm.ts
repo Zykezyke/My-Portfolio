@@ -1,4 +1,4 @@
-import { shape, at, clamp, ease, fuse, lerp, merge, mod, paint, place, ribbon, seeded, smokeCurl, smokeLick, smokePuff, sprite, stamp, TAU, billows, type Box, type Cover, type Ctx, type Frame, type Power, type Range } from './kit'
+import { shape, at, clamp, ease, fuse, lerp, merge, mod, paint, place, ribbon, seeded, smokeCurl, smokeLick, smokePuff, sprite, stamp, TAU, trim, billows, type Box, type Cover, type Ctx, type Frame, type Power, type Range } from './kit'
 
 /* Kuregumo: a cloud dragon, white smoke, blue lightning and frosty ice.
    It opens under a storm cloud. One huge strike splits it, and sparks, rain and cloud stay. */
@@ -234,8 +234,9 @@ const greatStrike = (ctx: Ctx, x: number, top: number, ground: number, w: number
 const STRIKE = 0.3
 
 export const createStorm = (): Power => {
-  const clouds = [3, 8, 21].map((seed) => sprite(200, (ctx) => smokePuff(ctx, seed, SMOKE, LINE)))
-  const thunderheads = [5, 13, 34].map((seed) => sprite(200, (ctx) => smokePuff(ctx, seed, '#2c3843', '#93a4b6'), 3))
+  const cloud = (seed: number, fill: string, line: string, detail?: number) => trim(sprite(200, (ctx) => smokePuff(ctx, seed, fill, line), detail), 200, -80, -47, 100, 45)
+  const clouds = [3, 8, 21].map((seed) => cloud(seed, SMOKE, LINE))
+  const thunderheads = [5, 13, 34].map((seed) => cloud(seed, '#2c3843', '#93a4b6', 3))
   const dragon = createDragon()
   const flight = createFlight()
 

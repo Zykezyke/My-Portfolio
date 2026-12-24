@@ -52,7 +52,7 @@ describe('the start page', () => {
   it('works without a Forge result', () => {
     render(<TrialPage />)
     expect(screen.getAllByRole('radio')).toHaveLength(6)
-    expect(screen.getByRole('radio', { name: /Enten/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Inkwater/ })).toBeChecked()
     expect(screen.queryByText('Forged by you: boosted')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Continue/ })).not.toBeInTheDocument()
   })
@@ -60,29 +60,34 @@ describe('the start page', () => {
   it('starts on the blade from The Forge, and still lets you pick any other', async () => {
     saveForgeResult({ v: 1, blade: 'magatsumi', technique: 'kumo', traits: Object.fromEntries(traits.map((t) => [t, 50])) as Traits })
     render(<TrialPage />)
-    expect(screen.getByRole('radio', { name: /Magatsumi/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Thornswarm/ })).toBeChecked()
     expect(screen.getByText('Forged by you: boosted')).toBeInTheDocument()
     expect(screen.getByText(/2 Mend cards, 1 Edge card and Red Thread/)).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('radio', { name: /Kumeyuri/ }))
-    expect(screen.getByRole('button', { name: 'Start with Kumeyuri' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: /Nightrevel/ }))
+    expect(screen.getByRole('button', { name: 'Start with Nightrevel' })).toBeInTheDocument()
     expect(screen.queryByText(/You forged this blade/)).not.toBeInTheDocument()
-    expect(screen.getByText('Original to this game')).toBeInTheDocument()
+    expect(screen.getByText('Last Call')).toBeInTheDocument()
+    expect(screen.queryByText(/original to this game/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/One More Cup/)).toBeInTheDocument()
   })
 
   it('takes the blade in the address first, and ignores an unknown one', () => {
-    history.replaceState(null, '', '/trial?blade=koyoi')
-    const { unmount } = render(<TrialPage />)
-    expect(screen.getByRole('radio', { name: /Koyoi/ })).toBeChecked()
-    unmount()
+    // Links from before the blades were renamed still work
+    for (const address of ['/trial?blade=palebloom', '/trial?blade=koyoi']) {
+      history.replaceState(null, '', address)
+      const { unmount } = render(<TrialPage />)
+      expect(screen.getByRole('radio', { name: /Palebloom/ })).toBeChecked()
+      unmount()
+    }
     history.replaceState(null, '', '/trial?blade=toString')
     render(<TrialPage />)
-    expect(screen.getByRole('radio', { name: /Enten/ })).toBeChecked()
+    expect(screen.getByRole('radio', { name: /Inkwater/ })).toBeChecked()
   })
 
   it('offers to continue a saved run', () => {
     saveRun({ ...startRun('tobimune', 1), level: 8 })
     render(<TrialPage />)
-    expect(screen.getByRole('button', { name: 'Continue: level 8, Tobimune' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue: level 8, Emberwing' })).toBeInTheDocument()
   })
 })
 
