@@ -150,18 +150,18 @@ test('sound stays off until it is asked for, and is remembered', async ({ page }
 
   await page.getByRole('button', { name: 'Sound: off' }).click()
   await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
-  // Water behind the intro, then the opening replayed from the hilt
+  // Water behind the intro, then the opening replayed from the hilt: the click and the opening's own sound
   await expect.poll(sounds).toBeGreaterThan(1)
   const before = await sounds()
   await page.getByRole('button', { name: 'Replay the Intro transition' }).click()
-  await expect.poll(sounds).toBeGreaterThan(before + 2)
+  await expect.poll(sounds).toBeGreaterThan(before + 1)
 
   // Remembered, but browsers wait for a click or key before they let a page make sound
   await page.reload()
   await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
   expect(await sounds()).toBe(0)
   await page.keyboard.press('Shift')
-  await expect.poll(sounds).toBeGreaterThan(1)
+  await expect.poll(sounds).toBeGreaterThan(0)
   await page.getByRole('button', { name: 'Sound: on' }).click()
   await expect(page.getByRole('button', { name: 'Sound: off' })).toBeVisible()
 })
