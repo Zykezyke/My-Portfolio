@@ -303,7 +303,7 @@ const centipedeBurst = (cover: Cover, wall: HTMLCanvasElement) => {
   const small = clamp(w / 1200, 0.55, 1)
   const pull = clamp((age - COLLAPSES) / (BURSTS - COLLAPSES))
   // Far enough to clear all of the section on screen, also for someone who has scrolled on
-  const far = Math.hypot(w / 2, Math.max(h * 0.62, cy - view.top, view.bottom - cy)) + 90 * small
+  const far = Math.hypot(Math.max(cx, w - cx), Math.max(h * 0.62, cy - view.top, view.bottom - cy)) + 90 * small
   const gone = clamp(since / (LEAVES - BURSTS))
   const front = far * (1 - (1 - gone) ** 1.5)
   ctx.save()
