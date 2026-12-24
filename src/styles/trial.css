@@ -29,7 +29,16 @@
 /* The page while it is seen through the final gate, smaller than the window */
 .trial-behind {
   transform-origin: 0 0;
+  background: var(--ground);
   box-shadow: 0 0 0 100vmax var(--ground);
+}
+/* Only the scenery and the fighter are seen through the gate. Everything to read or press comes once the visitor is there */
+body:has(.trial-hero) :is(header, footer, .trial-menu, main > section:not(.trial-hero), .motion-control) {
+  transition: opacity 450ms ease-out;
+}
+body:has(.trial-opening) :is(header, footer, .trial-menu, main > section:not(.trial-hero), .motion-control) {
+  opacity: 0;
+  transition: none;
 }
 .trial-menu {
   position: relative;
