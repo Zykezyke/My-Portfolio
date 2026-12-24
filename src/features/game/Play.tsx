@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useControls, type Keys } from './controls'
 import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
 import type { Kit } from './rules/blades'
+import { Speaker } from '../../sound/SoundToggle'
 import { playFile, prepare } from '../../sound/sound'
 import { kitWith } from './rules/realms'
 import { cardFiles, fightFiles } from './sounds'
@@ -161,6 +162,18 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
                 <span className="sr-only">Score </span>
                 {hud.score.toLocaleString('en')}
               </p>
+              <button
+                type="button"
+                className="trial-pause"
+                aria-label={`Sound: ${settings.muted ? 'off' : 'on'}`}
+                onClick={(event) => {
+                  settings.onMuted(!settings.muted)
+                  // Or the fight's own keys would press it again
+                  event.currentTarget.blur()
+                }}
+              >
+                <Speaker on={!settings.muted} />
+              </button>
               <button type="button" className="trial-pause" onClick={pause} aria-label="Pause">
                 <svg viewBox="0 0 20 20" aria-hidden="true">
                   <path d="M5 3h3.5v14H5zM11.5 3H15v14h-3.5z" fill="currentColor" />

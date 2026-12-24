@@ -48,7 +48,8 @@ export default function ForgeApp() {
     const result = score(questions, next)
     saveForgeResult(result)
     setLast(result)
-    playFile('quench', 0.3)
+    // Into the water once the last blow has landed
+    playFile('quench', 0.5)
     setStep({ name: 'result', result })
   }
 

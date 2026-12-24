@@ -74,6 +74,8 @@ export const useControls = (keys: Keys, active: boolean, onPause: () => void) =>
     const held = typed.current
     const down = (event: KeyboardEvent) => {
       if (event.code === 'Escape') {
+        // Or the same press would close the pause dialog it opens
+        event.preventDefault()
         if (!event.repeat) pause.current()
         return
       }

@@ -109,7 +109,7 @@ const kumeyuri: Cue = (studio, at) => {
   }
 }
 
-/** When each opening’s file starts, in seconds, so that its loudest moment meets what is drawn. */
-export const starts: Partial<Record<string, number>> = { enten: 0.05, kuregumo: 0.3, tobimune: 0.2, magatsumi: 0.62, koyoi: 0.75 }
+/** When what a file goes with is seen, in seconds: each opening's cut, strike or burst, and for a sheath the moment the section is covered. */
+export const strikes: Partial<Record<string, number>> = { enten: 0.48, kuregumo: 0.3, tobimune: 0.27, magatsumi: 0.62, koyoi: 0.75, kumeyuri: 0.75, unsheathe: 0.4 }
 
 export const cues = { slash, unsheathe, thud, parry, hit, dash, tap, reward, enten, kuregumo, tobimune, magatsumi, koyoi, kumeyuri }

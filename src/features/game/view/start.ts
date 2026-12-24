@@ -60,7 +60,10 @@ export const startTrial = async ({ parent, muted, ...options }: TrialOptions) =>
   return {
     play: (run: Run) => scene.play(run),
     pause: (paused: boolean) => {
-      if (paused) game.loop.sleep()
+      if (paused) {
+        sound.linger({})
+        game.loop.sleep()
+      }
       else game.loop.wake()
     },
     setMotion: (next: Motion) => {

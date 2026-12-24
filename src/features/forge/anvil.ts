@@ -12,6 +12,8 @@ const FLAME = ['#8f2415', '#d9562a', '#f2a63c'] as const
 
 /** Seconds until the furnace has come out of the dark. */
 const LIT = 0.3
+/** Seconds until the fire is heard, which then dies away just as steel fills the view. */
+const ROARS = 0.27
 /** Seconds: the ingot is in, the dive begins, steel fills the view, the hammer lands, the last pull back. */
 const IN = 0.95
 const DIVE = 0.9
@@ -31,7 +33,7 @@ const SWING = 0.15
 /** Brings the hammer down at once, for instance when a question is answered. */
 export const strike = () => {
   calls++
-  play(clang, SWING)
+  play(clang, SWING, 'forge')
 }
 
 /** The files heard in The Forge. */
@@ -49,7 +51,7 @@ const clang: Cue = ({ hiss, tone, recording }, at) => {
 
 /** The fire, the dive into it, and the hammer coming down. */
 export const forgeSound: Cue = (studio, at) => {
-  if (!studio.recording('furnace', at)) {
+  if (!studio.recording('furnace', at + ROARS)) {
     studio.hiss({ at, lasts: FULL + 0.4, gain: 0.5, attack: 0.5, from: 260, to: 620, q: 0.5, filter: 'lowpass' })
     studio.hiss({ at: at + DIVE, lasts: FULL - DIVE + 0.3, gain: 0.35, attack: 0.7, from: 500, to: 2200, q: 0.8 })
   }

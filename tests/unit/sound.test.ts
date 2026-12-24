@@ -8,16 +8,16 @@ beforeEach(() => {
   vi.resetModules()
 })
 
-test('sound is off until it is turned on, and the choice is kept', async () => {
+test('sound is on until it is turned off, and the choice is kept', async () => {
   const first = await load()
-  expect(first.soundIsOn()).toBe(false)
-  await first.setSound(true)
+  expect(first.soundIsOn()).toBe(true)
+  await first.setSound(false)
   vi.resetModules()
   const second = await load()
-  expect(second.soundIsOn()).toBe(true)
-  await second.setSound(false)
+  expect(second.soundIsOn()).toBe(false)
+  await second.setSound(true)
   vi.resetModules()
-  expect((await load()).soundIsOn()).toBe(false)
+  expect((await load()).soundIsOn()).toBe(true)
 })
 
 test('listeners hear about changes until they stop listening', async () => {
@@ -59,14 +59,14 @@ test('files play once loaded, and never twice at the same moment', async () => {
   const { createRecordings } = await import('../../src/sound/recordings')
   const starts: number[] = []
   const node = { connect: (to: unknown) => to, gain: { value: 1 } }
-  const ctx = { createGain: () => node, createBufferSource: () => ({ ...node, start: (at: number) => starts.push(at) }), decodeAudioData: async () => ({ duration: 1 }) }
+  const ctx = { currentTime: 0, createGain: () => node, createBufferSource: () => ({ ...node, start: (at: number) => starts.push(at) }), decodeAudioData: async () => ({ duration: 1 }) }
   vi.stubGlobal('fetch', vi.fn(async () => new Response(new ArrayBuffer(8))))
-  const { load, recording, loop } = createRecordings(ctx as unknown as AudioContext, node as unknown as AudioNode, { hit: '/hit.mp3' })
-  expect(recording('hit', 1)).toBe(false)
-  await load('hit')
-  expect(recording('hit', 1)).toBe(true)
-  expect(recording('hit', 1.01)).toBe(true)
-  expect(recording('hit', 1.2)).toBe(true)
+  const { load, recording, loop } = createRecordings(ctx as unknown as AudioContext, node as unknown as AudioNode, { reward: '/reward.mp3' })
+  expect(recording('reward', 1)).toBe(false)
+  await load('reward')
+  expect(recording('reward', 1)).toBe(true)
+  expect(recording('reward', 1.01)).toBe(true)
+  expect(recording('reward', 1.2)).toBe(true)
   expect(starts).toEqual([1, 1.2])
   expect(recording('none', 1)).toBe(false)
   expect(loop('none', node as unknown as AudioNode)).toBeNull()
@@ -82,7 +82,61 @@ test('loops repeat over whole seconds', async () => {
 
 test('every file has a name the sound guide lists', async () => {
   const { urls } = await import('../../src/sound/recordings')
-  expect(Object.keys(urls).filter((name) => !guide.includes(name))).toEqual([])
+  const { lingers } = await import('../../src/features/game/sounds')
+  // The guide's owner asked for the lingering ones later
+  expect(Object.keys(urls).filter((name) => !guide.includes(name) && !lingers.includes(name))).toEqual([])
+  expect([...guide, ...lingers].filter((name) => !(name in urls))).toEqual([])
+  const { moments } = await import('../../src/sound/moments')
+  expect(Object.keys(moments).filter((name) => !(name in urls))).toEqual([])
+})
+
+test('a file starts early enough to land on time, or partway in when there is no time', async () => {
+  const { createRecordings } = await import('../../src/sound/recordings')
+  const starts: number[][] = []
+  const gain = { value: 1, setValueAtTime: () => {}, linearRampToValueAtTime: () => {} }
+  const node = { connect: (to: unknown) => to, gain }
+  const ctx = { currentTime: 5, createGain: () => node, createBufferSource: () => ({ ...node, start: (at: number, from: number) => starts.push([at, from]) }), decodeAudioData: async () => ({ duration: 1 }) }
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(new ArrayBuffer(8))))
+  const { load, recording } = createRecordings(ctx as unknown as AudioContext, node as unknown as AudioNode, { quench: '/quench.mp3' })
+  await load('quench')
+  // It lands 0.15 seconds in
+  recording('quench', 6)
+  recording('quench', 5.05)
+  expect(starts.flat().map((v) => +v.toFixed(3))).toEqual([5.85, 0, 5, 0.1])
+  vi.unstubAllGlobals()
+})
+
+test('a set of sounds can be off on its own, and stays off', async () => {
+  const { setIsOn, switchSet } = await load()
+  expect(setIsOn('openings')).toBe(true)
+  switchSet('openings', false)
+  vi.resetModules()
+  const again = await load()
+  expect([again.setIsOn('openings'), again.setIsOn('small'), again.soundIsOn()]).toEqual([false, true, true])
+  again.switchSet('openings', true)
+  expect(again.setIsOn('openings')).toBe(true)
+})
+
+test('every sound belongs to the set a visitor would look for it in', async () => {
+  const { setOf } = await import('../../src/sound/sets')
+  const names = ['enten', 'hammer-2', 'tap', 'slash-1', 'enten-kuro', 'enten-kuro-linger', 'bloom', 'card-riposte', 'defeat', 'thud']
+  expect(names.map(setOf)).toEqual(['openings', 'forge', 'small', 'fight', 'techniques', 'lingering', 'techniques', 'cards', 'cards', 'fight'])
+})
+
+test('lingering sounds last as long as their effect', async () => {
+  const { lingeringIn } = await import('../../src/features/game/sounds')
+  const { createWorld, startRun, step } = await import('../../src/features/game/sim/world')
+  const world = createWorld(startRun('koyoi', 7))
+  expect(lingeringIn(world)).toEqual({})
+  world.player.imbue = 60
+  expect(lingeringIn(world)).toEqual({ 'koyoi-yuri-linger': 1 })
+  world.player.imbue = 10
+  expect(lingeringIn(world)['koyoi-yuri-linger']).toBeLessThan(0.5)
+  for (let i = 0; i < 40 && world.player.imbue > 0; i++) step(world, 0)
+  expect(lingeringIn(world)).toEqual({})
+  world.player.imbue = 60
+  world.phase = 'over'
+  expect(lingeringIn(world)).toEqual({})
 })
 
 test('the game asks for the technique and card files by the guide’s names', async () => {

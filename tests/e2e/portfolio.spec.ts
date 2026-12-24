@@ -132,7 +132,7 @@ test("Contact's blurred text shows only what the page shows", async ({ page }) =
   expect((await drawn()).join(' ')).not.toMatch(/opens|tab\)/)
 })
 
-test('sound stays off until it is asked for, and is remembered', async ({ page }) => {
+test('sound is on from the start, can be muted at once or by set, and that is remembered', async ({ page }) => {
   await choose(page, 'full')
   await page.addInitScript(() => {
     Object.assign(window, { sounds: 0 })
@@ -145,25 +145,37 @@ test('sound stays off until it is asked for, and is remembered', async ({ page }
   const sounds = () => page.evaluate(() => (window as unknown as { sounds: number }).sounds)
   await page.goto('/')
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
+  // Browsers wait for a click or key before they let a page make sound
+  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
+  expect(await sounds()).toBe(0)
   await page.getByRole('heading', { level: 1 }).click()
-  expect(await sounds()).toBe(0)
-
-  await page.getByRole('button', { name: 'Sound: off' }).click()
-  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
-  // Water behind the intro, then the opening replayed from the hilt: the click and the opening's own sound
-  await expect.poll(sounds).toBeGreaterThan(1)
-  const before = await sounds()
-  await page.getByRole('button', { name: 'Replay the Intro transition' }).click()
-  await expect.poll(sounds).toBeGreaterThan(before + 1)
-
-  // Remembered, but browsers wait for a click or key before they let a page make sound
-  await page.reload()
-  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
-  expect(await sounds()).toBe(0)
-  await page.keyboard.press('Shift')
   await expect.poll(sounds).toBeGreaterThan(0)
+
+  // The sword leaving its sheath, then the opening's own sound
+  const replay = page.getByRole('button', { name: 'Replay the Intro transition' })
+  let before = await sounds()
+  await replay.click()
+  await expect.poll(sounds).toBe(before + 2)
+
+  // Without the openings, only the sword is heard
+  await page.getByRole('button', { name: 'Choose sounds' }).click()
+  await page.getByRole('switch', { name: 'Section openings' }).uncheck()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('switch', { name: 'Section openings' })).toBeHidden()
+  await page.waitForTimeout(3000)
+  before = await sounds()
+  await replay.click()
+  await page.waitForTimeout(1500)
+  expect(await sounds()).toBe(before + 1)
+
   await page.getByRole('button', { name: 'Sound: on' }).click()
+  await page.reload()
   await expect(page.getByRole('button', { name: 'Sound: off' })).toBeVisible()
+  await page.keyboard.press('Shift')
+  await page.waitForTimeout(500)
+  expect(await sounds()).toBe(0)
+  await page.getByRole('button', { name: 'Choose sounds' }).click()
+  await expect(page.getByRole('switch', { name: 'Section openings' })).not.toBeChecked()
 })
 
 test('sections stay hidden until their opening, however fast a visitor scrolls', async ({ page }) => {

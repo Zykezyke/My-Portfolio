@@ -1,4 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { gameSets, type SoundSet } from '../../sound/sets'
+import { useSet } from '../../sound/SoundToggle'
 import { choices, type Choice, type Motion } from '../../powers/motion'
 import { PostScore } from './Board'
 import { boardEnabled } from './scores'
@@ -128,6 +130,16 @@ export interface Settings {
   onKeys: (keys: Keys) => void
 }
 
+function SetSetting({ set, label, disabled }: { set: SoundSet; label: string; disabled: boolean }) {
+  const [on, change] = useSet(set)
+  return (
+    <label className="trial-setting">
+      <input type="checkbox" checked={on} disabled={disabled} onChange={(event) => change(event.target.checked)} />
+      <span>{label}</span>
+    </label>
+  )
+}
+
 export function SettingsRow({ choice, fitting, onChoice, muted, onMuted }: Omit<Settings, 'keys' | 'onKeys'>) {
   return (
     <div className="flex flex-wrap gap-3">
@@ -143,8 +155,14 @@ export function SettingsRow({ choice, fitting, onChoice, muted, onMuted }: Omit<
       </label>
       <label className="trial-setting">
         <input type="checkbox" checked={!muted} onChange={(event) => onMuted(!event.target.checked)} />
-        <span>Game sound</span>
+        <span>All game sound</span>
       </label>
+      <fieldset className="flex basis-full flex-wrap gap-3">
+        <legend className="mb-2 text-muted">Sounds you hear</legend>
+        {(Object.entries(gameSets) as [SoundSet, string][]).map(([set, label]) => (
+          <SetSetting key={set} set={set} label={label} disabled={muted} />
+        ))}
+      </fieldset>
     </div>
   )
 }

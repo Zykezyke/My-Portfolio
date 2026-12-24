@@ -2,7 +2,8 @@ import type { Blade } from '../../content/sections'
 import type { Ability } from './rules/blades'
 import type { Card } from './rules/cards'
 import { kitWith } from './rules/realms'
-import type { Run } from './sim/types'
+import { TICK } from './sim/world'
+import type { Run, Status, World } from './sim/types'
 
 /* Which sound file belongs to what in the game. Names follow the owner's sound guide. */
 
@@ -12,6 +13,62 @@ const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 export const techniqueFile = (blade: Blade, { name, realm }: Pick<Ability, 'name' | 'realm'>) =>
   `${blade}-${realm === undefined ? slug(name) : realm === name ? `${slug(name)}-tr` : slug(realm)}`
 
+/** Seconds from a technique taking effect until what its sound is about: Aka giving back what it swallowed, the water reaching the player, the first eruption. */
+export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-undermine': 28 * TICK }
+
+/** The techniques whose effects last, each with a quiet loop of its own. */
+export const lingers = [
+  'enten-kuro', 'enten-aka', 'enten-nishiki', 'kuregumo-mei', 'kuregumo-yui', 'kuregumo-kou', 'tobimune-fukuro', 'tobimune-suzaku',
+  'magatsumi-mukade', 'magatsumi-kodoku', 'koyoi-yuri', 'koyoi-mimosa', 'koyoi-yuri-type-0', 'kumeyuri-en', 'kumeyuri-yu', 'kumeyuri-last-call',
+].map((name) => `${name}-linger`)
+
+/** Ticks over which a lingering sound fades as its effect runs out. */
+const FADES = 30
+/** How loud it is when the effect is on the enemies rather than around the player. */
+const AFAR = 0.6
+
+/** Which lingering sounds belong to this moment of the fight, and how loud each is. */
+export const lingeringIn = ({ run: { blade }, player: p, zones, foes, phase }: World): Record<string, number> => {
+  if (phase === 'won' || phase === 'over') return {}
+  const zone = (kind: World['zones'][number]['kind']) => Math.max(0, ...zones.filter((one) => one.kind === kind).map(({ life }) => life))
+  const on = (status: Status) => Math.max(0, ...foes.filter(({ hp }) => hp > 0).map((foe) => foe.status[status]))
+  const heard: Record<string, number> = {}
+  const add = (name: string, left: number, afar = 0) => {
+    const loud = Math.max(Math.min(1, left / FADES), Math.min(1, afar / FADES) * AFAR)
+    if (loud > 0) heard[`${blade}-${name}-linger`] = loud
+  }
+  switch (blade) {
+    case 'enten':
+      add('kuro', p.imbue)
+      add('aka', Math.max(p.guard, p.boost))
+      add('nishiki', p.cloak)
+      break
+    case 'kuregumo':
+      add('mei', p.imbue)
+      add('yui', p.rime, on('frozen'))
+      add('kou', p.rain, zone('pool'))
+      break
+    case 'tobimune':
+      add('fukuro', Math.max(p.hush, p.night), on('marked'))
+      add('suzaku', p.flames)
+      break
+    case 'magatsumi':
+      add('mukade', Math.max(p.coil, p.burrow))
+      add('kodoku', zone('kodoku'))
+      break
+    case 'koyoi':
+      add('yuri', p.imbue)
+      add('mimosa', p.pollen, zone('smoke'))
+      add('yuri-type-0', zone('lily'))
+      break
+    case 'kumeyuri':
+      add('en', Math.max(p.imbue, p.venom), on('drunk'))
+      add('yu', Math.max(p.mask, p.dance))
+      add('last-call', Math.max(p.share, p.rounds))
+  }
+  return heard
+}
+
 /** What is heard when a card is taken. The later ones are for cards that have no sound of their own. */
 export const cardFiles = (card: Card) => (card.type === 'realm' ? ['true-realm'] : card.type === 'technique' ? [`card-${card.id}`, 'reward'] : ['reward'])
 
@@ -19,5 +76,6 @@ export const cardFiles = (card: Card) => (card.type === 'realm' ? ['true-realm']
 export const fightFiles = (run: Run) => [
   ...['slash-1', 'slash-2', 'slash-3', 'hit', 'hurt', 'dash', 'parry', 'thud', 'boss', 'defeat', 'reward', 'true-realm', 'trial-loop'],
   ...kitWith(run.blade, run.realms).abilities.map((ability) => techniqueFile(run.blade, ability)),
+  ...lingers.filter((name) => name.startsWith(run.blade)),
   ...{ enten: [], kuregumo: ['shatter'], tobimune: ['feathers', 'black-fire'], magatsumi: [], koyoi: ['bloom'], kumeyuri: [] }[run.blade],
 ]

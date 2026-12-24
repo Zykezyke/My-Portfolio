@@ -1,14 +1,17 @@
 import type { createAmbience, Surroundings } from './ambience'
 import type { Cue, Studio } from './studio'
+import { setOf, type SoundSet } from './sets'
 
 /*
- * Sound for the whole site. It is off until the visitor turns it on, and that choice is kept.
+ * Sound for the whole site. It is on until the visitor turns it off, and that choice is kept. Browsers
+ * hold it back until the first click, tap or key press. Sets of sounds (sets.ts) can be off on their own.
  * A sound with a file in src/sound/files plays that. Any other is made by studio.ts as it plays.
  *
  *   play('slash')            one of the cues in cues.ts, or its file
  *   play((studio, at) => …)  a cue of your own, starting `at` that time
  *   playFile('card-riposte') a file only. False if it can't be heard right now
  *   prepare(['hammer-1'])    files that are about to be needed
+ *   linger({ name: 1 })      loops that go with effects that last, and how loud each is
  *   setAmbience('koyoi')     what is heard quietly behind the page, or null for nothing
  *   ownSwitch('name', true)  a switch for this page alone, as the game has
  */
@@ -18,7 +21,7 @@ export type CueName = keyof Cues['cues']
 type Heard = Parameters<ReturnType<typeof createAmbience>>
 
 let key = 'sound'
-const load = (otherwise = false) => {
+const load = (otherwise = true) => {
   try {
     const kept = localStorage.getItem(key)
     return kept ? kept === 'on' : otherwise
@@ -29,6 +32,17 @@ const load = (otherwise = false) => {
 
 let on = load()
 let ambience: Heard = [null]
+
+const loadOff = (): SoundSet[] => {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem('sound-sets-off') ?? '[]')
+    return Array.isArray(kept) ? kept : []
+  } catch {
+    return []
+  }
+}
+let off = new Set(loadOff())
+export const setIsOn = (set: SoundSet) => !off.has(set)
 /** Files asked for before there was anything to load them with. */
 const wanted = new Set<string>()
 let context: AudioContext | null = null
@@ -51,7 +65,8 @@ const start = async () => {
 const refresh = () => {
   if (!context) return
   const heard = on && !document.hidden
-  if (on) ready?.setScene(...ambience)
+  // The game has music where the site has a blade's surroundings
+  if (on && setIsOn(key === 'sound' ? 'backgrounds' : 'music')) ready?.setScene(...ambience)
   else ready?.setScene(null)
   void (heard ? context.resume() : context.suspend())
 }
@@ -84,24 +99,77 @@ export const setSound = async (next: boolean) => {
   refresh()
 }
 
-/** Tells you whenever sound is turned on or off. Returns how to stop. */
+/** Turns one set of sounds on or off. */
+export const switchSet = (set: SoundSet, next: boolean) => {
+  off = new Set(off)
+  if (next) off.delete(set)
+  else off.add(set)
+  try {
+    localStorage.setItem('sound-sets-off', JSON.stringify([...off]))
+  } catch {
+    // Not saved, which is fine
+  }
+  listeners.forEach((listen) => listen())
+  refresh()
+}
+
+/** Tells you whenever sound, or a set of sounds, is turned on or off. Returns how to stop. */
 export const onSound = (listen: () => void) => {
   listeners.add(listen)
   return () => void listeners.delete(listen)
 }
 
+/** Seconds ahead that sounds are put on the audio clock. */
+const SOON = 0.01
+/** When to play something so that it is heard `wait` seconds from now, even through a headset that takes a while. */
+const heardIn = (wait: number) => context!.currentTime + SOON + wait - Math.min(wait, context!.outputLatency || 0)
+
 /** Plays a sound now, or `wait` seconds from now. Silent while sound is off, and never saved up for later. */
-export const play = (cue: CueName | Cue, wait = 0) => {
-  if (!on || !ready || context?.state !== 'running') return
+export const play = (cue: CueName | Cue, wait = 0, set: SoundSet = typeof cue === 'string' ? setOf(cue) : 'openings') => {
+  if (!on || !setIsOn(set) || !ready || context?.state !== 'running') return
   const { studio, cues } = ready
-  const at = context.currentTime + 0.01 + wait
-  if (typeof cue === 'function') cue(studio, at)
-  else if (!studio.recording(cue, at + (cues.starts[cue] ?? 0))) cues.cues[cue](studio, at)
+  if (typeof cue === 'function') cue(studio, heardIn(wait))
+  else if (!studio.recording(cue, heardIn(wait + (cues.strikes[cue] ?? 0)))) cues.cues[cue](studio, heardIn(wait))
 }
 
-/** Plays a sound file. Returns false if there is none or it can't be heard right now. */
+/** Plays a sound file so that it lands `wait` seconds from now. Returns false if there is none or it can't be heard right now. */
 export const playFile = (name: string, wait = 0, gain = 1) =>
-  on && ready !== null && context?.state === 'running' && ready.studio.recording(name, context.currentTime + 0.01 + wait, gain)
+  on && setIsOn(setOf(name)) && ready !== null && context?.state === 'running' && ready.studio.recording(name, heardIn(wait), gain)
+
+/** Stops a sound file that is playing. */
+export const silence = (name: string) => ready?.studio.silence(name)
+
+const lingering = new Map<string, { level: GainNode; loud: number; stop: (() => void) | null }>()
+/** Keeps these loops going, each as loud as given from 0 to 1, and lets every other one fade out. */
+export const linger = (levels: Readonly<Record<string, number>>) => {
+  if (!ready || !context) return
+  const { studio } = ready
+  const wanted = on && setIsOn('lingering') ? levels : {}
+  for (const [name, loud] of Object.entries(wanted)) {
+    let one = lingering.get(name)
+    if (!one) {
+      const level = context.createGain()
+      level.gain.value = 0
+      level.connect(studio.out)
+      one = { level, loud: 0, stop: studio.loop(name, level) }
+      lingering.set(name, one)
+    }
+    if (Math.abs(one.loud - loud) < 0.04) continue
+    // Comes in slowly from under the technique's own sound, and leaves with the effect
+    one.level.gain.setTargetAtTime(loud, context.currentTime, loud > one.loud ? 0.25 : 0.06)
+    one.loud = loud
+  }
+  for (const [name, { level, stop }] of lingering) {
+    if (name in wanted) continue
+    lingering.delete(name)
+    level.gain.cancelScheduledValues(context.currentTime)
+    level.gain.setTargetAtTime(0, context.currentTime, 0.06)
+    window.setTimeout(() => {
+      stop?.()
+      level.disconnect()
+    }, 400)
+  }
+}
 
 /** Loads sound files ahead of time, once sound is on. Names without a file are skipped. */
 export const prepare = (names: readonly string[]) => {

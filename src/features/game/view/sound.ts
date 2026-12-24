@@ -1,8 +1,12 @@
-import { playFile } from '../../../sound/sound'
+import { linger, playFile, setIsOn, silence } from '../../../sound/sound'
+import type { SoundSet } from '../../../sound/sets'
 
 /* The fight's sounds: files from src/sound/files, or small synthesized ones made on the spot. */
 
 type Sound = 'slash' | 'hit' | 'heavy' | 'hurt' | 'block' | 'parry' | 'realm' | 'cast' | 'special' | 'jump' | 'dash' | 'beaten' | 'clear' | 'warn'
+
+/** The set each belongs to, if not the fight's own. */
+const sets: Partial<Record<Sound, SoundSet>> = { realm: 'techniques', cast: 'techniques', special: 'techniques', clear: 'cards' }
 
 export const createSound = () => {
   let audio: AudioContext | null = null
@@ -82,6 +86,7 @@ export const createSound = () => {
     start,
     /** Plays `file` if there is one, and otherwise the synthesized sound. */
     play: (name: Sound, file?: string) => {
+      if (!setIsOn(sets[name] ?? 'fight')) return
       if (on && file && playFile(file)) return
       if (!on || !audio || audio.state !== 'running') return void audio?.resume()
       // The same sound twice at once only gets louder
@@ -89,12 +94,17 @@ export const createSound = () => {
       last.set(name, audio.currentTime)
       sounds[name]()
     },
-    /** Plays a file only. Returns whether it is heard. */
-    playFile: (file: string, gain?: number) => on && playFile(file, 0, gain),
+    /** Plays a file only, so that it lands in `wait` seconds. Returns whether it is heard. */
+    playFile: (file: string, gain?: number, wait = 0) => on && playFile(file, wait, gain),
+    silence,
+    /** Keeps these loops going and lets the others fade. */
+    linger: (levels: Record<string, number>) => linger(on ? levels : {}),
     mute: (muted: boolean) => {
       on = !muted
+      if (muted) linger({})
     },
     stop: () => {
+      linger({})
       void audio?.close()
       audio = null
     },

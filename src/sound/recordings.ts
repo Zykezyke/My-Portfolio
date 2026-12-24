@@ -1,3 +1,5 @@
+import { moments } from './moments'
+
 /* The sound files in src/sound/files, by name and without their extension. The build lists the ones
    that exist, so a missing file is never asked for. */
 
@@ -15,10 +17,15 @@ export const loopOf = (duration: number): [number, number] => {
   return duration - whole > SKIP + 0.1 ? [SKIP, SKIP + whole] : [0, duration]
 }
 
+/** Seconds a sound joined partway takes to come in, so that it doesn't click. */
+const EASE = 0.008
+
 export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = urls) => {
   const loading = new Map<string, Promise<AudioBuffer | null>>()
   const ready = new Map<string, AudioBuffer>()
   const last = new Map<string, number>()
+  /** The latest of each still playing, to stop it early. */
+  const playing = new Map<string, { source: AudioBufferSourceNode; level: GainNode }>()
 
   const load = (name: string) => {
     const url = files[name]
@@ -42,17 +49,21 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
     return buffer
   }
 
-  const start = (buffer: AudioBuffer, at: number, gain: number, into: AudioNode) => {
+  const start = (buffer: AudioBuffer, at: number, gain: number, into: AudioNode, from = 0) => {
     const source = ctx.createBufferSource()
     source.buffer = buffer
     const level = ctx.createGain()
     level.gain.value = gain
+    if (from) {
+      level.gain.setValueAtTime(0, at)
+      level.gain.linearRampToValueAtTime(gain, at + EASE)
+    }
     source.connect(level).connect(into)
-    source.start(at)
-    return source
+    source.start(at, from)
+    return { source, level }
   }
 
-  /** Plays a file at the time `at`. False if there is none, or it hasn't arrived yet, so that something else can be heard. */
+  /** Plays a file so that it lands at the time `at` (see moments.ts), joining it partway if it is too late to start from the top. False if there is none, or it hasn't arrived yet, so that something else can be heard. */
   const recording = (name: string, at: number, gain = 1) => {
     const buffer = ready.get(name)
     if (!buffer) {
@@ -61,9 +72,21 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
     }
     if (Math.abs(at - (last.get(name) ?? -1)) >= APART) {
       last.set(name, at)
-      start(buffer, at, gain, out)
+      const moment = moments[name] ?? 0
+      const begins = Math.max(at - moment, Math.min(at, ctx.currentTime))
+      playing.set(name, start(buffer, begins, gain, out, Math.max(0, begins - (at - moment))))
     }
     return true
+  }
+
+  /** Lets a file that is playing fade out at once. */
+  const silence = (name: string) => {
+    const now = playing.get(name)
+    if (!now) return
+    playing.delete(name)
+    now.level.gain.cancelScheduledValues(ctx.currentTime)
+    now.level.gain.setTargetAtTime(0, ctx.currentTime, 0.03)
+    now.source.stop(ctx.currentTime + 0.2)
   }
 
   /** Repeats a file until stopped. Null if there is none. */
@@ -73,7 +96,7 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
     let source: AudioBufferSourceNode | null = null
     void load(name).then((buffer) => {
       if (!buffer || stopped) return
-      source = start(buffer, ctx.currentTime, 1, into)
+      source = start(buffer, ctx.currentTime, 1, into).source
       source.loop = true
       ;[source.loopStart, source.loopEnd] = loopOf(buffer.duration)
     })
@@ -83,5 +106,5 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
     }
   }
 
-  return { load, recording, loop }
+  return { load, recording, silence, loop }
 }

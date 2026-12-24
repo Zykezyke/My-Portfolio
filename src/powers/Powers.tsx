@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Place, startPowers } from './engine'
-import { SoundToggle } from '../sound/SoundToggle'
+import { SoundSets, SoundToggle } from '../sound/SoundToggle'
 import { choices, loadChoice, pickMotion, readSpecs, saveChoice, stepDown, type Choice, type Motion } from './motion'
 
 const labels: Record<Motion, string> = { full: 'full', reduced: 'reduced', none: 'none' }
@@ -55,6 +55,7 @@ export function Powers({ places, end }: { places?: readonly Place[]; end?: strin
       </div>
       <aside aria-label="Motion and sound settings" className="motion-control">
         <SoundToggle />
+        <SoundSets />
         <select
           aria-label="Motion"
           value={choice}

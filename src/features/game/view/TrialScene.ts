@@ -12,7 +12,8 @@ import { drawFigure, type Pose } from './figure'
 import { aim, createMover } from './moves'
 import { foeStrips } from './poses'
 import type { SoundKit } from './sound'
-import { techniqueFile } from '../sounds'
+import { lands, lingeringIn, techniqueFile } from '../sounds'
+import { moments } from '../../../sound/moments'
 
 /** What the page shows around the fight. */
 export interface Hud {
@@ -98,6 +99,10 @@ export class TrialScene extends Scene {
   private called = { name: '', until: 0 }
   /** Until when a technique's own file stands for the sounds it sets off. */
   private voiced = 0
+  /** The technique being drawn back, and its file if that has begun to play. */
+  private drawing: { t: number; file: string | null } | null = null
+  /** Whether the crows' last blow is already on its way. */
+  private closing = false
   private backdrop = -1
   private flash!: GameObjects.Rectangle
 
@@ -161,6 +166,9 @@ export class TrialScene extends Scene {
     this.zoneImages.clear()
     this.before.clear()
     this.fx.clear()
+    this.options.sound.linger({})
+    this.drawing = null
+    this.closing = false
     this.behind = 0
     this.told = null
     for (const image of this.ledges) image.destroy()
@@ -236,6 +244,7 @@ export class TrialScene extends Scene {
       const held = options.held()
       if (w.phase !== 'over') options.onTick(held)
       step(w, held)
+      this.announce()
       for (const event of w.events) this.show(event)
       if (w.phase === 'won' || w.phase === 'over') break
     }
@@ -248,6 +257,7 @@ export class TrialScene extends Scene {
     this.drawZones()
     this.follow(dt)
     this.fx.update(dt)
+    options.sound.linger(lingeringIn(w))
 
     if (w.phase !== this.told) {
       const { phase } = w
@@ -807,6 +817,25 @@ export class TrialScene extends Scene {
     }
   }
 
+  /** Starts sounds ahead of what they belong to, so that both peak at once. */
+  private announce() {
+    const { sound } = this.options
+    const { player: p, kit, run } = this.world
+    if (p.state === 'cast') {
+      const ability = kit.abilities[p.step as 0 | 1 | 2]
+      if (p.t < ability.windup && (!this.drawing || p.t < this.drawing.t)) {
+        const file = techniqueFile(run.blade, ability)
+        this.drawing = { t: p.t, file: sound.playFile(file, 1, (ability.windup - p.t) * TICK + (lands[file] ?? 0)) ? file : null }
+      } else if (this.drawing) this.drawing.t = p.t
+    } else if (this.drawing) {
+      // Struck before it took effect, so it isn't heard either
+      if (this.drawing.file) sound.silence(this.drawing.file)
+      this.drawing = null
+    }
+    const left = p.crows * TICK
+    if (left > 0 && left <= moments.feathers! && !this.closing) this.closing = sound.playFile('feathers', 1, left)
+  }
+
   private show(event: GameEvent) {
     const { fx, options } = this
     const { sound } = options
@@ -883,7 +912,8 @@ export class TrialScene extends Scene {
         break
       case 'cast':
         // Its file covers what the technique sets off right away
-        if (sound.playFile(techniqueFile(this.world.run.blade, this.world.kit.abilities[event.slot as 0 | 1 | 2]))) this.voiced = this.clock + 0.3
+        if (this.drawing?.file || sound.playFile(techniqueFile(this.world.run.blade, this.world.kit.abilities[event.slot as 0 | 1 | 2]))) this.voiced = this.clock + 0.3
+        this.drawing = null
         break
       case 'realm':
         this.called = { name: this.world.kit.abilities[event.slot as 0 | 1 | 2].realm ?? '', until: this.clock + 1.5 }
@@ -909,7 +939,8 @@ export class TrialScene extends Scene {
     }
     const some = (count: number) => Math.max(2, Math.round(count * (0.4 + this.density * 0.6)))
     const own = kind === 'mimosa' ? 'bloom' : kind === 'flames' && this.world.run.realms.includes('tobimune-2-b') ? 'black-fire' : kind === 'shatter' || kind === 'feathers' ? kind : null
-    const layered = own !== null && options.sound.playFile(own, this.clock < this.voiced ? 0.5 : 1)
+    const layered = (own === 'feathers' && this.closing) || (own !== null && options.sound.playFile(own, this.clock < this.voiced ? 0.5 : 1))
+    if (own === 'feathers') this.closing = false
     if (kind === 'parry') options.sound.play('parry', 'parry')
     else if (!layered && this.clock >= this.voiced && kind !== 'sap' && kind !== 'spark') options.sound.play(['cloak', 'flames', 'call', 'mukade', 'kodoku', 'pool', 'wither', 'night', 'feathers', 'mimosa', 'boost'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt', 'erupt', 'shatter', 'shoal'].includes(kind) ? 'heavy' : 'cast', kind === 'land' || kind === 'plunge' ? 'thud' : undefined)
     switch (kind) {

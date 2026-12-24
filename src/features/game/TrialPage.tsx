@@ -4,6 +4,8 @@ import { NameForm } from '../../components/NameForm'
 import { Sword } from '../../components/blades/Sword'
 import { bladeNames, type Blade } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
+import { gameSets } from '../../sound/sets'
+import { SoundSets, SoundToggle } from '../../sound/SoundToggle'
 import { onSound, ownSwitch, prepare, setAmbience, setSound, soundIsOn } from '../../sound/sound'
 import { loadChoice, pickMotion, readSpecs, saveChoice, stepDown } from '../../powers/motion'
 import { Disclaimer } from '../../sections/Contact'
@@ -190,6 +192,10 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
       <footer>
         <Disclaimer />
       </footer>
+      <aside aria-label="Sound settings" className="motion-control">
+        <SoundToggle />
+        <SoundSets sets={gameSets} />
+      </aside>
     </>
   )
 }
