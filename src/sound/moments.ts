@@ -8,7 +8,7 @@ export const moments: Partial<Record<string, number>> = {
   enten: 0.38,
   kuregumo: 0.2,
   tobimune: 0.04,
-  magatsumi: 0.56,
+  magatsumi: 1.66,
   koyoi: 0.05,
   kumeyuri: 0.74,
   // The final gate, in time with the picture. The rush before it is part of the file
