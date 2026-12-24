@@ -3,7 +3,7 @@ import { bladeNames, type Blade } from '../../content/sections'
 import { clamp, INK, lerp, PAPER, seeded, TAU, type Ctx } from '../../powers/kit'
 import type { Motion } from '../../powers/motion'
 import { watchSkips } from '../../powers/skip'
-import { playFile, prepare, silence } from '../../sound/sound'
+import { playFile, playOpening, prepare, silence } from '../../sound/sound'
 import { mixColor } from './view/art'
 import { drawFigure } from './view/figure'
 import { palettes, playerLook } from './view/looks'
@@ -12,6 +12,8 @@ import { floorAt, layoutOf, vistaOf } from './view/vista'
 
 /** Seconds from the first gate to the menu. */
 const LASTS = { full: 3, reduced: 2.2, none: 0 } as const
+/** The share of that after which the final gate goes by. */
+const PASSES = 0.86
 /** Milliseconds it takes to fade out over the page. Matches trial.css. */
 const FADES = 450
 /** Gates in view at once, and which one the menu waits behind. */
@@ -155,7 +157,9 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       done.current()
       return
     }
-    prepare(['dash'])
+    // Made for the full run of gates, whose timing it follows. The short one gets a single rush of air
+    const own = motion === 'full'
+    prepare([own ? 'trial-opening' : 'dash'])
     // The start page's picture, which the last moment has to match
     const picture = document.querySelector('.trial-preview')!
     let k = 1
@@ -170,6 +174,7 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
     let last = performance.now()
     let t = 0
     let rushed = false
+    let hush = () => {}
     /** The page lies ready underneath, in the same scenery, so only what belongs to the menu seems to fade in. */
     let leaving = 0
     const finish = () => {
@@ -189,8 +194,8 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       // A slow first frame doesn't eat the start
       t += Math.min(0.05, (now - last) / 1000)
       last = now
-      const passes = LASTS[motion] * 0.86
-      if (!rushed && t > passes - 0.15) {
+      const passes = LASTS[motion] * PASSES
+      if (!own && !rushed && t > passes - 0.15) {
         rushed = true
         playFile('dash', passes - t)
       }
@@ -198,21 +203,29 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       if (t >= LASTS[motion]) finish()
       else frame = requestAnimationFrame(tick)
     }
+    /** Before its time, so its sound goes too. */
+    const leave = () => {
+      hush()
+      silence('dash')
+      finish()
+    }
     const skips = watchSkips({
       skip: () => {
-        silence('dash')
-        finish()
+        leave()
       },
     })
     skips.ready(true)
+    if (own) hush = playOpening('trial-opening', LASTS.full * PASSES)
     draw()
     frame = requestAnimationFrame(tick)
-    const escape = (event: KeyboardEvent) => event.key === 'Escape' && finish()
+    const escape = (event: KeyboardEvent) => event.key === 'Escape' && leave()
     window.addEventListener('keydown', escape)
     window.addEventListener('resize', fit)
     return () => {
       cancelAnimationFrame(frame)
       window.clearTimeout(leaving)
+      // Its last notes are heard under the menu, unless the visitor goes before that
+      if (!leaving) hush()
       skips.stop()
       window.removeEventListener('keydown', escape)
       window.removeEventListener('resize', fit)
