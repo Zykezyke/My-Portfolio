@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { bladeNames, type Blade } from '../../content/sections'
 import { clamp, INK, lerp, PAPER, seeded, TAU, type Ctx } from '../../powers/kit'
 import type { Motion } from '../../powers/motion'
 import { watchSkips } from '../../powers/skip'
-import { playFile, playOpening, prepare, silence } from '../../sound/sound'
+import { onSound, playFile, playOpening, prepare, setIsOn, silence, soundState } from '../../sound/sound'
 import { mixColor } from './view/art'
 import { drawFigure } from './view/figure'
 import { palettes, playerLook } from './view/looks'
@@ -16,6 +16,12 @@ const LASTS = { full: 3, reduced: 2.2, none: 0 } as const
 const PASSES = 0.86
 /** Milliseconds it takes to fade out over the page. Matches trial.css. */
 const FADES = 450
+/** Milliseconds a browser gets to allow sound by itself, as it does for someone who comes from another page of the site. */
+const ASKS = 600
+/** Seconds in which the gates appear. */
+const APPEAR = 0.35
+/** Keys that don't mean 'go on' by themselves. */
+const QUIET = ['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'Escape']
 /** Gates in view at once, and which one the menu waits behind. */
 const AHEAD = 11
 const FINAL = { full: 12, reduced: 3, none: 0 } as const
@@ -68,7 +74,7 @@ const fighterScale = (w: number, h: number, frame: Frame, way: number, motion: M
 }
 
 /** Row after row of gates, each in one blade's color, on the way to the scenery of the start page. */
-const drawRoad = (ctx: Ctx, w: number, h: number, t: number, blade: Blade, frame: Frame, motion: Motion) => {
+const drawRoad = (ctx: Ctx, w: number, h: number, t: number, shown: number, blade: Blade, frame: Frame, motion: Motion) => {
   const last = FINAL[motion]
   const way = wayAt(t, motion)
   const away = finalGate(w, h, frame, way, motion)
@@ -88,7 +94,6 @@ const drawRoad = (ctx: Ctx, w: number, h: number, t: number, blade: Blade, frame
   ctx.restore()
 
   const first = Math.max(0, Math.floor(walked - FIRST))
-  const shown = clamp(t / 0.35)
   const ground = (z: number) => eye + (EYES * size) / z
   for (let n = Math.min(last, first + AHEAD); n >= first; n--) {
     const z = n + FIRST - walked
@@ -141,10 +146,12 @@ const drawRoad = (ctx: Ctx, w: number, h: number, t: number, blade: Blade, frame
   ctx.globalAlpha = 1
 }
 
-/** An endless road of gates that leads into the start page's own scenery. Plays once per visit. */
+/** An endless road of gates that leads into the start page's own scenery. Plays once per visit. Where the browser holds sound back until a press, it waits at the first gate for one, so that it is never seen in silence. */
 export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motion; onDone: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const done = useRef(onDone)
+  const [asking, setAsking] = useState(false)
+  const go = useRef(() => {})
   useEffect(() => {
     done.current = onDone
   }, [onDone])
@@ -173,6 +180,10 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
     let frame = 0
     let last = performance.now()
     let t = 0
+    /** Seconds spent at the first gate, and whether that is over. */
+    let waited = 0
+    let begun = false
+    let stale = false
     let rushed = false
     let hush = () => {}
     /** The page lies ready underneath, in the same scenery, so only what belongs to the menu seems to fade in. */
@@ -188,12 +199,23 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       const { clientWidth: w, clientHeight: h } = canvas
       const { left: x, top: y, width, height } = picture.getBoundingClientRect()
       ctx.setTransform(k, 0, 0, k, 0, 0)
-      drawRoad(ctx, w, h, t, blade, { x, y, w: width, h: height }, motion)
+      drawRoad(ctx, w, h, t, clamp((waited + t) / APPEAR), blade, { x, y, w: width, h: height }, motion)
     }
     const tick = (now: number) => {
       // A slow first frame doesn't eat the start
-      t += Math.min(0.05, (now - last) / 1000)
+      const passed = Math.min(0.05, (now - last) / 1000)
       last = now
+      if (!begun) {
+        // Nothing moves here once the gates are there
+        if (waited < APPEAR || stale) {
+          waited += passed
+          stale = false
+          draw()
+        }
+        frame = requestAnimationFrame(tick)
+        return
+      }
+      t += passed
       const passes = LASTS[motion] * PASSES
       if (!own && !rushed && t > passes - 0.15) {
         rushed = true
@@ -214,23 +236,57 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
         leave()
       },
     })
-    skips.ready(true)
-    if (own) hush = playOpening('trial-opening', LASTS.full * PASSES)
+    const begin = () => {
+      if (begun || leaving) return
+      begun = true
+      window.clearTimeout(ask)
+      setAsking(false)
+      skips.ready(true)
+      if (own) hush = playOpening('trial-opening', LASTS.full * PASSES)
+    }
+    go.current = begin
+    const heard = () => soundState() !== 'waiting' || !setIsOn('openings')
+    const ask = window.setTimeout(() => !begun && !leaving && setAsking(true), ASKS)
+    const unheard = onSound(() => heard() && begin())
+    if (heard()) begin()
     draw()
     frame = requestAnimationFrame(tick)
-    const escape = (event: KeyboardEvent) => event.key === 'Escape' && leave()
-    window.addEventListener('keydown', escape)
-    window.addEventListener('resize', fit)
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAsking(false)
+        leave()
+      } else if (!begun && !QUIET.includes(event.key)) {
+        event.preventDefault()
+        begin()
+      }
+    }
+    const resize = () => {
+      fit()
+      stale = true
+    }
+    window.addEventListener('keydown', key)
+    window.addEventListener('resize', resize)
     return () => {
       cancelAnimationFrame(frame)
+      window.clearTimeout(ask)
       window.clearTimeout(leaving)
+      unheard()
       // Its last notes are heard under the menu, unless the visitor goes before that
       if (!leaving) hush()
       skips.stop()
-      window.removeEventListener('keydown', escape)
-      window.removeEventListener('resize', fit)
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('resize', resize)
     }
   }, [blade, motion])
 
-  return <canvas ref={ref} className="trial-opening" aria-hidden="true" />
+  return (
+    <>
+      <canvas ref={ref} className="trial-opening" aria-hidden="true" />
+      {asking && (
+        <button type="button" className="trial-begin" onClick={() => go.current()}>
+          <span>Press anywhere to begin</span>
+        </button>
+      )}
+    </>
+  )
 }
