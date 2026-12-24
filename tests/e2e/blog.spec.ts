@@ -72,6 +72,13 @@ test('visitors find a post, read it and move on to the next', async ({ page }) =
   await expect(page.locator('html')).toHaveAttribute('data-blade', 'magatsumi')
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
 
+  // The way back to the list stays in reach at the far end of a post
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const back = page.getByRole('link', { name: 'All posts' })
+  await expect(back).toBeInViewport()
+  await back.click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Blog' })).toBeVisible()
+
   await page.goto('/blog/secret')
   await expect(page.getByRole('heading', { level: 1, name: 'No post here' })).toBeVisible()
   expect(problems).toEqual([])

@@ -37,6 +37,47 @@
   }
 }
 
+/* Stays in reach while a post is read: a strip under the header, or a button in the empty margin on wide screens */
+.back-to-posts {
+  position: fixed;
+  z-index: 15;
+  inset: 4rem 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding-inline: 1.25rem;
+  border-bottom: 1px solid var(--divider);
+  background: var(--canvas);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 650;
+  line-height: 1;
+  transition: color 150ms, border-color 150ms;
+}
+.back-to-posts:hover {
+  color: var(--accent);
+}
+html:has(.back-to-posts) {
+  scroll-padding-top: 7.5rem;
+}
+@media (min-width: 64rem) {
+  .back-to-posts {
+    inset: 5rem auto auto 1rem;
+    padding-inline: 0.75rem;
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+    background: var(--raised);
+  }
+  .back-to-posts:hover {
+    border-color: var(--accent);
+  }
+  /* Keeps a long title clear of the button */
+  .back-to-posts ~ #hero > .wrap {
+    padding-top: 5rem;
+  }
+}
+
 /* Plain ground under the cut: reading happens here */
 .below-hero {
   background: var(--canvas);
