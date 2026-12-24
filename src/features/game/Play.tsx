@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useControls, type Keys } from './controls'
-import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
+import { TurnPhone, useUpright } from './Landscape'
+import { CardChoice, Over, Pause, Replace, Training, type Settings } from './Panels'
 import type { Kit } from './rules/blades'
 import { Speaker } from '../../sound/SoundToggle'
-import { playFile, prepare } from '../../sound/sound'
+import { playFile, prepare, prepareLater, setAmbience } from '../../sound/sound'
 import { kitWith } from './rules/realms'
-import { cardFiles, fightFiles } from './sounds'
+import { cardFiles, fightFiles, loopsAhead } from './sounds'
 import { MAX_TECHNIQUES, type Card } from './rules/cards'
-import { bossFor } from './rules/levels'
+import { ranks } from './rules/combo'
+import { musicFor } from './rules/levels'
 import { keepBest, saveRun, tapeFor } from './saves'
-import { record, rewound, startTape, turnTape, type Tape } from './sim/tape'
-import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Run } from './sim/types'
-import { nextLevel, offer, startRun } from './sim/world'
+import { record, rewound, startTape, turnTape, type Deed, type Tape } from './sim/tape'
+import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Run } from './sim/types'
+import { canTrain, nextLevel, offer, startRun, takeCard, train } from './sim/world'
 import type { Motion } from '../../powers/motion'
 import type { Hud, Trial } from './view/start'
 
-type Over = { name: 'none' } | { name: 'paused' } | { name: 'cards'; cards: Card[]; replacing?: Card } | { name: 'over'; best: boolean; tape: Tape | null }
+/** Between two levels: the run as it will go on, and what has been done with its cards and points so far. */
+interface Between {
+  next: Run
+  done: Deed[]
+}
+type Over = { name: 'none' } | { name: 'paused' } | ({ name: 'cards'; cards: Card[]; replacing?: Card } & Between) | ({ name: 'training' } & Between) | { name: 'over'; best: boolean; tape: Tape | null }
 
 interface PlayProps {
   first: Run
@@ -38,8 +45,20 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   const playing = over.name === 'none' && !failed
   const kit = kitWith(run.blade, run.realms)
 
+  const music = hud?.music ?? musicFor(run.level)
+  useEffect(() => {
+    setAmbience(run.blade, music)
+    prepareLater(loopsAhead(run.level))
+  }, [run.blade, run.level, music])
+
   const pause = useCallback(() => setOver((now) => (now.name === 'none' ? { name: 'paused' } : now)), [])
   const { held, touch } = useControls(settings.keys, playing, pause)
+
+  // Held upright, a phone has no room for the fight and its buttons
+  const upright = useUpright()
+  useEffect(() => {
+    if (upright) pause()
+  }, [upright, pause])
 
   // What the running game calls. Kept current without restarting it
   const calls = useRef({ held, onStruggle, onWon: () => {}, onOver: () => {} })
@@ -47,11 +66,8 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     calls.current = {
       held,
       onStruggle,
-      onWon: () => {
-        const cards = offer(run)
-        prepare(cards.flatMap(cardFiles))
-        setOver({ name: 'cards', cards })
-      },
+      // Not in the middle of drawing a frame
+      onWon: () => void window.setTimeout(() => goOn({ next: structuredClone(run), done: [] })),
       onOver: () => {
         saveRun(null)
         // Long enough to see the fall
@@ -100,7 +116,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     trial.current?.setMotion(motion)
     trial.current?.mute(settings.muted)
   }, [motion, settings.muted])
-  useEffect(() => trial.current?.pause(over.name === 'paused' || over.name === 'cards'), [over.name])
+  useEffect(() => trial.current?.pause(['paused', 'cards', 'training'].includes(over.name)), [over.name])
 
   const begin = (next: Run, nextTape: Tape | null) => {
     // Saved as it stands at the start of the level, before the fight changes it
@@ -110,17 +126,35 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     setOver({ name: 'none' })
     trial.current?.play(next)
   }
-  const take = (card: Card | null, replace?: number) => {
-    if (card?.type === 'technique' && run.techniques.length >= MAX_TECHNIQUES && replace === undefined) {
-      setOver((now) => (now.name === 'cards' ? { ...now, replacing: card } : now))
-      return
-    }
-    const next = structuredClone(run)
-    nextLevel(next, card, replace)
+  /** Deals the cards that were earned, then the points, and starts the next level once nothing is left to do. */
+  const goOn = ({ next, done }: Between) => {
+    if (next.cards > 0) {
+      const cards = offer(next)
+      prepare(cards.flatMap(cardFiles))
+      setOver({ name: 'cards', cards, next, done })
+    } else if (Array.from({ length: 3 + next.techniques.length }, (_, at) => at).some((at) => canTrain(next, at))) setOver({ name: 'training', next, done })
+    else leave({ next, done })
+  }
+  const leave = ({ next, done }: Between) => {
+    const ready = structuredClone(next)
+    nextLevel(ready)
+    prepare(fightFiles(ready))
+    begin(ready, tape.current && turnTape(tape.current, done))
+  }
+  const take = (card: Card | null, replace = -1) => {
+    if (over.name !== 'cards') return
+    if (card?.type === 'technique' && over.next.techniques.length >= MAX_TECHNIQUES && replace < 0) return setOver({ ...over, replacing: card })
+    const next = structuredClone(over.next)
+    takeCard(next, card, replace < 0 ? undefined : replace)
     if (card) cardFiles(card).some((file) => playFile(file))
-    prepare(fightFiles(next))
-    const pick = over.name === 'cards' && card ? over.cards.indexOf(card) : -1
-    begin(next, tape.current && turnTape(tape.current, pick, replace))
+    goOn({ next, done: [...over.done, ['card', card ? over.cards.indexOf(card) : -1, replace]] })
+  }
+  const learnAt = (at: number) => {
+    if (over.name !== 'training') return
+    const next = structuredClone(over.next)
+    if (!train(next, at)) return
+    playFile('train')
+    setOver({ name: 'training', next, done: [...over.done, ['train', at]] })
   }
 
   const again = () => {
@@ -139,7 +173,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
       </main>
     )
 
-  const boss = bossFor(run.level) !== null
+  const rank = hud ? ranks[hud.rank]! : ranks[0]
   return (
     <main className="trial" data-blade={run.blade} aria-label="The Endless Trial">
       <div className="trial-stage">
@@ -156,6 +190,13 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
                   </span>
                 </div>
                 <progress className="trial-gauge" aria-label="Special gauge" data-full={hud.gauge >= 100} value={hud.gauge} max={100} />
+                <div className="trial-grade">
+                  <span>
+                    <span className="sr-only">Your level </span>
+                    {hud.grade}
+                  </span>
+                  <progress aria-label="Experience" value={hud.learned} max={1} />
+                </div>
               </div>
               <p className="trial-level">Level {hud.level}</p>
               <p className="trial-score">
@@ -180,16 +221,45 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
                 </svg>
               </button>
             </div>
-            {boss && hud.boss && (
-              <div className="trial-boss">
+            {hud.boss && !hud.intro && (
+              <div className="trial-boss" data-sealed={hud.boss.sealed} data-big={hud.boss.big}>
                 <p>{hud.boss.name}</p>
                 <progress aria-label={`${hud.boss.name}’s health`} value={hud.boss.share} max={1} />
+                {hud.boss.sealed && <p className="trial-sealed">Protected. Break what it’s tied to.</p>}
               </div>
             )}
             {hud.combo > 2 && (
-              <p className="trial-combo">
-                {hud.combo} <span>hits</span>
+              <div className="trial-combo" data-rank={rank.name}>
+                <p key={rank.name} className="trial-rank">
+                  <span className="sr-only">Combo rank </span>
+                  {rank.name}
+                </p>
+                <p className="trial-hits">
+                  <strong key={hud.combo}>{hud.combo}</strong> hits
+                </p>
+                <p className="trial-times">Score ×{Number(hud.times.toFixed(2))}</p>
+                <progress aria-label="Time left to land the next hit" value={hud.comboLeft} max={1} />
+              </div>
+            )}
+            {hud.lost > 0 && hud.combo <= 2 && (
+              <p key={`lost ${hud.lost}`} className="trial-lost">
+                Combo lost
               </p>
+            )}
+            {hud.grown > 0 && (
+              <p key={`grown ${hud.grown}`} className="trial-grown">
+                Level up
+              </p>
+            )}
+            {hud.intro && (
+              <div className="trial-scene" data-special={hud.intro.special}>
+                {hud.intro.shown && (
+                  <p className="trial-title">
+                    <span>{hud.intro.title}</span> {hud.intro.name}
+                  </p>
+                )}
+                <p className="trial-skip">Slash or jump to skip</p>
+              </div>
             )}
             {hud.realm && (
               <p key={hud.realm} className="trial-realm">
@@ -202,13 +272,18 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
       </div>
       <Buttons kit={kit} hud={hud} keys={settings.keys} touch={touch} />
 
-      {over.name === 'paused' && <Pause run={run} settings={settings} onResume={() => setOver({ name: 'none' })} onQuit={onLeave} />}
+      {upright && ['none', 'paused'].includes(over.name) ? (
+        <TurnPhone onLeave={onLeave} />
+      ) : (
+        over.name === 'paused' && <Pause run={run} settings={settings} onResume={() => setOver({ name: 'none' })} onQuit={onLeave} />
+      )}
       {over.name === 'cards' &&
         (over.replacing ? (
-          <Replace key="replace" run={run} card={over.replacing} onReplace={(at) => take(over.replacing!, at)} onBack={() => setOver({ name: 'cards', cards: over.cards })} />
+          <Replace key="replace" run={over.next} card={over.replacing} onReplace={(at) => take(over.replacing!, at)} onBack={() => setOver({ ...over, replacing: undefined })} />
         ) : (
-          <CardChoice key="cards" run={run} cards={over.cards} onTake={take} />
+          <CardChoice key={`cards ${over.next.cards}`} run={over.next} cards={over.cards} onTake={take} />
         ))}
+      {over.name === 'training' && <Training run={over.next} onTrain={learnAt} onGo={() => leave(over)} />}
       {over.name === 'over' && <Over run={run} best={over.best} tape={over.tape} onAgain={again} onLeave={onLeave} />}
     </main>
   )
@@ -236,26 +311,37 @@ function Buttons({ kit, hud, keys, touch }: { kit: Kit; hud: Hud | null; keys: K
     },
     onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
   })
-  // One pad for both directions, so a thumb can slide from one to the other
+  // One pad for every direction, so a thumb can slide from one to the next
   const steer = (event: React.PointerEvent<HTMLElement>) => {
-    if (event.type === 'pointerdown') event.currentTarget.setPointerCapture(event.pointerId)
-    else if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-    const { left, width } = event.currentTarget.getBoundingClientRect()
-    const right = event.clientX > left + width / 2
-    event.currentTarget.dataset.way = right ? 'right' : 'left'
-    touch(LEFT, !right)
-    touch(RIGHT, right)
+    const pad = event.currentTarget
+    if (event.type === 'pointerdown') pad.setPointerCapture(event.pointerId)
+    else if (!pad.hasPointerCapture(event.pointerId)) return
+    const { left, top, width, height } = pad.getBoundingClientRect()
+    const [x, y] = [(event.clientX - left) / width - 0.5, (event.clientY - top) / height - 0.5]
+    const far = Math.hypot(x, y)
+    // Diagonals count as both, a little more readily sideways
+    const across = far > 0.1 && Math.abs(x) > far * 0.38 ? Math.sign(x) : 0
+    const along = far > 0.1 && Math.abs(y) > far * 0.5 ? Math.sign(y) : 0
+    for (const [button, on, name] of [[LEFT, across < 0, 'left'], [RIGHT, across > 0, 'right'], [UP, along < 0, 'up'], [DOWN, along > 0, 'down']] as const) {
+      touch(button, on)
+      pad.toggleAttribute(`data-${name}`, on)
+    }
   }
   const letGo = (event: React.PointerEvent<HTMLElement>) => {
-    delete event.currentTarget.dataset.way
-    touch(LEFT | RIGHT, false)
+    for (const name of ['left', 'right', 'up', 'down']) event.currentTarget.removeAttribute(`data-${name}`)
+    touch(LEFT | RIGHT | UP | DOWN, false)
   }
   const left = [hud?.cooldowns[0] ?? 0, hud?.cooldowns[1] ?? 0, 1 - (hud?.gauge ?? 0) / 100]
   return (
     <div className="trial-controls">
       <div className="trial-pad" aria-hidden="true" onPointerDown={steer} onPointerMove={steer} onPointerUp={letGo} onPointerCancel={letGo} onContextMenu={(event) => event.preventDefault()}>
-        <svg viewBox="0 0 120 60">
-          <path d="M34 16 L18 30 L34 44 M86 16 L102 30 L86 44" fill="none" stroke="currentColor" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+        <svg viewBox="0 0 120 120">
+          {(['up', 'right', 'down', 'left'] as const).map((way, i) => (
+            <g key={way} className={`trial-way trial-way-${way}`} transform={`rotate(${i * 90} 60 60)`}>
+              <path d="M46 8 h28 v30 l-14 14 l-14 -14z" />
+              <path d="M52 26 L60 17 L68 26" />
+            </g>
+          ))}
         </svg>
       </div>
       <ul className="trial-skills">
@@ -276,10 +362,10 @@ function Buttons({ kit, hud, keys, touch }: { kit: Kit; hud: Hud | null; keys: K
         })}
       </ul>
       <div className="trial-acts" aria-hidden="true">
-        <button type="button" tabIndex={-1} {...hold(PARRY)}>Parry</button>
-        <button type="button" tabIndex={-1} {...hold(DASH)}>Dash</button>
-        <button type="button" tabIndex={-1} {...hold(JUMP)}>Jump</button>
-        <button type="button" tabIndex={-1} className="trial-slash" {...hold(SLASH)}>Slash</button>
+        <button type="button" tabIndex={-1} data-act="parry" {...hold(PARRY)}>Parry</button>
+        <button type="button" tabIndex={-1} data-act="dash" {...hold(DASH)}>Dash</button>
+        <button type="button" tabIndex={-1} data-act="jump" {...hold(JUMP)}>Jump</button>
+        <button type="button" tabIndex={-1} data-act="slash" {...hold(SLASH)}>Slash</button>
       </div>
     </div>
   )

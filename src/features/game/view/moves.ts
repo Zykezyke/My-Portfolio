@@ -1,7 +1,7 @@
-import { slashes } from '../sim/player'
+import { aimedSlashes, slashes } from '../sim/player'
 import type { Player } from '../sim/types'
 import { blend, type Pose } from './figure'
-import { airCut, block, breathe, casting, cut1, cut2, cut3, dash, downed, fall, hurt, plunge, rise, stand, stride } from './poses'
+import { airCut, block, breathe, casting, cut1, cut2, cut3, dash, downCut, downed, fall, hurt, lowCut, plunge, rise, stand, stride, upCut } from './poses'
 
 /* How the player's figure moves from one key pose to the next. It is worked out for every frame
    drawn, so motion is as smooth as the screen allows, and nothing ever snaps between poses. */
@@ -26,6 +26,10 @@ const cuts: readonly Track[] = [
   [[0, blend(cut2[2]!, cut3[0]!, 0.4)], [5, cut3[0]!], [third.from - 0.5, cut3[1]!], [third.from + 2, cut3[2]!], [third.to + 2, cut3[3]!], [third.next, cut3[3]!], [third.end, blend(cut3[3]!, stand, 0.6)]],
 ]
 const airTrack: Track = [[0, blend(rise, airCut[0]!, 0.6)], [2.5, airCut[0]!], [4.5, airCut[1]!], [8, airCut[2]!], [13, airCut[2]!], [20, fall]]
+const aimed = (poses: readonly Pose[], { from, to, end }: { from: number; to: number; end: number }, rest: Pose): Track => [
+  [0, blend(rest, poses[0]!, 0.6)], [Math.min(2.5, from - 0.5), poses[0]!], [from + 1.5, poses[1]!], [to, poses[2]!], [end, blend(poses[2]!, rest, 0.6)],
+]
+const aimedTracks = { up: aimed(upCut, aimedSlashes.up, stand), down: aimed(downCut, aimedSlashes.down, fall), sweep: aimed(lowCut, aimedSlashes.sweep, stand) }
 const dashTrack: Track = [[0, blend(stand, dash[0]!, 0.5)], [2, dash[0]!], [9, dash[0]!], [13, blend(dash[0]!, stride[0]!, 0.6)]]
 const downTrack: Track = [[0, hurt[0]!], [8, downed[0]!], [24, downed[1]!]]
 
@@ -51,12 +55,16 @@ export const aim = (p: Player, t: number, clock: number, windup: number, face: n
       if (speed < 0.1) return still
       const at = ((x * face * 0.043) % 8 + 8) % 8
       const running = blend(stride[Math.floor(at)]!, stride[(Math.floor(at) + 1) % 8]!, at % 1)
-      return speed > 0.9 ? running : blend(still, running, speed)
+      return speed > 0.9 ? (p.sprint ? { ...running, lean: running.lean + 14, wind: 1 } : running) : blend(still, running, speed)
     }
     case 'slash':
       return along(cuts[p.step]!, t)
     case 'air':
       return along(airTrack, t)
+    case 'up':
+    case 'down':
+    case 'sweep':
+      return along(aimedTracks[p.state], t)
     case 'cast':
       return along([[0, blend(stand, casting[0]!, 0.5)], [Math.max(2, windup * 0.6), casting[0]!], [windup, casting[0]!], [windup + 3, casting[1]!]], t)
     case 'dash':

@@ -1,6 +1,7 @@
 import { bladeNames, type Blade } from '../../content/sections'
 import { defaultKeys, parseKeys, type Keys } from './controls'
-import { MAX_TECHNIQUES, statIds, techniqueCardIds } from './rules/cards'
+import { MAX_TECHNIQUES, statIds, techniqueCardIds, type CardLevels } from './rules/cards'
+import { CARD_CAP, SKILL_CAP } from './rules/growth'
 import { realmsOf, slotOf } from './rules/realms'
 import { parseTape, RULES, startTape, type Tape } from './sim/tape'
 import type { Run } from './sim/types'
@@ -40,18 +41,23 @@ const write = (key: string, value: unknown) => {
 const isCount = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0
 const isBlade = (v: unknown): v is Blade => typeof v === 'string' && Object.hasOwn(bladeNames, v)
 
-/** Checks a stored run, which visitors can edit, so a broken one can't break the game. */
+/** Checks a stored run, which visitors can edit, so a broken one can't break the game. Runs from before
+    the player had levels of their own (v 1) can't go on, because the fight is another one now. */
 export const parseRun = (value: unknown): Run | null => {
   const run = value as Run | null
-  if (!run || typeof run !== 'object' || run.v !== 1 || !isBlade(run.blade)) return null
-  if (![run.level, run.score, run.beaten, run.bestCombo, run.ticks].every(isCount) || run.level < 1) return null
+  if (!run || typeof run !== 'object' || run.v !== 2 || !isBlade(run.blade)) return null
+  if (![run.level, run.score, run.beaten, run.bosses, run.damage, run.combo, run.bestCombo, run.ticks, run.grade, run.exp, run.points, run.cards].every(isCount) || run.level < 1 || run.grade < 1) return null
   if (!Number.isInteger(run.rng?.state) || !Number.isFinite(run.hp) || run.hp <= 0 || !Number.isFinite(run.gauge)) return null
   if (!run.stats || !statIds.every((id) => isCount(run.stats[id]))) return null
   if (!Array.isArray(run.techniques) || run.techniques.length > MAX_TECHNIQUES || !run.techniques.every((id) => techniqueCardIds.includes(id))) return null
-  // Runs saved before True Realms and forged blades existed have neither
+  const within = (v: unknown, cap: number) => isCount(v) && v >= 1 && v <= cap
+  if (!Array.isArray(run.skills) || run.skills.length !== 3 || !run.skills.every((v) => within(v, SKILL_CAP))) return null
+  const trained = (run.trained ?? {}) as CardLevels
+  if (typeof trained !== 'object' || !Object.entries(trained).every(([id, v]) => (run.techniques as string[]).includes(id) && within(v, CARD_CAP))) return null
+  // A run may have none of these yet
   const realms = run.realms ?? []
   if (!Array.isArray(realms) || !realms.every((id) => realmsOf(run.blade).includes(id)) || new Set(realms.map(slotOf)).size !== realms.length) return null
-  return { ...run, realms, forged: run.forged === true }
+  return { ...run, trained, realms, forged: run.forged === true }
 }
 
 export const loadRun = () => parseRun(read(RUN))

@@ -1,6 +1,7 @@
 import type { Blade } from '../../content/sections'
 import type { Ability } from './rules/blades'
 import type { Card } from './rules/cards'
+import { isShadow, musicFor } from './rules/levels'
 import { kitWith } from './rules/realms'
 import { TICK } from './sim/world'
 import type { Run, Status, World } from './sim/types'
@@ -69,9 +70,23 @@ export const lingeringIn = ({ run: { blade }, player: p, zones, foes, phase }: W
 /** What is heard when a card is taken. The later ones are for cards that have no sound of their own. */
 export const cardFiles = (card: Card) => (card.type === 'realm' ? ['true-realm'] : card.type === 'technique' ? [`card-${card.id}`, 'reward'] : ['reward'])
 
+/** The music of this level and the next. The largest files, so never more than are about to be heard. */
+export const loopsAhead = (level: number) => [...new Set([musicFor(level), ...(isShadow(level) ? ['shadow-loop-2', 'shadow-loop-3'] : []), musicFor(level + 1)])]
+
+const common = [
+  ...['slash-1', 'slash-2', 'slash-3', 'hit', 'hurt', 'dash', 'sprint', 'pogo', 'parry', 'thud', 'boss', 'defeat', 'reward', 'true-realm', 'level-up', 'train', 'combo-lost'],
+  ...['e', 'd', 'c', 'b', 'a'].map((rank) => `rank-${rank}`),
+  ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
+]
+const forBosses = ['boss-intro', 'seal-up', 'seal-break', 'boss-rise']
+const forShadow = ['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest'].map((name) => `shadow-${name}`)
+
 /** Everything a fight needs, to be loaded before it starts. */
-export const fightFiles = (run: Pick<Run, 'blade' | 'realms'>) => [
-  ...['slash-1', 'slash-2', 'slash-3', 'hit', 'hurt', 'dash', 'parry', 'thud', 'boss', 'defeat', 'reward', 'true-realm', 'trial-loop'],
+export const fightFiles = (run: Pick<Run, 'blade' | 'realms'> & { level?: number }) => [
+  ...common,
+  // From a level before they are needed
+  ...((run.level ?? 1) >= 9 ? forBosses : []),
+  ...(isShadow(run.level ?? 1) || isShadow((run.level ?? 1) + 1) ? forShadow : []),
   ...kitWith(run.blade, run.realms).abilities.map((ability) => techniqueFile(run.blade, ability)),
   ...lingers.filter((name) => name.startsWith(run.blade)),
   ...{ enten: [], kuregumo: ['shatter'], tobimune: ['feathers', 'black-fire'], magatsumi: [], koyoi: ['bloom'], kumeyuri: [] }[run.blade],

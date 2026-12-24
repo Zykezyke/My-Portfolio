@@ -2,13 +2,13 @@ import type { Blade } from '../../../content/sections.ts'
 import { kits } from '../rules/blades.ts'
 import { MAX_TECHNIQUES } from '../rules/cards.ts'
 import { ALL_BUTTONS, type Run } from './types.ts'
-import { createWorld, nextLevel, offer, startRun, step } from './world.ts'
+import { createWorld, nextLevel, offer, startRun, step, takeCard, train } from './world.ts'
 
 /* A run as the buttons that were held. Playing them again gives the same run, so the leaderboard
    works out the score itself instead of believing the one it is told. */
 
 /** Raise this with any change to how a fight plays out. Tapes from other rules can't be posted. */
-export const RULES = 6
+export const RULES = 7
 
 /** An hour and a half of fighting. Replaying that takes about half a second. */
 export const MAX_TICKS = 90 * 60 * 60
@@ -16,11 +16,15 @@ export const MAX_TICKS = 90 * 60 * 60
 export interface TapeLevel {
   /** Pairs: the buttons held, then for how many ticks. */
   keys: number[]
-  /** Which of the three cards was taken, or -1 for none. The level the run ended on has no pick. */
-  pick?: number
-  /** Which technique it replaced. */
-  replaced?: number
+  /** What was done with the cards and points after it. The level the run ended on has none. */
+  done?: Deed[]
 }
+
+/**
+ * One thing done between levels. `['card', pick, replaced]`: which of the three cards was taken, -1 for none, and which
+ * technique made room for it, -1 for none. `['train', at]`: what a point was spent on, as in `levelOf`.
+ */
+export type Deed = ['card', number, number] | ['train', number]
 
 export interface Tape {
   rules: number
@@ -40,11 +44,8 @@ export const record = (tape: Tape, held: number) => {
   else keys.push(held, 1)
 }
 
-/** Closes the level with the card taken, and starts the next one. */
-export const turnTape = (tape: Tape, pick: number, replaced?: number): Tape => ({
-  ...tape,
-  levels: [...tape.levels.slice(0, -1), { ...tape.levels.at(-1)!, pick, ...(replaced !== undefined && { replaced }) }, { keys: [] }],
-})
+/** Closes the level with what was done after it, and starts the next one. */
+export const turnTape = (tape: Tape, done: Deed[]): Tape => ({ ...tape, levels: [...tape.levels.slice(0, -1), { ...tape.levels.at(-1)!, done }, { keys: [] }] })
 
 /** The same tape with nothing yet played of its last level, for starting that level again. */
 export const rewound = (tape: Tape): Tape => ({ ...tape, levels: [...tape.levels.slice(0, -1), { keys: [] }] })
@@ -52,6 +53,9 @@ export const rewound = (tape: Tape): Tape => ({ ...tape, levels: [...tape.levels
 export const ticksIn = (tape: Tape) => tape.levels.reduce((sum, { keys }) => sum + keys.reduce((total, n, i) => total + (i % 2 ? n : 0), 0), 0)
 
 const isWhole = (v: unknown, lo: number, hi: number): v is number => Number.isInteger(v) && (v as number) >= lo && (v as number) <= hi
+
+const isDeed = (value: unknown): value is Deed =>
+  Array.isArray(value) && (value[0] === 'card' ? value.length === 3 && isWhole(value[1], -1, 2) && isWhole(value[2], -1, MAX_TECHNIQUES - 1) : value[0] === 'train' && value.length === 2 && isWhole(value[1], 0, MAX_TECHNIQUES + 2))
 
 /** Checks that something from outside has the shape of a tape. Returns a clean copy, or null. */
 export const parseTape = (value: unknown): Tape | null => {
@@ -61,11 +65,10 @@ export const parseTape = (value: unknown): Tape | null => {
   if (typeof tape.forged !== 'boolean') return null
   const levels: TapeLevel[] = []
   for (const [i, level] of tape.levels.entries()) {
-    const done = i < tape.levels.length - 1
+    const last = i === tape.levels.length - 1
     if (!level || !Array.isArray(level.keys) || level.keys.length % 2 || !level.keys.every((n, at) => (at % 2 ? isWhole(n, 1, MAX_TICKS) : isWhole(n, 0, ALL_BUTTONS)))) return null
-    if (done ? !isWhole(level.pick, -1, 2) : level.pick !== undefined) return null
-    if (level.replaced !== undefined && !isWhole(level.replaced, 0, MAX_TECHNIQUES - 1)) return null
-    levels.push({ keys: level.keys, ...(done && { pick: level.pick }), ...(level.replaced !== undefined && { replaced: level.replaced }) })
+    if (last ? level.done !== undefined : !Array.isArray(level.done) || level.done.length > 500 || !level.done.every(isDeed)) return null
+    levels.push({ keys: level.keys, ...(!last && { done: level.done }) })
   }
   return { rules: tape.rules, blade: tape.blade, seed: tape.seed, forged: tape.forged, levels }
 }
@@ -74,7 +77,7 @@ export const parseTape = (value: unknown): Tape | null => {
 export const replay = (tape: Tape): Run | null => {
   if (tape.rules !== RULES || ticksIn(tape) > MAX_TICKS) return null
   const run = startRun(tape.blade, tape.seed, tape.forged)
-  for (const [i, { keys, pick, replaced }] of tape.levels.entries()) {
+  for (const [i, { keys, done = [] }] of tape.levels.entries()) {
     const world = createWorld(run)
     for (let k = 0; k < keys.length; k += 2) {
       for (let n = keys[k + 1]!; n > 0; n--) {
@@ -85,9 +88,21 @@ export const replay = (tape: Tape): Run | null => {
     }
     if (i === tape.levels.length - 1) return world.phase === 'over' ? run : null
     if (world.phase !== 'won') return null
-    const card = offer(run)[pick!] ?? null
-    if (card?.type === 'technique' && run.techniques.length === MAX_TECHNIQUES && replaced === undefined) return null
-    nextLevel(run, card, replaced)
+    for (const deed of done) if (!perform(run, deed)) return null
+    // Cards have to be dealt with before going on
+    if (run.cards > 0) return null
+    nextLevel(run)
   }
   return null
+}
+
+/** Does one thing between levels again. False if it wasn't possible. */
+const perform = (run: Run, deed: Deed) => {
+  if (deed[0] === 'train') return train(run, deed[1])
+  if (run.cards === 0) return false
+  const [, pick, replaced] = deed
+  const card = offer(run)[pick] ?? null
+  if (card?.type === 'technique' && run.techniques.length === MAX_TECHNIQUES && replaced < 0) return false
+  takeCard(run, card, replaced < 0 ? undefined : replaced)
+  return true
 }

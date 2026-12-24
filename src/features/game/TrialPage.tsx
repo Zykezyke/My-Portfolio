@@ -15,6 +15,7 @@ import { Leaderboard, PostScore } from './Board'
 import { boardEnabled } from './scores'
 import { SettingsRow, type Settings } from './Panels'
 import { Controls } from './Controls'
+import { layDown, standUp, TurnPhone, useUpright } from './Landscape'
 import { Opening } from './Opening'
 import { newSeed, Play } from './Play'
 import { Preview } from './Preview'
@@ -23,11 +24,12 @@ import { kits } from './rules/blades'
 import { loadBest, loadBestTape, loadKeys, loadRun, saveKeys } from './saves'
 import type { Run } from './sim/types'
 import { startRun } from './sim/world'
-import { fightFiles } from './sounds'
+import { CARD_EVERY } from './rules/growth'
+import { fightFiles, loopsAhead } from './sounds'
 
 /** Fetches what only a fight needs, for someone about to start one. */
 const aboutToStart = () => {
-  prepareLater(['trial-loop'])
+  prepareLater(loopsAhead(1).slice(0, 1))
   void import('./view/start').catch(() => {
     // Play.tsx tries again, and says so if it still fails
   })
@@ -60,10 +62,11 @@ export default function TrialPage() {
   }, [motion])
   useEffect(() => {
     document.documentElement.dataset.blade = run?.blade ?? blade
-    setAmbience(run?.blade ?? blade, run ? 'trial-loop' : undefined)
+    // The fight sets its own
+    if (!run) setAmbience(blade)
     // Already while choosing, so the first fight has its sounds from the start
     const files = fightFiles(run ?? { blade, realms: [] })
-    const long = (name: string) => /-(loop|linger)$/.test(name)
+    const long = (name: string) => /-(loop(-\d+)?|linger)$/.test(name)
     prepare(files.filter((name) => !long(name)))
     // The music and the lingering sounds are most of the download, and only a fight plays them
     if (run) prepareLater(files.filter(long))
@@ -88,7 +91,16 @@ export default function TrialPage() {
     },
   }
 
-  if (run) return <Play first={run} motion={motion} settings={settings} onStruggle={() => setFitting(stepDown)} onLeave={() => setRun(null)} />
+  const leave = () => {
+    standUp()
+    setRun(null)
+  }
+  // Once it has started, the fight itself waits for the phone to be turned back
+  const upright = useUpright()
+  const [launched, setLaunched] = useState(false)
+  if (launched !== (run !== null && (launched || !upright))) setLaunched(!launched)
+  if (run && !launched) return <TurnPhone onLeave={leave} />
+  if (run) return <Play first={run} motion={motion} settings={settings} onStruggle={() => setFitting(stepDown)} onLeave={leave} />
   return (
     <>
       <Menu blade={blade} onBlade={setBlade} settings={settings} motion={motion} arriving={opening} onStart={setRun} />
@@ -119,9 +131,13 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
     play('unsheathe')
     onBlade(next)
   }
-  const start = () => onStart(startRun(blade, newSeed(), blade === forged))
+  const go = (run: Run) => {
+    void layDown()
+    onStart(run)
+  }
+  const start = () => go(startRun(blade, newSeed(), blade === forged))
   const resume = saved && (
-    <button type="button" className="button bg-ground" onClick={() => onStart(saved)}>
+    <button type="button" className="button bg-ground" onClick={() => go(saved)}>
       Continue: level {saved.level}, {bladeNames[saved.blade]}
     </button>
   )
@@ -139,7 +155,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               <h1 id="page-title" className="font-display font-black">
                 The Endless Trial
               </h1>
-              <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how many levels you last. A boss waits every fifth one.</p>
+              <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how many levels you last. A boss waits every tenth one, and something worse on the 25th.</p>
             </div>
             <fieldset className="trial-rack">
               <legend className="sr-only">Choose your blade</legend>
@@ -199,15 +215,19 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
           <div>
             <h2 className="trial-heading">Controls</h2>
             <Controls keys={settings.keys} onKeys={settings.onKeys} />
-            <p className="mt-4 text-muted">On a touch screen, buttons appear under or over the fight.</p>
+            <p className="mt-4 text-muted">On a touch screen, the same buttons appear on the screen. On a phone, turn it sideways to play.</p>
           </div>
           <div>
             <h2 className="trial-heading">Good to know</h2>
             <ul className="mt-4 grid max-w-[52ch] list-disc gap-3 pl-5">
               <li>A pale mark over an enemy means it is about to attack. Dash through it, jump, or parry with {settings.keys.parry.label}.</li>
               <li>Parry just as an attack lands and it does nothing: attackers are stunned and arrows fly back. Too early, and you only block part of it.</li>
-              <li>Every fifth level ends with a boss, and every fiftieth with a special one.</li>
-              <li>After each level you take one card. Stats stack for as long as you last. You can hold five techniques.</li>
+              <li>Hold a direction while you slash to cut that way. Slashing down in the air bounces you off whatever you hit, and off spirits that follow you.</li>
+              <li>Shields stop slashes from the front. Get behind them, over them, or keep hitting until they break. Take down flag bearers early: everyone near them is stronger.</li>
+              <li>Beaten enemies give experience. Each level you gain makes you stronger and gives a point to train a technique or card with. Every third level of either adds something new.</li>
+              <li>You choose a card on every {CARD_EVERY}th level of your own. Stats stack for as long as you last. You can hold five techniques.</li>
+              <li>Keep landing hits to build a combo. It multiplies your score, from rank F up to A, and ends if you wait too long or get hit too often.</li>
+              <li>There is a boss every tenth level. When nothing seems to hurt one, look for what is protecting it.</li>
               <li>An Awakened card is very rare, and turns one of your blade’s techniques into something else. Each technique has two, and can hold one. If you hold four ability cards, your fifth is sure to be an Awakened one.</li>
               <li>
                 Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>. The blade it gives you starts each run with bonus stats and a free technique.

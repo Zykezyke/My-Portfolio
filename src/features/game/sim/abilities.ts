@@ -1,9 +1,8 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, clamp, emit, has, heal, hurtFoe, living, realm, touches, varied } from './combat.ts'
+import { addShot, addZone, afflict, bounds, card, clamp, emit, has, heal, hurtFoe, living, realm, tall, touches, varied } from './combat.ts'
 import { techniqueUsed } from './passives.ts'
 import type { Slot } from '../rules/realms.ts'
-import { STAGE } from '../rules/levels.ts'
-import type { Facing, Foe, World } from './types.ts'
+import { DOWN, UP, type Facing, type Foe, type Shot, type World } from './types.ts'
 
 /* What happens when a technique takes effect. `power` is below 1 for repeats of the Echo card. */
 
@@ -20,6 +19,14 @@ const ahead = (w: World, reach: number, behind = 30) => {
       return d > -behind && d < reach && foe.state !== 'arrive'
     })
     .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))
+}
+/** Turns a flying technique the way the player aims: up, or down in the air. It starts out ahead. */
+const aimed = (w: World, shot: Partial<Shot> & Pick<Shot, 'kind' | 'mine' | 'x' | 'y' | 'damage'>, reach: number): typeof shot => {
+  const p = w.player
+  const way = w.held & UP ? 1 : w.held & DOWN && p.y > 0 ? -1 : 0
+  if (!way) return shot
+  const speed = Math.abs(shot.vx ?? 0)
+  return { ...shot, x: p.x + (shot.y - p.y - 48) * 0.8, y: p.y + 48 + way * reach, vx: 0, vy: way * speed, w: Math.max(30, (shot.h ?? 14) * 0.9), h: shot.w ?? 14 }
 }
 const away = (w: World, foe: Foe) => (foe.x < w.player.x ? -1 : 1)
 
@@ -58,7 +65,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
   enten: [
     (w, power) => {
       const { x, y, face } = w.player
-      addShot(w, { kind: 'fish', mine: true, x: x + face * 40, y: y + 48, vx: face * 11, w: 34, h: 46, damage: 24 * power, life: 62, pierce: true })
+      addShot(w, aimed(w, { kind: 'fish', mine: true, x: x + face * 40, y: y + 48, vx: face * 11, w: 34, h: 46, damage: 24 * power, life: 62, pierce: true }, 40))
     },
     (w) => {
       w.player.guard = 40
@@ -127,7 +134,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
   magatsumi: [
     (w, power) => {
       const { x, y, face } = w.player
-      addShot(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52, vx: face * 24, w: 26, h: 30, damage: 27 * power, life: 34, pierce: true })
+      addShot(w, aimed(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52, vx: face * 24, w: 26, h: 30, damage: 27 * power, life: 34, pierce: true }, 30))
     },
     (w) => {
       centipede(w, 1)
@@ -198,10 +205,9 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
   kuregumo: [
     imbue,
     (w) => {
-      const { left } = bounds(w)
       const { x, face } = w.player
-      // These only show the ice
-      for (let i = 0; i < 14; i++) addShot(w, { kind: 'spike', mine: true, x: left + 40 + i * 80, y: 34, w: 30, h: 40, damage: 0, wait: Math.round(Math.abs(left + 40 + i * 80 - x) / 60), life: 50, pierce: true })
+      // These only show the ice, as far as anyone can see
+      for (let i = -8; i < 8; i++) addShot(w, { kind: 'spike', mine: true, x: x + 40 + i * 80, y: 34, w: 30, h: 40, damage: 0, wait: Math.round(Math.abs(40 + i * 80) / 60), life: 50, pierce: true })
       emit(w, { type: 'burst', kind: 'ice', x, y: 0, face, r: 1100 })
       for (const foe of living(w)) {
         hurtFoe(w, foe, { damage: 24 })
@@ -230,7 +236,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
   magatsumi: [
     (w) => {
       const { x, y, face } = w.player
-      for (let i = 0; i < 5; i++) addShot(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52 + ((i * 2) % 5 - 2) * 9, vx: face * 34, w: 34, h: 30, damage: 19, wait: i * 6, life: 40, pierce: true })
+      for (let i = 0; i < 5; i++) addShot(w, aimed(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52 + ((i * 2) % 5 - 2) * 9, vx: face * 34, w: 34, h: 30, damage: 19, wait: i * 6, life: 40, pierce: true }, 30))
     },
     (w) => {
       w.player.coil = 360
@@ -238,16 +244,17 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       const { left, right } = bounds(w)
       emit(w, { type: 'burst', kind: 'kodoku', x: w.player.x, y: 10, face: w.player.face, r: 560 })
-      addZone(w, { kind: 'kodoku', x: (left + right) / 2, y: 0, w: STAGE / 2, h: 300, life: 420, damage: 16 })
+      addZone(w, { kind: 'kodoku', x: (left + right) / 2, y: 0, w: (right - left) / 2, h: 300, life: 420, damage: 16 })
     },
   ],
   koyoi: [
     imbue,
     (w) => {
-      const { left } = bounds(w)
+      const { left, right } = bounds(w)
       const { x, y, face } = w.player
+      const clouds = Math.round((right - left) / 280)
       emit(w, { type: 'burst', kind: 'mimosa', x: x + face * 60, y: y + 120, face, r: 700 })
-      for (let i = 0; i < 4; i++) addZone(w, { kind: 'smoke', x: left + (STAGE * (i + 0.5)) / 4, y: 0, w: 72, h: 130, life: 330, damage: 4 })
+      for (let i = 0; i < clouds; i++) addZone(w, { kind: 'smoke', x: left + ((right - left) * (i + 0.5)) / clouds, y: 0, w: 72, h: 130, life: 330, damage: 4 })
       for (const foe of living(w)) {
         hurtFoe(w, foe, { damage: 26, push: away(w, foe) * 3, lift: 4 })
         afflict(foe, 'blinded', 210)
@@ -266,7 +273,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
       for (const foe of living(w)) {
         if (foe.state === 'arrive') continue
         // Those too far away for the usual pull
-        if (Math.abs(foe.x - spot) > 440) hurtFoe(w, foe, { damage: 14, push: clamp((spot - foe.x) * 0.11, -90, 90), lift: 5 })
+        if (Math.abs(foe.x - spot) > 440) hurtFoe(w, foe, { damage: 14, push: clamp((spot - foe.x) * 0.11, -240, 240), lift: 5 })
         afflict(foe, 'drunk', 300)
       }
       w.player.dance = 24
@@ -288,9 +295,10 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const { x, y } = w.player
       const { left, right } = bounds(w)
       w.player.shoal = []
-      for (let i = 0; i < 10; i++) {
+      const fish = Math.round((right - left) / 112)
+      for (let i = 0; i < fish; i++) {
         // Spread evenly over the field, each reaching its place a little after the one before
-        const to = left + ((right - left) * (i + 0.5)) / 10
+        const to = left + ((right - left) * (i + 0.5)) / fish
         const high = [44, 150, 92][i % 3]!
         const life = 26 + ((i * 7) % 10) * 3
         addShot(w, { kind: 'shoal', mine: true, x, y: y + 48, vx: (to - x) / life, vy: (high - y - 48) / life, w: 105, h: 90, damage: 34, life, pierce: true })
@@ -421,16 +429,19 @@ export const burnOut = (w: World) => {
 /** Called every tick for the parts that last. */
 export const sustain = (w: World) => {
   const p = w.player
+  w.from = 1
   if (p.guard > 0 && --p.guard === 0) releaseAka(w)
   if (p.cloak > 0) p.cloak--
   if (p.pollen > 0 && --p.pollen % 60 === 0 && varied(w, 'koyoi', 1)) heal(w, w.stats.maxHp * 0.02)
   if (p.imbue > 0) p.imbue--
   if (p.coil > 0 && p.coil-- % 60 === 0) centipede(w, 0.75)
+  w.from = 0
   if (p.flock > 0 && p.flock-- % 7 === 0) {
     const near = living(w).filter((foe) => foe.state !== 'arrive')
     if (near.length) swoop(w, near[(p.flock / 7 | 0) % near.length]!, 25)
     else p.flock = 0
   }
+  w.from = 1
   if (p.hush > 0) {
     p.hush--
     for (const foe of living(w)) {
@@ -449,12 +460,14 @@ export const sustain = (w: World) => {
       }
   // The cold of a frozen field
   if (w.tick % 30 === 0 && realm(w, 'kuregumo', 1)) for (const foe of living(w)) if (foe.status.frozen > 0) hurtFoe(w, foe, { damage: 6, quiet: true })
+  w.from = 2
   if (p.rain > 0 && --p.rain % 30 === 0)
     for (const foe of living(w)) {
       hurtFoe(w, foe, { damage: 9, quiet: true })
       afflict(foe, 'soaked', 300)
       afflict(foe, 'slowed', 120)
     }
+  w.from = 0
   if (p.crows > 0 && --p.crows === 0) {
     emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: 900 })
     for (const foe of living(w)) hurtFoe(w, foe, { damage: 150, push: away(w, foe) * 6, lift: 8 })
@@ -465,14 +478,18 @@ export const sustain = (w: World) => {
     // Not through `afflict`, since bosses don't shake this one off
     for (const foe of living(w)) foe.status.stunned = Math.max(foe.status.stunned, 2)
   }
+  w.from = 1
   if (p.burrow > 0 && --p.burrow % 28 === 0)
     for (const foe of living(w).filter(({ state }) => state !== 'arrive').slice(0, 5)) {
       emit(w, { type: 'burst', kind: 'erupt', x: foe.x, y: 0, face: away(w, foe), r: 60 })
       hurtFoe(w, foe, { damage: 25, lift: 9 })
     }
+  w.from = 0
   if (p.venom > 0 && --p.venom % 30 === 0) for (const foe of living(w)) if (foe.status.drunk > 0) hurtFoe(w, foe, { damage: 11, quiet: true })
+  w.from = 1
   // Dazed once they have all stumbled over
   if (p.dance > 0 && --p.dance === 0) for (const foe of living(w)) afflict(foe, 'stunned', 120)
+  w.from = 2
   if (p.rounds > 0 && --p.rounds % 40 === 0) round(w, 30, 48)
   if (p.flames > 0) {
     const black = varied(w, 'tobimune', 2)
@@ -493,13 +510,31 @@ export const sustain = (w: World) => {
         }
     }
   }
-  if (p.echo > 0 && --p.echo === 0) effects[w.run.blade][0](w, 0.4)
+  w.from = 0
+  if (p.echo > 0 && --p.echo === 0) effects[w.run.blade][0](w, card(w, 'echo') + (w.run.skills[0] >= 6 ? 0.33 : 0))
+  w.from = null
+  if (p.zeal > 0) p.zeal--
 
   for (const zone of w.zones) {
     zone.t++
     zone.life--
+    w.from = zone.from
     if (zone.kind === 'snare') {
       if (Math.abs(p.x - zone.x) < zone.w && p.y < 10) p.slowed = 6
+      continue
+    }
+    if (zone.kind === 'garden') {
+      if (Math.abs(p.x - zone.x) > zone.w || p.y > 70 || p.state === 'dead' || w.phase !== 'fight' || p.safe > 0 || zone.t < 30) continue
+      // Standing in it is a bad idea, but never what finishes the player
+      if (zone.t % 20 === 0 && w.run.hp > zone.damage) {
+        w.run.hp -= zone.damage
+        w.tookDamage = true
+        const boss = living(w).find((foe) => foe.boss)
+        if (boss) {
+          boss.hp = Math.min(boss.maxHp, boss.hp + boss.maxHp * 0.004)
+          emit(w, { type: 'burst', kind: 'sap', x: p.x, y: p.y + 45, face: 1, r: 0, toX: boss.x, toY: boss.y + tall(boss) / 2 })
+        }
+      }
       continue
     }
     if (zone.kind === 'smoke' && Math.abs(p.x - zone.x) < zone.w && p.y < zone.h) p.pollen = Math.max(p.pollen, realm(w, 'koyoi', 1) ? 600 : 300)
@@ -532,19 +567,62 @@ export const sustain = (w: World) => {
     // Big crowds don't make it a full heal
     if (sapped) heal(w, w.stats.maxHp * 0.012 * Math.min(sapped, realm(w, 'magatsumi', 2) ? 5 : 3))
   }
+  w.from = null
   w.zones = w.zones.filter((zone) => zone.life > 0)
 }
 
-export const cast = (w: World, slot: number) => {
-  const { blade } = w.run
-  emit(w, { type: 'cast', slot, x: w.player.x, y: w.player.y })
-  techniqueUsed(w)
-  const other = varied(w, blade, slot as Slot)
-  if (other || realm(w, blade, slot as Slot)) {
-    emit(w, { type: 'realm', slot, x: w.player.x, y: w.player.y + 45 })
-    ;(other ? variants : trueRealms)[blade][slot]!(w, 1)
-    return
+/** What the first technique does besides, from level 3 on. The words are in rules/growth.ts. */
+const signature = (w: World) => {
+  const p = w.player
+  switch (w.run.blade) {
+    case 'enten':
+      addShot(w, aimed(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 11, w: 26, h: 38, damage: 12, wait: 9, life: 62, pierce: true }, 40))
+      break
+    case 'kuregumo':
+      for (const foe of ahead(w, 5000, 5000).slice(-2)) {
+        emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: p.face, r: 40 })
+        hurtFoe(w, foe, { damage: 14, quiet: true })
+      }
+      break
+    case 'tobimune':
+      for (const foe of ahead(w, 5000, 5000).slice(0, 3)) afflict(foe, 'marked', 240)
+      break
+    case 'magatsumi':
+      for (const foe of ahead(w, 280)) afflict(foe, 'stunned', 45)
+      break
+    case 'koyoi':
+      heal(w, w.stats.maxHp * 0.03)
+      break
+    case 'kumeyuri':
+      for (const foe of ahead(w, 460, 460)) afflict(foe, 'drunk', 240)
   }
-  effects[blade][slot]!(w, 1)
-  if (slot === 0 && has(w, 'echo')) w.player.echo = 20
+}
+
+export const cast = (w: World, slot: Slot) => {
+  const { blade, skills } = w.run
+  const p = w.player
+  const level = skills[slot]
+  w.from = slot
+  emit(w, { type: 'cast', slot, x: p.x, y: p.y })
+  techniqueUsed(w)
+  const other = varied(w, blade, slot)
+  if (other || realm(w, blade, slot)) {
+    emit(w, { type: 'realm', slot, x: p.x, y: p.y + 45 })
+    ;(other ? variants : trueRealms)[blade][slot](w, 1)
+  } else effects[blade][slot](w, 1)
+  if (slot === 0) {
+    if (level >= 3) signature(w)
+    if (level >= 6 || (has(w, 'echo') && !other && !realm(w, blade, 0))) p.echo = 20
+  }
+  if (slot === 1) {
+    if (level >= 3) heal(w, w.stats.maxHp * 0.04)
+    if (level >= 6) p.safe = Math.max(p.safe, 40)
+    if (level >= 9) p.cooldowns[0] = 0
+  }
+  if (slot === 2) {
+    if (level >= 3) p.cooldowns = [0, 0]
+    if (level >= 6) p.zeal = 480
+    if (level >= 9) p.gauge = Math.max(p.gauge, 25)
+  }
+  w.from = null
 }
