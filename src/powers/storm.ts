@@ -13,7 +13,7 @@ const BOLT_CORE = '#f4faff'
 type Point = readonly [number, number]
 
 /** One jagged line that only splits near its end, into `splits` tapering tips. `width` is its half thickness. */
-const boltStrokes = (seed: number, from: Point, to: Point, width: number, splits: number) => {
+export const boltStrokes = (seed: number, from: Point, to: Point, width: number, splits: number) => {
   const rand = seeded(seed)
   const jag = (a: Point, b: Point, kink: number) => {
     const long = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
@@ -44,7 +44,7 @@ const boltStrokes = (seed: number, from: Point, to: Point, width: number, splits
 }
 
 /** Lightning inked like the rest of the page: dark edge, blue body, white core. */
-const inkBolt = (ctx: Ctx, strokes: ReturnType<typeof boltStrokes>, thin = 1) => {
+export const inkBolt = (ctx: Ctx, strokes: ReturnType<typeof boltStrokes>, thin = 1) => {
   if (thin <= 0) return
   const shapes = (scale: number) => merge(strokes.map(({ points, width, tip }) => ribbon(points, (k) => width * scale * thin * lerp(1, tip, k))))
   ctx.lineJoin = 'miter'

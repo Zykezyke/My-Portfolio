@@ -29,7 +29,7 @@ const WISPS = [
 ] as const
 
 /** Draws a koi seen from above along its spine: bulging eyes, slim body, and fins and tail of ink. */
-const drawKoi = (ctx: Ctx, spine: readonly Point[], size: number, kind: Kind, phase: number) => {
+export const drawKoi = (ctx: Ctx, spine: readonly Point[], size: number, kind: Kind, phase: number) => {
   const { body, hatch, eye, wisps, patches } = looks[kind]
   const points = spine.map(([x, y], i): Point => {
     const [px, py] = spine[Math.max(0, i - 1)]!

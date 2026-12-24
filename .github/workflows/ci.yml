@@ -59,7 +59,7 @@ jobs:
           retention-days: 7
 
   blog:
-    name: Blog access rules and browser tests
+    name: Blog and leaderboard access rules and browser tests
     needs: checks
     runs-on: ubuntu-latest
     steps:

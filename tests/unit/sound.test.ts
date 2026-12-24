@@ -39,3 +39,17 @@ test('playing is harmless while sound is off or the browser has none', async () 
   setAmbience(null)
   expect(cue).not.toHaveBeenCalled()
 })
+
+test('a page can have a switch of its own, apart from the rest of the site', async () => {
+  const site = await load()
+  await site.setSound(false)
+  site.ownSwitch('trial-sound', true)
+  expect(site.soundIsOn()).toBe(true)
+  await site.setSound(false)
+  site.ownSwitch('trial-sound', true)
+  expect(site.soundIsOn()).toBe(false)
+  await site.setSound(true)
+  vi.resetModules()
+  // The rest of the site is still off
+  expect((await load()).soundIsOn()).toBe(false)
+})

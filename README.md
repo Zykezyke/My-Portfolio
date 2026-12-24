@@ -9,14 +9,16 @@ Personal website of Zyke R. Victoria. The full specification is in
 |---|---|---|
 | 1 | Portfolio: intro, about, projects, skills, experience, contact | Built |
 | 2 | The Forge (blade questionnaire), at `/forge` | Built |
-| 3 | The Endless Trial (game), Supabase, leaderboard | Not started |
+| 3 | The Endless Trial (game), at `/trial` | Built, with progress saved in the browser |
+| 3b | The game's leaderboard | Built, not connected to a Supabase project |
 | 4 | Blog: public posts, private admin | Built, not connected to a Supabase project |
 | 5 | Final security and performance pass | Not started |
 
 ## Stack
 
 React, TypeScript, Vite, Tailwind CSS, Vitest, React Testing Library, Playwright,
-ESLint, GitHub Actions, Supabase (blog only). Cloudflare Pages is the planned host.
+ESLint, GitHub Actions. Phaser 3 draws the game. Supabase runs the blog and the game's leaderboard.
+Cloudflare Pages is the planned host.
 
 ## Local setup
 
@@ -43,7 +45,7 @@ them the site builds and works, and has no blog link.
 - `src/sound/`: the site's sound, off until the visitor turns it on. Every sound is made in the
   browser as it plays, so there are no audio files. `sound.ts` is what the rest of the site uses:
   `play(name)` for the short sounds in `cues.ts`, `setAmbience(blade)` for the quiet background in
-  `ambience.ts`. `SoundToggle.tsx` is the button.
+  `ambience.ts`. `SoundToggle.tsx` is the button. The game has a switch of its own (`ownSwitch`), which starts on.
 - `src/powers/`: the moving artwork behind each section, plus the opening that covers and
   reveals it (a second canvas, in front of the content). Each blade has its
   own file (`koi.ts` Enten, `storm.ts` Kuregumo, `birds.ts` Tobimune, `garden.ts` Magatsumi,
@@ -55,9 +57,18 @@ them the site builds and works, and has no blog link.
   Until then a cover hides the section. It is an element of its own, so it scrolls with the page.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
+- `src/components/Header.tsx`: the navigation bar every page shares, with links to the portfolio's sections, the blog, The Forge and
+  The Endless Trial. Below the `lg` width it is a Menu button.
 - `src/features/forge/`: The Forge. `questions.ts` holds the questions and what each answer is worth,
   `scoring.ts` the rules that turn answers into a blade, `results.ts` the result texts, and
   `result.ts` the saved result, which the game reads too.
+- `src/features/game/`: The Endless Trial. `rules/` holds everything to tune: blades, cards, enemies, bosses and
+  levels, as data. `sim/` is the fight itself, with no drawing: fixed steps of 1/60 second, driven only by the buttons
+  held and seeded random numbers, so a run always replays the same. `view/` draws it with Phaser, from pictures made in
+  code (`figure.ts` and `poses.ts` for the fighters, `art.ts` for the rest). Phaser and `view/start.ts` download only
+  when a visitor presses start. `moves.ts` blends the fighter's poses into motion, and `TrialScene.ts` adds the camera and
+  effects. Neither can change a fight. `controls.ts` holds the default keys and refuses to give two actions the same one, and
+  `Controls.tsx` lets players change them. `saves.ts` keeps the run, the best score and the keys in the browser.
 - `src/content/techniques.ts`: technique names from the series, per blade.
 - `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
 - `src/components/Screenshots.tsx`: FormFix's screenshots, a row on wide screens and a self-turning carousel on narrow ones.
@@ -108,6 +119,29 @@ account and no way to change it. It lasts until the visitor clears the site's da
 - A cleared browser has lost its key, so its old name stays taken. To free one, delete its row from
   `private.players`. The word filter is short, so delete rude names there too.
 
+## The game's leaderboard
+
+A run is the same every time for the same seed and the same buttons, so the browser keeps a **tape**
+of the buttons held (`src/features/game/sim/tape.ts`). Posting a run sends the tape and the player's username, never a
+score. The `trial-scores` Edge Function (`supabase/functions/trial-scores/`) plays the tape with the game's
+own code and stores the score it gets.
+
+- **Rules version:** raise `RULES` in `tape.ts` with any change that affects fights, and deploy the function together with
+  the site. A unit test fails as a reminder. Older tapes are then turned away, and scores already on the board stay.
+- **Names** are the usernames from The Forge (see above). Someone who skipped The Forge picks one before the first run. The
+  browser sends the name's key along, and `trial_post` refuses a name that isn't theirs.
+- **One row for each player**, with their best run.
+- **Stored:** name, blade, level, score, date, the run's random seed (not readable by visitors) and the rules version. For the
+  limit of 10 posts an hour per visitor and 300 in total, a keyed hash of the day and the IP address. A hash over
+  a day old is deleted when the next run is posted.
+- **Access:** visitors can only read. Only the function can write (`supabase/migrations/20261223220000_trial_scores.sql`).
+- **Without Supabase** the page says the leaderboard isn't open yet. When it can't be reached, the game says so, and the best run
+  stays in the browser to be posted later.
+
+What it can't stop: a program that plays the game, someone starting a level again by reloading the page, or two people
+passing the same tape around (it counts once). Runs over 90 minutes of fighting can't be posted, because checking them could
+pass the 2 seconds of processor time an Edge Function gets.
+
 ## Blog
 
 - `/blog` and `/blog/<address>`: public pages, in `src/features/blog/`. Each post wears one blade, picked by its hilt in the editor. Preview there plays its opening.
@@ -132,8 +166,8 @@ Needs Docker.
 
 ```sh
 npm run db:start      # starts Supabase on this computer and writes .env.local
-npm run test:access   # who can read and change what. Empties the local blog.
-npm run build && npm run e2e:blog   # the blog in a real browser. Also empties it.
+npm run test:access   # who can read and change what. Empties the local blog and leaderboard.
+npm run build && npm run e2e:blog   # the blog and leaderboard in a real browser. Also empties them.
 npm run db:reset      # rebuilds the local database from the migrations
 npm run db:types      # after changing a migration
 ```
@@ -146,7 +180,9 @@ The tests refuse to run against anything but a local stack.
    the minimum password length to 12.
 2. Under **Authentication > URL Configuration**, set the Site URL to the site's address and add
    `https://<site>/admin/blog/account` as a redirect URL, for password resets.
-3. Review the migration, then apply it: `npx supabase link`, then `npx supabase db push`.
+3. Review the migrations, then apply them: `npx supabase link`, then `npx supabase db push`. Deploy the leaderboard's
+   function with `npx supabase functions deploy trial-scores`, and again whenever `RULES` in
+   `src/features/game/sim/tape.ts` changes. Until then the function turns new runs away.
 4. **Blog owner setup:** add your user under **Authentication > Users**, then run this in the SQL editor:
 
    ```sql
@@ -184,8 +220,21 @@ every check passes.
 
 ## Decisions that differ from the specification
 
-- **Supabase comes with the blog**, not before The Forge, because nothing earlier needed it.
-- **The blog was built before The Forge and the game**, at the owner's request.
+- **The game has a dash (Shift)**, which the specification's controls don't list. `W` and the up arrow also jump.
+- **The game has a parry and True Realms**, both added at the owner's request. `F` parries, and
+  blocks while held. Players can move any action to another key. A True Realm card changes one of the blade's techniques
+  for the rest of a run. Each technique has two, a first and a variant, 36 in all, and can hold one, so a run can have
+  three. They are very rare, but the fifth ability card is sure to be one: with four held, technique cards and True Realms
+  counted together, no other kind of ability card is offered. They take none of the five technique slots.
+  `rules/realms.ts` lists them, and `sim/abilities.ts` is what they do.
+- **The game steps the fight itself** instead of using Phaser's physics, so it can be tested without a browser and
+  replayed exactly. Phaser does the drawing.
+- **The blade The Forge gives has an advantage in the game**, at the owner's request: three stat cards and one technique
+  card from the start (`src/features/game/rules/forged.ts`).
+- **Techniques in the game are its own versions** of the named ones, and the page says so. Kumeyuri's third is
+  unrevealed in the series, so its special, Last Call, is original and labeled that way.
+- **Supabase comes with the blog and the leaderboard**, not before The Forge, because nothing earlier needed it.
+- **The blog was built alongside The Forge and the game**, at the owner's request.
 - **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). It
   has three modes: full, reduced (40% of the particles, half the frame rate, lower resolution)
   and none (a still picture for each blade, no particles). "Auto" picks one from processor threads, memory, data saver and the

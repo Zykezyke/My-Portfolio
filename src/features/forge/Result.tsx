@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { bladeNames } from '../../content/sections'
 import { techniques } from '../../content/techniques'
+import { giftText } from '../game/rules/forged'
 import type { ForgeResult } from './result'
 import { readings, techniqueNotes, traitNames } from './results'
 import { bladeTraits, rank } from './scoring'
@@ -27,8 +28,14 @@ export function Result({ result, onAgain }: { result: ForgeResult; onAgain: () =
         <h2 className="mt-6 text-4xl leading-none">{technique.name}</h2>
         <p className="mt-2">{techniqueNotes[result.technique]}</p>
       </div>
+      <p className="quiet mt-6 max-w-[44ch]">
+        In The Endless Trial, your {bladeNames[blade]} starts every run with {giftText(blade)}.
+      </p>
       <div className="mt-8 flex flex-wrap gap-4">
-        <button type="button" className="button button-primary" onClick={onAgain}>
+        <a className="button button-primary" href={`/trial?blade=${blade}`}>
+          Play The Endless Trial with {bladeNames[blade]}
+        </a>
+        <button type="button" className="button bg-ground" onClick={onAgain}>
           Forge another
         </button>
         <a className="button bg-ground" href="/">

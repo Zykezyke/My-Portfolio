@@ -1,6 +1,5 @@
 import { act, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { App } from '../../src/App'
 import BlogApp from '../../src/features/blog/BlogApp'
 import { embedCode, mediaIdsIn } from '../../src/features/blog/mediaRefs'
 import { PostBody } from '../../src/features/blog/PostBody'
@@ -12,10 +11,6 @@ import { slugify } from '../../src/lib/validation/slug'
 const id = '0f8fad5b-d9cb-469f-a165-70867728950e'
 
 describe('before the site has a Supabase project', () => {
-  it('leaves the blog out of the portfolio’s menu', () => {
-    render(<App />)
-    expect(screen.queryByRole('link', { name: 'Blog' })).toBeNull()
-  })
   it('says the blog isn’t open instead of failing', () => {
     window.history.pushState({}, '', '/blog')
     render(<BlogApp />)

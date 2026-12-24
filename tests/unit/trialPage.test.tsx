@@ -1,0 +1,101 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { saveForgeResult, traits, type Traits } from '../../src/features/forge/result'
+import { defaultKeys } from '../../src/features/game/controls'
+import { CardChoice } from '../../src/features/game/Panels'
+import { saveRun } from '../../src/features/game/saves'
+import { startRun } from '../../src/features/game/sim/world'
+import TrialPage from '../../src/features/game/TrialPage'
+
+afterEach(() => {
+  localStorage.clear()
+  history.replaceState(null, '', '/')
+})
+
+const named = () => localStorage.setItem('player', JSON.stringify({ v: 1, name: 'Chihiro', key: 'a'.repeat(32), claimed: false }))
+
+describe('the start page', () => {
+  it('asks for a username only when the visitor has none', () => {
+    const { unmount } = render(<TrialPage />)
+    expect(screen.getByRole('textbox', { name: /username/i })).toBeVisible()
+    unmount()
+    named()
+    render(<TrialPage />)
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.getByText('Chihiro')).toBeVisible()
+    expect(screen.getByRole('button', { name: /Start with/ })).toBeVisible()
+  })
+  it('shows the leaderboard, and says when it isn’t open yet', () => {
+    render(<TrialPage />)
+    expect(screen.getByRole('region', { name: 'Leaderboard' })).toHaveTextContent('isn’t open yet')
+  })
+  it('lets players change keys, but never to one that is in use', async () => {
+    const user = userEvent.setup()
+    const { unmount } = render(<TrialPage />)
+    await user.click(screen.getByRole('button', { name: 'Parry: F. Change' }))
+    await user.keyboard('{Shift}')
+    expect(screen.getByText(/Shift is already Dash/)).toBeVisible()
+    await user.keyboard('q')
+    expect(screen.getByRole('button', { name: 'Parry: Q. Change' })).toBeVisible()
+    unmount()
+    render(<TrialPage />)
+    expect(screen.getByRole('button', { name: 'Parry: Q. Change' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Reset the keys' }))
+    expect(screen.getByRole('button', { name: 'Parry: F. Change' })).toBeVisible()
+  })
+  it('ignores stored keys where one key does two things', () => {
+    localStorage.setItem('trial-keys', JSON.stringify({ ...defaultKeys, dash: defaultKeys.parry }))
+    render(<TrialPage />)
+    expect(screen.getByRole('button', { name: 'Dash: Shift. Change' })).toBeVisible()
+  })
+  it('works without a Forge result', () => {
+    render(<TrialPage />)
+    expect(screen.getAllByRole('radio')).toHaveLength(6)
+    expect(screen.getByRole('radio', { name: /Enten/ })).toBeChecked()
+    expect(screen.queryByText('Forged by you: boosted')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Continue/ })).not.toBeInTheDocument()
+  })
+
+  it('starts on the blade from The Forge, and still lets you pick any other', async () => {
+    saveForgeResult({ v: 1, blade: 'magatsumi', technique: 'kumo', traits: Object.fromEntries(traits.map((t) => [t, 50])) as Traits })
+    render(<TrialPage />)
+    expect(screen.getByRole('radio', { name: /Magatsumi/ })).toBeChecked()
+    expect(screen.getByText('Forged by you: boosted')).toBeInTheDocument()
+    expect(screen.getByText(/2 Mend cards, 1 Edge card and Red Thread/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('radio', { name: /Kumeyuri/ }))
+    expect(screen.getByRole('button', { name: 'Start with Kumeyuri' })).toBeInTheDocument()
+    expect(screen.queryByText(/You forged this blade/)).not.toBeInTheDocument()
+    expect(screen.getByText('Original to this game')).toBeInTheDocument()
+  })
+
+  it('takes the blade in the address first, and ignores an unknown one', () => {
+    history.replaceState(null, '', '/trial?blade=koyoi')
+    const { unmount } = render(<TrialPage />)
+    expect(screen.getByRole('radio', { name: /Koyoi/ })).toBeChecked()
+    unmount()
+    history.replaceState(null, '', '/trial?blade=toString')
+    render(<TrialPage />)
+    expect(screen.getByRole('radio', { name: /Enten/ })).toBeChecked()
+  })
+
+  it('offers to continue a saved run', () => {
+    saveRun({ ...startRun('tobimune', 1), level: 8 })
+    render(<TrialPage />)
+    expect(screen.getByRole('button', { name: 'Continue: level 8, Tobimune' })).toBeInTheDocument()
+  })
+})
+
+it('shows what a stat card changes, in numbers', async () => {
+  const take = vi.fn()
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false
+  }
+  render(<CardChoice run={startRun('enten', 1)} cards={[{ type: 'stat', id: 'vigor' }, { type: 'technique', id: 'echo' }]} onTake={take} />)
+  expect(screen.getByText('100 to 118 health')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: /Echo/ }))
+  expect(take).toHaveBeenCalledWith({ type: 'technique', id: 'echo' })
+})
