@@ -191,13 +191,17 @@
   &:last-of-type:not(:has(~ select)) {
     border-right: 0;
   }
-  &[data-on='true'],
+  &[data-state='on'],
   &[aria-expanded='true'] {
     color: var(--accent);
   }
   span {
     min-width: 1.8em;
     text-align: left;
+    /* The narrowest phones have room for the icon only */
+    @media (width < 22rem) {
+      display: none;
+    }
   }
 }
 /* Opens above the control, in its corner */

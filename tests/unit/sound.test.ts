@@ -153,3 +153,43 @@ test('the game asks for the technique and card files by the guide’s names', as
   const cards = Object.keys(techniqueCards).map((id) => cardFiles({ type: 'technique', id: id as keyof typeof techniqueCards })[0]!)
   expect(guide.filter((name) => name.startsWith('card-') && !cards.includes(name))).toEqual([])
 })
+
+test('an opening nobody could hear yet is joined where it has got to', async () => {
+  const starts: number[][] = []
+  const param = { value: 1, setValueAtTime: () => {}, linearRampToValueAtTime: () => {}, setTargetAtTime: () => {} }
+  const node = () => ({ connect: (to: unknown) => to, disconnect: () => {}, gain: param, threshold: param, ratio: param, attack: param })
+  class Context extends EventTarget {
+    state = 'suspended'
+    currentTime = 0
+    sampleRate = 10
+    destination = {}
+    createGain = node
+    createDynamicsCompressor = node
+    createBuffer = () => ({ getChannelData: () => [] })
+    createBufferSource = () => ({ ...node(), start: (at: number, from: number) => starts.push([at, from]), stop: () => {} })
+    decodeAudioData = async () => ({ duration: 3 })
+    suspend = async () => {}
+    resume = async () => {
+      if (this.state === 'running') return
+      this.state = 'running'
+      this.dispatchEvent(new Event('statechange'))
+    }
+  }
+  vi.stubGlobal('AudioContext', Context)
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(new ArrayBuffer(8))))
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  const { playOpening, soundState } = await load()
+  const skipped = playOpening('kuregumo')
+  skipped()
+  playOpening('enten')
+  now.mockReturnValue(2000)
+  expect(soundState()).toBe('waiting')
+  window.dispatchEvent(new Event('pointerdown'))
+  expect(soundState()).toBe('on')
+  await vi.waitFor(() => expect(starts).toHaveLength(1))
+  // Enten's cut is seen after 0.48 s and heard 0.38 s into its file, so a second in there is 0.9 s of the file behind it
+  expect(starts[0]![0]).toBe(0)
+  expect(starts[0]![1]).toBeCloseTo(0.89, 2)
+  now.mockRestore()
+  vi.unstubAllGlobals()
+})

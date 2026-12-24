@@ -39,6 +39,9 @@ export const createStudio = (ctx: BaseAudioContext) => {
   }
   const white = fill(3, () => Math.random() * 2 - 1)
 
+  /** Whether a sound's time has passed, as when an opening is joined partway. The rest of it still plays. */
+  const past = (at: number) => at < ctx.currentTime - 0.05
+
   /** Rises to its full loudness, then dies away. */
   const shaped = ({ at, lasts, gain, attack = 0.005, pan = 0, into = out }: Shape) => {
     const level = ctx.createGain()
@@ -55,6 +58,7 @@ export const createStudio = (ctx: BaseAudioContext) => {
 
   /** A plain note, gliding from `from` to `to` hertz. */
   const tone = ({ from, to = from, type = 'sine', ...shape }: Shape & { from: number; to?: number; type?: OscillatorType }) => {
+    if (past(shape.at)) return
     const wave = ctx.createOscillator()
     wave.type = type
     wave.frequency.setValueAtTime(from, shape.at)
@@ -66,6 +70,7 @@ export const createStudio = (ctx: BaseAudioContext) => {
 
   /** Air, water or fire: noise through a filter that moves from `from` to `to` hertz. */
   const hiss = ({ from, to = from, q = 0.8, filter = 'bandpass', ...shape }: Shape & { from: number; to?: number; q?: number; filter?: BiquadFilterType }) => {
+    if (past(shape.at)) return
     const noise = ctx.createBufferSource()
     noise.buffer = white
     noise.loop = true
@@ -82,6 +87,7 @@ export const createStudio = (ctx: BaseAudioContext) => {
   const strings = new Map<number, AudioBuffer>()
   /** A plucked string. Each note is worked out once and kept. */
   const pluck = ({ note, ...shape }: Omit<Shape, 'attack'> & { note: number }) => {
+    if (past(shape.at)) return
     let buffer = strings.get(note)
     if (!buffer) {
       // A short burst of noise going round and round, a little duller each time

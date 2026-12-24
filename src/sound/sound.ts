@@ -4,11 +4,13 @@ import { setOf, type SoundSet } from './sets'
 
 /*
  * Sound for the whole site. It is on until the visitor turns it off, and that choice is kept. Browsers
- * hold it back until the first click, tap or key press. Sets of sounds (sets.ts) can be off on their own.
+ * hold it back until the first click, tap or key press, so everything is loaded before that and only has to
+ * start. Sets of sounds (sets.ts) can be off on their own.
  * A sound with a file in src/sound/files plays that. Any other is made by studio.ts as it plays.
  *
  *   play('slash')            one of the cues in cues.ts, or its file
  *   play((studio, at) => …)  a cue of your own, starting `at` that time
+ *   playOpening('enten')     an opening's, which is joined partway if it can't be heard at once. Returns how to end it early
  *   playFile('card-riposte') a file only. False if it can't be heard right now
  *   prepare(['hammer-1'])    files that are about to be needed
  *   linger({ name: 1 })      loops that go with effects that last, and how loud each is
@@ -43,22 +45,68 @@ const loadOff = (): SoundSet[] => {
 }
 let off = new Set(loadOff())
 export const setIsOn = (set: SoundSet) => !off.has(set)
-/** Files asked for before there was anything to load them with. */
-const wanted = new Set<string>()
 let context: AudioContext | null = null
 let ready: { studio: Studio; cues: Cues; setScene: (...heard: Heard) => void } | null = null
+/** Whether the browser lets the page make sound. */
+let allowed = false
 const listeners = new Set<() => void>()
+const tell = () => listeners.forEach((listen) => listen())
+
+/** Files to load, in this order, and the loops that can wait until there is something to hear. */
+const queue = ['unsheathe', 'tap']
+const later: string[] = []
+/** How many are loaded at a time, so that the first ones aren't held up by the rest. */
+const AT_ONCE = 3
+let loading = 0
+const fill = () => {
+  if (!ready || !on) return
+  const { studio } = ready
+  while (loading < AT_ONCE) {
+    const name = queue.shift() ?? (context?.state === 'running' ? later.shift() : undefined)
+    if (!name) return
+    loading++
+    // Loops take a lot of memory once decoded, so only the one that plays is
+    void (name.endsWith('-loop') ? studio.fetchAhead(name) : studio.load(name)).finally(() => {
+      loading--
+      fill()
+    })
+  }
+}
+
+let opening: Promise<void> | null = null
+/** Gets everything ready to be heard, without making a sound. */
+const open = () =>
+  (opening ??= (async () => {
+    if (!context) {
+      context = new AudioContext({ latencyHint: 'interactive' })
+      context.addEventListener('statechange', () => {
+        if (context?.state === 'running') {
+          allowed = true
+          refresh()
+          joinOpening()
+          fill()
+        }
+        tell()
+      })
+    }
+    const [{ createStudio }, cues, { createAmbience }] = await Promise.all([import('./studio'), import('./cues'), import('./ambience')])
+    const studio = createStudio(context)
+    ready = { studio, cues, setScene: createAmbience(studio) }
+    fill()
+    refresh()
+    joinOpening()
+    tell()
+  })().catch(() => {
+    // Tried again with the next click
+    opening = null
+  }))
 
 /** Browsers only allow sound after a click, tap or key press, so this runs from one. */
 const start = async () => {
   if (!on || typeof AudioContext === 'undefined') return
-  if (context) return context.resume()
-  context = new AudioContext({ latencyHint: 'interactive' })
-  const [{ createStudio }, cues, { createAmbience }] = await Promise.all([import('./studio'), import('./cues'), import('./ambience')])
-  const studio = createStudio(context)
-  ready = { studio, cues, setScene: createAmbience(studio) }
-  prepare([...Object.keys(cues.cues), ...wanted])
-  refresh()
+  allowed = true
+  const opened = open()
+  await Promise.all([context?.resume(), opened])
 }
 
 /** Hearing only what should be heard now: nothing while sound is off or the tab is hidden. */
@@ -66,25 +114,51 @@ const refresh = () => {
   if (!context) return
   const heard = on && !document.hidden
   // The game has music where the site has a blade's surroundings
-  if (on && setIsOn(key === 'sound' ? 'backgrounds' : 'music')) ready?.setScene(...ambience)
-  else ready?.setScene(null)
-  void (heard ? context.resume() : context.suspend())
+  if (context.state === 'running') {
+    if (on && setIsOn(key === 'sound' ? 'backgrounds' : 'music')) ready?.setScene(...ambience)
+    else ready?.setScene(null)
+  }
+  if (!heard) void context.suspend()
+  else if (allowed) void context.resume()
 }
 
-const wake = () => void start().catch(() => {})
+/** Loads what the page needs before it can be heard, once the page itself has loaded. */
+const openEarly = () => {
+  if (on && typeof AudioContext !== 'undefined' && document.readyState === 'complete') void open()
+}
+
+/** Whether sound was still waiting when the press going on now began, which is what that press is for. */
+let pressWoke = false
 if (typeof window !== 'undefined') {
-  // Not `pointerdown`, which doesn't count as a tap on phones
-  for (const kind of ['pointerup', 'keydown'] as const) window.addEventListener(kind, () => on && context?.state !== 'running' && wake())
-  document.addEventListener('visibilitychange', refresh)
+  const wake = () => on && context?.state !== 'running' && void start().catch(() => {})
+  const press = (event: Event) => {
+    pressWoke = soundState() === 'waiting'
+    // Touching the screen isn't enough for a browser until the finger is lifted
+    if ((event as PointerEvent).pointerType !== 'touch') wake()
+  }
+  // Ahead of the page, which may keep some of these to itself
+  for (const kind of ['pointerdown', 'keydown'] as const) window.addEventListener(kind, press, true)
+  for (const kind of ['pointerup', 'click'] as const) window.addEventListener(kind, wake, true)
+  // The page has had its click by now
+  window.addEventListener('click', () => (pressWoke = false))
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) joinOpening = nothing
+    refresh()
+  })
+  window.addEventListener('load', () => openEarly(), { once: true })
 }
 
 export const soundIsOn = () => on
+
+/** What a visitor can expect: 'waiting' is on, but held back by the browser until they click, tap or press a key. */
+export const soundState = () => (!on ? 'off' : typeof AudioContext === 'undefined' || context?.state === 'running' ? 'on' : 'waiting')
 
 /** Gives this page a sound switch of its own, kept apart from the rest of the site's. `otherwise` is where it starts. */
 export const ownSwitch = (name: string, otherwise: boolean) => {
   key = name
   on = load(otherwise)
-  listeners.forEach((listen) => listen())
+  openEarly()
+  tell()
 }
 
 export const setSound = async (next: boolean) => {
@@ -94,9 +168,18 @@ export const setSound = async (next: boolean) => {
   } catch {
     // Not saved, which is fine
   }
-  listeners.forEach((listen) => listen())
+  tell()
   if (next) await start()
   refresh()
+}
+
+/** What the sound button does. If sound was still waiting, the click has started it, and must not turn it off again. */
+export const toggleSound = async () => {
+  const wake = on && (pressWoke || soundState() === 'waiting')
+  pressWoke = false
+  const asked = performance.now()
+  await (wake ? start() : setSound(!on))
+  if (performance.now() - asked < 300) play('tap')
 }
 
 /** Turns one set of sounds on or off. */
@@ -109,7 +192,7 @@ export const switchSet = (set: SoundSet, next: boolean) => {
   } catch {
     // Not saved, which is fine
   }
-  listeners.forEach((listen) => listen())
+  tell()
   refresh()
 }
 
@@ -122,19 +205,77 @@ export const onSound = (listen: () => void) => {
 /** Seconds ahead that sounds are put on the audio clock. */
 const SOON = 0.01
 /** When to play something so that it is heard `wait` seconds from now, even through a headset that takes a while. */
-const heardIn = (wait: number) => context!.currentTime + SOON + wait - Math.min(wait, context!.outputLatency || 0)
+const heardIn = (wait: number) => context!.currentTime + SOON + wait - Math.max(0, Math.min(wait, context!.outputLatency || 0))
+
+const canPlay = () => ready !== null && context?.state === 'running'
 
 /** Plays a sound now, or `wait` seconds from now. Silent while sound is off, and never saved up for later. */
 export const play = (cue: CueName | Cue, wait = 0, set: SoundSet = typeof cue === 'string' ? setOf(cue) : 'openings') => {
-  if (!on || !setIsOn(set) || !ready || context?.state !== 'running') return
-  const { studio, cues } = ready
+  if (set === 'openings' && !wait) return void playOpening(cue)
+  if (on && setIsOn(set) && canPlay()) sound(ready!.studio, cue, wait)
+}
+
+const sound = (studio: Studio, cue: CueName | Cue, wait: number) => {
+  const { cues } = ready!
   if (typeof cue === 'function') cue(studio, heardIn(wait))
   else if (!studio.recording(cue, heardIn(wait + (cues.strikes[cue] ?? 0)))) cues.cues[cue](studio, heardIn(wait))
 }
 
+const nothing = () => {}
+/** Begins the sound of an opening that is playing in silence, once it can be heard. */
+let joinOpening = nothing
+/** Seconds after which an opening is as good as over. */
+const OVER = 2.2
+
+/** Plays the sound of an opening. If it can't be heard yet, it is joined at the point the opening has reached. Returns how to end it early, with whatever it still had to come. */
+export const playOpening = (cue: CueName | Cue) => {
+  joinOpening = nothing
+  if (!on || !setIsOn('openings')) return nothing
+  const began = performance.now()
+  const late = () => (performance.now() - began) / 1000
+  let ended = false
+  let end = () => {}
+
+  const begin = () => {
+    if (ended || !on || late() > OVER) return
+    if (!canPlay()) {
+      joinOpening = begin
+      return
+    }
+    joinOpening = nothing
+    const { studio } = ready!
+    if (typeof cue === 'string' && studio.expects(cue)) {
+      void studio.load(cue).then(begin)
+      return
+    }
+    const level = studio.ctx.createGain()
+    level.gain.setValueAtTime(1, studio.ctx.currentTime)
+    level.connect(studio.out)
+    // The same studio, but everything it makes goes through this one opening's level
+    const own: Studio = {
+      ...studio,
+      out: level,
+      tone: (shape) => studio.tone({ into: level, ...shape }),
+      hiss: (shape) => studio.hiss({ into: level, ...shape }),
+      pluck: (shape) => studio.pluck({ into: level, ...shape }),
+      recording: (name, at, gain) => studio.recording(name, at, gain, level),
+    }
+    sound(own, cue, -late())
+    end = () => {
+      level.gain.setTargetAtTime(0, studio.ctx.currentTime, 0.04)
+      window.setTimeout(() => level.disconnect(), 400)
+    }
+  }
+  begin()
+  return () => {
+    ended = true
+    end()
+  }
+}
+
 /** Plays a sound file so that it lands `wait` seconds from now. Returns false if there is none or it can't be heard right now. */
 export const playFile = (name: string, wait = 0, gain = 1) =>
-  on && setIsOn(setOf(name)) && ready !== null && context?.state === 'running' && ready.studio.recording(name, heardIn(wait), gain)
+  on && setIsOn(setOf(name)) && canPlay() && ready!.studio.recording(name, heardIn(wait), gain)
 
 /** Stops a sound file that is playing. */
 export const silence = (name: string) => ready?.studio.silence(name)
@@ -171,17 +312,21 @@ export const linger = (levels: Readonly<Record<string, number>>) => {
   }
 }
 
-/** Loads sound files ahead of time, once sound is on. Names without a file are skipped. */
+/** Loads sound files ahead of time, in this order, unless sound is off. Names without a file are skipped. */
 export const prepare = (names: readonly string[]) => {
-  for (const name of names) {
-    if (ready) void ready.studio.load(name)
-    else wanted.add(name)
-  }
+  queue.push(...names)
+  fill()
+}
+/** The same for loops that may be needed at some point. They wait until everything else is there and sound is heard. */
+export const prepareLater = (names: readonly string[]) => {
+  later.push(...names)
+  fill()
 }
 
 /** Sets which blade's surroundings are heard behind the page. `music` is a file to play in their place, if there is one. */
 export const setAmbience = (blade: Surroundings | null, music?: string) => {
   if (ambience[0] === blade && ambience[1] === music) return
   ambience = [blade, music]
+  if (blade) prepare([music ?? `${blade}-loop`])
   refresh()
 }
