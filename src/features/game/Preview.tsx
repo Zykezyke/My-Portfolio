@@ -1,15 +1,28 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Blade } from '../../content/sections'
 import { mod } from '../../powers/kit'
 import type { Motion } from '../../powers/motion'
+import { Transition } from './Transition'
 import { drawBackdrop, drawSun, LAYER } from './view/art'
 import { drawFigure } from './view/figure'
 import { playerLook } from './view/looks'
 import { flourish } from './view/moves'
 import { stand } from './view/poses'
 
-/** The fighter with the chosen blade, standing in the game's own scenery. It swings when the blade changes. */
+/** The chosen blade's fighter and scenery. Picking another blade plays that blade's own opening in between. */
 export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
+  const [shown, setShown] = useState({ blade, wait: 0 })
+  const swap = useCallback((next: Blade, wait: number) => setShown({ blade: next, wait }), [])
+  return (
+    <>
+      <Fighter {...shown} motion={motion} />
+      <Transition blade={blade} motion={motion} onCovered={swap} />
+    </>
+  )
+}
+
+/** Stands in the game's own scenery, and swings `wait` seconds after the blade changes. */
+function Fighter({ blade, wait, motion }: { blade: Blade; wait: number; motion: Motion }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -26,7 +39,7 @@ export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
     const layout = () => {
       const { clientWidth: w, clientHeight: h } = canvas
       const wide = w >= 900
-      return { w, h, x: wide ? w * 0.73 : w * 0.62, floor: h * (wide ? 0.72 : 0.86), size: wide ? Math.min(h / 250, w / 420) : h / 190 }
+      return { w, h, x: wide ? w * 0.73 : w * 0.62, floor: h * (wide ? 0.66 : 0.86), size: wide ? Math.min(h / 250, w / 420) : h / 190 }
     }
     const backdrop = () => {
       const { w, h, x, floor } = layout()
@@ -52,7 +65,7 @@ export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
       return paper
     }
 
-    const began = performance.now()
+    const began = performance.now() + wait * 1000
     let shown = ''
     const draw = (now: number) => {
       const t = Math.max(0, now - began) / 1000
@@ -89,7 +102,7 @@ export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
       cancelAnimationFrame(frame)
       watcher.disconnect()
     }
-  }, [blade, motion])
+  }, [blade, wait, motion])
 
   return <canvas ref={ref} className="trial-preview" aria-hidden="true" />
 }

@@ -16,8 +16,9 @@ html:is([data-motion='full'], [data-motion='reduced']) {
     animation: lift 300ms 1500ms forwards;
   }
 
-  /* Until the engine has put covers over the sections. Gives up on its own too */
-  &:not([data-powers]) main > section > * {
+  /* Until the engine has put covers over the sections. Gives up on its own too.
+     Only the portfolio has these: the game's main names a blade, and has no covers */
+  &:not([data-powers]) main:not([data-blade]) > section > * {
     animation: wait 1500ms;
   }
   &[data-powers] .hilt {

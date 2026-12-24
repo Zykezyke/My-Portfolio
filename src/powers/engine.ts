@@ -11,7 +11,7 @@ import { play as playSound, type CueName } from '../sound/sound'
 import type { Cue } from '../sound/studio'
 import { createStorm } from './storm'
 
-const makers: Record<Blade, () => Power> = {
+export const makers: Record<Blade, () => Power> = {
   enten: createPond,
   kuregumo: createStorm,
   tobimune: createBirds,
@@ -37,12 +37,12 @@ const SLOW: Record<Motion, number> = { full: 24, reduced: 45, none: Infinity }
 /** Milliseconds between drawings. Screens that refresh faster than this skip some. */
 const PACE: Record<Motion, number> = { full: 1000 / 60, reduced: 1000 / 30, none: Infinity }
 /** How many small things to draw. */
-const DENSITY: Record<Motion, number> = { full: 1, reduced: 0.4, none: 0 }
+export const DENSITY: Record<Motion, number> = { full: 1, reduced: 0.4, none: 0 }
 /** Most pixels to draw on each canvas, so large and sharp screens cost no more than others. */
 const PIXELS: Record<Motion, number> = { full: 2.6e6, reduced: 1.3e6, none: 6e6 }
 const GROW_SECONDS = 2.2
 /** Seconds an opening takes to close over its section again before it is replayed. */
-const GATHER = 0.4
+export const GATHER = 0.4
 /** Scrolling speed, in window heights a second, below which an opening may begin. */
 const CALM = 1.5
 /** Seconds it has to stay calm for, so turning around or flicking again doesn't count. */

@@ -5,11 +5,11 @@ import { power } from './steady.ts'
 /** Width of the stretch a fight is locked to. The view never shows more than this. */
 export const STAGE = 1120
 
-export type LevelKind = 'normal' | 'mini' | 'major' | 'hundred'
+export type LevelKind = 'normal' | 'mini' | 'major' | 'special'
 
-/** Every 100th level is the special boss. A major boss outranks a mini-boss. */
+/** Every 50th level is the special boss. A major boss outranks a mini-boss. */
 export const levelKind = (level: number): LevelKind =>
-  level % 100 === 0 ? 'hundred' : level % 15 === 0 ? 'major' : level % 5 === 0 ? 'mini' : 'normal'
+  level % 50 === 0 ? 'special' : level % 15 === 0 ? 'major' : level % 5 === 0 ? 'mini' : 'normal'
 
 const of = (tier: string) => (Object.keys(bosses) as BossId[]).filter((id) => bosses[id].tier === tier)
 const minis = of('mini')
@@ -19,7 +19,7 @@ const majors = of('major')
 export const bossFor = (level: number): BossId | null => {
   const kind = levelKind(level)
   if (kind === 'normal') return null
-  if (kind === 'hundred') return 'shadow'
+  if (kind === 'special') return 'shadow'
   if (kind === 'major') return majors[(level / 15 - 1) % majors.length]!
   // The mini-bosses met before this one
   let met = 0

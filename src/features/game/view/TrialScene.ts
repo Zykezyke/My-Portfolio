@@ -2,7 +2,7 @@ import { Scene, Scale, type GameObjects, type Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
 import { alive, breathing, clamp, realm, tall, varied } from '../sim/combat'
 import type { Foe, GameEvent, Player, Run, Shot, World, Zone } from '../sim/types'
-import { GATHER } from '../sim/abilities'
+import { BED, GATHER } from '../sim/abilities'
 import { createWorld, step, TICK } from '../sim/world'
 import { STAGE } from '../rules/levels'
 import { drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, FRAME, LAYER, toNumber, type Sheet } from './art'
@@ -55,6 +55,13 @@ const BLACK = 0x6f5587
 
 type Spot = { x: number; y: number }
 
+/** Lilies in Yuri's bed, and where each grows. */
+const BLOOMS = 30
+const bedSpot = (i: number) => {
+  const stray = (n: number) => ((i * n) % 31) / 31
+  return { off: ((i + 0.5) / BLOOMS - 0.5) * 2 * BED.to + (stray(17) - 0.5) * 12, high: 14 + stray(11) * 30, size: 0.3 + stray(7) * 0.2 }
+}
+
 export class TrialScene extends Scene {
   private options: SceneOptions
   private world!: World
@@ -103,6 +110,8 @@ export class TrialScene extends Scene {
   private drawing: { t: number; file: string | null } | null = null
   /** Whether the crows' last blow is already on its way. */
   private closing = false
+  /** The tick of the bed's last cut that has been drawn. */
+  private cutAt = -1
   private backdrop = -1
   private flash!: GameObjects.Rectangle
 
@@ -718,12 +727,14 @@ export class TrialScene extends Scene {
       const alpha = Math.min(1, zone.life / 30)
       images.forEach((image, i) => {
         image.setAlpha(alpha * (zone.kind === 'smoke' ? 0.8 : 1))
+        if (zone.kind === 'bed') return
         if (zone.kind === 'smoke') image.setScale((opened * Math.min(1, zone.w / 110) * (0.85 + 0.08 * Math.sin(this.clock * 1.6 + i * 2))) / 1.5).setX(zone.x + (i - 1) * 78 * Math.min(1, zone.w / 110) + Math.sin(this.clock * 0.9 + i) * 8)
         else if (zone.kind === 'lily') image.setPosition(zone.x, i ? 0 : -165).setScale((opened * (i ? 0.5 : (2.3 * zone.w) / 210) * (1 + (zone.t % 34 > 28 ? 0.08 : 0))) / 2).setRotation(i ? this.clock + i : Math.sin(this.clock * 0.7) * 0.06)
         else if (zone.kind === 'pool') image.setScale(((zone.w / 300) * opened * (1 + 0.03 * Math.sin(this.clock * 5))) / 2, (1.2 * opened) / 2)
         else if (zone.kind === 'kodoku') image.setScale(((zone.w / 300) * opened * (1 + 0.02 * Math.sin(this.clock * 3))) / 2, (Math.min(1.25, zone.w / 300) * opened) / 2)
         else image.setScale(((zone.w / 146) * opened) / 2)
       })
+      if (zone.kind === 'bed') this.drawBed(zone, images, alpha)
       if (zone.kind === 'lily') for (const [i, image] of images.entries()) if (i) image.setPosition(zone.x + Math.cos(this.clock * 0.9 + i * 1.26) * zone.w, -26 - 20 * Math.sin(this.clock * 1.7 + i * 2))
     }
     for (const zone of zones) {
@@ -742,6 +753,31 @@ export class TrialScene extends Scene {
       }
   }
 
+  /** Yuri: lilies open one after another as the bed creeps outwards, and snap at whoever stands in it. */
+  private drawBed(zone: Zone, images: GameObjects.Image[], alpha: number) {
+    const still = this.options.motion === 'none'
+    const t = zone.t + (still ? 0 : this.between)
+    const snap = Math.max(0, 1 - ((t + 1) % BED.every) / 7)
+    images.forEach((image, i) => {
+      const { off, high, size } = bedSpot(i)
+      // Ticks since the edge of the bed got here
+      const since = t - ((Math.abs(off) - BED.from) / (BED.to - BED.from)) * BED.creeps
+      const open = clamp(since / 12, 0, 1)
+      const grown = 1 - (1 - open) ** 3 + (still ? 0 : Math.sin(open * Math.PI) * 0.25)
+      const sway = still ? 0 : Math.sin(this.clock * 2.4 + i * 1.7)
+      const scale = (size * grown * (1 + snap * 0.22)) / 2
+      image.setAlpha(alpha).setPosition(zone.x + off + sway * 3, -high * grown).setScale(scale, scale * 0.72).setRotation(sway * 0.12 + (off / BED.to) * 0.5)
+      if (open > 0) this.lines.lineStyle(3, 0x5c7a52, alpha).lineBetween(zone.x + off, 2, image.x, image.y)
+      // The edge throws up petals as it creeps on
+      if (open > 0 && open < 0.4 && Math.random() < 0.3 * this.density) this.fx.add({ key: 'petal', x: image.x, y: image.y, life: 0.7, from: 0.8, to: 0.3, vx: Math.sign(off) * 90, vy: -170, gravity: 420, spin: 6, rotate: i })
+    })
+    if (snap < 0.9 || this.cutAt === zone.t) return
+    this.cutAt = zone.t
+    for (const foe of this.world.foes)
+      if (alive(foe) && Math.abs(foe.x - zone.x) < zone.w + 10 && foe.y <= zone.h)
+        for (const way of [-1, 1]) this.fx.add({ key: 'streak', x: foe.x, y: -foe.y - 34, life: 0.2, from: 1.5, to: 0.9, wide: 1.2, rotate: way * 0.8, vy: way * 60, fade: 0.4, depth: 13 })
+  }
+
   private dressZone({ kind, x }: Zone): GameObjects.Image[] {
     switch (kind) {
       case 'kodoku':
@@ -752,6 +788,8 @@ export class TrialScene extends Scene {
         return [this.add.image(x, 3, 'snare').setDepth(6)]
       case 'smoke':
         return [0, 1, 2].map((i) => this.add.image(x + (i - 1) * 78, -46 - (i % 2) * 26, 'smoke').setDepth(i === 1 ? 7 : 12))
+      case 'bed':
+        return Array.from({ length: BLOOMS }, (_, i) => this.add.image(x + bedSpot(i).off, 0, 'lily').setDepth(i % 3 ? 6 + i / 100 : 12).setTint(i % 4 === 2 ? 0xf6c3d6 : 0xffffff).setScale(0))
       case 'lily':
         return [this.add.image(x, -165, 'lily').setDepth(6), ...[1, 2, 3, 4, 5].map(() => this.add.image(x, 0, 'petal').setDepth(12))]
     }
@@ -848,6 +886,7 @@ export class TrialScene extends Scene {
         // A thinner second stroke chases the first
         if (this.density > 0) fx.add({ key: which === 2 ? 'slash' : 'slash2', x: x + face * reach * 0.36, y: -y - 48, life: 0.24, from: size * 0.7, to: size * 1.12, wide: 0.62, alpha: 0.55, delay: 0.035, flip: face < 0, rotate: face * (tilt - (which === 1 ? -0.3 : 0.3)), spin: face * (which === 1 ? -2.4 : 2.4), vx: face * 90, tall: which === 1 ? -1 : 1, fade: 0.1, depth: 12.9 })
         if (which === 2) for (let i = 0; i < Math.round(3 * this.density); i++) fx.add({ key: 'dust', x: x + face * (30 + i * 26), y: -y - 5, life: 0.35, from: 0.08, to: 0.26, tall: 0.6, alpha: 0.5, vx: face * (120 - i * 20), fade: 0, delay: 0.03 * i, depth: 9 })
+        if (this.world.player.wind > 0) this.scatter('feather', 4, x + face * 50, -y - 48, 200, 0.7, 0.7, 180)
         // The third slash of a combo is the heavy one
         sound.play('slash', `slash-${[1, 3, 2, 1][which]}`)
         break

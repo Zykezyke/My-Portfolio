@@ -19,9 +19,16 @@ export interface Ability {
   realm?: string
 }
 
+/** Always at work, whatever cards the run has. All six are this game's own. sim/passives.ts plays them. */
+export interface Passive {
+  name: string
+  does: string
+}
+
 export interface Kit {
   /** Primary (K), secondary (L) and special (I). */
   abilities: readonly [Ability, Ability, Ability]
+  passive: Passive
   /** How the plain slashes differ, as multipliers. */
   damage: number
   reach: number
@@ -34,6 +41,7 @@ const { enten, kuregumo, tobimune, magatsumi, koyoi, kumeyuri } = techniqueNames
 export const kits: Record<Blade, Kit> = {
   enten: {
     style: 'Balanced',
+    passive: { name: 'Goldfish Wake', does: 'After any technique, your next two slashes each send a small black goldfish flying on.' },
     damage: 1,
     reach: 1,
     speed: 1,
@@ -45,6 +53,7 @@ export const kits: Record<Blade, Kit> = {
   },
   kuregumo: {
     style: 'Control the field',
+    passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer.' },
     damage: 0.95,
     reach: 1,
     speed: 1,
@@ -56,6 +65,7 @@ export const kits: Record<Blade, Kit> = {
   },
   tobimune: {
     style: 'Fast and slippery',
+    passive: { name: 'Tailwind', does: 'For a second after a dash, your slashes hit 40% harder.' },
     damage: 0.92,
     reach: 0.95,
     speed: 1.1,
@@ -67,6 +77,7 @@ export const kits: Record<Blade, Kit> = {
   },
   magatsumi: {
     style: 'Heavy and slow',
+    passive: { name: 'Sole Survivor', does: 'Every enemy you beat makes you 3% stronger until the level ends, up to 30%.' },
     damage: 1.18,
     reach: 1.05,
     speed: 0.92,
@@ -78,17 +89,19 @@ export const kits: Record<Blade, Kit> = {
   },
   koyoi: {
     style: 'Close and quick',
+    passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
     damage: 0.88,
     reach: 0.88,
     speed: 1.12,
     abilities: [
-      { name: koyoi.yuri, does: 'A lily opens around you, cutting and lifting enemies close by.', cooldown: 170, windup: 6, lasts: 22 },
+      { name: koyoi.yuri, does: 'A bed of lilies creeps out from your feet, cutting up and slowing everyone caught in it.', cooldown: 300, windup: 6, lasts: 22 },
       { name: koyoi.mimosa, does: 'Mimosa flowers burst ahead and blind enemies, so they can’t attack. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
       { name: koyoi['yuri-type-0'], does: 'Yuri fully unleashed: a giant lily strikes again and again, and shields you under it. It costs a tenth of your full health.', cooldown: 0, windup: 14, lasts: 30 },
     ],
   },
   kumeyuri: {
     style: 'Turn them on each other',
+    passive: { name: 'One More Cup', does: 'Drunk enemies take 15% more damage. When one falls, the two nearest get drunk.' },
     damage: 1,
     reach: 1,
     speed: 1,

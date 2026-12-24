@@ -4,7 +4,7 @@ import { listLabels, listPosts, PAGE_SIZE, type LabelKind, type PostSummary } fr
 import { longDate } from './dates'
 import { Hero } from './Hero'
 import { Loading, LoadFailed } from './Notice'
-import { SheathedSword } from './SheathedSword'
+import { SheathedSword } from '../../components/blades/SheathedSword'
 import { usePageTitle } from './Shell'
 
 const labelKinds = ['category', 'section', 'tag'] as const

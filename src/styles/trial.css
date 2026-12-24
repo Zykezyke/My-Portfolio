@@ -15,6 +15,17 @@
   width: 100%;
   height: 100%;
 }
+/* Shown only while a blade's opening plays */
+.trial-transition {
+  display: none;
+}
+.trial-opening {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
 .trial-menu {
   position: relative;
   display: grid;
@@ -73,12 +84,32 @@
   line-height: 1;
 }
 .trial-rack-sword {
-  width: 100%;
+  /* The same lacquer as the blog's rack */
+  --saya: color-mix(in srgb, var(--accent) 24%, #121217);
+  --saya-line: color-mix(in srgb, var(--accent) 62%, #121217);
+  position: relative;
   min-width: 0;
   height: 3rem;
+  overflow: clip;
   transition: translate 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .rack-saya {
+    position: absolute;
+    inset: 0;
+    transition:
+      translate 420ms cubic-bezier(0.3, 0.7, 0.2, 1),
+      opacity 200ms 180ms;
+  }
   label:has(:checked) & {
     translate: 0.75rem 0;
+    .rack-saya {
+      translate: 85% 0;
+      opacity: 0;
+    }
   }
 }
 .trial-rack-note {
@@ -137,6 +168,13 @@
     line-height: 1.4;
   }
 }
+.trial-always {
+  margin-right: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  background: var(--accent);
+  color: var(--canvas);
+  font-size: 0.875rem;
+}
 .trial-original {
   margin-left: 0.5rem;
   font-size: 0.875rem;
@@ -182,10 +220,16 @@
     grid-row: 1 / -1;
     align-self: end;
     grid-template-columns: repeat(3, 1fr);
-    gap: 1.5rem;
+    gap: 1rem 1.5rem;
     padding-top: 1rem;
     dd {
       font-size: 1rem;
+    }
+    .trial-passive {
+      grid-column: 1 / -1;
+      dd {
+        max-width: none;
+      }
     }
   }
 }

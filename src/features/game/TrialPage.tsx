@@ -1,12 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Header } from '../../components/Header'
 import { NameForm } from '../../components/NameForm'
-import { Sword } from '../../components/blades/Sword'
+import { SheathedSword } from '../../components/blades/SheathedSword'
 import { bladeNames, type Blade } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
 import { gameSets } from '../../sound/sets'
 import { SoundSets, SoundToggle } from '../../sound/SoundToggle'
-import { onSound, ownSwitch, prepare, setAmbience, setSound, soundIsOn } from '../../sound/sound'
+import { onSound, ownSwitch, play, prepare, setAmbience, setSound, soundIsOn } from '../../sound/sound'
 import { loadChoice, pickMotion, readSpecs, saveChoice, stepDown } from '../../powers/motion'
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/trial.css'
@@ -15,6 +15,7 @@ import { Leaderboard, PostScore } from './Board'
 import { boardEnabled } from './scores'
 import { SettingsRow, type Settings } from './Panels'
 import { Controls } from './Controls'
+import { Opening } from './Opening'
 import { newSeed, Play } from './Play'
 import { Preview } from './Preview'
 import { giftText } from './rules/forged'
@@ -43,6 +44,7 @@ export default function TrialPage() {
   const muted = !useSyncExternalStore(onSound, soundIsOn)
   const [keys, setKeys] = useState(loadKeys)
   const motion = choice === 'auto' ? fitting : choice
+  const [opening, setOpening] = useState(motion !== 'none')
 
   useEffect(() => {
     document.title = 'The Endless Trial | Zyke R. Victoria'
@@ -74,7 +76,12 @@ export default function TrialPage() {
   }
 
   if (run) return <Play first={run} motion={motion} settings={settings} onStruggle={() => setFitting(stepDown)} onLeave={() => setRun(null)} />
-  return <Menu blade={blade} onBlade={setBlade} settings={settings} motion={motion} onStart={setRun} />
+  return (
+    <>
+      <Menu blade={blade} onBlade={setBlade} settings={settings} motion={motion} onStart={setRun} />
+      {opening && <Opening blade={blade} motion={motion} onDone={() => setOpening(false)} />}
+    </>
+  )
 }
 
 interface MenuProps {
@@ -93,6 +100,10 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
   const [forged] = useState(() => loadForgeResult()?.blade)
   const kit = kits[blade]
   const { player, lost, claim } = usePlayer()
+  const pick = (next: Blade) => {
+    play('unsheathe')
+    onBlade(next)
+  }
   const start = () => onStart(startRun(blade, newSeed(), blade === forged))
   const resume = saved && (
     <button type="button" className="button bg-ground" onClick={() => onStart(saved)}>
@@ -113,15 +124,15 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
               <h1 id="page-title" className="font-display font-black">
                 The Endless Trial
               </h1>
-              <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how many levels you last. A boss waits every fifth one.</p>
+              <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how many levels you last. A boss waits every fifth one, and a special one every fiftieth.</p>
             </div>
             <fieldset className="trial-rack">
               <legend className="sr-only">Choose your blade</legend>
               {blades.map((id) => (
                 <label key={id} data-blade={id} data-forged={id === forged || undefined}>
-                  <input type="radio" name="blade" value={id} checked={id === blade} onChange={() => onBlade(id)} />
+                  <input type="radio" name="blade" value={id} checked={id === blade} onChange={() => pick(id)} />
                   <span className="trial-rack-name">{bladeNames[id]}</span>
-                  <Sword blade={id} length={id === 'koyoi' ? 1150 : 1500} frame={1520} className="trial-rack-sword" />
+                  <SheathedSword blade={id} tip={id === 'koyoi' ? 1190 : 1540} frame={1560} className="trial-rack-sword" />
                   <span className="trial-rack-note">{id === forged ? 'Forged by you: boosted' : kits[id].style}</span>
                 </label>
               ))}
@@ -149,6 +160,13 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
               </p>
             )}
             <dl className="trial-kit">
+              <div className="trial-passive">
+                <dt>
+                  <span className="trial-always">Always on</span> {kit.passive.name}
+                  <span className="trial-original">Original to this game</span>
+                </dt>
+                <dd>{kit.passive.does}</dd>
+              </div>
               {kit.abilities.map((ability, i) => (
                 <div key={ability.name}>
                   <dt>
