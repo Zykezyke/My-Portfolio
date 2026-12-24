@@ -45,6 +45,8 @@ const PIXELS: Record<Motion, number> = { full: 2.6e6, reduced: 1.3e6, none: 6e6 
 const WATCHED = 30
 /** The least of the usual pixels each way that a system which can't keep up gets to draw. */
 const COARSEST = 0.5
+/** Smooth stretches in a row after which a system gets all its pixels back, once: it may only have been busy for a moment. */
+const RECOVERED = 8
 const GROW_SECONDS = 2.2
 /** Seconds an opening takes to close over its section again before it is replayed. */
 export const GATHER = 0.4
@@ -435,6 +437,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   let strained = 0
   /** Share of the usual pixels each way. Fewer of them keeps everything moving, where the next mode down would leave things out. */
   let share = 1
+  /** Smooth stretches in a row with fewer pixels, until it has had its second chance. */
+  let smooth = 0
+  let retried = false
   /** Draw on every nth refresh. */
   let every = 1
   let beat = 0
@@ -448,8 +453,17 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     const usual = gaps.sort((a, b) => a - b)[WATCHED / 2]!
     gaps = []
     every = Math.max(1, Math.round(PACE[motion] / usual))
-    if (usual <= SLOW[motion]) strained = 0
-    else if (share > COARSEST) {
+    if (usual <= SLOW[motion]) {
+      strained = 0
+      if (share < 1 && !retried && ++smooth === RECOVERED) {
+        retried = true
+        share = 1
+        sharpen()
+      }
+      return
+    }
+    smooth = 0
+    if (share > COARSEST) {
       share = Math.max(COARSEST, share * (usual > SLOW[motion] * 1.6 ? COARSEST : 0.7))
       sharpen()
     } else if (++strained === 3) onStruggle()
@@ -538,7 +552,8 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       motion = next
       // Each mode starts out sharp, and is judged by itself
       share = 1
-      strained = 0
+      strained = smooth = 0
+      retried = false
       moving = next !== 'none'
       resize()
       play()
