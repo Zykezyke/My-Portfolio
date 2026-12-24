@@ -110,6 +110,10 @@
   font-size: 1.75rem;
   font-weight: 800;
   line-height: 1;
+  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  label:has(:checked) & {
+    color: inherit;
+  }
 }
 .trial-rack-sword {
   /* The same lacquer as the blog's rack */
@@ -289,6 +293,26 @@
   .trial-odds,
   .trial-start {
     grid-column: 1;
+  }
+  /* On short screens the heading takes one line, so the start button is in view */
+  @media (max-height: 56rem) {
+    .trial-intro h1 {
+      max-width: none;
+      font-size: 4.6rem;
+      white-space: nowrap;
+    }
+    .trial-intro p {
+      font-size: 1.125rem;
+    }
+    .trial-rack label {
+      min-height: 2.4rem;
+    }
+    .trial-rack-sword {
+      height: 2.4rem;
+    }
+    .trial-menu {
+      row-gap: 0.9rem;
+    }
   }
   /* On the ground under the fighter */
   .trial-kit {

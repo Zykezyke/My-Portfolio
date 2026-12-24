@@ -72,7 +72,7 @@ const bee = (ctx: Ctx) => {
   paint(ctx, new Path2D('M11 -2 l4 -5'), undefined, INK, 1.4)
 }
 /** Someone who fell here long ago: lying still, with grass and flowers growing over and out of them. */
-const FALLEN = { w: 230, h: 110 } as const
+const FALLEN = { w: 330, h: 176 }
 const fallen = (look: Look, seed: number) =>
   canvasOf(FALLEN.w, FALLEN.h, (ctx) => {
     const rand = seeded(seed)
@@ -82,17 +82,20 @@ const fallen = (look: Look, seed: number) =>
       // `flower` grows from the bottom of a strip
       at(ctx, 0, foot - TILE.h, 0, 1, () => flower(ctx, x, tall, bend, kind, color, stem, size))
     }
-    for (let i = 0; i < 6; i++) sprout(26 + i * 36 + rand() * 12, 98, 30 + rand() * 24, 0.7)
-    at(ctx, 116, 92, -Math.PI / 2, 1, () => drawFigure(ctx, look, resting))
+    // On a low mound, so it shows above the flowers in front
+    const ground = 146
+    paint(ctx, new Path2D(`M14 ${ground + 24} Q60 ${ground - 16} 160 ${ground - 14} T316 ${ground + 24}z`), '#34462f', 'rgba(8,8,11,.6)', 1.4)
+    for (let i = 0; i < 5; i++) sprout(70 + i * 42 + rand() * 12, ground, 44 + rand() * 26, 0.72)
+    at(ctx, 176, ground - 8, -Math.PI / 2, 1, () => drawFigure(ctx, look, resting))
     // Moss and leaves over whatever has lain longest
-    for (let i = 0; i < 9; i++) paint(ctx, new Path2D(`M${34 + i * 19} ${93 + (i % 3) * 3} q8 ${-12 - rand() * 9} 20 -2 q-8 9 -20 2z`), i % 2 ? stem : '#48603f', 'rgba(8,8,11,.6)', 1.1)
-    for (let i = 0; i < 7; i++) sprout(44 + i * 22 + rand() * 8, 90 - rand() * 12, 18 + rand() * 30, 0.62 + rand() * 0.3)
+    for (let i = 0; i < 9; i++) paint(ctx, new Path2D(`M${74 + i * 22} ${ground - 2 + (i % 3) * 4} q8 ${-12 - rand() * 9} 20 -2 q-8 9 -20 2z`), i % 2 ? stem : '#48603f', 'rgba(8,8,11,.6)', 1.1)
+    for (let i = 0; i < 5; i++) sprout(92 + i * 32 + rand() * 10, ground - 12 - rand() * 10, 24 + rand() * 26, 0.6 + rand() * 0.26)
   })
 const resting: Pose = { hip: 40, shift: 0, lean: 4, front: [10, 2], back: [-12, -4], arm: [34, 58], off: [-30, -12], blade: 60, wind: 0 }
 const rested = (['blade', 'spear', 'shield', 'bow', 'brute'] as const).map((id) => {
   const { look } = foeLooks[id]
-  const faded = (color: string) => mixColor(color, '#4a5248', 0.55)
-  return { ...look, robe: faded(look.robe), under: faded(look.under), trim: faded(look.trim), skin: '#8a8a78', steel: '#8b8f88' }
+  const faded = (color: string) => mixColor(color, '#6d7a66', 0.3)
+  return { ...look, robe: faded(look.robe), under: faded(look.under), trim: faded(look.trim), skin: '#a7a48f', steel: '#a9ada6' }
 })
 
 export const drawMeadow = (): Record<string, HTMLCanvasElement> => ({
@@ -127,7 +130,7 @@ export const createMeadow = (scene: Scene, wide: number, alive: boolean) => {
   const creatures: Creature[] = []
   // None where the player starts
   const bodies = Array.from({ length: Math.floor((wide - 620) / 300) }, (_, i) =>
-    scene.add.image(620 + i * 300 + ((i * 53) % 90), 9 + (i % 3) * 3, `md-fallen${(i * 2) % rested.length}`).setOrigin(0.5, 0.94).setDepth(5.5).setScale(((i % 2 ? -1 : 1) * (0.98 + (i % 3) * 0.06)) / 2, (0.98 + (i % 3) * 0.06) / 2),
+    scene.add.image(620 + i * 300 + ((i * 53) % 90), 6 + (i % 3) * 3, `md-fallen${(i * 2) % rested.length}`).setOrigin(0.5, 0.94).setDepth(5.5).setScale(((i % 2 ? -1 : 1) * (1.2 + (i % 3) * 0.07)) / 2, (1.2 + (i % 3) * 0.07) / 2),
   )
   const add = (kind: Creature['kind'], count: number) => {
     for (let i = 0; i < count; i++) {

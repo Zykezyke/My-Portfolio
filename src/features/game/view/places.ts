@@ -186,7 +186,7 @@ interface Hour {
   sun: { x: number; y: number; size: number; alpha: number; tint: number }
 }
 export const hours: Record<Mood, Hour> = {
-  day: { sky: '#232a30', share: 0.4, glow: '#7a8f98', glows: 0.3, sun: { x: 0.2, y: -0.12, size: 1, alpha: 1, tint: 0xffffff } },
+  day: { sky: '#1f3a45', share: 0.5, glow: '#c9a77a', glows: 0.34, sun: { x: 0.2, y: -0.12, size: 1, alpha: 1, tint: 0xffffff } },
   dusk: { sky: '#2e1a26', share: 0.55, glow: '#cf7650', glows: 0.42, sun: { x: -0.18, y: 0.04, size: 1.25, alpha: 1, tint: 0xffc9a0 } },
   mist: { sky: '#2a2f32', share: 0.6, glow: '#9aa9a8', glows: 0.42, sun: { x: 0.1, y: -0.1, size: 0.8, alpha: 0.4, tint: 0xdde6e6 } },
   night: { sky: '#0b0f1f', share: 0.7, glow: '#40558c', glows: 0.36, sun: { x: 0.26, y: -0.2, size: 0.5, alpha: 1, tint: 0xcfdcff } },
