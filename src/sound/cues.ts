@@ -85,7 +85,8 @@ const magatsumi: Cue = (studio, at) => {
     studio.hiss({ at: at + 0.14 + (1 - (1 - k) ** 1.8) * 0.38, lasts: 0.045, gain: 0.16 + k * 0.2, attack: 0.001, from: 1500 - k * 900, q: 3, pan: 0.4 - k * 0.8 })
   }
   thud(studio, at + 0.62)
-  slash(studio, at + 0.68)
+  // With the light that runs down the cut, not with the landing
+  slash(studio, at + 0.78)
   studio.hiss({ at: at + 1.02, lasts: 0.9, gain: 0.4, attack: 0.03, from: 900, to: 180, q: 0.6 })
 }
 
@@ -110,6 +111,6 @@ const kumeyuri: Cue = (studio, at) => {
 }
 
 /** When what a file goes with is seen, in seconds: each opening's cut, strike or burst, and for a sheath the moment the section is covered. */
-export const strikes: Partial<Record<string, number>> = { enten: 0.48, kuregumo: 0.3, tobimune: 0.27, magatsumi: 0.62, koyoi: 0.75, kumeyuri: 0.75, unsheathe: 0.4 }
+export const strikes: Partial<Record<string, number>> = { enten: 0.48, kuregumo: 0.3, tobimune: 0.27, magatsumi: 0.84, koyoi: 0.75, kumeyuri: 0.75, unsheathe: 0.4 }
 
 export const cues = { slash, unsheathe, thud, parry, hit, dash, tap, reward, enten, kuregumo, tobimune, magatsumi, koyoi, kumeyuri }
