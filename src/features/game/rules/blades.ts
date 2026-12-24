@@ -88,11 +88,12 @@ export const kits: Record<Blade, Kit> = {
     ],
   },
   koyoi: {
-    style: 'Close and quick',
+    style: 'Short reach, strong up close',
     passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
-    damage: 0.88,
-    reach: 0.88,
-    speed: 1.12,
+    // Its blade is short: it reaches half as far as the others, and makes up for that up close
+    damage: 1.25,
+    reach: 0.5,
+    speed: 1.18,
     abilities: [
       { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies creeps out from your feet, cutting up and slowing everyone caught in it.', cooldown: 300, windup: 6, lasts: 22 },
       { name: koyoi.mimosa, sound: 'mimosa', does: 'Mimosa flowers burst ahead and blind enemies, so they can’t attack. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },

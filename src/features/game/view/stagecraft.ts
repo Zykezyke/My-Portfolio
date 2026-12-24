@@ -20,8 +20,8 @@ export const drawWings = (fx: Effects, x: number, y: number, open: number, size:
   fx.add({ key: 'px-body', x, y: y + 6 * size, life: 0, from: size * 0.9, alpha, fade: 1, depth: 8.3 })
 }
 
-/** Where his blade is while nobody holds it: before him, or on its way through a cut. */
-export const drawFloating = (fx: Effects, foe: Foe, x: number, y: number, clock: number, rises: number) => {
+/** Where his blade is while nobody holds it: before him, or on its way through a cut. `t` is how long it has been at what it does. */
+export const drawFloating = (fx: Effects, foe: Foe, t: number, x: number, y: number, clock: number, rises: number) => {
   const { face } = foe
   const bob = Math.sin(clock * 2.1) * 5
   const front = x + face * 50
@@ -31,12 +31,12 @@ export const drawFloating = (fx: Effects, foe: Foe, x: number, y: number, clock:
   const DOWN = Math.PI / 2
   /** Angles are for facing right, and mirrored otherwise. */
   const turned = (angle: number) => (face > 0 ? angle : Math.PI - angle)
-  const changing = foe.state === 'rise' ? clamp(foe.t / rises) : 1
+  const changing = foe.state === 'rise' ? clamp(t / rises) : 1
 
   if (foe.phase === 0 || foe.state === 'dead') {
     // Upright in its sheath, turning a little when he calls on it
     const called = foe.state === 'windup' || foe.state === 'strike' ? 0.22 * Math.sin(clock * 16) : 0
-    return put('px-sheathed', front, high, Math.PI / 2 + called, foe.state === 'dead' ? Math.max(0, 1 - foe.t / 40) : 1)
+    return put('px-sheathed', front, high, Math.PI / 2 + called, foe.state === 'dead' ? Math.max(0, 1 - t / 40) : 1)
   }
   if (foe.phase === 1 && changing < 1) {
     // The sheath slides off the point and drops away
@@ -53,8 +53,8 @@ export const drawFloating = (fx: Effects, foe: Foe, x: number, y: number, clock:
   }
 
   const move = foe.moves[foe.move]!
-  const [wind, hit] = [foe.state === 'windup' ? clamp(foe.t / move.windup) : 1, foe.state === 'strike' ? clamp(foe.t / move.active) : 1]
-  const busy = foe.state === 'windup' || foe.state === 'strike' || (foe.state === 'recover' && foe.t < 10)
+  const [wind, hit] = [foe.state === 'windup' ? clamp(t / move.windup) : 1, foe.state === 'strike' ? clamp(t / move.active) : 1]
+  const busy = foe.state === 'windup' || foe.state === 'strike' || (foe.state === 'recover' && t < 10)
   if (busy && move.kind === 'cut') {
     // It swings round a point before him, further out than an arm would reach
     const up = foe.move % 2 === 0

@@ -1,131 +1,117 @@
-import { blend, type Pose } from './figure'
+import type { Pose } from './figure'
 
-/* Key poses. moves.ts blends the player's; enemies get strips of frames made from theirs. */
+/* The player's key poses. moves.ts and casts.ts string them together. */
 
-export const stand: Pose = { hip: 43, shift: 0, lean: 6, front: [16, -4], back: [-14, -20], arm: [18, 62], off: [-14, 22], blade: 64, wind: 0.12 }
-const p = (change: Partial<Pose>): Pose => ({ ...stand, ...change })
+export const stand: Pose = {
+  hip: 43, shift: 0, lean: 6, front: [20, -6], back: [-20, -26], arm: [22, 58], off: [-16, 26], blade: 62, wind: 0.12,
+  turn: 0, spin: 0, flip: 0, air: 0, lift: 0, both: 0, nod: 0,
+}
+/** The usual stance with something changed. */
+export const p = (change: Partial<Pose>): Pose => ({ ...stand, ...change })
 
-export const breathe = p({ hip: 41.5, lean: 8, arm: [20, 66], blade: 66, wind: 0.2 })
+export const breathe = p({ lean: 8, front: [22, -8], back: [-21, -29], arm: [25, 62], off: [-14, 32], blade: 66, nod: 3, wind: 0.2 })
+/** On guard for a while after a fight: low, both hands on the hilt, the point at the enemy. */
+export const ready = p({ lean: 15, shift: 1, front: [44, -10], back: [-36, -46], arm: [30, 82], both: 1, blade: 104, nod: -4, wind: 0.2 })
+export const readyBreath = p({ ...ready, lean: 17, front: [47, -13], back: [-38, -50], arm: [32, 85], blade: 107 })
+/** With time to spare: the sword over the shoulder. */
+export const shoulder = p({ lean: -3, front: [10, -2], back: [-14, -14], arm: [56, 158], off: [-26, 58], blade: 246, nod: 5, wind: 0.15 })
 
 const runs: Pose[] = [
-  p({ hip: 42, lean: 20, front: [48, 14], back: [-34, -58], arm: [-30, 10], off: [36, 92], blade: -62, wind: 0.8 }),
-  p({ hip: 40, lean: 21, front: [30, 4], back: [-12, -84], arm: [-26, 14], off: [24, 84], blade: -60, wind: 0.9 }),
-  p({ hip: 43, lean: 20, front: [-2, -14], back: [22, -52], arm: [-20, 20], off: [4, 64], blade: -58, wind: 0.85 }),
-  p({ hip: 45, lean: 19, front: [-26, -42], back: [46, -8], arm: [-24, 16], off: [-16, 44], blade: -60, wind: 0.75 }),
+  // Reaching out, taking the weight, passing, pushing off
+  p({ lean: 24, front: [50, 20], back: [-26, -78], arm: [-44, -6], off: [44, 104], blade: -66, nod: -14, wind: 0.8, lift: 1 }),
+  p({ lean: 26, front: [38, -8], back: [-4, -104], arm: [-38, 0], off: [30, 92], blade: -62, nod: -14, wind: 0.8 }),
+  p({ lean: 24, front: [6, -14], back: [36, -84], arm: [-30, 10], off: [0, 66], blade: -60, nod: -13, wind: 0.8 }),
+  p({ lean: 22, front: [-30, -40], back: [62, -22], arm: [-34, 6], off: [-26, 34], blade: -64, nod: -12, wind: 0.8, lift: 5 }),
 ]
-// The second half of the stride is the first with the legs swapped
-export const stride = [...runs, ...runs.map((pose) => ({ ...pose, front: pose.back, back: pose.front }))]
+/** The second half of the stride is the first with the legs swapped. */
+export const stride = [...runs, ...runs.map((pose) => ({ ...pose, front: pose.back, back: pose.front, off: [pose.off[0] * -0.5 + 10, pose.off[1] * 0.7 + 10] as const, blade: pose.blade + 5 }))]
+/** Flat out: chest low, both arms and the sword streaming behind. */
+export const sprinting: Partial<Pose> = { lean: 48, arm: [-58, -72], off: [-70, -86], blade: -82, nod: -34, wind: 1 }
+/** Digging the heels in to turn round. */
+export const skid = p({ lean: -20, shift: -4, front: [62, 26], back: [8, -58], arm: [-24, 20], off: [76, 120], blade: -40, nod: 10, wind: 0 })
 
-export const rise = p({ hip: 47, lean: 10, front: [56, -22], back: [-16, -46], arm: [-40, -10], off: [40, 100], blade: -70, wind: 0.45 })
-export const fall = p({ hip: 46, lean: 4, front: [36, -10], back: [-26, -50], arm: [60, 110], off: [-60, -100], blade: 120, wind: 0.7 })
+const flying = { air: 1 } as const
+export const crouched = p({ lean: 30, front: [78, -34], back: [18, -88], arm: [-30, -10], off: [-30, 10], blade: -60, wind: 0 })
+export const rise = p({ ...flying, hip: 47, lean: 12, front: [74, -28], back: [-22, -44], arm: [-46, -20], off: [56, 130], blade: -72, nod: -12, wind: 0.45 })
+export const float = p({ ...flying, hip: 48, lean: 10, front: [66, -40], back: [24, -72], arm: [-64, -40], off: [70, 100], blade: -84, wind: 0.5 })
+export const fall = p({ ...flying, hip: 46, lean: 2, front: [48, -16], back: [-24, -66], arm: [100, 150], off: [-92, -132], blade: 158, nod: 12, wind: 0.7 })
+/** Rolled up for the second jump. */
+export const tuck = p({ ...flying, hip: 44, lean: 44, front: [112, -34], back: [96, -52], arm: [30, 70], off: [40, 90], blade: -30, nod: 24, wind: 0.6 })
 
-export const cut1 = [
-  p({ hip: 41, lean: -4, front: [22, 0], back: [-24, -30], arm: [150, 196], off: [60, 110], blade: 236, wind: 0.2 }),
-  p({ hip: 37, shift: 8, lean: 22, front: [46, 4], back: [-38, -46], arm: [92, 96], off: [-30, -10], blade: 100, wind: 0.8 }),
-  p({ hip: 36, shift: 9, lean: 26, front: [48, 4], back: [-40, -48], arm: [40, 24], off: [-50, -40], blade: 8, wind: 0.9 }),
-]
-export const cut2 = [
-  p({ hip: 37, shift: 6, lean: 20, front: [42, 4], back: [-34, -44], arm: [10, -20], off: [-30, 0], blade: -40, wind: 0.5 }),
-  p({ hip: 38, shift: 10, lean: 16, front: [48, 6], back: [-36, -48], arm: [84, 100], off: [-50, -60], blade: 84, wind: 0.8 }),
-  p({ hip: 40, shift: 10, lean: 4, front: [46, 6], back: [-32, -44], arm: [130, 150], off: [-60, -80], blade: 168, wind: 0.8 }),
-]
-export const cut3 = [
-  p({ hip: 46, lean: -14, front: [30, -6], back: [-14, -30], arm: [170, 220], off: [150, 200], blade: 262, wind: 0.3 }),
-  p({ hip: 44, shift: 6, lean: -4, front: [44, 0], back: [-26, -40], arm: [150, 180], off: [130, 160], blade: 200, wind: 0.5 }),
-  p({ hip: 30, shift: 16, lean: 36, front: [70, 2], back: [-52, -66], arm: [74, 66], off: [60, 50], blade: 70, wind: 1 }),
-  p({ hip: 29, shift: 17, lean: 40, front: [72, 2], back: [-54, -68], arm: [50, 40], off: [40, 30], blade: 40, wind: 0.8 }),
-]
-export const airCut = [
-  p({ ...rise, arm: [160, 210], blade: 250 }),
-  p({ ...fall, lean: 26, arm: [84, 86], off: [-40, -60], blade: 86, wind: 0.9 }),
-  p({ ...fall, lean: 30, arm: [30, 10], off: [-50, -70], blade: 0, wind: 0.9 }),
-]
-/** Slashes aimed another way than ahead: straight up, straight down in the air, and low along the ground. */
-export const upCut = [
-  p({ hip: 36, lean: 14, front: [38, 6], back: [-30, -40], arm: [10, -16], off: [-20, 10], blade: -30, wind: 0.2 }),
-  p({ hip: 46, lean: -6, front: [26, 0], back: [-18, -28], arm: [130, 160], off: [-40, -50], blade: 150, wind: 0.5 }),
-  p({ hip: 47, lean: -14, front: [24, -2], back: [-16, -26], arm: [186, 210], off: [-46, -60], blade: 214, wind: 0.6 }),
-]
-export const downCut = [
-  p({ ...rise, hip: 48, arm: [150, 190], off: [60, 110], blade: 230, wind: 0.3 }),
-  p({ ...rise, hip: 50, lean: 24, front: [70, -60], back: [30, -80], arm: [50, 20], off: [-60, -90], blade: 10, wind: 0 }),
-  p({ ...rise, hip: 50, lean: 28, front: [72, -64], back: [34, -84], arm: [-10, -40], off: [-70, -100], blade: -40, wind: 0 }),
-]
-export const lowCut = [
-  p({ hip: 27, shift: -4, lean: 30, front: [76, -10], back: [-20, -96], arm: [-60, -80], off: [40, 90], blade: -86, wind: 0.5 }),
-  p({ hip: 24, shift: 6, lean: 34, front: [84, -6], back: [-34, -92], arm: [70, 80], off: [-60, -80], blade: 82, wind: 1 }),
-  p({ hip: 25, shift: 6, lean: 26, front: [82, -6], back: [-30, -92], arm: [120, 130], off: [-70, -100], blade: 128, wind: 0.8 }),
-]
-export const plunge = [p({ ...rise, hip: 50, front: [40, -70], back: [10, -80], arm: [100, 40], off: [80, 40], blade: 2, wind: 0 })]
-/** Down low: waiting, and sliding with the sword trailing behind. */
-export const crouch = p({ hip: 23, shift: -2, lean: 34, front: [84, 4], back: [-24, -104], arm: [30, 74], off: [30, 80], blade: 78, wind: 0.15 })
+// First cut: from behind the shoulder down through the enemy
+export const cut1 = {
+  coil: p({ lean: -14, shift: -5, front: [18, -8], back: [-34, -52], arm: [146, 226], off: [74, 120], blade: 262, spin: -32, nod: 8, wind: 0.2 }),
+  hit: p({ lean: 24, shift: 9, front: [58, 2], back: [-42, -56], arm: [84, 92], off: [-34, -20], blade: 92, spin: 8, nod: -8, wind: 0.8 }),
+  through: p({ lean: 32, shift: 13, front: [64, 4], back: [-50, -62], arm: [18, -14], off: [-68, -62], blade: -44, spin: 34, nod: -10, wind: 0.9 }),
+  held: p({ lean: 29, shift: 12, front: [62, 2], back: [-48, -60], arm: [12, -22], off: [-62, -52], blade: -54, spin: 30, nod: -10, wind: 0.6 }),
+}
+// Second: the same way back up, from behind the hip to over the shoulder
+export const cut2 = {
+  coil: p({ lean: 38, shift: 4, front: [70, -24], back: [-30, -76], arm: [-34, -26], off: [48, 96], blade: -72, spin: -34, nod: -18, wind: 0.4 }),
+  hit: p({ lean: 18, shift: 13, front: [66, 0], back: [-48, -62], arm: [74, 84], off: [-52, -66], blade: 74, spin: 0, nod: -8, wind: 1 }),
+  through: p({ lean: -8, shift: 15, front: [54, 4], back: [-44, -48], arm: [128, 146], off: [-78, -92], blade: 164, spin: 26, nod: -12, lift: 3, wind: 0.9 }),
+  held: p({ lean: -10, shift: 14, front: [50, 4], back: [-42, -46], arm: [134, 156], off: [-72, -86], blade: 184, spin: 24, nod: -8, wind: 0.6 }),
+}
+// Third: up off the ground, and everything comes down at once
+export const cut3 = {
+  coil: p({ lean: 26, shift: 4, front: [66, -30], back: [0, -72], arm: [70, 130], off: [50, 110], blade: 176, both: 1, nod: 2, wind: 0.2 }),
+  lifted: p({ lean: -20, shift: 6, front: [70, -46], back: [-26, -84], arm: [164, 212], both: 1, blade: 276, lift: 22, nod: 10, wind: 0.1 }),
+  hit: p({ lean: 34, shift: 17, front: [78, 2], back: [-52, -76], arm: [84, 86], both: 1, blade: 88, lift: 0, nod: -8, wind: 1 }),
+  through: p({ lean: 52, shift: 20, front: [90, -4], back: [-54, -92], arm: [38, 34], both: 1, blade: 40, nod: -20, wind: 1 }),
+  held: p({ lean: 47, shift: 19, front: [86, -4], back: [-54, -88], arm: [40, 38], both: 1, blade: 46, nod: -18, wind: 0.6 }),
+}
+/** In the air, turned over once behind the sword. */
+export const wheel = {
+  coil: p({ ...flying, hip: 46, lean: 10, front: [92, -30], back: [50, -64], arm: [150, 200], blade: 236, both: 1, flip: -20, wind: 0.4 }),
+  round: p({ ...flying, hip: 46, lean: 26, front: [80, -40], back: [58, -64], arm: [92, 96], blade: 100, both: 1, flip: 250, wind: 0.9 }),
+  done: p({ ...flying, hip: 47, lean: 18, front: [58, -28], back: [-10, -70], arm: [30, 10], off: [-60, -80], blade: -20, flip: 360, wind: 0.8 }),
+}
+/** In the air, once round to the side. */
+export const whirl = {
+  coil: p({ ...flying, hip: 47, lean: 16, front: [60, -40], back: [6, -78], arm: [70, 92], off: [30, 80], blade: 96, spin: -120, wind: 0.5 }),
+  round: p({ ...flying, hip: 47, lean: 14, front: [48, -46], back: [-14, -82], arm: [90, 92], off: [-76, -90], blade: 90, spin: 90, wind: 0.9 }),
+  done: p({ ...flying, hip: 47, lean: 8, front: [52, -22], back: [-20, -64], arm: [104, 116], off: [-84, -100], blade: 128, spin: 360, wind: 0.7 }),
+}
+/** Straight up, the whole body behind it, turning as it rises. */
+export const upCut = {
+  coil: p({ lean: 38, front: [80, -36], back: [-4, -86], arm: [-24, -46], both: 0.6, blade: -62, nod: -10, wind: 0.1 }),
+  hit: p({ ...flying, hip: 48, lean: 4, front: [54, -30], back: [-26, -40], arm: [104, 126], off: [-40, -30], blade: 118, nod: -10, wind: 0.2 }),
+  through: p({ ...flying, hip: 50, lean: -18, front: [70, -36], back: [-10, -26], arm: [178, 194], off: [-50, -40], blade: 206, spin: 20, nod: -26, wind: 0 }),
+  round: p({ ...flying, hip: 49, lean: -6, front: [62, -44], back: [10, -60], arm: [160, 190], off: [-80, -96], blade: 214, spin: 360, nod: -8, wind: 0.4 }),
+}
+/** Low, all the way round. */
+export const lowCut = {
+  coil: p({ lean: 40, front: [92, -26], back: [-22, -106], arm: [52, 74], off: [30, 80], blade: 80, spin: -110, nod: -14, wind: 0.4 }),
+  hit: p({ lean: 40, front: [96, -14], back: [-40, -98], arm: [62, 78], off: [-70, -86], blade: 80, spin: 120, nod: -16, wind: 1 }),
+  through: p({ lean: 32, front: [94, -14], back: [-38, -98], arm: [80, 90], off: [-74, -90], blade: 92, spin: 400, nod: -14, wind: 0.8 }),
+}
+export const plunge = {
+  coil: p({ ...flying, hip: 52, lean: -10, front: [96, -50], back: [60, -80], arm: [160, 186], both: 1, blade: 330, nod: 14, wind: 0.2 }),
+  down: p({ ...flying, hip: 56, lean: 16, front: [84, -64], back: [14, -92], arm: [58, 26], both: 1, blade: 2, nod: 24, wind: 0 }),
+}
+/** On one knee where a slam or a long fall ended. */
+export const kneel = p({ lean: 44, shift: 2, front: [88, -14], back: [-14, -98], arm: [46, 20], both: 1, blade: 8, nod: -8, wind: 0.1 })
+
+export const crouch = p({ shift: -2, lean: 36, front: [90, -10], back: [-12, -104], arm: [22, 62], off: [40, 88], blade: 74, nod: -18, wind: 0.15 })
 export const slide = [
-  p({ hip: 24, shift: 4, lean: 20, front: [82, 20], back: [-20, -96], arm: [-30, -50], off: [50, 90], blade: -70, wind: 0.8 }),
-  p({ hip: 15, shift: 10, lean: -38, front: [86, 80], back: [44, -46], arm: [-60, -80], off: [-20, 10], blade: -88, wind: 1 }),
+  p({ shift: 4, lean: 18, front: [82, 14], back: [-20, -100], arm: [-34, -56], off: [56, 96], blade: -72, wind: 0.8 }),
+  p({ shift: 8, lean: -46, front: [88, 82], back: [62, -44], arm: [-66, -84], off: [-30, 6], blade: -94, nod: 34, wind: 1 }),
 ]
-export const casting = [
-  p({ hip: 38, lean: 12, front: [38, 4], back: [-32, -42], arm: [-30, -60], off: [70, 100], blade: -84, wind: 0.5 }),
-  p({ hip: 38, shift: 4, lean: 6, front: [40, 2], back: [-34, -40], arm: [96, 92], off: [-50, -70], blade: 92, wind: 1 }),
-]
-export const dash = [p({ hip: 30, shift: 10, lean: 56, front: [66, -8], back: [-60, -80], arm: [-50, -60], off: [-30, -40], blade: -84, wind: 1 })]
-export const block = [p({ hip: 37, shift: -3, lean: 2, front: [34, 6], back: [-30, -38], arm: [62, 118], off: [40, 108], blade: 176, wind: 0.3 })]
-export const hurt = [p({ hip: 40, lean: -26, front: [34, 14], back: [-4, -26], arm: [60, 100], off: [50, 90], blade: 130, wind: 0.1 })]
-export const downed = [
-  p({ hip: 34, lean: -30, front: [50, 0], back: [10, -40], arm: [80, 120], off: [70, 100], blade: 150, wind: 0.2, turn: -20 }),
-  p({ hip: 26, lean: -30, front: [70, 60], back: [40, 20], arm: [120, 150], off: [100, 130], blade: 170, wind: 0.2, turn: -66 }),
-]
-
-const loop = (poses: readonly Pose[], between: number) =>
-  poses.flatMap((pose, i) => Array.from({ length: between }, (_, j) => blend(pose, poses[(i + 1) % poses.length]!, j / between)))
-
-/* Enemies need fewer. Each weapon has its own way to wind up and strike. */
-const guardUp = p({ hip: 40, lean: 10, front: [24, 0], back: [-22, -28], arm: [40, 96], off: [20, 70], blade: 130, wind: 0.1 })
-const thrust = {
-  windup: p({ hip: 37, shift: -6, lean: 4, front: [34, 8], back: [-34, -36], arm: [-50, 40], off: [30, 80], blade: 88, wind: 0.2 }),
-  strike: p({ hip: 34, shift: 14, lean: 30, front: [60, 4], back: [-48, -58], arm: [84, 90], off: [60, 80], blade: 90, wind: 0.8 }),
+export const dash = {
+  push: p({ lean: 44, shift: 2, front: [74, -34], back: [-46, -62], arm: [-40, -50], off: [-30, -34], blade: -76, nod: -26, wind: 0.6 }),
+  through: p({ lean: 64, shift: 12, front: [78, -22], back: [-66, -84], arm: [-62, -74], off: [-54, -70], blade: -88, nod: -46, wind: 1, lift: 5 }),
+  brake: p({ lean: 4, shift: 6, front: [60, 14], back: [-10, -60], arm: [-20, 10], off: [60, 100], blade: -50, nod: 4, wind: 0.5 }),
 }
-const chop = { windup: cut3[0]!, strike: cut3[2]! }
-const aim = {
-  windup: p({ hip: 40, lean: -2, front: [28, 4], back: [-26, -26], arm: [92, 90], off: [84, 130], blade: 90, wind: 0.1 }),
-  strike: p({ hip: 40, lean: -6, front: [28, 4], back: [-26, -26], arm: [92, 90], off: [-70, -60], blade: 90, wind: 0.4 }),
+export const block = {
+  flick: p({ lean: -10, shift: -5, front: [34, 4], back: [-36, -44], arm: [84, 150], off: [40, 108], blade: 200, nod: 4, wind: 0.3 }),
+  hold: p({ lean: 6, shift: -3, front: [44, -6], back: [-38, -46], arm: [58, 122], both: 0.75, blade: 178, nod: 6, wind: 0.3 }),
 }
-const raise = {
-  windup: p({ hip: 44, lean: -10, front: [22, 0], back: [-20, -26], arm: [160, 176], off: [140, 170], blade: 176, wind: 0.2 }),
-  strike: p({ hip: 35, shift: 6, lean: 26, front: [44, 0], back: [-36, -44], arm: [70, 60], off: [50, 60], blade: 66, wind: 0.8 }),
+export const hurt = {
+  struck: p({ lean: -38, shift: -6, front: [52, 24], back: [6, -26], arm: [84, 126], off: [96, 132], blade: 150, spin: -22, nod: -30, wind: 0 }),
+  reel: p({ lean: -14, shift: -4, front: [40, 8], back: [-24, -44], arm: [50, 80], off: [40, 84], blade: 110, nod: 16, wind: 0.1 }),
 }
-
-export type FoeStrip = 'idle' | 'walk' | 'windup' | 'strike' | 'hurt' | 'down'
-export type Manner = 'chop' | 'thrust' | 'aim' | 'raise' | 'lunge' | 'bear' | 'command'
-/** Low and forward, both hands trailing. */
-const lunge = { windup: lowCut[0]!, strike: dash[0]! }
-/** The pole stays upright whatever the arms do. */
-const bear = {
-  windup: p({ hip: 42, lean: -6, front: [26, 2], back: [-22, -28], arm: [120, 150], off: [40, 90], blade: 178, wind: 0.4 }),
-  strike: p({ hip: 38, shift: 6, lean: 16, front: [44, 2], back: [-32, -40], arm: [80, 110], off: [60, 90], blade: 120, wind: 0.9 }),
-}
-/** Nothing in the hands: they only point. */
-const command = {
-  windup: p({ hip: 44, lean: -4, front: [12, 0], back: [-12, -16], arm: [60, 150], off: [50, 140], blade: 90, wind: 0.6 }),
-  strike: p({ hip: 43, shift: 2, lean: 8, front: [22, 0], back: [-18, -22], arm: [92, 88], off: [70, 96], blade: 90, wind: 1 }),
-}
-const manners: Record<Manner, { windup: Pose; strike: Pose }> = { chop, thrust, aim, raise, lunge, bear, command }
-
-const steps: Pose[] = [
-  p({ hip: 42, lean: 12, front: [30, 8], back: [-26, -38], arm: [16, 60], off: [-10, 20], blade: 62, wind: 0.3 }),
-  p({ hip: 44, lean: 12, front: [4, -8], back: [6, -40], arm: [18, 64], off: [0, 30], blade: 66, wind: 0.35 }),
-]
-const walk = [...steps, ...steps.map((pose) => ({ ...pose, front: pose.back, back: pose.front }))]
-
-export const foeStrips = (manner: Manner): Record<FoeStrip, readonly Pose[]> => {
-  const { windup, strike } = manners[manner]
-  const hold = manner === 'aim' ? 90 : manner === 'thrust' ? 76 : manner === 'bear' ? 176 : undefined
-  const carry = (pose: Pose) => (hold === undefined ? pose : { ...pose, blade: hold })
-  return {
-    idle: [carry(stand), carry(breathe)],
-    walk: loop(walk, 2).map(carry),
-    windup: [blend(carry(guardUp), windup, 0.5), windup],
-    strike: [strike],
-    hurt,
-    down: downed,
-  }
+export const beaten = {
+  flung: p({ lean: -34, shift: -8, front: [84, 40], back: [40, -10], arm: [110, 140], off: [130, 160], blade: 190, turn: -34, lift: 16, nod: -24, wind: 0 }),
+  down: p({ hip: 26, lean: -14, front: [44, 0], back: [16, 6], arm: [130, 156], off: [108, 136], blade: 172, turn: -76, air: 1, nod: -10, wind: 0.1 }),
+  still: p({ hip: 24, lean: -6, front: [34, -14], back: [2, 4], arm: [140, 160], off: [112, 140], blade: 176, turn: -82, air: 1, wind: 0.1 }),
 }

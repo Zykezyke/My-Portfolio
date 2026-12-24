@@ -5,7 +5,8 @@ import { dragonfly, lilySprite, segmentSprites } from '../../../powers/garden'
 import { at, blob, brushed, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { drawKoi } from '../../../powers/koi'
 import { boltStrokes, inkBolt } from '../../../powers/storm'
-import { drawFigure, things, type Look, type Pose } from './figure'
+import { boundsOf, drawFigure, things, type Look } from './figure'
+import type { Dressed } from './strips'
 import { palettes } from './looks'
 import type { Mood } from '../rules/levels'
 import { drawProps, gorge, harbor, hours, pines, PROPS, ruins, tones } from './places'
@@ -31,39 +32,57 @@ export const mixColor = (a: string, b: string, share: number) => {
 export const toNumber = (hex: string) => parseInt(hex.slice(1), 16)
 
 /** The box each frame of a fighter is drawn in. The feet stand at (footX, footY). */
-export const FRAME = { w: 360, h: 230, footX: 170, footY: 196 } as const
-const COLUMNS = 6
+export const FRAME = { w: 370, h: 252, footX: 180, footY: 214 } as const
+/** The widest a sheet gets, in pixels. */
+const SHEET = 2048
 
 export interface Sheet {
   canvas: HTMLCanvasElement
   detail: number
   /** First frame and length of each strip. */
   strips: Record<string, { at: number; count: number }>
-  frames: { x: number; y: number; w: number; h: number }[]
+  /** Where each frame is on the canvas, and where it belongs in the box. */
+  frames: { x: number; y: number; w: number; h: number; dx: number; dy: number }[]
 }
 
-export const drawSheet = (look: Look, strips: Record<string, readonly Pose[]>, detail: number): Sheet => {
-  const poses = Object.values(strips).flat()
-  const rows = Math.ceil(poses.length / COLUMNS)
-  const canvas = canvasOf(FRAME.w * COLUMNS, FRAME.h * rows, (ctx) => {
-    for (const [i, pose] of poses.entries())
-      at(ctx, (i % COLUMNS) * FRAME.w + FRAME.footX, Math.floor(i / COLUMNS) * FRAME.h + FRAME.footY, 0, 1, () => drawFigure(ctx, look, pose))
-  }, detail)
-  let next = 0
-  return {
-    canvas,
-    detail,
-    strips: Object.fromEntries(Object.entries(strips).map(([name, list]) => [name, { at: (next += list.length) - list.length, count: list.length }])),
-    frames: poses.map((_, i) => ({ x: (i % COLUMNS) * FRAME.w * detail, y: Math.floor(i / COLUMNS) * FRAME.h * detail, w: FRAME.w * detail, h: FRAME.h * detail })),
+/** Draws every frame of a fighter, each cut to its own size so that no memory goes to empty space. */
+export const drawSheet = (look: Look, strips: Record<string, readonly Dressed[]>, detail: number): Sheet => {
+  const all = Object.values(strips).flat()
+  const frames = all.map(({ pose, cloth }) => {
+    const [left, top, right, bottom] = boundsOf(look, pose, cloth).map((v) => Math.floor(v * detail)) as [number, number, number, number]
+    return { x: 0, y: 0, w: right - left + 1, h: bottom - top + 1, dx: Math.round(FRAME.footX * detail) + left, dy: Math.round(FRAME.footY * detail) + top }
+  })
+  let [x, y, row] = [0, 0, 0]
+  // Tall ones together, so rows waste little
+  for (const frame of [...frames].sort((one, other) => other.h - one.h)) {
+    if (x + frame.w > SHEET) [x, y, row] = [0, y + row + 2, 0]
+    Object.assign(frame, { x, y })
+    x += frame.w + 2
+    row = Math.max(row, frame.h)
   }
+  const canvas = canvasOf(SHEET, y + row, (ctx) => {
+    for (const [i, { pose, cloth }] of all.entries()) {
+      const { x: left, y: top, w, h, dx, dy } = frames[i]!
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(left, top, w, h)
+      ctx.clip()
+      ctx.translate(left - dx + Math.round(FRAME.footX * detail), top - dy + Math.round(FRAME.footY * detail))
+      ctx.scale(detail, detail)
+      drawFigure(ctx, look, pose, cloth)
+      ctx.restore()
+    }
+  }, 1)
+  let next = 0
+  return { canvas, detail, frames, strips: Object.fromEntries(Object.entries(strips).map(([name, list]) => [name, { at: (next += list.length) - list.length, count: list.length }])) }
 }
 
-/** The same for something that stands still: one picture for every strip. */
-export const drawThing = (id: keyof typeof things, strips: readonly string[], detail: number): Sheet => ({
+/** The same for something that stands still: one picture. */
+export const drawThing = (id: keyof typeof things, detail: number): Sheet => ({
   canvas: canvasOf(FRAME.w, FRAME.h, (ctx) => at(ctx, FRAME.footX, FRAME.footY, 0, 1, () => things[id](ctx)), detail),
   detail,
-  strips: Object.fromEntries(strips.map((name) => [name, { at: 0, count: 1 }])),
-  frames: [{ x: 0, y: 0, w: FRAME.w * detail, h: FRAME.h * detail }],
+  strips: { idle: { at: 0, count: 1 } },
+  frames: [{ x: 0, y: 0, w: Math.ceil(FRAME.w * detail), h: Math.ceil(FRAME.h * detail), dx: 0, dy: 0 }],
 })
 
 /** A brushed crescent, thick in the middle, with a dry edge. Its tips are at top and bottom, bulging right. */

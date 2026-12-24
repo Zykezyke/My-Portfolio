@@ -34,7 +34,9 @@ export const botInput = (w: World, skill: number) => {
     if (p.dashes === 0) return DASH | (d > 0 ? LEFT : RIGHT)
     if (tap) return JUMP | (d > 0 ? LEFT : RIGHT)
   }
-  if (Math.abs(d) > 70) held |= d > 0 ? RIGHT : LEFT
+  // A short blade has to come closer
+  const near = Math.min(1, w.kit.reach * 1.35)
+  if (Math.abs(d) > 70 * near) held |= d > 0 ? RIGHT : LEFT
   else if (p.face !== Math.sign(d)) held |= d > 0 ? RIGHT : LEFT
   // Off a ledge the enemy is standing under
   if (p.y > foe.y + 100 && p.vy === 0 && Math.abs(d) < 200) return RIGHT
@@ -43,7 +45,7 @@ export const botInput = (w: World, skill: number) => {
   // Over a shield, and up at whoever is above
   if (foe.shield > 0 && Math.abs(d) < 130 && (p.y > 0 || alert(foe.key))) held |= DOWN | (w.tick % 40 < 14 ? JUMP : 0)
   else if (foe.y > p.y + 80 && Math.abs(d) < 60) held |= UP
-  if (tap && Math.abs(d) < 105) held |= SLASH
+  if (tap && Math.abs(d) < 105 * near) held |= SLASH
   if (tap && Math.abs(d) < 300) {
     if (p.gauge >= 100) held |= SPECIAL
     else if (p.stored > 0) held |= SECONDARY

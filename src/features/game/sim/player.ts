@@ -277,7 +277,7 @@ const tryDown = (w: World, grounded: boolean) => {
 const crash = (w: World) => {
   const p = w.player
   const fell = Math.min(SLAM.most, Math.max(0, p.above - p.y) * SLAM.perFall)
-  const reach = SLAM.reach + fell * 2.4 + (has(w, 'falling-star') ? 45 : 0)
+  const reach = SLAM.reach * w.kit.reach + fell * 2.4 + (has(w, 'falling-star') ? 45 : 0)
   emit(w, { type: 'burst', kind: 'plunge', x: p.x, y: p.y, face: p.face, r: reach })
   for (const foe of living(w))
     if (touches(foe, p.x, p.y + 24, reach, 46)) hurtFoe(w, foe, { damage: SLAM.damage + fell + card(w, 'falling-star'), push: Math.sign(foe.x - p.x) * 6, lift: 8, slash: true })

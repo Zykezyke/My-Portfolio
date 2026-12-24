@@ -3,6 +3,7 @@ import { at, blob, clamp, INK, lerp, paint, PAPER, seeded, sprite, TAU, type Ctx
 import { canvasOf, mixColor } from './art'
 import { drawFigure, type Look, type Pose } from './figure'
 import { foeLooks } from './looks'
+import { stand } from './poses'
 
 /* The empty level before The Peerless One: a field of flowers with butterflies and bees, where
    those who came before lie overgrown. His own level goes on in the same field, which dries up as he arrives. */
@@ -91,7 +92,7 @@ const fallen = (look: Look, seed: number) =>
     for (let i = 0; i < 9; i++) paint(ctx, new Path2D(`M${74 + i * 22} ${ground - 2 + (i % 3) * 4} q8 ${-12 - rand() * 9} 20 -2 q-8 9 -20 2z`), i % 2 ? stem : '#48603f', 'rgba(8,8,11,.6)', 1.1)
     for (let i = 0; i < 5; i++) sprout(92 + i * 32 + rand() * 10, ground - 12 - rand() * 10, 24 + rand() * 26, 0.6 + rand() * 0.26)
   })
-const resting: Pose = { hip: 40, shift: 0, lean: 4, front: [10, 2], back: [-12, -4], arm: [34, 58], off: [-30, -12], blade: 60, wind: 0 }
+const resting: Pose = { ...stand, hip: 40, air: 1, lean: 4, front: [10, 2], back: [-12, -4], arm: [34, 58], off: [-30, -12], blade: 60, wind: 0 }
 const rested = (['blade', 'spear', 'shield', 'bow', 'brute'] as const).map((id) => {
   const { look } = foeLooks[id]
   const faded = (color: string) => mixColor(color, '#6d7a66', 0.3)
