@@ -25,7 +25,9 @@ export interface Pose {
 }
 
 export type Headgear = 'tied' | 'straw' | 'hood' | 'helm' | 'mask' | 'monk' | 'horns' | 'long'
-export type Weapon = 'katana' | 'short' | 'bow' | 'spear' | 'mallet' | 'staff' | 'twin' | 'bell' | 'fan' | 'gate' | 'none'
+export type Weapon = 'katana' | 'short' | 'bow' | 'spear' | 'mallet' | 'staff' | 'twin' | 'bell' | 'fan' | 'gate' | 'flag' | 'rings' | 'thread' | 'sticks' | 'none'
+/** What the other hand holds. */
+export type Carried = 'shield' | 'spirit' | 'drum'
 
 export interface Look {
   robe: string
@@ -40,6 +42,7 @@ export interface Look {
   /** How wide the body is drawn. */
   bulk: number
   scarf?: string
+  carries?: Carried
 }
 
 const rad = Math.PI / 180
@@ -110,9 +113,58 @@ const drawWeapon = (ctx: Ctx, look: Look, hand: Point, angle: number) => {
         paint(ctx, new Path2D('M34 -34 h52 v68 h-52z'), '#4b3a31', INK, 2.4)
         paint(ctx, new Path2D('M34 -14 h52 M34 14 h52 M60 -34 v68'), undefined, metal, 3)
         break
+      case 'flag':
+        paint(ctx, new Path2D('M-40 -2 H112 V2 H-40z'), wood, INK, 1.4)
+        paint(ctx, new Path2D('M110 -4 L124 0 L110 4z'), metal, INK, 1.2)
+        // The cloth hangs from the top of the pole, whichever way that points
+        paint(ctx, new Path2D('M108 2 C104 20 110 34 104 52 L92 46 L80 54 L68 46 L52 52 C58 34 50 20 54 2z'), look.trim, INK, 2)
+        paint(ctx, new Path2D('M81 10 L94 27 L81 44 L68 27z M81 21 L86 27 L81 34 L76 27z'), undefined, INK, 3)
+        break
+      case 'rings':
+        paint(ctx, new Path2D('M-48 -2 H64 V2 H-48z'), wood, INK, 1.2)
+        paint(ctx, new Path2D('M62 0 C64 -20 92 -20 94 0 C92 20 64 20 62 0z'), undefined, INK, 6)
+        paint(ctx, new Path2D('M62 0 C64 -20 92 -20 94 0 C92 20 64 20 62 0z'), undefined, metal, 3)
+        for (const [x, y] of [[72, -17], [84, -17], [72, 17], [84, 17]] as const) paint(ctx, disc([x, y], 5), undefined, metal, 2)
+        break
+      case 'thread':
+        paint(ctx, new Path2D('M-8 -5 H10 V5 H-8z'), wood, INK, 1.4)
+        paint(ctx, new Path2D('M10 0 C26 -18 34 14 52 -4 C62 -14 70 0 80 -6'), undefined, INK, 4)
+        paint(ctx, new Path2D('M10 0 C26 -18 34 14 52 -4 C62 -14 70 0 80 -6'), undefined, look.trim, 2)
+        paint(ctx, new Path2D('M78 -10 L94 -8 L82 0z'), steel, INK, 1.2)
+        break
+      case 'sticks':
+        paint(ctx, new Path2D('M-8 -3 H44 V3 H-8z'), '#c9ab78', INK, 1.4)
+        paint(ctx, disc([46, 0], 6), '#c9ab78', INK, 1.4)
+        break
       case 'none':
     }
   })
+}
+
+const drawCarried = (ctx: Ctx, look: Look, [x, y]: Point) => {
+  switch (look.carries) {
+    case 'shield':
+      // Tall enough to hide behind, and as wide as a door
+      at(ctx, x + 14, y + 6, 0, 1, () => {
+        paint(ctx, new Path2D('M-9 -42 C2 -46 12 -44 17 -38 C21 -12 21 14 15 38 C8 43 -2 43 -9 39 C-5 12 -5 -16 -9 -42z'), '#6d5a45', INK, 2.4)
+        paint(ctx, new Path2D('M-7 -24 C2 -27 12 -26 18 -21 M-6 18 C2 21 11 21 17 16'), undefined, look.metal, 3.4)
+        paint(ctx, disc([6, -2], 7, 9), look.metal, INK, 1.8)
+        paint(ctx, new Path2D('M-3 -38 C1 -16 1 14 -3 36'), undefined, 'rgba(8,8,11,.45)', 1.2)
+      })
+      break
+    case 'spirit':
+      at(ctx, x + 3, y - 15, 0, 1, () => {
+        paint(ctx, new Path2D('M0 12 C-13 9 -13 -8 -2 -18 C-2 -10 5 -12 5 -21 C15 -10 14 9 0 12z'), '#bfe0dc', INK, 1.8)
+        paint(ctx, new Path2D('M0 8 C-6 5 -5 -2 1 -6 C6 0 6 6 0 8z'), PAPER)
+      })
+      break
+    case 'drum':
+      at(ctx, x + 10, y + 8, 0.12, 1, () => {
+        paint(ctx, new Path2D('M-20 -14 C-8 -20 12 -20 22 -14 V16 C12 22 -8 22 -20 16z'), '#8d2f36', INK, 2.2)
+        paint(ctx, disc([1, -14], 21, 6), '#e6dcc6', INK, 2)
+        paint(ctx, new Path2D('M-19 -6 L-10 14 L0 -4 L10 14 L21 -6'), undefined, look.metal, 1.8)
+      })
+  }
 }
 
 const drawHead = (ctx: Ctx, look: Look, head: Point, wind: number, lean: number) => {
@@ -251,6 +303,7 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose) => {
       ribbon([neck, [neck[0] - reach * 0.4 * k, neck[1] + drop * 0.2 + dy], [neck[0] - reach * 0.75 * k, neck[1] + drop * 0.8 + dy * 1.6], [neck[0] - reach * k, neck[1] + drop + dy * 0.6]], (t) => 4.4 * (1 - t * 0.55))
     fuse(ctx, [tail(3, 1), tail(-3, 0.8), ribbon([[neck[0] - 8, neck[1] + 1], neck, [neck[0] + 8, neck[1] + 1]], () => 4)], look.scarf, INK, 1.2)
   }
+  if (look.carries) drawCarried(ctx, look, off.hand)
   drawWeapon(ctx, look, sword.hand, pose.blade)
   fuse(ctx, [sword.sleeve], look.robe, INK, 1.4)
   paint(ctx, disc(sword.hand, 3.8), look.skin, INK, 1.2)
@@ -270,3 +323,38 @@ export const blend = (a: Pose, b: Pose, k: number): Pose => ({
   wind: lerp(a.wind, b.wind, k),
   turn: lerp(a.turn ?? 0, b.turn ?? 0, k),
 })
+
+/* Things that stand on the field and have to be broken. Like the fighters they rest on the origin. */
+
+const post = (ctx: Ctx) => {
+  paint(ctx, new Path2D('M-14 0 L-9 -8 H9 L14 0z M-4 -8 V-58 H4 V-8z'), '#5d5146', INK, 2)
+  paint(ctx, new Path2D('M-20 -58 h40 l-5 7 h-30z M-24 -92 C-10 -96 -6 -104 0 -108 C6 -104 10 -96 24 -92z'), '#6d5f52', INK, 2)
+  paint(ctx, new Path2D('M-15 -91 h30 l3 33 h-36z'), '#e9b45c', INK, 2.2)
+  paint(ctx, new Path2D('M0 -91 V-58 M-16 -75 h32'), undefined, 'rgba(70,30,5,.7)', 1.8)
+}
+const gong = (ctx: Ctx) => {
+  paint(ctx, new Path2D('M-34 0 L-30 -92 h7 L-25 0z M34 0 L30 -92 h-7 L25 0z M-42 -96 C-14 -90 14 -90 42 -96 L40 -86 C14 -81 -14 -81 -40 -86z'), '#5d4334', INK, 2)
+  paint(ctx, new Path2D('M-12 -86 V-68 M12 -86 V-68'), undefined, PAPER, 1.6)
+  paint(ctx, disc([0, -46], 25), '#a98237', INK, 2.6)
+  paint(ctx, disc([0, -46], 17), undefined, 'rgba(60,36,8,.7)', 1.8)
+  paint(ctx, disc([0, -46], 7), '#e0bd6a', INK, 1.4)
+}
+const pillar = (ctx: Ctx) => {
+  paint(ctx, new Path2D('M-22 0 L-19 -80 L-10 -96 L4 -92 L17 -98 L21 -76 L19 -40 L24 0z'), '#6f6a72', INK, 2.6)
+  paint(ctx, new Path2D('M-20 -62 C-6 -56 8 -56 20 -62 L20 -52 C8 -46 -6 -46 -20 -52z'), '#d8d0bf', INK, 1.6)
+  // Paper charms on the rope
+  paint(ctx, new Path2D('M-12 -50 l6 6 l-6 6 l6 7 M4 -48 l6 6 l-6 6 l6 7'), undefined, PAPER, 3)
+  paint(ctx, new Path2D('M-10 -30 L-4 -12 M8 -34 L4 -20 L10 -6 M-8 -88 L-4 -72'), undefined, 'rgba(8,8,11,.6)', 1.8)
+}
+const thorn = (ctx: Ctx) => {
+  const stems = [ribbon([[-14, 0], [-22, -30], [-6, -58], [-16, -92]], (k) => 9 * (1 - k * 0.75)), ribbon([[12, 0], [24, -26], [6, -54], [20, -84]], (k) => 8 * (1 - k * 0.75)), ribbon([[0, 0], [-6, -34], [10, -66], [0, -112]], (k) => 10 * (1 - k * 0.8))]
+  ctx.strokeStyle = 'rgba(176,150,230,.75)'
+  ctx.lineWidth = 5
+  for (const stem of stems) ctx.stroke(stem)
+  fuse(ctx, [...stems, new Path2D('M-20 -28 l-14 -8 l10 14z M-10 -58 l-16 -4 l14 12z M20 -30 l16 -8 l-12 16z M12 -58 l16 -2 l-13 11z M2 -74 l15 -10 l-8 17z M-3 -40 l-14 -12 l12 19z')], INK, 'rgba(235,231,223,.55)', 1)
+  for (const [x, y, r] of [[-17, -92, 8], [20, -84, 7], [0, -112, 9]] as const) {
+    paint(ctx, disc([x, y], r), '#b096e6', INK, 1.8)
+    paint(ctx, disc([x, y], r * 0.4), '#e6cc66')
+  }
+}
+export const things = { post, gong, pillar, thorn }

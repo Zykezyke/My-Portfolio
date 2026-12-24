@@ -199,6 +199,6 @@ describe('rules that hold even for the owner', () => {
 
   it('gives no table to the public API that these tests do not know about', async () => {
     const tables = await sql(`select relname as name from pg_class c join pg_namespace n on n.oid = relnamespace where nspname = 'public' and relkind in ('r', 'v', 'm', 'p') order by 1`)
-    expect(tables.map((t) => t.name)).toEqual(['categories', 'media', 'post_categories', 'post_drafts', 'post_media', 'post_sections', 'post_tags', 'posts', 'sections', 'tags', 'trial_scores'])
+    expect(tables.map((t) => t.name)).toEqual(['categories', 'media', 'post_categories', 'post_drafts', 'post_media', 'post_sections', 'post_tags', 'posts', 'sections', 'tags', 'trial_records', 'trial_scores'])
   })
 })

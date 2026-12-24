@@ -1,9 +1,9 @@
 import type { Blade } from '../../../content/sections.ts'
 import type { Kit } from '../rules/blades.ts'
-import type { StatCounts, Stats, TechniqueCardId } from '../rules/cards.ts'
+import type { CardLevels, ExtraId, StatCounts, Stats, TechniqueCardId } from '../rules/cards.ts'
 import type { BossId, FoeId, FoeType, Move, Trait } from '../rules/foes.ts'
 import type { LevelPlan } from '../rules/levels.ts'
-import type { RealmId } from '../rules/realms.ts'
+import type { RealmId, Slot } from '../rules/realms.ts'
 import type { Rng } from '../rules/rng.ts'
 
 /* The fight, without any drawing. It moves in fixed steps of 1/60 second and uses only the
@@ -20,10 +20,15 @@ export const SECONDARY = 32
 export const SPECIAL = 64
 export const DASH = 128
 export const PARRY = 256
+/** Held to aim slashes and flying techniques up, or down in the air. */
+export const UP = 512
+export const DOWN = 1024
 /** Every button at once. */
-export const ALL_BUTTONS = 511
+export const ALL_BUTTONS = 2047
 
 export type Facing = 1 | -1
+/** Which way a slash goes: ahead, up, down, or low along the ground. */
+export type Aim = 'side' | 'up' | 'down' | 'low'
 
 export interface Body {
   x: number
@@ -33,7 +38,7 @@ export interface Body {
   face: Facing
 }
 
-export type PlayerState = 'free' | 'slash' | 'air' | 'plunge' | 'cast' | 'dash' | 'block' | 'hurt' | 'dead'
+export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'down' | 'sweep' | 'plunge' | 'cast' | 'dash' | 'block' | 'hurt' | 'dead'
 
 export interface Player extends Body {
   gauge: number
@@ -50,6 +55,16 @@ export interface Player extends Body {
   dashes: number
   dashRest: number
   airJumps: number
+  /** Whether a downward slash threw the player up, which letting go of jump doesn't cut short. */
+  bounced: boolean
+  /** Which way the player sprints, or 0. */
+  sprint: Facing | 0
+  /** Ticks left of being dragged, and which way. */
+  dragged: number
+  /** Ticks left of the strength after a trained special. */
+  zeal: number
+  /** Slashes and hits counted for the small effects of trained cards. */
+  counted: number
   /** Ticks since leaving the ground by walking, for late jumps. */
   coyote: number
   /** Ticks left of: Aka's guard, Nishiki's cloak, Suzaku's flames. */
@@ -102,7 +117,7 @@ export interface Player extends Body {
   ashes: boolean
 }
 
-export type FoeState = 'arrive' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'dead'
+export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'dead'
 export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drunk', 'marked', 'blinded', 'stunned'] as const
 export type Status = (typeof statuses)[number]
 
@@ -125,12 +140,23 @@ export interface Foe extends Body {
   /** Damage since it last flinched. */
   shaken: number
   struck: boolean
+  /** Slashes its shield still stops. */
+  shield: number
+  /** The boss that can't be hurt while this one stands. */
+  seals: number | null
+  /** Bosses: which phase they are in, how many of its seals have been used, the moves left of the string they
+      are playing, the strings yet to come, and the last one. */
+  phase: number
+  sealed: number
+  line: number[]
+  bag: number[]
+  last: number
   /** Ground it holds instead of following the player: a ledge. */
   perch: number | null
   status: Record<Status, number>
 }
 
-export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake'
+export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent'
 
 export interface Shot {
   key: number
@@ -150,9 +176,11 @@ export interface Shot {
   wait: number
   pierce: boolean
   struck: number[]
+  /** The technique it came from. */
+  from: Slot | null
 }
 
-export type ZoneKind = 'kodoku' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare'
+export type ZoneKind = 'kodoku' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare' | 'garden'
 export interface Zone {
   key: number
   kind: ZoneKind
@@ -164,21 +192,27 @@ export interface Zone {
   life: number
   t: number
   damage: number
+  from: Slot | null
 }
 
-export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes'
+export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest'
 
 export type GameEvent =
-  | { type: 'slash'; step: number; x: number; y: number; face: Facing; reach: number }
+  | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
   | { type: 'hit'; x: number; y: number; amount: number; strong: boolean; key: number }
   | { type: 'hurt'; x: number; y: number; amount: number }
-  | { type: 'ward' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'heal' | 'jump' | 'dash'; x: number; y: number; key?: number; big?: boolean }
+  | { type: 'ward' | 'clang' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'strike' | 'heal' | 'jump' | 'dash' | 'sprint' | 'pogo'; x: number; y: number; key?: number; big?: boolean }
+  /** The player reached this level of their own. */
+  | { type: 'grown'; grade: number; x: number; y: number }
+  /** The combo reached a new rank, or was lost. */
+  | { type: 'rank'; rank: number }
+  | { type: 'comboLost' }
   | { type: 'cast' | 'realm'; slot: number; x: number; y: number }
   | { type: 'burst'; kind: Burst; x: number; y: number; face: Facing; r: number; toX?: number; toY?: number }
 
 /** What carries over from level to level. Saved between levels, so a run can be continued. */
 export interface Run {
-  v: 1
+  v: 2
   blade: Blade
   seed: number
   rng: Rng
@@ -187,16 +221,30 @@ export interface Run {
   gauge: number
   stats: StatCounts
   techniques: TechniqueCardId[]
+  /** How far the held cards have been trained. */
+  trained: CardLevels
+  /** Levels of the blade's three techniques. */
+  skills: [number, number, number]
+  /** The player's own level, the experience towards the next, points to train with, and cards still to be dealt. */
+  grade: number
+  exp: number
+  points: number
+  cards: number
   /** Played with the blade The Forge gave, so it started with that blade's gift. */
   forged: boolean
   realms: RealmId[]
   score: number
   beaten: number
+  bosses: number
+  /** All the damage done to enemies. */
+  damage: number
+  /** Carried from level to level. */
+  combo: number
   bestCombo: number
   ticks: number
 }
 
-export type Phase = 'fight' | 'open' | 'clear' | 'won' | 'over'
+export type Phase = 'intro' | 'fight' | 'open' | 'clear' | 'won' | 'over'
 
 export interface World {
   run: Run
@@ -220,7 +268,19 @@ export interface World {
   held: number
   /** Ticks since each action was pressed, for early presses. */
   pressed: Record<number, number>
+  /** The last direction tapped, and on which tick. */
+  tapped: { button: number; at: number }
   combo: number
   comboT: number
+  /** Hits taken since the combo began. */
+  slips: number
+  /** Small effects of trained cards, and how many times each is at work. */
+  extras: Partial<Record<ExtraId, number>>
+  /** Which technique is behind what is happening now, or null for slashes and cards. */
+  from: Slot | null
+  /** Whether a flag bearer stands. */
+  rallied: boolean
+  /** Enemies of the wave being fought. The next one comes once only a few of them are left. */
+  sent: number
   tookDamage: boolean
 }

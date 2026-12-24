@@ -66,7 +66,7 @@ export function Controls({ keys, onKeys }: { keys: Keys; onKeys: (keys: Keys) =>
       <p role="status" className="mt-3 min-h-[1.5em] text-sm">
         {note}
       </p>
-      <p className="text-sm text-muted">Select a key to change it. The arrow keys also move and jump unless you use them for something else, and Esc pauses.</p>
+      <p className="text-sm text-muted">Select a key to change it. The arrow keys also move and aim unless you use them for something else, and Esc pauses.</p>
       {changed && (
         <button
           type="button"

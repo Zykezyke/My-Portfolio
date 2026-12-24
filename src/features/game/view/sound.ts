@@ -3,10 +3,10 @@ import type { SoundSet } from '../../../sound/sets'
 
 /* The fight's sounds: files from src/sound/files, or small synthesized ones made on the spot. */
 
-type Sound = 'slash' | 'hit' | 'heavy' | 'hurt' | 'block' | 'parry' | 'realm' | 'cast' | 'special' | 'jump' | 'dash' | 'beaten' | 'clear' | 'warn'
+type Sound = 'slash' | 'hit' | 'heavy' | 'hurt' | 'block' | 'parry' | 'realm' | 'cast' | 'special' | 'jump' | 'dash' | 'beaten' | 'clear' | 'warn' | 'grown' | 'rank'
 
 /** The set each belongs to, if not the fight's own. */
-const sets: Partial<Record<Sound, SoundSet>> = { realm: 'techniques', cast: 'techniques', special: 'techniques', clear: 'cards' }
+const sets: Partial<Record<Sound, SoundSet>> = { realm: 'techniques', cast: 'techniques', special: 'techniques', clear: 'cards', grown: 'cards' }
 
 export const createSound = () => {
   let audio: AudioContext | null = null
@@ -79,6 +79,8 @@ export const createSound = () => {
     beaten: () => (hiss(0.6, 0.25, 1000, 180), tone('sine', 0.5, 0.25, 210, 60)),
     // Four notes of a pentatonic scale, like a plucked string
     clear: () => [392, 440, 587, 784].forEach((f, i) => tone('triangle', 0.45, 0.5, f, f, i * 0.09)),
+    grown: () => [523, 659, 880].forEach((f, i) => tone('triangle', 0.4, 0.45, f, f, i * 0.07)),
+    rank: () => tone('triangle', 0.35, 0.3, 700, 1050),
     warn: () => tone('triangle', 0.16, 0.08, 900, 1100),
   }
 

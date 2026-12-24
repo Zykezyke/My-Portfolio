@@ -100,7 +100,7 @@ it('shows what a stat card changes, in numbers', async () => {
     this.open = false
   }
   render(<CardChoice run={startRun('enten', 1)} cards={[{ type: 'stat', id: 'vigor' }, { type: 'technique', id: 'echo' }]} onTake={take} />)
-  expect(screen.getByText('100 to 118 health')).toBeInTheDocument()
+  expect(screen.getByText('100 to 130 health')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: /Echo/ }))
   expect(take).toHaveBeenCalledWith({ type: 'technique', id: 'echo' })
 })

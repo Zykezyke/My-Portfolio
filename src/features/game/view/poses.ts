@@ -40,6 +40,22 @@ export const airCut = [
   p({ ...fall, lean: 26, arm: [84, 86], off: [-40, -60], blade: 86, wind: 0.9 }),
   p({ ...fall, lean: 30, arm: [30, 10], off: [-50, -70], blade: 0, wind: 0.9 }),
 ]
+/** Slashes aimed another way than ahead: straight up, straight down in the air, and low along the ground. */
+export const upCut = [
+  p({ hip: 36, lean: 14, front: [38, 6], back: [-30, -40], arm: [10, -16], off: [-20, 10], blade: -30, wind: 0.2 }),
+  p({ hip: 46, lean: -6, front: [26, 0], back: [-18, -28], arm: [130, 160], off: [-40, -50], blade: 150, wind: 0.5 }),
+  p({ hip: 47, lean: -14, front: [24, -2], back: [-16, -26], arm: [186, 210], off: [-46, -60], blade: 214, wind: 0.6 }),
+]
+export const downCut = [
+  p({ ...rise, hip: 48, arm: [150, 190], off: [60, 110], blade: 230, wind: 0.3 }),
+  p({ ...rise, hip: 50, lean: 24, front: [70, -60], back: [30, -80], arm: [50, 20], off: [-60, -90], blade: 10, wind: 0 }),
+  p({ ...rise, hip: 50, lean: 28, front: [72, -64], back: [34, -84], arm: [-10, -40], off: [-70, -100], blade: -40, wind: 0 }),
+]
+export const lowCut = [
+  p({ hip: 27, shift: -4, lean: 30, front: [76, -10], back: [-20, -96], arm: [-60, -80], off: [40, 90], blade: -86, wind: 0.5 }),
+  p({ hip: 24, shift: 6, lean: 34, front: [84, -6], back: [-34, -92], arm: [70, 80], off: [-60, -80], blade: 82, wind: 1 }),
+  p({ hip: 25, shift: 6, lean: 26, front: [82, -6], back: [-30, -92], arm: [120, 130], off: [-70, -100], blade: 128, wind: 0.8 }),
+]
 export const plunge = [p({ ...rise, hip: 50, front: [40, -70], back: [10, -80], arm: [100, 40], off: [80, 40], blade: 2, wind: 0 })]
 export const casting = [
   p({ hip: 38, lean: 12, front: [38, 4], back: [-32, -42], arm: [-30, -60], off: [70, 100], blade: -84, wind: 0.5 }),
@@ -73,8 +89,20 @@ const raise = {
 }
 
 export type FoeStrip = 'idle' | 'walk' | 'windup' | 'strike' | 'hurt' | 'down'
-export type Manner = 'chop' | 'thrust' | 'aim' | 'raise'
-const manners: Record<Manner, { windup: Pose; strike: Pose }> = { chop, thrust, aim, raise }
+export type Manner = 'chop' | 'thrust' | 'aim' | 'raise' | 'lunge' | 'bear' | 'command'
+/** Low and forward, both hands trailing. */
+const lunge = { windup: lowCut[0]!, strike: dash[0]! }
+/** The pole stays upright whatever the arms do. */
+const bear = {
+  windup: p({ hip: 42, lean: -6, front: [26, 2], back: [-22, -28], arm: [120, 150], off: [40, 90], blade: 178, wind: 0.4 }),
+  strike: p({ hip: 38, shift: 6, lean: 16, front: [44, 2], back: [-32, -40], arm: [80, 110], off: [60, 90], blade: 120, wind: 0.9 }),
+}
+/** Nothing in the hands: they only point. */
+const command = {
+  windup: p({ hip: 44, lean: -4, front: [12, 0], back: [-12, -16], arm: [60, 150], off: [50, 140], blade: 90, wind: 0.6 }),
+  strike: p({ hip: 43, shift: 2, lean: 8, front: [22, 0], back: [-18, -22], arm: [92, 88], off: [70, 96], blade: 90, wind: 1 }),
+}
+const manners: Record<Manner, { windup: Pose; strike: Pose }> = { chop, thrust, aim, raise, lunge, bear, command }
 
 const steps: Pose[] = [
   p({ hip: 42, lean: 12, front: [30, 8], back: [-26, -38], arm: [16, 60], off: [-10, 20], blade: 62, wind: 0.3 }),
@@ -84,7 +112,7 @@ const walk = [...steps, ...steps.map((pose) => ({ ...pose, front: pose.back, bac
 
 export const foeStrips = (manner: Manner): Record<FoeStrip, readonly Pose[]> => {
   const { windup, strike } = manners[manner]
-  const hold = manner === 'aim' ? 90 : manner === 'thrust' ? 76 : undefined
+  const hold = manner === 'aim' ? 90 : manner === 'thrust' ? 76 : manner === 'bear' ? 176 : undefined
   const carry = (pose: Pose) => (hold === undefined ? pose : { ...pose, blade: hold })
   return {
     idle: [carry(stand), carry(breathe)],

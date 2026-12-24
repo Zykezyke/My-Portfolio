@@ -1,6 +1,6 @@
-import { AUTO, Game, Scale } from 'phaser'
 import type { Motion } from '../../../powers/motion'
 import type { Run } from '../sim/types'
+import { AUTO, Game, Scale } from './phaser'
 import { createSound } from './sound'
 import { TrialScene, type Hud } from './TrialScene'
 

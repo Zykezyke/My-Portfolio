@@ -1,6 +1,7 @@
-/* Takes a finished run of The Endless Trial, plays it again, and puts the score it gets on the
-   leaderboard. The browser sends which buttons were held, never a score. */
+/* Takes a finished run of The Endless Trial, plays it again, and puts what comes out on the
+   leaderboard's lists. The browser sends which buttons were held, never a result. */
 import { MAX_TICKS, parseTape, replay, RULES, ticksIn } from '../../../src/features/game/sim/tape.ts'
+import { resultsOf } from '../../../src/features/game/sim/results.ts'
 import { isName } from '../../../src/lib/playerName.ts'
 
 const MAX_BYTES = 1_500_000
@@ -78,14 +79,14 @@ Deno.serve(async (request) => {
       log('refused', { ms, levels: tape.levels.length })
       return answer(422, { error: 'mismatch' })
     }
-    const { blade, seed, level, score } = run
-    const rank = await rpc('trial_post', { name, key, blade, level, score, seed, rules: tape.rules })
-    if (rank === null) {
+    const results = resultsOf(run)
+    const places = await rpc('trial_record', { name, key, blade: run.blade, seed: run.seed, rules: tape.rules, results })
+    if (places === null) {
       log('not-yours')
       return answer(403, { error: 'not-yours' })
     }
-    log('posted', { ms, level, score, rank })
-    return answer(200, { rank, level, score })
+    log('posted', { ms, ...results })
+    return answer(200, { places, results })
   } catch (error) {
     // The details stay in the log
     console.error(JSON.stringify({ event: 'failed', message: String(error) }))

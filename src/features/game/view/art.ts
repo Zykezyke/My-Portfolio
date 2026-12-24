@@ -5,7 +5,7 @@ import { dragonfly, lilySprite, segmentSprites } from '../../../powers/garden'
 import { at, blob, brushed, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { drawKoi } from '../../../powers/koi'
 import { boltStrokes, inkBolt } from '../../../powers/storm'
-import { drawFigure, type Look, type Pose } from './figure'
+import { drawFigure, things, type Look, type Pose } from './figure'
 import { palettes } from './looks'
 
 /* Every picture the game uses, drawn once in code into canvases before play. */
@@ -56,6 +56,14 @@ export const drawSheet = (look: Look, strips: Record<string, readonly Pose[]>, d
   }
 }
 
+/** The same for something that stands still: one picture for every strip. */
+export const drawThing = (id: keyof typeof things, strips: readonly string[], detail: number): Sheet => ({
+  canvas: canvasOf(FRAME.w, FRAME.h, (ctx) => at(ctx, FRAME.footX, FRAME.footY, 0, 1, () => things[id](ctx)), detail),
+  detail,
+  strips: Object.fromEntries(strips.map((name) => [name, { at: 0, count: 1 }])),
+  frames: [{ x: 0, y: 0, w: FRAME.w * detail, h: FRAME.h * detail }],
+})
+
 /** A brushed crescent, thick in the middle, with a dry edge. Its tips are at top and bottom, bulging right. */
 const crescent = (ctx: Ctx, color: string) => {
   const outer = new Path2D('M-18 -76 C44 -62 66 -20 58 14 C50 48 16 72 -30 78 C16 54 32 34 34 8 C36 -26 20 -54 -18 -76z')
@@ -70,6 +78,15 @@ const koi = (kind: 'black' | 'red' | 'tricolour', bend: number) =>
     drawKoi(ctx, spine, 160, kind, bend * 3)
   }, 1.5)
 
+const ring = (ctx: Ctx, color: string) => {
+  ctx.strokeStyle = color
+  for (const [r, a, w] of [[118, 0.2, 7], [112, 2.5, 4], [120, 4.4, 5]] as const) {
+    ctx.lineWidth = w
+    ctx.beginPath()
+    ctx.arc(0, 0, r, a, a + 1.8)
+    ctx.stroke()
+  }
+}
 const web = (ctx: Ctx, line: string) => {
   // Seen from a low angle, lying on the ground
   const ring = (r: number) => {
@@ -213,20 +230,22 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
       paint(ctx, new Path2D('M-4 -22 L0 24 M18 -10 L16 24 M-26 2 L-22 24'), undefined, 'rgba(8,8,11,.55)', 1.6)
     }),
     mark: sprite(60, mark),
+    // Spirits that follow the player. They face the way they fly
+    wisp: sprite(76, (ctx) => {
+      paint(ctx, new Path2D('M26 0 C26 -15 8 -20 -4 -13 C-14 -8 -20 -12 -34 -7 C-24 -3 -26 2 -32 8 C-20 7 -16 12 -4 14 C10 18 26 14 26 0z'), '#9fd3cc', INK, 2.6)
+      paint(ctx, new Path2D('M20 0 C20 -9 8 -11 0 -7 C-6 -4 -8 2 -2 6 C8 10 20 8 20 0z'), PAPER)
+      paint(ctx, new Path2D('M8 -3 v4 M15 -3 v4'), undefined, INK, 2.6)
+    }),
+    splinter: sprite(50, (ctx) => paint(ctx, new Path2D('M-20 -5 L6 -9 L20 -3 L8 1 L16 7 L-10 9z'), '#8a7355', INK, 2)),
+    link: sprite(40, (ctx) => paint(ctx, new Path2D('M0 -13 L9 0 L0 13 L-9 0z'), PAPER, INK, 2.4)),
     streak: sprite(80, (ctx) => paint(ctx, new Path2D('M-36 0 C-10 -4 20 -4.5 36 0 C20 4.5 -10 4 -36 0z'), PAPER, accent, 2)),
     drop: sprite(36, (ctx) => paint(ctx, new Path2D('M-14 0 C-4 -7 6 -7 14 0 C6 7 -4 7 -14 0z'), PAPER, INK, 1.4)),
     ink: sprite(40, (ctx) => paint(ctx, blob([[-12, -3], [-2, -12], [11, -6], [12, 7], [0, 12], [-11, 7]]), INK, 'rgba(235,231,223,.5)', 1.4)),
     dust: sprite(210, (ctx) => smokePuff(ctx, 7, '#8f8a86', INK), 1),
     flame: sprite(90, (ctx) => flame(ctx)),
-    ring: sprite(260, (ctx) => {
-      ctx.strokeStyle = accent
-      for (const [r, a, w] of [[118, 0.2, 7], [112, 2.5, 4], [120, 4.4, 5]] as const) {
-        ctx.lineWidth = w
-        ctx.beginPath()
-        ctx.arc(0, 0, r, a, a + 1.8)
-        ctx.stroke()
-      }
-    }),
+    // The blade's own color, and one without a color of its own for everyone else's
+    ring: sprite(260, (ctx) => ring(ctx, accent)),
+    halo: sprite(260, (ctx) => ring(ctx, PAPER)),
     snare: canvasOf(320, 60, (ctx) => at(ctx, 160, 30, 0, 1, () => web(ctx, '#a59db0'))),
     ledge: canvasOf(270, 44, (ctx) => {
       paint(ctx, ribbon([[8, 14], [70, 11], [200, 13], [262, 12]], (k) => 9 - Math.abs(k - 0.5) * 6), '#4c4a55', INK, 3)
@@ -244,14 +263,18 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
       paint(ctx, new Path2D('M-34 52 L-42 -8 L-22 -46 L4 -56 L32 -40 L42 0 L34 52z'), 'rgba(190,228,240,.5)', '#eaf7fb', 3)
       paint(ctx, new Path2D('M-22 -46 L-12 52 M4 -56 L10 10 L34 52 M-42 -8 L-14 6'), undefined, 'rgba(234,247,251,.8)', 1.8)
     }),
+    // Two thin arcs, so a whole guarded crowd can still be seen
     ward: sprite(130, (ctx) => {
-      ctx.setLineDash([22, 12])
       ctx.strokeStyle = PAPER
-      ctx.lineWidth = 4
-      ctx.beginPath()
-      ctx.ellipse(0, 0, 40, 56, 0, 0, TAU)
-      ctx.stroke()
+      ctx.globalAlpha = 0.6
+      for (const turn of [0, Math.PI]) {
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.ellipse(0, 0, 38, 56, 0, turn - 0.75, turn + 0.75)
+        ctx.stroke()
+      }
     }),
+
   }
   for (const [name, draw] of Object.entries(icons)) art[`is-${name}`] = sprite(28, draw)
 
@@ -493,7 +516,29 @@ const scenery: ((ctx: Ctx, near: boolean, fill: string, line: string) => void)[]
         })
     }
   },
+  // Low hills under an open sky
+  (ctx, near, fill, line) => {
+    const rand = seeded(near ? 41 : 27)
+    const count = near ? 4 : 3
+    for (let i = 0; i < count; i++) {
+      const x = ((i + rand() * 0.4) / count) * LAYER.w
+      const tall = near ? 66 + rand() * 40 : 128 + rand() * 60
+      const wide = near ? 240 + rand() * 60 : 330 + rand() * 60
+      wrap(ctx, x, () => {
+        paint(ctx, new Path2D(`M${-wide} 10 C${-wide * 0.6} ${-tall * 0.3} ${-wide * 0.3} ${-tall} 0 ${-tall} C${wide * 0.35} ${-tall} ${wide * 0.6} ${-tall * 0.25} ${wide} 10z`), fill, line, 1.6)
+        const grass = new Path2D()
+        for (let s = 0; s < 16; s++) {
+          const k = (s / 15 - 0.5) * 1.1
+          grass.moveTo(k * wide, -tall * (0.92 - k * k * 2.4))
+          grass.lineTo(k * wide + 5, -tall * (0.92 - k * k * 2.4) - 9)
+        }
+        paint(ctx, grass, undefined, line, 1.4)
+      })
+    }
+  },
 ]
+/** The backdrop of the flower field, after those that take turns. */
+export const FIELD = 4
 
 export const drawBackdrop = (blade: Blade, scene: number): Backdrop => {
   const { accent } = palettes[blade]

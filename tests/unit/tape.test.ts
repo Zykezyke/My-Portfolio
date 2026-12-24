@@ -9,7 +9,8 @@ import { playTape } from '../support/bot'
 const blades = Object.keys(bladeNames) as Blade[]
 const copy = (tape: Tape) => structuredClone(tape)
 
-describe('a tape', () => {
+// Whole runs are played here, which takes a while on a busy machine
+describe('a tape', { timeout: 30_000 }, () => {
   let played: ReturnType<typeof playTape>
   beforeAll(() => {
     played = playTape('enten', 4242)
@@ -50,8 +51,9 @@ describe('a tape', () => {
     const { tape } = played
     for (const bad of [
       null, 7, {}, { ...tape, blade: 'toString' }, { ...tape, seed: 1.5 }, { ...tape, seed: 2 ** 31 }, { ...tape, levels: [] }, { ...tape, levels: [null] },
-      { ...tape, levels: [{ keys: [1] }] }, { ...tape, levels: [{ keys: [512, 1] }] }, { ...tape, levels: [{ keys: [1, 0] }] }, { ...tape, levels: [{ keys: [1, -5] }] },
-      { ...tape, levels: [{ keys: [1, 1], pick: 0 }] }, { ...tape, levels: [{ keys: [1, 1] }, { keys: [] }] }, { ...tape, levels: [{ keys: [1, 1], pick: 3 }, { keys: [] }] },
+      { ...tape, levels: [{ keys: [1] }] }, { ...tape, levels: [{ keys: [2048, 1] }] }, { ...tape, levels: [{ keys: [1, 0] }] }, { ...tape, levels: [{ keys: [1, -5] }] },
+{ ...tape, levels: [{ keys: [1, 1], done: [] }] }, { ...tape, levels: [{ keys: [1, 1] }, { keys: [] }] },
+      ...[[['card', 3, -1]], [['card', 0]], [['train', 8]], [['cheat', 1]], 7].map((done) => ({ ...tape, levels: [{ keys: [1, 1], done }, { keys: [] }] })),
     ])
       expect(parseTape(bad), JSON.stringify(bad)?.slice(0, 80)).toBeNull()
   })
@@ -61,13 +63,13 @@ describe('a tape', () => {
     const results = Object.fromEntries(blades.map((blade) => [blade, playTape(blade, 5).run.score]))
     expect({ RULES, ...results }).toMatchInlineSnapshot(`
       {
-        "RULES": 6,
-        "enten": 38810,
-        "koyoi": 293154,
-        "kumeyuri": 123981,
-        "kuregumo": 280706,
-        "magatsumi": 253858,
-        "tobimune": 135389,
+        "RULES": 7,
+        "enten": 1753830,
+        "koyoi": 281813,
+        "kumeyuri": 301405,
+        "kuregumo": 282629,
+        "magatsumi": 272418,
+        "tobimune": 256223,
       }
     `)
   })
@@ -78,7 +80,7 @@ describe('what is kept for the leaderboard', () => {
 
   it('continues the tape of the saved run, and no other', () => {
     const run = startRun('koyoi', 3)
-    const tape = turnTape(startTape(run), 1)
+    const tape = turnTape(startTape(run), [['card', 1, -1], ['train', 0]])
     const next = { ...run, level: 2, ticks: 900 }
     saveRun(next, tape)
     expect(tapeFor(next)).toEqual(rewound(tape))

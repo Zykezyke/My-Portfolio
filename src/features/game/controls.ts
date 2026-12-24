@@ -1,12 +1,14 @@
 import { useEffect, useRef } from 'react'
-import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL } from './sim/types'
+import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP } from './sim/types'
 
 /** Everything a key can be set to, in the order it is listed. */
 export const actions = {
-  left: { name: 'Move left', button: LEFT },
-  right: { name: 'Move right', button: RIGHT },
-  jump: { name: 'Jump', does: 'Hold to go higher', button: JUMP },
-  slash: { name: 'Slash', does: 'Three in a row make a combo', button: SLASH },
+  left: { name: 'Move left', does: 'Tap twice and hold to sprint', button: LEFT },
+  right: { name: 'Move right', does: 'Tap twice and hold to sprint', button: RIGHT },
+  up: { name: 'Aim up', does: 'Hold it while you attack', button: UP },
+  down: { name: 'Aim down', does: 'In the air, a downward slash bounces you off what it hits', button: DOWN },
+  jump: { name: 'Jump', does: 'Hold to go higher, press again in the air to jump twice', button: JUMP },
+  slash: { name: 'Slash', does: 'It goes the way you are holding', button: SLASH },
   parry: { name: 'Parry', does: 'Press just as an attack lands. Hold to block', button: PARRY },
   dash: { name: 'Dash', does: 'Nothing can hit you while you dash', button: DASH },
   primary: { name: 'First technique', button: PRIMARY },
@@ -26,6 +28,8 @@ export type Keys = Record<Action, Key>
 export const defaultKeys: Keys = {
   left: { code: 'KeyA', label: 'A' },
   right: { code: 'KeyD', label: 'D' },
+  up: { code: 'KeyW', label: 'W' },
+  down: { code: 'KeyS', label: 'S' },
   jump: { code: 'Space', label: 'Space' },
   slash: { code: 'KeyJ', label: 'J' },
   parry: { code: 'KeyF', label: 'F' },
@@ -36,7 +40,7 @@ export const defaultKeys: Keys = {
 }
 
 /** These also work, for as long as nothing else is set to them. */
-const spare: Record<string, number> = { ArrowLeft: LEFT, ArrowRight: RIGHT, ArrowUp: JUMP, KeyW: JUMP }
+const spare: Record<string, number> = { ArrowLeft: LEFT, ArrowRight: RIGHT, ArrowUp: UP, ArrowDown: DOWN }
 
 /** Both Shift keys count as one. */
 const codeOf = (event: KeyboardEvent) => event.code.replace(/^Shift(Left|Right)$/, 'Shift')
@@ -50,12 +54,15 @@ export const keyFrom = (event: KeyboardEvent): Key | null => {
 }
 
 /** What already uses this key. No key can do two things. */
-export const takenBy = (keys: Keys, action: Action, { code }: Key) => actionIds.find((other) => other !== action && keys[other].code === code)
+export const takenBy = (keys: Keys, action: Action, { code }: Key) => actionIds.find((other) => other !== action && keys[other]?.code === code)
 
-/** Checks stored keys, which visitors can edit. */
+/** Checks stored keys, which visitors can edit. Ones from before slashes could be aimed get keys for that too. */
 export const parseKeys = (value: unknown): Keys => {
-  const keys = value as Keys | null
-  const fine = keys && typeof keys === 'object' && actionIds.every((id) => typeof keys[id]?.code === 'string' && typeof keys[id].label === 'string' && keys[id].label.length <= 16)
+  if (!value || typeof value !== 'object') return defaultKeys
+  const keys = { ...(value as Keys) }
+  for (const [id, arrow] of [['up', 'ArrowUp'], ['down', 'ArrowDown']] as const)
+    keys[id] ??= takenBy(keys, id, defaultKeys[id]) ? { code: arrow, label: `${arrow.slice(5)} arrow` } : defaultKeys[id]
+  const fine = actionIds.every((id) => typeof keys[id]?.code === 'string' && typeof keys[id].label === 'string' && keys[id].label.length <= 16)
   return fine && new Set(actionIds.map((id) => keys[id].code)).size === actionIds.length ? keys : defaultKeys
 }
 
@@ -63,6 +70,8 @@ export const parseKeys = (value: unknown): Keys => {
 export const useControls = (keys: Keys, active: boolean, onPause: () => void) => {
   const typed = useRef(new Map<string, number>())
   const touched = useRef(0)
+  // Pressed since the fight last looked, so a tap shorter than a frame still counts
+  const fresh = useRef(0)
   const pause = useRef(onPause)
   useEffect(() => {
     pause.current = onPause
@@ -84,6 +93,7 @@ export const useControls = (keys: Keys, active: boolean, onPause: () => void) =>
       if (button === undefined || event.ctrlKey || event.metaKey || event.altKey) return
       event.preventDefault()
       held.set(event.code, button)
+      if (!event.repeat) fresh.current |= button
     }
     const up = (event: KeyboardEvent) => held.delete(event.code)
     const leave = () => {
@@ -96,6 +106,7 @@ export const useControls = (keys: Keys, active: boolean, onPause: () => void) =>
     return () => {
       held.clear()
       touched.current = 0
+      fresh.current = 0
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', leave)
@@ -105,13 +116,16 @@ export const useControls = (keys: Keys, active: boolean, onPause: () => void) =>
 
   return {
     held: () => {
-      let bits = touched.current
+      let bits = touched.current | fresh.current
+      fresh.current = 0
       for (const button of typed.current.values()) bits |= button
       return bits
     },
     touch: (button: number, down: boolean) => {
-      if (down) touched.current |= button
-      else touched.current &= ~button
+      if (down) {
+        touched.current |= button
+        fresh.current |= button
+      } else touched.current &= ~button
     },
   }
 }

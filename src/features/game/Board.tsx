@@ -4,15 +4,18 @@ import { bladeNames } from '../../content/sections'
 import { useLoad } from '../../hooks/useLoad'
 import { usePlayer } from '../../hooks/usePlayer'
 import { loadPlayer } from '../../lib/player'
-import { boardEnabled, loadBoard, postRun, tooLong, unreachable } from './scores'
+import { boardEnabled, loadBoard, postRun, tooLong, unreachable, type Places } from './scores'
 import { markPosted, type Best } from './saves'
+import { categories, type Category } from './sim/results'
 import type { Tape } from './sim/tape'
+
+const lists: Record<Category, string> = { score: 'Highest score', cleared: 'Levels cleared', beaten: 'Enemies defeated', bosses: 'Bosses defeated', combo: 'Longest combo', damage: 'Most damage' }
 
 const places = new Intl.PluralRules('en', { type: 'ordinal' })
 const endings: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
 const place = (n: number) => `${n.toLocaleString('en')}${endings[places.select(n)]}`
 
-type Result = { rank: number } | { problem: string; again: boolean }
+type Result = { places: Places } | { problem: string; again: boolean }
 
 /** Puts a finished run on the leaderboard, under the username from The Forge. Those without one pick it here. */
 export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => void }) {
@@ -38,7 +41,7 @@ export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => voi
   const post = async () => {
     setState('sending')
     const result = await send()
-    if (typeof result === 'object' && 'rank' in result) {
+    if (typeof result === 'object' && 'places' in result) {
       markPosted(tape)
       onPosted?.()
     }
@@ -49,15 +52,28 @@ export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => voi
   const result = typeof state === 'object' ? state : null
   return (
     <div className="trial-post">
-      <p role="status">
+      <div role="status">
         {sending && 'Checking your run…'}
-        {result && 'rank' in result && (
+        {result && 'places' in result && (
           <>
-            Posted. <strong>{player?.name}</strong> is {place(result.rank)} on the leaderboard.
+            <p>
+              Posted. Where <strong>{player?.name}</strong> stands on the leaderboard:
+            </p>
+            <dl className="trial-places">
+              {categories.map(
+                (id) =>
+                  result.places[id] && (
+                    <div key={id}>
+                      <dt>{lists[id]}</dt>
+                      <dd>{place(result.places[id])}</dd>
+                    </div>
+                  ),
+              )}
+            </dl>
           </>
         )}
         {result && 'problem' in result && result.problem}
-      </p>
+      </div>
       {(!result || ('again' in result && result.again)) && (
         <>
           {player ? (
@@ -75,7 +91,7 @@ export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => voi
           <details className="mt-3 text-sm text-muted">
             <summary>What gets stored</summary>
             <p className="mt-2">
-              Your browser sends your username and the buttons you held, and the server replays the fight to work out the score. The leaderboard keeps your best run: username, blade, level, score, date and the fight’s random seed. There is no
+              Your browser sends your username and the buttons you held, and the server replays the fight to work out how you did. Each list on the leaderboard keeps your best result: username, blade, number, date and the fight’s random seed. There is no
               account and no email. To stop floods of posts, a scrambled form of your IP address is kept too, and removed once it is over a day old and someone else posts.
             </p>
           </details>
@@ -85,7 +101,7 @@ export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => voi
   )
 }
 
-/** The ten best runs, or a note while the site has no database to keep them in. */
+/** The ten best at each thing, or a note while the site has no database to keep them in. */
 export function Leaderboard({ version, best, children }: { version: number; best: Best | null; children?: ReactNode }) {
   return (
     <section id="leaderboard" aria-labelledby="board-title" className="wrap scroll-mt-16 pt-16">
@@ -110,9 +126,19 @@ export function Leaderboard({ version, best, children }: { version: number; best
 }
 
 function Rows({ version }: { version: number }) {
-  const { data, failed, reload } = useLoad(`board ${version}`, loadBoard)
+  const [list, setList] = useState<Category>('score')
+  const { data, failed, reload } = useLoad(`board ${list} ${version}`, () => loadBoard(list))
   return (
     <>
+      <ul className="mt-5 flex flex-wrap gap-2" aria-label="Lists">
+        {categories.map((id) => (
+          <li key={id}>
+            <button type="button" className="button chip" aria-pressed={id === list} onClick={() => setList(id)}>
+              {lists[id]}
+            </button>
+          </li>
+        ))}
+      </ul>
       {failed ? (
         <div className="mt-4 grid justify-items-start gap-4">
           <p role="alert">The leaderboard can’t be reached right now. The game works without it, and your best run stays in this browser.</p>
@@ -125,12 +151,12 @@ function Rows({ version }: { version: number }) {
           Loading the leaderboard…
         </p>
       ) : data.length === 0 ? (
-        <p className="mt-4">Nobody has posted a run yet. Yours could be first.</p>
+        <p className="mt-4">Nobody is on this list yet. You could be first.</p>
       ) : (
         <table className="trial-board">
           <thead>
             <tr>
-              {['Place', 'Username', 'Blade', 'Level', 'Score'].map((head) => (
+              {['Place', 'Username', 'Blade', lists[list]].map((head) => (
                 <th key={head} scope="col">
                   {head}
                 </th>
@@ -138,19 +164,18 @@ function Rows({ version }: { version: number }) {
             </tr>
           </thead>
           <tbody>
-            {data.map(({ id, name, blade, level, score }, i) => (
+            {data.map(({ id, name, blade, value }, i) => (
               <tr key={id}>
                 <td>{i + 1}</td>
                 <th scope="row">{name}</th>
                 <td>{bladeNames[blade]}</td>
-                <td>{level}</td>
-                <td>{score.toLocaleString('en')}</td>
+                <td>{value.toLocaleString('en')}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <p className="mt-4 max-w-[60ch] text-sm text-muted">Everyone is listed once, with their best run. Every posted run is replayed on the server before it counts. That stops made-up scores, but not a program that plays the game for someone.</p>
+      <p className="mt-4 max-w-[60ch] text-sm text-muted">Everyone is on each list once, with their best. Every posted run is replayed on the server before it counts. That stops made-up scores, but not a program that plays the game for someone.</p>
     </>
   )
 }

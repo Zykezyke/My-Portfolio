@@ -68,7 +68,8 @@ them the site builds and works, and has no blog link.
 - `src/features/game/`: The Endless Trial. `rules/` holds everything to tune: blades, cards, enemies, bosses and
   levels, as data. `sim/` is the fight itself, with no drawing: fixed steps of 1/60 second, driven only by the buttons
   held and seeded random numbers, so a run always replays the same. `view/` draws it with Phaser, from pictures made in
-  code (`figure.ts` and `poses.ts` for the fighters, `art.ts` for the rest). Phaser and `view/start.ts` download only
+  code (`figure.ts` and `poses.ts` for the fighters, `art.ts` for the rest). `phaser.ts` picks the parts of Phaser the game
+  uses, less than half of it, so a new kind of object may have to be added there. It and `view/start.ts` download only
   when a visitor presses start. `moves.ts` blends the fighter's poses into motion, and `TrialScene.ts` adds the camera and
   effects. Neither can change a fight. `controls.ts` holds the default keys and refuses to give two actions the same one, and
   `Controls.tsx` lets players change them. `saves.ts` keeps the run, the best score and the keys in the browser.

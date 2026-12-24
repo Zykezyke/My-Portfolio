@@ -1,6 +1,7 @@
 import type { Blade } from '../../content/sections'
 import { blogEnabled, supabaseKey, supabaseUrl } from '../../lib/supabase/config'
 import type { Player } from '../../lib/player'
+import type { Category } from './sim/results'
 import { MAX_TICKS, ticksIn, type Tape } from './sim/tape'
 
 /* The leaderboard. The game works without it. Plain requests, so the game doesn't carry the Supabase client. */
@@ -12,14 +13,13 @@ export interface Entry {
   id: string
   name: string
   blade: Blade
-  level: number
-  score: number
+  value: number
 }
 
 const headers = { apikey: supabaseKey }
 
-export const loadBoard = async (): Promise<Entry[]> => {
-  const response = await fetch(`${supabaseUrl}/rest/v1/trial_scores?select=id,name,blade,level,score&order=score.desc,created_at.asc&limit=10`, { headers, signal: AbortSignal.timeout(10_000) })
+export const loadBoard = async (category: Category): Promise<Entry[]> => {
+  const response = await fetch(`${supabaseUrl}/rest/v1/trial_records?select=id,name,blade,value&category=eq.${category}&order=value.desc,created_at.asc&limit=10`, { headers, signal: AbortSignal.timeout(10_000) })
   if (!response.ok) throw new Error(`The leaderboard answered ${response.status}`)
   return response.json() as Promise<Entry[]>
 }
@@ -35,8 +35,11 @@ const problems: Record<string, string> = {
 
 export const tooLong = (tape: Tape) => ticksIn(tape) > MAX_TICKS
 
-/** Sends the run to be checked. Returns its place, or why it wasn't posted. */
-export const postRun = async ({ name, key }: Player, tape: Tape): Promise<{ rank: number } | { problem: string; again: boolean }> => {
+/** The player's place on every list they are on. */
+export type Places = Partial<Record<Category, number>>
+
+/** Sends the run to be checked. Returns the player's places, or why it wasn't posted. */
+export const postRun = async ({ name, key }: Player, tape: Tape): Promise<{ places: Places } | { problem: string; again: boolean }> => {
   try {
     const response = await fetch(`${supabaseUrl}/functions/v1/trial-scores`, {
       method: 'POST',
@@ -44,8 +47,8 @@ export const postRun = async ({ name, key }: Player, tape: Tape): Promise<{ rank
       body: JSON.stringify({ name, key, tape }),
       signal: AbortSignal.timeout(30_000),
     })
-    const body = (await response.json()) as { rank?: number; error?: string }
-    if (response.ok && typeof body.rank === 'number') return { rank: body.rank }
+    const body = (await response.json()) as { places?: Places; error?: string }
+    if (response.ok && body.places) return { places: body.places }
     const problem = problems[body.error ?? '']
     if (problem) return { problem, again: body.error === 'too-many' }
   } catch {

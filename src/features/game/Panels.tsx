@@ -8,7 +8,10 @@ import { Controls } from './Controls'
 import type { Keys } from './controls'
 import { kits } from './rules/blades'
 import { realmCard } from './rules/realms'
-import { deriveStats, MAX_TECHNIQUES, statCards, statIds, techniqueCards, type Card } from './rules/cards'
+import { CARD_CAP, CARD_EVERY, EXTRA_EVERY, extras, SKILL_CAP, skillExtras } from './rules/growth'
+import { cardText, deriveStats, MAX_TECHNIQUES, statCards, statIds, techniqueCards, type Card, type TechniqueCardId } from './rules/cards'
+import { kitWith, type Slot } from './rules/realms'
+import { canTrain, levelOf } from './sim/world'
 import type { Tape } from './sim/tape'
 import type { Run } from './sim/types'
 
@@ -41,13 +44,15 @@ export function Panel({ title, children, onEscape, wide = false }: { title: stri
   )
 }
 
-const text = (card: Card) => (card.type === 'stat' ? statCards[card.id] : card.type === 'realm' ? realmCard(card.id) : techniqueCards[card.id])
+const text = (card: Card): { name: string; does: string } => (card.type === 'stat' ? statCards[card.id] : card.type === 'realm' ? realmCard(card.id) : { name: techniqueCards[card.id].name, does: cardText(card.id) })
+const about = { parry: 'Parry technique', combo: 'Combo technique', none: 'Technique' }
+const aboutCard = (id: TechniqueCardId) => about[(techniqueCards[id] as { about?: 'parry' | 'combo' }).about ?? 'none']
 
 /** What a stat card would change, in numbers. */
 const change = (run: Run, card: Card) => {
   if (card.type !== 'stat') return null
-  const now = deriveStats(run.stats)
-  const next = deriveStats({ ...run.stats, [card.id]: run.stats[card.id] + 1 })
+  const now = deriveStats(run.stats, run.grade)
+  const next = deriveStats({ ...run.stats, [card.id]: run.stats[card.id] + 1 }, run.grade)
   const percent = (v: number) => `${Math.round(v * 100)}%`
   switch (card.id) {
     case 'vigor':
@@ -69,10 +74,15 @@ function CardFace({ card, run }: { card: Card; run: Run }) {
   const { name, does } = text(card)
   return (
     <>
-      <span className="trial-card-type">{card.type === 'realm' ? 'Very rare' : card.type === 'stat' ? 'Stat' : 'parry' in techniqueCards[card.id] ? 'Parry technique' : 'Technique'}</span>
+      <span className="trial-card-type">{card.type === 'realm' ? 'Very rare' : card.type === 'stat' ? 'Stat' : aboutCard(card.id)}</span>
       <span className="trial-card-name">{name}</span>
       <span>{does}</span>
       {card.type === 'realm' && <span className="text-sm">Changes {realmCard(card.id).move} for the rest of the run. Takes no technique slot.</span>}
+      {card.type === 'technique' && (
+        <span className="text-sm text-muted">
+          Trained: {techniqueCards[card.id].extras.map((id, i) => `${extras[id].slice(0, -1)} (level ${EXTRA_EVERY * (i + 1)})`).join('. ')}.
+        </span>
+      )}
       {card.type === 'stat' && <span className="text-sm text-muted">{change(run, card)}</span>}
     </>
   )
@@ -80,8 +90,10 @@ function CardFace({ card, run }: { card: Card; run: Run }) {
 
 export function CardChoice({ run, cards, onTake }: { run: Run; cards: readonly Card[]; onTake: (card: Card | null) => void }) {
   return (
-    <Panel title={`Level ${run.level} cleared`} wide>
-      <p className="mt-2 text-muted">Take one card into the next level.</p>
+    <Panel title="A new card" wide>
+      <p className="mt-2 text-muted">
+        Level {run.level} cleared. You get a card on every {CARD_EVERY}th level of your own, and you’re at {run.grade}. Take one{run.cards > 1 ? `, then ${run.cards - 1} more` : ''}.
+      </p>
       <ul className="trial-cards">
         {cards.map((card) => (
           <li key={card.id}>
@@ -98,18 +110,69 @@ export function CardChoice({ run, cards, onTake }: { run: Run; cards: readonly C
   )
 }
 
+/** Points to spend on the blade's techniques and the cards held. */
+export function Training({ run, onTrain, onGo }: { run: Run; onTrain: (at: number) => void; onGo: () => void }) {
+  const kit = kitWith(run.blade, run.realms)
+  const rows = [
+    ...kit.abilities.map((ability, slot) => ({ name: ability.name, next: slot === 2 ? '10% more damage' : '10% more damage and back 3% sooner', cap: SKILL_CAP, gains: skillExtras(run.blade, slot as Slot) as readonly string[] })),
+    ...run.techniques.map((id, i) => ({ name: techniqueCards[id].name, next: cardText(id, levelOf(run, i + 3) + 1), cap: CARD_CAP, gains: techniqueCards[id].extras.map((extra) => extras[extra]) as readonly string[] })),
+  ]
+  return (
+    <Panel title="Train" wide>
+      <p className="mt-2 text-muted" role="status">
+        Level {run.level} cleared. {run.points === 0 ? 'All points spent.' : `${run.points} ${run.points === 1 ? 'point' : 'points'} to spend, one for each level you gained.`}
+      </p>
+      <ul className="trial-training">
+        {rows.map(({ name, next, cap, gains }, at) => {
+          const level = levelOf(run, at)
+          const soon = Math.floor(level / EXTRA_EVERY)
+          const gain = gains[soon]
+          return (
+            <li key={name}>
+              <div>
+                <p>
+                  <strong>{name}</strong> <span className="text-muted">Level {level}{level >= cap ? ', the highest' : ` of ${cap}`}</span>
+                </p>
+                <div className="trial-steps" aria-hidden="true">
+                  {Array.from({ length: cap }, (_, i) => (
+                    <i key={i} data-on={i < level} data-gain={(i + 1) % EXTRA_EVERY === 0} />
+                  ))}
+                </div>
+                {level < cap && <p className="text-sm">Next: {next.replace(/\.$/, '')}.</p>}
+                {gain && (
+                  <p className="text-sm text-muted">
+                    At level {(soon + 1) * EXTRA_EVERY}: {gain}
+                  </p>
+                )}
+              </div>
+              <button type="button" className="button" disabled={!canTrain(run, at)} onClick={() => onTrain(at)} aria-label={`Train ${name}`}>
+                Train
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <button type="button" className="button button-primary mt-6" onClick={onGo}>
+        {run.points > 0 ? `Keep the rest and start level ${run.level + 1}` : `Start level ${run.level + 1}`}
+      </button>
+    </Panel>
+  )
+}
+
 export function Replace({ run, card, onReplace, onBack }: { run: Run; card: Card; onReplace: (at: number) => void; onBack: () => void }) {
   return (
     <Panel title="Replace a technique" onEscape={onBack}>
       <p className="mt-2 text-muted">
-        You can hold {MAX_TECHNIQUES}. Choose the one to give up for {text(card).name}: {text(card).does.toLowerCase()}
+        You can hold {MAX_TECHNIQUES}. Choose the one to give up for {text(card).name}. The points it was trained with come back.
       </p>
       <ul className="mt-5 grid gap-2">
         {run.techniques.map((id, i) => (
           <li key={id}>
             <button type="button" className="trial-row" onClick={() => onReplace(i)}>
-              <strong>{techniqueCards[id].name}</strong>
-              <span className="text-muted">{techniqueCards[id].does}</span>
+              <strong>
+                {techniqueCards[id].name}, level {levelOf(run, i + 3)}
+              </strong>
+              <span className="text-muted">{cardText(id, levelOf(run, i + 3))}</span>
             </button>
           </li>
         ))}
@@ -188,9 +251,17 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
           <p className="mt-2 mb-5">
             <strong className="text-accent">{kits[run.blade].passive.name}.</strong> <span className="text-muted">{kits[run.blade].passive.does}</span>
           </p>
+          <h3 className="text-2xl">Your techniques</h3>
+          <ul className="mt-2 mb-5 grid gap-1">
+            {kitWith(run.blade, run.realms).abilities.map((ability, i) => (
+              <li key={ability.name}>
+                <strong>{ability.name}</strong> <span className="text-muted">level {run.skills[i as Slot]} of {SKILL_CAP}</span>
+              </li>
+            ))}
+          </ul>
           <h3 className="text-2xl">Your cards</h3>
           {run.techniques.length + run.realms.length + stats.length === 0 ? (
-            <p className="mt-2 text-muted">None yet. You choose one after each level.</p>
+            <p className="mt-2 text-muted">None yet. You choose one on every {CARD_EVERY}th level of your own.</p>
           ) : (
             <ul className="mt-2 grid gap-1">
               {run.realms.map((id) => (
@@ -198,9 +269,9 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
                   <strong className="text-accent">{realmCard(id).name}.</strong> <span className="text-muted">{realmCard(id).does}</span>
                 </li>
               ))}
-              {run.techniques.map((id) => (
+              {run.techniques.map((id, i) => (
                 <li key={id}>
-                  <strong>{techniqueCards[id].name}.</strong> <span className="text-muted">{techniqueCards[id].does}</span>
+                  <strong>{techniqueCards[id].name}, level {levelOf(run, i + 3)}.</strong> <span className="text-muted">{cardText(id, levelOf(run, i + 3))}</span>
                 </li>
               ))}
               {stats.length > 0 && <li className="text-muted">{stats.map((id) => `${statCards[id].name} ×${run.stats[id]}`).join(', ')}</li>}
@@ -221,9 +292,11 @@ export function Over({ run, best, tape, onAgain, onLeave }: { run: Run; best: bo
       <dl className="trial-totals">
         {[
           ['Score', run.score],
-          ['Level', run.level],
-          ['Enemies beaten', run.beaten],
+          ['Levels cleared', run.level - 1],
+          ['Enemies defeated', run.beaten],
+          ['Bosses defeated', run.bosses],
           ['Longest combo', run.bestCombo],
+          ['Total damage', run.damage],
         ].map(([name, value]) => (
           <div key={name}>
             <dt>{name}</dt>
