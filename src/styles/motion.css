@@ -4,6 +4,10 @@ html[data-motion='none'] :is(*, ::before, ::after) {
   animation: none !important;
   transition: none !important;
 }
+/* The page scrolls for the first swipe itself, so that it can start sound. See firstSwipe.ts */
+html[data-first-swipe] {
+  touch-action: pan-x pinch-zoom;
+}
 html:is([data-motion='full'], [data-motion='reduced']) {
   scroll-behavior: smooth;
   transition:
@@ -11,7 +15,7 @@ html:is([data-motion='full'], [data-motion='reduced']) {
     --accent-2 400ms ease;
 
   /* Two quick taps skip an opening, so meanwhile they don't zoom in. See skip.ts */
-  &[data-skippable] {
+  &[data-skippable]:not([data-first-swipe]) {
     touch-action: manipulation;
   }
 
@@ -63,4 +67,16 @@ html:is([data-motion='full'], [data-motion='reduced']) {
   to {
     opacity: 0;
   }
+}
+
+/* Over the black screen before the first opening, under the header and the sound button */
+.begin {
+  position: fixed;
+  z-index: 11;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  cursor: pointer;
+  touch-action: none;
 }

@@ -71,7 +71,7 @@ test('every section draws its power, and choosing no motion holds it still', asy
   await page.goto('/')
   for (const id of ['intro', 'about', 'projects', 'skills', 'experience', 'contact']) {
     await page.evaluate((target) => document.getElementById(target)!.scrollIntoView({ behavior: 'instant' }), id)
-    await expect.poll(async () => (await picture(page)).painted, { message: id }).toBeGreaterThan(300)
+    await expect.poll(async () => (await picture(page)).painted, { message: id, timeout: 10_000 }).toBeGreaterThan(300)
   }
   const before = await picture(page)
   await expect.poll(async () => (await picture(page)).hash).not.toBe(before.hash)
@@ -348,7 +348,7 @@ for (const mode of ['full', 'none'] as const)
   test(`artwork scrolls together with the page (${mode})`, async ({ page }) => {
     await choose(page, mode)
     await page.goto('/')
-    await expect.poll(async () => (await picture(page)).painted).toBeGreaterThan(300)
+    await expect.poll(async () => (await picture(page)).painted, { timeout: 10_000 }).toBeGreaterThan(300)
     // Measured before any script can redraw, which is when the artwork used to be left behind
     const moved = await page.evaluate(() => {
       const top = () => document.querySelector('canvas.powers')!.getBoundingClientRect().top
@@ -426,4 +426,53 @@ test('what a page needs first is loaded before anyone clicks', async ({ page }) 
   // The other sections' loops wait until someone is listening, and openings further down until they are next
   expect(asked.filter((name) => name.endsWith('-loop'))).toEqual(['enten-loop'])
   expect(asked).not.toContain('kumeyuri')
+})
+
+test('the first opening waits for a press while sound does, but not for long', async ({ page, isMobile }) => {
+  await choose(page, 'full')
+  await page.goto('/')
+  const begin = page.getByRole('button', { name: 'Press anywhere to begin' })
+  const opening = page.locator('html[data-skippable]')
+  await expect(begin).toBeVisible()
+  await expect(opening).not.toBeAttached()
+  if (isMobile) await page.touchscreen.tap(200, 400)
+  else await page.mouse.click(200, 400)
+  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
+  await expect(begin).toBeHidden()
+  await expect(opening).toBeAttached()
+
+  // Nobody has to press anything to see the page
+  await page.reload()
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 12_000 })
+  await expect(begin).toBeHidden()
+})
+
+test('nothing waits for a visitor who has turned sound off', async ({ page }) => {
+  await choose(page, 'full')
+  await page.addInitScript(() => localStorage.setItem('sound', 'off'))
+  await page.goto('/')
+  await expect(page.locator('html[data-skippable]')).toBeAttached()
+  await expect(page.getByRole('button', { name: 'Press anywhere to begin' })).toBeHidden()
+  await expect(page.locator('html')).not.toHaveAttribute('data-first-swipe')
+})
+
+test('the first swipe on a phone scrolls the page and starts sound', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'A mouse wheel never lets a page make sound')
+  await choose(page, 'none')
+  await page.goto('/')
+  await expect(page.locator('html')).toHaveAttribute('data-first-swipe')
+  const touch = await page.context().newCDPSession(page)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 200, y }] })
+  const swipe = async () => {
+    const from = await page.evaluate(() => window.scrollY)
+    await send('touchStart', 600)
+    for (let y = 580; y >= 300; y -= 20) await send('touchMove', y)
+    await send('touchEnd')
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(from + 200)
+  }
+  await swipe()
+  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
+  await expect(page.locator('html')).not.toHaveAttribute('data-first-swipe')
+  // The browser's own again
+  await swipe()
 })
