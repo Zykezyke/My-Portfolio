@@ -1297,7 +1297,7 @@ export class TrialScene extends Scene {
     felt.flash = strong ? 0.1 : 0.065
     felt.jar = clamp(felt.jar + way * (strong ? 17 : 10) * (foe.boss ? 0.5 : 1), -22, 22)
     // One clean line through the enemy, a glint where it lands, and ink thrown off the far side
-    if (slash) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 2.1 : 1.5, to: strong ? 2.9 : 2, wide: 1.25, tall: strong ? 1.5 : 1, rotate: way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
+    if (slash) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 1.9 : 1.4, to: strong ? 2.4 : 1.8, tall: strong ? 0.85 : 0.65, rotate: way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
     this.fx.add({ key: 'mark', x, y: -y, life: strong ? 0.18 : 0.12, from: strong ? 2 : 1.25, to: 0.3, rotate: 0.4 + (key % 3) * 0.3, depth: 13.5 })
     this.scatter('ink', strong ? 6 : 3, x + way * 12, -y, 300, 0.42, 0.45)
     this.sparks(x, -y, strong ? 8 : 4, strong ? 640 : 430)

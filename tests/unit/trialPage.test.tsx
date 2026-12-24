@@ -51,7 +51,7 @@ describe('the start page', () => {
   })
   it('works without a Forge result', () => {
     render(<TrialPage />)
-    expect(screen.getAllByRole('radio')).toHaveLength(6)
+    expect(screen.getAllByRole('radio', { name: /Inkwater|Stormcoil|Emberwing|Thornswarm|Palebloom|Nightrevel/ })).toHaveLength(6)
     expect(screen.getByRole('radio', { name: /Inkwater/ })).toBeChecked()
     expect(screen.queryByText('Forged by you: boosted')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Continue/ })).not.toBeInTheDocument()
@@ -87,20 +87,36 @@ describe('the start page', () => {
   it('offers to continue a saved run', () => {
     saveRun({ ...startRun('tobimune', 1), level: 8 })
     render(<TrialPage />)
-    expect(screen.getByRole('button', { name: 'Continue: level 8, Emberwing' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue: level 8, Emberwing, Steady' })).toBeInTheDocument()
   })
 })
 
-it('shows what a stat card changes, in numbers', async () => {
-  const take = vi.fn()
+it('keeps the difficulty that was picked', async () => {
+  named()
+  const { unmount } = render(<TrialPage />)
+  expect(screen.getByRole('radio', { name: 'Steady' })).toBeChecked()
+  await userEvent.click(screen.getByRole('radio', { name: 'Fierce' }))
+  expect(screen.getByText(/Tougher enemies/)).toHaveTextContent('Score ×1.5')
+  unmount()
+  render(<TrialPage />)
+  expect(screen.getByRole('radio', { name: 'Fierce' })).toBeChecked()
+})
+
+it('shows what a card changes, in numbers, and deals a place again', async () => {
+  const [take, again] = [vi.fn(), vi.fn()]
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
     this.open = true
   }
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
     this.open = false
   }
-  render(<CardChoice run={startRun('enten', 1)} cards={[{ type: 'stat', id: 'vigor' }, { type: 'technique', id: 'echo' }]} onTake={take} />)
+  const run = { ...startRun('enten', 1), techniques: ['echo' as const], stacks: { echo: 2 }, rerolls: [2, 1] }
+  render(<CardChoice run={run} cards={[{ type: 'stat', id: 'vigor' }, { type: 'technique', id: 'echo' }]} onTake={take} onReroll={again} />)
   expect(screen.getByText('100 to 130 health')).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: /Echo/ }))
+  expect(screen.getByText('Copy 3 of 5')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Deal Vigor again, 0 left' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Deal Echo again, 1 left' }))
+  expect(again).toHaveBeenCalledWith(1)
+  await userEvent.click(screen.getByRole('button', { name: /^Copy 3 of 5/ }))
   expect(take).toHaveBeenCalledWith({ type: 'technique', id: 'echo' })
 })

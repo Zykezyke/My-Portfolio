@@ -3,8 +3,8 @@ import { expect, test, type Page } from '@playwright/test'
 
 /** A run strong enough to clear its level quickly. */
 const strongRun = (change: object = {}) => ({
-  v: 2, blade: 'kuregumo', seed: 3, rng: { state: 3 }, forged: false, level: 1, hp: 200, gauge: 100,
-  grade: 1, exp: 0, points: 0, cards: 0, skills: [1, 1, 1], trained: {}, realms: [],
+  v: 3, blade: 'kuregumo', difficulty: 'steady', seed: 3, rng: { state: 3 }, forged: false, level: 1, hp: 200, gauge: 100,
+  grade: 1, exp: 0, cards: 0, skills: [1, 1, 1], stacks: {}, latest: null, hand: null, rerolls: [], realms: [],
   stats: { vigor: 20, edge: 40, stride: 6, mend: 0, guard: 30, focus: 20 }, techniques: [], score: 0, beaten: 0, bosses: 0, damage: 0, combo: 0, bestCombo: 0, ticks: 0,
   ...change,
 })
@@ -173,10 +173,10 @@ test('runs cleanly, pauses, and cleans up when the player leaves', async ({ page
   expect(problems).toEqual([])
 })
 
-test('clearing a level gives the cards and points that were earned, and the next one starts with them', async ({ page, isMobile }) => {
+test('clearing a level deals the cards that were earned, and the next one starts with them', async ({ page, isMobile }) => {
   test.slow()
   // The empty field before The Peerless One, so the way to its end is all there is to do
-  await withRun(page, strongRun({ level: 24, grade: 5, cards: 1, points: 2 }))
+  await withRun(page, strongRun({ level: 24, grade: 5, cards: 1, techniques: ['echo'], latest: 'echo' }))
   // Fewer pixels, since test machines draw WebGL without a graphics card
   await page.setViewportSize(isMobile ? { width: 640, height: 320 } : { width: 480, height: 300 })
   await start(page, /Continue: level 24/)
@@ -185,21 +185,24 @@ test('clearing a level gives the cards and points that were earned, and the next
     await page.mouse.move(pad.x + pad.width * 0.85, pad.y + pad.height / 2)
     await page.mouse.down()
   } else await page.keyboard.down('d')
-  const cards = page.getByRole('dialog', { name: 'A new card' })
+  const cards = page.getByRole('dialog', { name: 'Choose a card' })
   await expect(cards).toBeVisible({ timeout: 70_000 })
   if (isMobile) await page.mouse.up()
   else await page.keyboard.up('d')
+  await expect(cards.locator('.trial-card')).toHaveCount(5)
+  // The next copy of the ability taken last is always there
+  await expect(cards.locator('.trial-card').first()).toContainText('Echo')
+  const second = cards.getByRole('button', { name: /^Deal/ }).nth(1)
+  await second.click()
+  await second.click()
+  await expect(second).toBeDisabled()
+  const { violations } = await new AxeBuilder({ page }).include('.trial-panel').analyze()
+  expect(violations.map((v) => v.id)).toEqual([])
   await cards.locator('.trial-card').first().click()
   await expect(cards).toBeHidden()
-  const training = page.getByRole('dialog', { name: 'Train' })
-  await expect(training).toContainText('2 points')
-  await training.getByRole('button', { name: /^Train Skybreak/ }).click()
-  await expect(training).toContainText('Level 2 of 10')
-  await training.getByRole('button', { name: /start level 25/ }).click()
-  await expect(training).toBeHidden()
   await expect(page.locator('.trial-scene')).toBeVisible()
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('trial-run')!))
-  expect(saved).toMatchObject({ level: 25, cards: 0, points: 1, skills: [2, 1, 1] })
+  expect(saved).toMatchObject({ level: 25, cards: 0, skills: [2, 2, 2], stacks: { echo: 2 } })
   // It can be skipped, once a press left over from the last level can't do it by accident
   await expect(async () => {
     if (isMobile) await page.locator('.trial-scene').tap({ timeout: 500 }).catch(() => {})

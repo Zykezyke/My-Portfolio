@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { bladeNames, type Blade } from '../../src/content/sections'
-import { deriveStats, MAX_TECHNIQUES, noStats, offerCards, statIds, techniqueCardIds } from '../../src/features/game/rules/cards'
+import { deriveStats, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, statIds, techniqueCardIds, type Owned } from '../../src/features/game/rules/cards'
+import { difficultyIds } from '../../src/features/game/rules/difficulty'
+import { CARD_CAP, SKILL_CAP, skillsAt } from '../../src/features/game/rules/growth'
 import { bosses } from '../../src/features/game/rules/foes'
 import { bossFor, levelKind, musicFor, planLevel } from '../../src/features/game/rules/levels'
 import { realmCard, realmsLeft, realmsOf } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe } from '../../src/features/game/sim/foes'
 import { hurtFoe, hurtPlayer } from '../../src/features/game/sim/combat'
-import { DASH, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type World } from '../../src/features/game/sim/types'
-import { canTrain, createWorld, nextLevel, offer, startRun, step, takeCard, train } from '../../src/features/game/sim/world'
+import { DASH, DOWN, JUMP, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type World } from '../../src/features/game/sim/types'
+import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
 import { botInput } from '../support/bot'
 
 const blades = Object.keys(bladeNames) as Blade[]
@@ -85,31 +87,66 @@ describe('cards', () => {
   it('gives less for each copy of a stat, and never passes its cap', () => {
     const at = (edge: number) => deriveStats({ ...noStats(), edge }).damage
     expect(at(1) - at(0)).toBeGreaterThan(at(2) - at(1))
-    expect(at(1000)).toBeLessThanOrEqual(2.8)
-    expect(deriveStats({ ...noStats(), guard: 1000, focus: 1000 })).toMatchObject({ taken: expect.closeTo(0.4), cooldown: expect.closeTo(0.5) })
+    expect(at(1000)).toBeLessThanOrEqual(2.3)
+    expect(deriveStats({ ...noStats(), guard: 1000, focus: 1000 })).toMatchObject({ taken: expect.closeTo(0.5), cooldown: expect.closeTo(0.58) })
   })
 
-  it('offers three different cards, never a technique already held', () => {
-    const owned = techniqueCardIds.slice(0, 5)
+  const deal = (seed: number, owned: Partial<Owned>, afterBoss = false) => offerCards({ state: seed }, { blade: 'koyoi', techniques: [], realms: [], stacks: {}, latest: null, ...owned }, afterBoss)
+
+  it('offers five different cards, and always the next copy of the ability taken last', () => {
+    const techniques = techniqueCardIds.slice(0, 5)
     for (let seed = 0; seed < 200; seed++) {
-      const cards = offerCards({ state: seed }, { blade: 'enten', techniques: owned, realms: [] }, seed % 2 === 0)
-      expect(new Set(cards.map(({ id }) => id)).size).toBe(3)
-      expect(cards.some((card) => card.type === 'technique' && owned.includes(card.id))).toBe(false)
+      const cards = deal(seed, { techniques, latest: techniques[2]! }, seed % 2 === 0)
+      expect(new Set(cards.map(({ id }) => id)).size).toBe(5)
+      expect(cards[0]).toEqual({ type: 'technique', id: techniques[2] })
+      // Once it can't grow any more, it doesn't come up again
+      expect(deal(seed, { techniques, latest: techniques[2]!, stacks: { [techniques[2]!]: CARD_CAP } }).some(({ id }) => id === techniques[2])).toBe(false)
     }
   })
 
+  it('deals each place again twice, never to a card that is already there', () => {
+    const run = startRun('enten', 6)
+    const hand = [...offer(run)]
+    for (let at = 0; at < HAND; at++) {
+      for (let i = 0; i < REROLLS; i++) expect(reroll(run, at)).toBe(true)
+      expect(reroll(run, at)).toBe(false)
+      expect(new Set(offer(run).map(({ id }) => id)).size).toBe(HAND)
+    }
+    expect(offer(run)).not.toEqual(hand)
+    // Taking one clears the table for the next deal
+    takeCard(run, offer(run)[0]!, 0)
+    offer(run)
+    expect(reroll(run, 0)).toBe(true)
+  })
+
+  it('stacks copies of an ability up to a cap, and needs no room for them', () => {
+    const run = startRun('enten', 1)
+    run.techniques = techniqueCardIds.slice(0, MAX_TECHNIQUES)
+    const [first] = run.techniques
+    expect(needsRoom(run, { type: 'technique', id: first! })).toBe(false)
+    expect(needsRoom(run, { type: 'technique', id: techniqueCardIds[9]! })).toBe(true)
+    for (let i = 0; i < 9; i++) takeCard(run, { type: 'technique', id: first! })
+    expect(copiesOf(run, first!)).toBe(CARD_CAP)
+    expect(run.techniques).toHaveLength(MAX_TECHNIQUES)
+    expect(run.latest).toBe(first)
+    // Given up, its copies go too
+    takeCard(run, { type: 'technique', id: techniqueCardIds[9]! }, 0)
+    expect([copiesOf(run, first!), copiesOf(run, techniqueCardIds[9]!)]).toEqual([0, 1])
+  })
+
   it('makes True Realms very rare, until the fifth ability card, which is sure to be one', () => {
-    const met = (techniques: typeof techniqueCardIds, realms: ReturnType<typeof realmsOf>, afterBoss = false) =>
-      Array.from({ length: 2000 }, (_, seed) => offerCards({ state: seed * 7919 }, { blade: 'koyoi', techniques, realms }, afterBoss))
+    const met = (techniques: Owned['techniques'], realms: Owned['realms'], afterBoss = false) => Array.from({ length: 2000 }, (_, seed) => deal(seed * 7919, { techniques, realms }, afterBoss))
     const share = (...owned: Parameters<typeof met>) => met(...owned).filter((cards) => cards.some(({ type }) => type === 'realm')).length / 2000
     const five = techniqueCardIds.slice(0, MAX_TECHNIQUES)
     const four = five.slice(1)
     expect(share([], [])).toBeLessThan(0.08)
     expect(share([], [], true)).toBeLessThan(0.18)
     expect(share(five.slice(2), [])).toBeLessThan(0.08)
-    // With four held, no other ability card can come fifth
-    for (const cards of [...met(four, []), ...met(four.slice(1), ['koyoi-1-b'])]) expect(cards.map(({ type }) => type)).toEqual(['realm', 'stat', 'stat'])
-    for (const cards of met(four, [], true)) expect(cards.map(({ type }) => type)).toEqual(['realm', 'realm', 'realm'])
+    // With four held, no other new ability can come fifth
+    for (const [cards, held] of [...met(four, []).map((c) => [c, four] as const), ...met(four.slice(1), ['koyoi-1-b']).map((c) => [c, four.slice(1)] as const)]) {
+      expect(cards.some(({ type }) => type === 'realm')).toBe(true)
+      expect(cards.every((card) => card.type !== 'technique' || held.includes(card.id))).toBe(true)
+    }
     expect(share(four, ['koyoi-1'])).toBeLessThan(0.08)
     // A run from before this rule
     expect(share(five, [])).toBe(1)
@@ -121,7 +158,7 @@ describe('cards', () => {
     expect(realmsLeft('enten', ['enten-1-b'])).toEqual(['enten-0', 'enten-0-b', 'enten-2', 'enten-2-b'])
     const all: ReturnType<typeof realmsOf> = ['koyoi-0', 'koyoi-1-b', 'koyoi-2']
     expect(realmsLeft('koyoi', all)).toEqual([])
-    for (let seed = 0; seed < 300; seed++) expect(offerCards({ state: seed }, { blade: 'koyoi', techniques: techniqueCardIds.slice(0, 1), realms: all }, true).some(({ type }) => type === 'realm')).toBe(false)
+    for (let seed = 0; seed < 300; seed++) expect(deal(seed, { techniques: techniqueCardIds.slice(0, 1), realms: all }, true).some(({ type }) => type === 'realm')).toBe(false)
   })
 
   it('keeps a True Realm outside the five technique slots', () => {
@@ -510,7 +547,6 @@ describe('the fight', () => {
       expect(['won', 'over'], `level ${run.level}`).toContain(w.phase)
       if (w.phase === 'over' || run.level >= 16) break
       takeCard(run, offer(run)[0]!, 0)
-      while (canTrain(run, 0)) train(run, 0)
       nextLevel(run)
     }
     expect(run.level).toBeGreaterThanOrEqual(5)
@@ -530,6 +566,108 @@ describe('the fight', () => {
   })
 })
 
+describe('movement', () => {
+  /** Alone on a level, with a ledge overhead that the player stands under. */
+  const alone = (level = 1) => {
+    const w = createWorld(Object.assign(startRun('enten', 7), { level }))
+    wait(w, 1)
+    w.wave = 0
+    w.plan.stretches[0]!.ledges = [{ x: w.player.x, y: 130, w: 400 }]
+    const foe = () => {
+      addFoe(w, 'brute', w.player.x + 700)
+      Object.assign(w.foes.at(-1)!, { state: 'walk', rest: 9999 })
+    }
+    foe()
+    return w
+  }
+  const onLedge = () => {
+    const w = alone()
+    Object.assign(w.player, { y: 134, vy: 0 })
+    wait(w, 12)
+    expect(w.player.y).toBe(130)
+    return w
+  }
+
+  it('keeps running while it slashes', () => {
+    const w = alone()
+    wait(w, 20, RIGHT)
+    const from = w.player.x
+    for (let i = 0; i < 40; i++) step(w, RIGHT | (i % 8 < 4 ? SLASH : 0))
+    expect(w.player.x - from).toBeGreaterThan(100)
+  })
+
+  it('leaps with up and a slash, and slams down with down in the air', () => {
+    const w = alone()
+    wait(w, 2, UP | SLASH)
+    wait(w, 10, UP)
+    expect(w.player.y).toBeGreaterThan(60)
+    wait(w, 1)
+    const before = w.player.y
+    wait(w, 18, DOWN)
+    expect(w.player.y).toBeLessThan(before - 40)
+  })
+
+  it('crouches on the ground, slides from there, and drops through a ledge', () => {
+    const w = alone()
+    wait(w, 10, DOWN)
+    expect(w.player.state).toBe('crouch')
+    const from = w.player.x
+    wait(w, 2, DOWN | DASH)
+    expect(w.player.state).toBe('slide')
+    wait(w, 14, DOWN)
+    expect(w.player.x - from).toBeGreaterThan(80)
+    const high = onLedge()
+    wait(high, 40, DOWN)
+    expect(high.player.y).toBe(0)
+  })
+
+  it('jumps onto the first ledge without a second jump', () => {
+    const w = alone()
+    wait(w, 24, JUMP)
+    wait(w, 60)
+    expect(w.player.y).toBe(130)
+  })
+
+  it('brings ground techniques up on the ledge the player stands on', () => {
+    const run = startRun('magatsumi', 7)
+    const w = createWorld(run)
+    wait(w, 1)
+    w.wave = 0
+    w.plan.stretches[0]!.ledges = [{ x: w.player.x + 100, y: 130, w: 600 }]
+    addFoe(w, 'brute', w.player.x + 700)
+    Object.assign(w.foes.at(-1)!, { state: 'walk', rest: 9999 })
+    Object.assign(w.player, { y: 134, vy: 0 })
+    run.gauge = w.player.gauge = 100
+    wait(w, 12)
+    let lowest = Infinity
+    for (let i = 0; i < 90; i++) {
+      step(w, i < 3 ? SPECIAL : 0)
+      for (const zone of w.zones) lowest = Math.min(lowest, zone.y)
+    }
+    expect(lowest).toBe(130)
+  })
+})
+
+describe('growth and difficulty', () => {
+  it('raises all three techniques together, up to a cap', () => {
+    expect(skillsAt(1)).toEqual([1, 1, 1])
+    for (let grade = 1; grade < 60; grade++) expect(new Set(skillsAt(grade)).size).toBe(1)
+    expect(skillsAt(200)).toEqual([SKILL_CAP, SKILL_CAP, SKILL_CAP])
+  })
+
+  it('gives enemies and bosses more health on every harder setting', () => {
+    const health = (level: number) =>
+      difficultyIds.map((difficulty) => {
+        const w = createWorld({ ...startRun('enten', 7, false, difficulty), level })
+        addFoe(w, 'blade', 900)
+        return w.foes.find(({ type }) => type === w.foes.at(-1)!.type)!.maxHp
+      })
+    const all = health(8)
+    expect([...all].sort((a, b) => a - b)).toEqual(all)
+    expect(all[3]!).toBeGreaterThan(all[0]!)
+  })
+})
+
 describe('a saved run', () => {
   it('survives being stored', () => {
     const run = startRun('koyoi', 12)
@@ -542,7 +680,7 @@ describe('a saved run', () => {
 
   it('is refused when it is broken', () => {
     const run = startRun('koyoi', 12)
-    for (const bad of [null, 5, {}, { ...run, v: 1 }, { ...run, skills: [1, 1, 99] }, { ...run, trained: { echo: 2 } }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...startRun('enten', 1), realms: ['enten-0', 'enten-0-b'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
+    for (const bad of [null, 5, {}, { ...run, v: 1 }, { ...run, v: 2 }, { ...run, difficulty: 'godlike' }, { ...run, stacks: { echo: 2 } }, { ...run, techniques: ['echo'], stacks: { echo: 99 } }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...startRun('enten', 1), realms: ['enten-0', 'enten-0-b'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
       expect(parseRun(bad)).toBeNull()
     expect(statIds).toHaveLength(6)
   })

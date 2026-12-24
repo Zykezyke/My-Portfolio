@@ -1476,7 +1476,7 @@
     max-width: 1.8rem;
     height: 0.45rem;
     border-radius: 2px;
-    background: rgb(8 8 11 / 0.55);
+    background: rgb(255 255 255 / 0.16);
     &[data-gain='true'] {
       box-shadow: 0 0 0 1.5px #f0d35e;
     }

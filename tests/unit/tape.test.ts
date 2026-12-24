@@ -28,6 +28,13 @@ describe('a tape', { timeout: 30_000 }, () => {
     expect(parseTape({ ...tape, forged: undefined })).toBeNull()
   })
 
+  it('is replayed on the difficulty it was played on', () => {
+    const { run, tape } = playTape('enten', 31, 0.6, false, 'fierce')
+    expect(replay(parseTape(JSON.parse(JSON.stringify(tape)))!)).toEqual(run)
+    expect(replay({ ...tape, difficulty: 'calm' })?.score).not.toBe(run.score)
+    expect(parseTape({ ...tape, difficulty: 'easy' })).toBeNull()
+  })
+
   it('is refused when the ending is missing, or something follows it', () => {
     const short = copy(played.tape)
     short.levels.at(-1)!.keys.splice(-2)
@@ -53,7 +60,7 @@ describe('a tape', { timeout: 30_000 }, () => {
       null, 7, {}, { ...tape, blade: 'toString' }, { ...tape, seed: 1.5 }, { ...tape, seed: 2 ** 31 }, { ...tape, levels: [] }, { ...tape, levels: [null] },
       { ...tape, levels: [{ keys: [1] }] }, { ...tape, levels: [{ keys: [2048, 1] }] }, { ...tape, levels: [{ keys: [1, 0] }] }, { ...tape, levels: [{ keys: [1, -5] }] },
 { ...tape, levels: [{ keys: [1, 1], done: [] }] }, { ...tape, levels: [{ keys: [1, 1] }, { keys: [] }] },
-      ...[[['card', 3, -1]], [['card', 0]], [['train', 8]], [['cheat', 1]], 7].map((done) => ({ ...tape, levels: [{ keys: [1, 1], done }, { keys: [] }] })),
+      ...[[['card', 5, -1]], [['card', 0]], [['deal', 5]], [['train', 0]], [['cheat', 1]], 7].map((done) => ({ ...tape, levels: [{ keys: [1, 1], done }, { keys: [] }] })),
     ])
       expect(parseTape(bad), JSON.stringify(bad)?.slice(0, 80)).toBeNull()
   })
@@ -63,13 +70,13 @@ describe('a tape', { timeout: 30_000 }, () => {
     const results = Object.fromEntries(blades.map((blade) => [blade, playTape(blade, 5).run.score]))
     expect({ RULES, ...results }).toMatchInlineSnapshot(`
       {
-        "RULES": 7,
-        "enten": 1753830,
-        "koyoi": 281813,
-        "kumeyuri": 301405,
-        "kuregumo": 282629,
-        "magatsumi": 272418,
-        "tobimune": 256223,
+        "RULES": 8,
+        "enten": 173421,
+        "koyoi": 58437,
+        "kumeyuri": 53075,
+        "kuregumo": 49513,
+        "magatsumi": 44070,
+        "tobimune": 48520,
       }
     `)
   })
@@ -80,7 +87,7 @@ describe('what is kept for the leaderboard', () => {
 
   it('continues the tape of the saved run, and no other', () => {
     const run = startRun('koyoi', 3)
-    const tape = turnTape(startTape(run), [['card', 1, -1], ['train', 0]])
+    const tape = turnTape(startTape(run), [['deal', 1], ['card', 1, -1]])
     const next = { ...run, level: 2, ticks: 900 }
     saveRun(next, tape)
     expect(tapeFor(next)).toEqual(rewound(tape))
