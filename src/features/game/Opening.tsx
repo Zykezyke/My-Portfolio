@@ -5,27 +5,30 @@ import type { Motion } from '../../powers/motion'
 import { watchSkips } from '../../powers/skip'
 import { playFile, prepare, silence } from '../../sound/sound'
 import { mixColor } from './view/art'
-import { palettes } from './view/looks'
+import { drawFigure } from './view/figure'
+import { palettes, playerLook } from './view/looks'
+import { flourish } from './view/moves'
+import { floorAt, layoutOf, vistaOf } from './view/vista'
 
 /** Seconds from the first gate to the menu. */
 const LASTS = { full: 3, reduced: 2.2, none: 0 } as const
+/** Milliseconds it takes to fade out over the page. Matches trial.css. */
+const FADES = 450
 /** Gates in view at once, and which one the menu waits behind. */
 const AHEAD = 11
 const FINAL = { full: 12, reduced: 3, none: 0 } as const
 /** How far off the first gate is, and how close one comes before it is behind the visitor. */
 const FIRST = 1.15
 const NEAREST = 0.1
-/** How high the visitor's eyes are, with gates 100 tall, and where on the screen the horizon lies. */
+/** How high the visitor's eyes are, with gates 100 tall. */
 const EYES = 34
-const HORIZON = 0.6
 
 /** A shrine gate 100 units tall, standing on the ground at (0, 0). */
 const BEAMS = 'M-64 -102 C-36 -94 36 -94 64 -102 L61 -89 C34 -84 -34 -84 -61 -89z M-52 -74 H52 V-66 H-52z M-4 -86 H4 V-72 H-4z'
 const POSTS = 'M-39 -87 H-31 L-34 0 H-45z M31 -87 H39 L45 0 H34z'
 const FEET = 'M-47 0 L-46 -9 H-33 L-32 0z M47 0 L46 -9 H33 L32 0z'
 
-/** What can be seen through a gate: between its posts, under the lower beam. */
-const HOLE = 'M-31.5 -67 H31.5 L35 0 H-35z'
+/** The view through a gate: half its width between the posts, and the height of its lower beam. */
 const INSIDE = { half: 31, high: 66 }
 
 const colors = (Object.keys(bladeNames) as Blade[]).map((blade) => palettes[blade].accent)
@@ -35,52 +38,52 @@ const streaks = Array.from({ length: 26 }, () => ({ a: rand() * TAU, far: 0.35 +
 /** How large the gates are drawn, one gate away. */
 const sizeOf = (w: number, h: number) => Math.min(h * 1.1, w * 1.7) / 100
 
-/** How far the final gate is after `t` seconds. It ends just past the edges of the screen. */
-const finalGate = (w: number, h: number, t: number, motion: Motion) => {
-  const size = sizeOf(w, h)
-  const end = 0.92 * Math.min((INSIDE.half * size) / (w / 2), ((INSIDE.high - EYES) * size) / (h * HORIZON), (EYES * size) / (h * (1 - HORIZON)))
+type Frame = { x: number; y: number; w: number; h: number }
+
+/** From 0 to 1: how much of the way is behind the visitor. Gathers speed, then lets go of it on the way in. */
+const wayAt = (t: number, motion: Motion) => {
   const k = clamp(t / LASTS[motion])
-  // Gathers speed, then lets go of it on the way in
-  return lerp(FINAL[motion] + FIRST, end, k * k * (3 - 2 * k))
+  return k * k * (3 - 2 * k)
 }
 
-/** Where the menu is: behind the final gate, as large as the view through it, until it fills the screen. */
-const menuAt = (w: number, h: number, t: number, motion: Motion) => {
+/** How far the final gate is. It ends just past the edges of the screen. */
+const finalGate = (w: number, h: number, frame: Frame, way: number, motion: Motion) => {
   const size = sizeOf(w, h)
-  const fills = (z: number) => {
+  const floor = floorAt(h, frame, 1)
+  const end = 0.92 * Math.min((INSIDE.half * size) / (w / 2), ((INSIDE.high - EYES) * size) / floor, (EYES * size) / Math.max(1, h - floor))
+  return lerp(FINAL[motion] + FIRST, Math.max(end, NEAREST), way)
+}
+
+/** The fighter waits right behind the final gate, so they grow with it, up to their size on the start page. */
+const fighterScale = (w: number, h: number, frame: Frame, way: number, motion: Motion) => {
+  const size = sizeOf(w, h)
+  const grown = (z: number) => {
     const view = 1.1 * Math.max((INSIDE.half * 2 * size) / z / w, (INSIDE.high * size) / z / h)
     // Follows the gate, then slows to a stop at full size
     return view / (1 + view ** 8) ** (1 / 8)
   }
-  const z = finalGate(w, h, t, motion)
-  const scale = Math.min(1, fills(z) / fills(finalGate(w, h, LASTS[motion], motion)))
-  const middle = h * HORIZON + ((EYES - INSIDE.high / 2) * size) / z
-  return { scale, y: lerp(middle, h / 2, scale) }
+  return Math.min(1, grown(finalGate(w, h, frame, way, motion)) / grown(finalGate(w, h, frame, 1, motion)))
 }
 
-/** Row after row of gates, each in one blade's color, with the sun of the picked blade behind them. */
-const drawRoad = (ctx: Ctx, w: number, h: number, t: number, accent: string, motion: Motion) => {
+/** Row after row of gates, each in one blade's color, on the way to the scenery of the start page. */
+const drawRoad = (ctx: Ctx, w: number, h: number, t: number, blade: Blade, frame: Frame, motion: Motion) => {
   const last = FINAL[motion]
-  const away = finalGate(w, h, t, motion)
+  const way = wayAt(t, motion)
+  const away = finalGate(w, h, frame, way, motion)
   const walked = last + FIRST - away
-  const k = walked / (last + FIRST)
-  const sky = mixColor(accent, '#0c0c10', 0.08)
-  const [cx, eye] = [w / 2, h * HORIZON]
+  const { ground: earth, draw } = vistaOf(blade)
   const size = sizeOf(w, h)
-  ctx.fillStyle = sky
-  ctx.fillRect(0, 0, w, h)
-  const sun = Math.min(w, h) * (0.15 + 0.13 * k * k)
-  const glow = ctx.createRadialGradient(cx, eye - sun * 0.7, sun * 0.6, cx, eye - sun * 0.7, sun * 3.4)
-  glow.addColorStop(0, mixColor(accent, sky, 0.42))
-  glow.addColorStop(1, sky)
-  ctx.fillStyle = glow
-  ctx.fillRect(0, 0, w, h)
-  ctx.fillStyle = mixColor(accent, PAPER, 0.72)
-  ctx.beginPath()
-  ctx.arc(cx, eye - sun * 0.7, sun, 0, TAU)
-  ctx.fill()
-  ctx.fillStyle = mixColor(accent, '#0c0c10', 0.05)
-  ctx.fillRect(0, eye, w, h - eye)
+  const cx = w / 2
+  const eye = floorAt(h, frame, way)
+  draw(ctx, w, h, frame, way)
+
+  const spot = layoutOf(frame.w, frame.h)
+  const grown = fighterScale(w, h, frame, way, motion)
+  ctx.save()
+  ctx.translate(cx + (frame.x + spot.x - cx) * grown, eye + 3 * grown)
+  ctx.scale(-spot.size * grown, spot.size * grown)
+  drawFigure(ctx, playerLook(blade), flourish(0))
+  ctx.restore()
 
   const first = Math.max(0, Math.floor(walked - FIRST))
   const shown = clamp(t / 0.35)
@@ -91,24 +94,21 @@ const drawRoad = (ctx: Ctx, w: number, h: number, t: number, accent: string, mot
     const scale = size / z
     const color = colors[n % colors.length]!
     // A slab of the path in front of every gate
-    ctx.globalAlpha = clamp((AHEAD - z) / 6) * shown
+    const seen = clamp((AHEAD - z) / 6) * shown
+    // The path ends where the start page begins
+    ctx.globalAlpha = n === last ? seen * clamp((1 - way) * 12) : seen
     const [back, front] = [z + 0.3, Math.max(NEAREST, z - 0.38)]
-    ctx.fillStyle = mixColor(color, sky, 0.16)
+    ctx.fillStyle = mixColor(color, earth, 0.16)
     ctx.beginPath()
     ctx.moveTo(cx - (22 * size) / back, ground(back))
     ctx.lineTo(cx + (22 * size) / back, ground(back))
     ctx.lineTo(cx + (22 * size) / front, ground(front))
     ctx.lineTo(cx - (22 * size) / front, ground(front))
     ctx.fill()
+    ctx.globalAlpha = seen
     ctx.save()
     ctx.translate(cx, ground(z))
     ctx.scale(scale, scale)
-    if (n === last) {
-      // Nothing is painted here, so the page itself shows through
-      ctx.globalCompositeOperation = 'destination-out'
-      ctx.fill(new Path2D(HOLE))
-      ctx.globalCompositeOperation = 'source-over'
-    }
     ctx.lineJoin = 'round'
     ctx.lineWidth = 1.6
     ctx.strokeStyle = INK
@@ -139,7 +139,7 @@ const drawRoad = (ctx: Ctx, w: number, h: number, t: number, accent: string, mot
   ctx.globalAlpha = 1
 }
 
-/** An endless road of gates, with the menu waiting behind the final one. Plays once per visit. */
+/** An endless road of gates that leads into the start page's own scenery. Plays once per visit. */
 export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motion; onDone: () => void }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const done = useRef(onDone)
@@ -156,9 +156,8 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       return
     }
     prepare(['dash'])
-    const { accent } = palettes[blade]
-    // The page's own content, so what is seen through the gate is what the visitor arrives at
-    const menu = document.getElementById('main')!
+    // The start page's picture, which the last moment has to match
+    const picture = document.querySelector('.trial-preview')!
     let k = 1
     const fit = () => {
       const { clientWidth: w, clientHeight: h } = canvas
@@ -171,32 +170,34 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
     let last = performance.now()
     let t = 0
     let rushed = false
-    const finish = () => done.current()
+    /** The page lies ready underneath, in the same scenery, so only what belongs to the menu seems to fade in. */
+    let leaving = 0
+    const finish = () => {
+      if (leaving) return
+      cancelAnimationFrame(frame)
+      skips.ready(false)
+      canvas.dataset.leaving = ''
+      leaving = window.setTimeout(() => done.current(), FADES)
+    }
     const draw = () => {
       const { clientWidth: w, clientHeight: h } = canvas
-      const { scale, y } = menuAt(w, h, t, motion)
-      const [left, top] = [menu.offsetLeft, menu.offsetTop - window.scrollY]
-      menu.style.transform = `translate(${(w / 2 - left) * (1 - scale)}px, ${y - h / 2 + (h / 2 - top) * (1 - scale)}px) scale(${scale})`
+      const { left: x, top: y, width, height } = picture.getBoundingClientRect()
       ctx.setTransform(k, 0, 0, k, 0, 0)
-      ctx.clearRect(0, 0, w, h)
-      drawRoad(ctx, w, h, t, accent, motion)
+      drawRoad(ctx, w, h, t, blade, { x, y, w: width, h: height }, motion)
     }
     const tick = (now: number) => {
       // A slow first frame doesn't eat the start
       t += Math.min(0.05, (now - last) / 1000)
       last = now
-      if (t >= LASTS[motion]) return finish()
       const passes = LASTS[motion] * 0.86
       if (!rushed && t > passes - 0.15) {
         rushed = true
         playFile('dash', passes - t)
       }
       draw()
-      frame = requestAnimationFrame(tick)
+      if (t >= LASTS[motion]) finish()
+      else frame = requestAnimationFrame(tick)
     }
-    menu.classList.add('trial-behind')
-    draw()
-    frame = requestAnimationFrame(tick)
     const skips = watchSkips({
       skip: () => {
         silence('dash')
@@ -204,13 +205,14 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       },
     })
     skips.ready(true)
+    draw()
+    frame = requestAnimationFrame(tick)
     const escape = (event: KeyboardEvent) => event.key === 'Escape' && finish()
     window.addEventListener('keydown', escape)
     window.addEventListener('resize', fit)
     return () => {
       cancelAnimationFrame(frame)
-      menu.classList.remove('trial-behind')
-      menu.style.transform = ''
+      window.clearTimeout(leaving)
       skips.stop()
       window.removeEventListener('keydown', escape)
       window.removeEventListener('resize', fit)
