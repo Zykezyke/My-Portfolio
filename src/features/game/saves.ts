@@ -6,6 +6,8 @@ import { CARD_CAP, skillsAt } from './rules/growth'
 import { realmsOf, slotOf } from './rules/realms'
 import { parseTape, RULES, startTape, type Tape } from './sim/tape'
 import type { Run } from './sim/types'
+import { startRun } from './sim/world'
+import { POOL_CAP } from './rules/pool'
 
 /* What the game keeps in this browser: the run in progress and the best one, each with its tape
    for the leaderboard, and the keys. */
@@ -58,8 +60,11 @@ export const parseRun = (value: unknown): Run | null => {
   // A run may have none of these yet
   const realms = run.realms ?? []
   if (!Array.isArray(realms) || !realms.every((id) => realmsOf(run.blade).includes(id)) || new Set(realms.map(slotOf)).size !== realms.length) return null
+  // Those from before the life pool start it like a new one
+  const { pool = startRun(run.blade, 0).pool, evo = 0, open = false } = run
+  if (!isCount(pool) || pool > POOL_CAP || ![0, 1, 2, 3].includes(evo) || typeof open !== 'boolean' || (run.blade !== 'magatsumi' && (pool > 0 || evo > 0 || open))) return null
   const latest = run.techniques.includes(run.latest!) ? run.latest : null
-  return { ...run, stacks, latest, hand: null, rerolls: [], skills: skillsAt(run.grade), realms, forged: run.forged === true }
+  return { ...run, pool, evo, open, stacks, latest, hand: null, rerolls: [], skills: skillsAt(run.grade), realms, forged: run.forged === true }
 }
 
 export const loadRun = () => parseRun(read(RUN))

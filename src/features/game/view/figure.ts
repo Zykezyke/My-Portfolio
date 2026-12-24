@@ -612,10 +612,10 @@ const drawHair = (ctx: Ctx, look: Look, { points }: Chain) => {
 const pairs = ['front', 'back', 'arm', 'off'] as const
 const numbers = ['hip', 'shift', 'lean', 'blade', 'wind', 'turn', 'spin', 'flip', 'air', 'lift', 'both', 'nod'] as const
 /** Every number of two poses put together, one by one. */
-export const combine = (a: Pose, b: Pose, how: (a: number, b: number, angle: boolean) => number): Pose => {
+export const combine = (a: Pose, b: Pose, how: (a: number, b: number, angle: boolean, key: keyof Pose) => number): Pose => {
   const pose = {} as { -readonly [K in keyof Pose]: Pose[K] }
-  for (const key of pairs) pose[key] = [how(a[key][0], b[key][0], true), how(a[key][1], b[key][1], true)]
-  for (const key of numbers) pose[key] = how(a[key], b[key], key === 'blade' || key === 'spin' || key === 'flip')
+  for (const key of pairs) pose[key] = [how(a[key][0], b[key][0], true, key), how(a[key][1], b[key][1], true, key)]
+  for (const key of numbers) pose[key] = how(a[key], b[key], key === 'blade' || key === 'spin' || key === 'flip', key)
   return pose
 }
 export const blend = (a: Pose, b: Pose, k: number): Pose => (k <= 0 ? a : k === 1 ? b : combine(a, b, (x, y) => lerp(x, y, k)))

@@ -12,6 +12,8 @@ import { palettes, playerLook } from './looks'
 import { flourish, sweepOf } from './moves'
 import { ready, readyBreath, stand } from './poses'
 import { createSmears, sample } from './smears'
+import { ringOf, SEGMENTS } from './garden'
+import { WREATH } from '../sim/abilities'
 import { along } from './tracks'
 
 /* The start page's fighter goes through what the chosen blade can do, one technique after another, with the
@@ -23,7 +25,7 @@ const lengths: Record<Blade, readonly [number, number, number]> = {
   enten: [1, 2.1, 2.6],
   kuregumo: [1.3, 2.4, 2.4],
   tobimune: [1.8, 2.3, 2.6],
-  magatsumi: [1.1, 2.1, 2.6],
+  magatsumi: [2, 2.1, 3.1],
   koyoi: [2.5, 2.3, 2.7],
   kumeyuri: [2, 2.3, 2],
 }
@@ -181,59 +183,68 @@ const techniques: Record<Blade, readonly [Technique, Technique, Technique]> = {
     },
   ],
   magatsumi: [
+    // One small dragonfly, then two, then three great ones: what it grows into
     (b) => {
-      if (b.at(0)) {
-        b.add({ key: 'mark', x: 78, y: -56, life: 0.2, from: 1.7, to: 0.3, rotate: 0.4 })
-        b.add({ key: 'ring', x: 74, y: -56, life: 0.35, from: 0.08, to: 0.36, wide: 0.4, fade: 0.2 })
-      }
-      for (const [i, t] of [0, 0.42].entries()) {
-        const since = b.u - t
-        if (since < 0 || since > 0.6) continue
-        const [x, y] = [60 + since * 560, i ? -78 : -56]
-        b.add({ key: beats(b.u * 2) ? 'dragonfly' : 'dragonfly2', x, y, life: 0, from: 0.62, alpha: through(since, 0.6, 0.06), fade: 1, depth: FRONT + 1 })
-        b.add({ key: 'streak', x: x - 50, y, life: 0.16, from: 1, to: 0.3, wide: 1.7, fade: 0.1 })
+      const waves = [[0, 1, 0.34], [0.62, 2, 0.6], [1.3, 3, 0.92]] as const
+      for (const [from, count, size] of waves) {
+        if (b.at(from)) {
+          b.add({ key: 'mark', x: 78, y: -56, life: 0.2, from: size * 2, to: 0.3, rotate: 0.4 })
+          b.add({ key: 'ring', x: 74, y: -56, life: 0.35, from: 0.08, to: size * 0.6, wide: 0.4, fade: 0.2 })
+        }
+        for (let i = 0; i < count; i++) {
+          const since = b.u - from - i * 0.08
+          if (since < 0 || since > 0.55) continue
+          const [x, y] = [50 + since * 600, -56 + [0, -26, 24][i]!]
+          b.add({ key: beats(b.u * 2) ? 'dragonfly' : 'dragonfly2', x, y, life: 0, from: size, alpha: through(since, 0.55, 0.06), fade: 1, depth: FRONT + 1 })
+          b.add({ key: 'streak', x: x - 50, y, life: 0.16, from: size * 1.5, to: 0.3, wide: 1.7, fade: 0.1 })
+          if (count === 3) b.add({ key: 'slash2', x: x + 26, y, life: 0, from: 0.36, alpha: through(since, 0.55, 0.06), fade: 1, depth: FRONT })
+        }
       }
     },
-    // The centipede comes out of the ground, winds round once, and bursts
+    // At its best the centipede closes in around the player, folds into one point, and bursts
     (b) => {
-      if (b.at(0)) {
-        for (const x of [-70, 70]) b.add({ key: 'dust', x, y: -8, life: 0.7, from: 0.1, to: 0.4, vx: x, fade: 0.1, alpha: 0.7 })
-        scatter(b, 'rock', 8, 70, -6, 240, 0.24, 0.7, 800)
-      }
-      const count = 13
-      if (b.u < 1.5)
-        for (let i = count - 1; i >= 0; i--) {
-          const since = b.u - i * 0.055
-          if (since < 0) continue
-          const a = 0.5 + since * 5.2
-          const rise = Math.min(1, since * 1.5)
-          const [x, y] = [Math.cos(a) * 76, lerp(14, -58, rise) + Math.sin(a) * 26]
-          // Still in the ground
-          if (y > 0) continue
-          b.add({ key: i ? 'segment' : 'segmentHead', x, y, life: 0, from: 1.05, alpha: clamp((1.5 - b.u) / 0.12), fade: 1, rotate: Math.atan2(Math.cos(a) * 26, -Math.sin(a) * 76), depth: Math.sin(a) > 0 ? FRONT : 6 })
+      const closed = WREATH.closes * TICK * 1.5
+      if (b.at(0)) scatter(b, 'rock', 8, 0, -6, 240, 0.24, 0.7, 800)
+      if (b.u < closed)
+        for (let i = SEGMENTS - 1; i >= 0; i--) {
+          const { x, y, rotate, near, size } = ringOf(b.u / closed, i)
+          b.add({ key: i ? 'segment' : 'segmentHead', x: x * 0.52, y: -52 + (y + 52) * 0.62, life: 0, from: size * 0.72, alpha: clamp(b.u / 0.1), fade: 1, rotate, depth: near ? FRONT : 6 })
         }
-      if (b.at(1.45)) {
-        for (let i = 0; i < 12; i++) {
-          const a = (i / 12) * Math.PI * 2
-          b.add({ key: 'segment', x: Math.cos(a) * 50, y: -48 + Math.sin(a) * 26, life: 0.55, from: 1.1, to: 0.7, vx: Math.cos(a) * 340, vy: Math.sin(a) * 200, rotate: a, fade: 0.4 })
+      if (b.at(closed)) {
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2
+          b.add({ key: 'segment', x: Math.cos(a) * 26, y: -48 + Math.sin(a) * 14, life: 0.55, from: 1.1, to: 0.6, vx: Math.cos(a) * 420, vy: Math.sin(a) * 230, rotate: a, fade: 0.4 })
         }
-        b.add({ key: 'ring', x: 0, y: -46, life: 0.5, from: 0.3, to: 1.15, fade: 0.2 })
+        for (const i of [0, 1]) b.add({ key: 'ring', x: 0, y: -46, life: 0.5, delay: i * 0.06, from: 0.15, to: 1.3 + i * 0.3, tall: 0.62, fade: 0.2 })
+        for (const way of [-1, 1]) b.add({ key: 'slash2', x: way * 34, y: -48, life: 0.34, from: 0.5, to: 1.2, vx: way * 360, flip: way < 0, fade: 0.35 })
       }
     },
+    // The garden: flowers first, then the dark under them, then what reaches out of it
     (b) => {
-      const alpha = through(b.u, 2.6)
-      const open = 1 - (1 - clamp(b.u / 0.5)) ** 3
+      const lasts = 3.1
+      const alpha = through(b.u, lasts)
       if (alpha > 0) {
-        b.add({ key: 'kodoku', x: 0, y: 7, life: 0, from: 0.46 * open * (1 + 0.02 * Math.sin(b.u * 5)), tall: 1.25, alpha, fade: 1, depth: 3 })
-        for (let i = 0; i < 7; i++) {
-          // Life drawn out of the ground, into the raised hand
-          const k = (b.u * 0.9 + i / 7) % 1
+        const dark = clamp((b.u - 0.8) / 0.5)
+        if (dark > 0) b.add({ key: 'kodoku', x: 0, y: 7, life: 0, from: 0.46 * dark * (1 + 0.02 * Math.sin(b.u * 5)), tall: 1.25, alpha: alpha * dark, fade: 1, depth: 3 })
+        const names = ['sprout', 'iris', 'fern', 'bud', 'briar', 'spiderlily', 'iris'] as const
+        for (let i = 0; i < 15; i++) {
+          const off = (i / 14 - 0.5) * 2
+          const since = b.u - Math.abs(off) * (Math.abs(off) > 0.5 ? 1.1 : 0.4)
+          if (since < 0) continue
+          const grown = Math.min(1, since / 0.35)
+          const up = 1 + 2.4 * (grown - 1) ** 3 + 1.4 * (grown - 1) ** 2
+          b.add({ key: names[(i * 5) % 7]!, x: off * 142, y: 3, life: 0, from: 0.42 + stray(i, 41) * 0.3, tall: Math.max(0.02, up * Math.min(1, alpha * 1.5)), alpha, fade: 1, originY: 0.97, rotate: Math.sin(b.u * 2.2 + i) * 0.07 + off * 0.12, depth: i % 3 ? 5 : FRONT })
+        }
+        for (let i = 0; i < 6; i++) {
+          // Life drawn out of the ground, into the fighter
+          const k = (b.u * 0.9 + i / 6) % 1
           const x = Math.cos(i * 2.4) * 125 * (1 - k)
-          b.add({ key: 'mote', x, y: lerp(4, -62, k ** 1.6), life: 0, from: 0.75 - k * 0.45, alpha: alpha * Math.sin(k * Math.PI), fade: 1, rotate: Math.atan2(-66, -x), depth: i % 2 ? FRONT : 6 })
+          b.add({ key: 'mote', x, y: lerp(4, -62, k ** 1.6), life: 0, from: 0.75 - k * 0.45, alpha: alpha * dark * Math.sin(k * Math.PI), fade: 1, rotate: Math.atan2(-66, -x), depth: i % 2 ? FRONT : 6 })
         }
       }
-      if (b.at(0.05)) b.add({ key: 'ring', x: 0, y: 4, life: 0.7, from: 0.2, to: 1.3, tall: 0.2, fade: 0.2, depth: 4 })
-      if (b.u > 1 && b.at(1.5)) b.add({ key: 'halo', x: 10, y: -60, life: 0.5, from: 0.7, to: 0.1, tint: 0x9be0bd, fade: 0.6 })
+      for (const [i, x] of [-104, 64, 112, -52].entries()) if (b.at(1.5 + i * 0.22)) b.add({ key: 'tendril', x, y: 6, life: 0.8, from: 0.5, to: 0.86, originY: 0.98, flip: i % 2 === 0, rotate: x * 0.002, fade: 0.55, depth: i % 2 ? FRONT : 5 })
+      if (b.at(0.02)) b.add({ key: 'ring', x: 0, y: 4, life: 0.7, from: 0.2, to: 1.3, tall: 0.2, fade: 0.2, depth: 4 })
+      if (b.at(2.1)) b.add({ key: 'halo', x: 0, y: -50, life: 0.5, from: 0.7, to: 0.1, tint: 0x9be0bd, fade: 0.6 })
     },
   ],
   koyoi: [

@@ -1,9 +1,10 @@
 import type { Slot } from '../rules/realms.ts'
-import { cast, unleash } from './abilities.ts'
+import { cast, closeGarden, unleash } from './abilities.ts'
 import { dashed, slashed } from './passives.ts'
 import { skillCooldown } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
-import { addShot, afflict, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, realm, shock, small, touches, varied } from './combat.ts'
+import { ASCENDED, GARDEN_REST } from '../rules/pool.ts'
+import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, realm, small, touches, varied, zap } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Player, type World } from './types.ts'
 
 const RUN = 5
@@ -54,7 +55,8 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   guard: 0, absorbed: 0, cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
   parryRest: 0, riposte: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, crows: 0, night: 0, burrow: 0, venom: 0, mask: 0, share: 0,
-  rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, wake: 0, wind: 0, survived: 0,
+  rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, wake: 0, wind: 0,
+  gardenRest: 0, tier: 0, reborn: false, countered: 0,
 })
 
 const enter = (p: Player, state: Player['state'], step = 0) => {
@@ -79,10 +81,21 @@ const tryAbility = (w: World) => {
       unleash(w)
       return true
     }
-    if (slot === 2 ? p.gauge < 100 : p.cooldowns[slot] > 0) continue
+    const garden = slot === 2 && w.run.blade === 'magatsumi'
+    if (garden) {
+      // Fully grown, it is always open
+      if (ascended(w)) take(w, button)
+      if (p.gardenRest > 0 || w.run.pool === 0 || ascended(w)) continue
+      if (w.run.open) {
+        take(w, button)
+        closeGarden(w)
+        continue
+      }
+    } else if (slot === 2 ? p.gauge < 100 : p.cooldowns[slot] > 0) continue
     take(w, button)
-    if (slot === 2) p.gauge = 0
-    else p.cooldowns[slot] = Math.round(w.kit.abilities[slot].cooldown * w.stats.cooldown * skillCooldown(w.run.skills[slot]) * (slot === 1 ? 1 - card(w, 'open-sleeve') : 1))
+    if (garden) p.gardenRest = GARDEN_REST
+    else if (slot === 2) p.gauge = 0
+    else p.cooldowns[slot] = Math.round(w.kit.abilities[slot].cooldown * w.stats.cooldown * skillCooldown(w.run.skills[slot]) * (slot === 1 ? 1 - card(w, 'open-sleeve') : w.run.blade === 'tobimune' && !w.kit.abilities[0].realm ? 1 - card(w, 'second-step') : 1))
     enter(p, 'cast', slot)
     return true
   }
@@ -99,21 +112,18 @@ const tryDash = (w: World, grounded = false) => {
   p.dashes++
   p.dashRest = Math.round(DASH_REST * (1 - card(w, 'second-step')))
   if (!w.kit.abilities[1].realm) p.guard = 0
-  if (has(w, 'long-shadow')) addShot(w, { kind: 'wave', mine: true, x: p.x, y: p.y + 48, vx: p.face * 2, w: 60, h: 46, damage: card(w, 'long-shadow'), wait: 20, life: 12, pierce: true })
   if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'bolt', x: p.x, y: p.y, face: p.face, r: 30 })
   if (low) {
     // Under whatever comes, and further than a dash
     enter(p, 'slide', 1)
     p.safe = Math.max(p.safe, DASH_TICKS)
     dashed(w)
-    shock(w)
     emit(w, { type: 'slide', x: p.x, y: p.y })
     return true
   }
   enter(p, 'dash')
   p.safe = Math.max(p.safe, DASH_TICKS + 3)
   dashed(w)
-  shock(w)
   emit(w, { type: 'dash', x: p.x, y: p.y })
   return true
 }
@@ -224,6 +234,9 @@ const swing = (w: World, { reach, damage, push, lift, from: low, to: high }: { r
   }
 }
 
+/** Whether this tick of a slash passes twice: always with lightning in the sword or a boost, and two in five in the final form. */
+const hastened = (w: World) => imbued(w, 'kuregumo') || w.player.boost > 0 || (ascended(w) && w.tick % 5 < 2)
+
 /** A second tap the same way starts a sprint, which lasts for as long as that way is held. */
 const trySprint = (w: World) => {
   const p = w.player
@@ -288,7 +301,7 @@ export const movePlayer = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   const grounded = p.y <= 0 || standing(w)
-  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : realm(w, 'koyoi', 1) ? 1.3 : 1.18) : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.boost > 0 ? Math.min(p.might, TOP_PACE) : 1) * (blackFire(w) ? 1.3 : 1) * (p.slowed > 0 ? 0.45 : 1) * flow(w)
+  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : realm(w, 'koyoi', 1) ? 1.3 : 1.18) : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.boost > 0 ? Math.min(p.might, TOP_PACE) : 1) * (blackFire(w) ? 1.3 : ascended(w) ? ASCENDED.speed : 1) * (p.slowed > 0 ? 0.45 : 1) * flow(w)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
 
   trySprint(w)
@@ -307,6 +320,8 @@ export const movePlayer = (w: World) => {
   if (p.guard === 0 && p.stored === 0 && p.rime === 0) p.cooldowns[1] = Math.max(0, p.cooldowns[1] - recovers * flow(w))
   if (p.parryRest > 0) p.parryRest--
   if (p.riposte > 0) p.riposte--
+  if (p.countered > 0) p.countered--
+  if (p.gardenRest > 0) p.gardenRest--
   if (p.wind > 0) p.wind--
   if (p.dashRest > 0 && --p.dashRest === 0) p.dashes = 0
   if (grounded) {
@@ -356,7 +371,7 @@ export const movePlayer = (w: World) => {
       }
       cut()
       // Lightning in the sword, or a boost: two ticks of the slash for every one that passes
-      if ((imbued(w, 'kuregumo') || p.boost > 0) && p.t < s.next) {
+      if (hastened(w) && p.t < s.next) {
         p.t++
         cut()
       }
@@ -374,6 +389,10 @@ export const movePlayer = (w: World) => {
       // Hangs for the length of the cut
       if (p.t < airSlash.to && p.vy < -2) p.vy = -2
       swing(w, airSlash)
+      if (ascended(w) && hastened(w)) {
+        p.t++
+        swing(w, airSlash)
+      }
       if (p.t > airSlash.to && (tryDash(w) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded) || trySlam(w, grounded) || (p.t > airSlash.to + 3 && trySlash(w, grounded)))) break
       if (grounded || p.t >= airSlash.end) enter(p, 'free')
       break
@@ -382,6 +401,10 @@ export const movePlayer = (w: World) => {
       const s = aimedSlashes[p.state]
       steer(p, way * pace * (p.state === 'sweep' && grounded ? 0.45 : 1), p.state === 'sweep' && Math.abs(p.vx) > pace ? false : grounded)
       swing(w, s, aims[p.state])
+      if (ascended(w) && hastened(w)) {
+        p.t++
+        swing(w, s, aims[p.state])
+      }
       // Quick to follow up, whichever way is held next
       if (p.t > s.to && (tryDash(w, grounded) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded) || trySlam(w, grounded) || (p.t > s.to + 3 && trySlash(w, grounded)))) break
       if (p.t >= s.end || (p.state === 'up' && grounded && p.t > 4)) enter(p, 'free')
@@ -401,7 +424,7 @@ export const movePlayer = (w: World) => {
       steer(p, way * speed * 0.6, grounded)
       if (p.t < windup) gravity = grounded
       if (p.t === windup) cast(w, p.step as Slot)
-      if (p.step === 2) p.safe = Math.max(p.safe, 2)
+      if (p.step === 2 && w.run.blade !== 'magatsumi') p.safe = Math.max(p.safe, 2)
       if (p.t > windup + 4 && (tryDash(w, grounded) || tryJump(w, grounded))) break
       if (p.t >= lasts) enter(p, 'free')
       break
@@ -425,6 +448,7 @@ export const movePlayer = (w: World) => {
             p.struck.push(foe.key)
             hurtFoe(w, foe, { damage: card(w, 'ghost-step') + (imbued(w, 'kuregumo') ? (varied(w, 'kuregumo', 0) ? 38 : 22) : 0), push: p.face * 2 })
             if (!imbued(w, 'kuregumo')) continue
+            zap(foe)
             afflict(foe, 'stunned', varied(w, 'kuregumo', 0) ? 140 : 80)
             emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: p.face, r: 40 })
           }

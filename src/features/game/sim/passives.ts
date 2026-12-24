@@ -1,4 +1,5 @@
-import { addShot, afflict, living } from './combat.ts'
+import { PER_BOSS, comboLife, PER_KILL, gardens, poolStrength } from '../rules/pool.ts'
+import { absorb, addShot, afflict, card, emit, has, hurtFoe, living, realm, shock, small, touches, varied } from './combat.ts'
 import type { Foe, World } from './types.ts'
 
 /* What each blade does all by itself. The words for it are in rules/blades.ts. */
@@ -9,7 +10,6 @@ const FISH = 9
 /** Ticks a dash keeps pushing for, counting the dash itself. */
 const WIND = 72
 const SOAKED = 240
-const MOST_SURVIVED = 10
 
 /** Enten: a technique leaves goldfish behind. */
 export const techniqueUsed = (w: World) => {
@@ -27,9 +27,17 @@ export const soaking = (w: World, foe: Foe) => {
   if (w.run.blade === 'kuregumo') afflict(foe, 'soaked', SOAKED)
 }
 
-/** Tobimune: the wind behind a dash. */
-export const dashed = (w: World) => {
-  if (w.run.blade === 'tobimune') w.player.wind = WIND
+/** Everything a dash sets off, by itself or as part of a technique that carries the player across. Those give the place they
+    set out `from`, since they are too quick to touch anyone on the way. */
+export const dashed = (w: World, from?: { x: number; y: number }) => {
+  const p = w.player
+  // Tobimune: the wind behind it
+  if (w.run.blade === 'tobimune') p.wind = WIND
+  const { x, y } = from ?? p
+  if (has(w, 'long-shadow')) addShot(w, { kind: 'wave', mine: true, x, y: y + 48, vx: p.face * 2, w: 60, h: 46, damage: card(w, 'long-shadow'), wait: 20, life: 12, pierce: true, from: null })
+  if (from && has(w, 'ghost-step'))
+    for (const foe of living(w)) if (touches(foe, (from.x + p.x) / 2, (from.y + p.y) / 2 + 45, Math.abs(p.x - from.x) / 2 + 26, Math.abs(p.y - from.y) / 2 + 45)) hurtFoe(w, foe, { damage: card(w, 'ghost-step'), push: p.face * 2 })
+  shock(w)
 }
 
 /** How many times harder the blade's passive makes a hit. */
@@ -39,7 +47,7 @@ export const strength = (w: World, foe: Foe, slash: boolean) => {
     case 'tobimune':
       return slash && p.wind > 0 ? 1.4 : 1
     case 'magatsumi':
-      return 1 + Math.min(p.survived, MOST_SURVIVED) * 0.03
+      return poolStrength(w.run.pool)
     case 'koyoi':
       return 1 + 0.3 * (1 - w.run.hp / w.stats.maxHp)
     case 'kumeyuri':
@@ -49,9 +57,17 @@ export const strength = (w: World, foe: Foe, slash: boolean) => {
   }
 }
 
+/** Magatsumi: the open garden takes the life of whoever falls. A longer combo makes it worth more. */
+const harvest = (w: World, foe: Foe) => {
+  const { run } = w
+  const more = (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge')) * (realm(w, 'magatsumi', 2) ? 1.25 : varied(w, 'magatsumi', 2) ? 1.5 : 1) * (run.skills[2] >= 3 ? 1.2 : 1)
+  emit(w, { type: 'burst', kind: 'life', x: foe.x, y: foe.y + 45, face: 1, r: foe.boss ? 2 : 1, toX: w.player.x, toY: w.player.y + 45 })
+  absorb(w, (foe.boss ? PER_BOSS : PER_KILL) * gardens[run.evo].life * comboLife(w.combo) * (1 + card(w, 'encore')) * more)
+}
+
 /** After an enemy falls. */
 export const fallen = (w: World, foe: Foe) => {
-  if (w.run.blade === 'magatsumi') w.player.survived++
+  if (w.run.blade === 'magatsumi' && w.run.open && !foe.type.still) harvest(w, foe)
   if (w.run.blade !== 'kumeyuri' || foe.status.drunk === 0) return
   const near = living(w).filter((other) => other.state !== 'arrive').sort((a, b) => Math.abs(a.x - foe.x) - Math.abs(b.x - foe.x))
   for (const other of near.slice(0, 2)) afflict(other, 'drunk', 240)

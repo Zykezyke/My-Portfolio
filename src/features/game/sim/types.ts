@@ -4,6 +4,7 @@ import type { Card, CardStacks, ExtraId, StatCounts, Stats, TechniqueCardId } fr
 import type { Difficulty } from '../rules/difficulty.ts'
 import type { BossId, FoeId, FoeType, Move, Trait } from '../rules/foes.ts'
 import type { LevelPlan } from '../rules/levels.ts'
+import type { Evo } from '../rules/pool.ts'
 import type { RealmId, Slot } from '../rules/realms.ts'
 import type { Rng } from '../rules/rng.ts'
 
@@ -38,6 +39,9 @@ export interface Body {
   vy: number
   face: Facing
 }
+
+/** How far one of Magatsumi's techniques has evolved. */
+export type Stage = 0 | 1 | 2
 
 export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'block' | 'hurt' | 'dead'
 
@@ -119,16 +123,22 @@ export interface Player extends Body {
   might: number
   /** Health the black fire has yet to grow back. */
   mending: number
-  /** The blade's passive: slashes that still send a goldfish, ticks left of the wind behind a dash, enemies beaten this level. */
+  /** The blade's passive: slashes that still send a goldfish, and ticks left of the wind behind a dash. */
   wake: number
   wind: number
-  survived: number
+  /** Magatsumi: ticks until the garden can be opened or closed again, the stage of the centipede at work, and whether the
+      final form has brought the player back this level. */
+  gardenRest: number
+  tier: Stage
+  reborn: boolean
+  /** Ticks until something other than the parry button can count as a parry again. */
+  countered: number
   /** Whether the fire can still bring the player back. */
   ashes: boolean
 }
 
 export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'dead'
-export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drunk', 'marked', 'blinded', 'stunned'] as const
+export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drunk', 'marked', 'blinded', 'zapped', 'stunned'] as const
 export type Status = (typeof statuses)[number]
 
 export interface Foe extends Body {
@@ -146,6 +156,8 @@ export interface Foe extends Body {
   state: FoeState
   t: number
   move: number
+  /** Which way a drunk one has picked to attack, or 0 for the player's. */
+  stray: Facing | 0
   rest: number
   /** Damage since it last flinched. */
   shaken: number
@@ -173,7 +185,7 @@ export interface Foe extends Body {
   status: Record<Status, number>
 }
 
-export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent'
+export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent'
 
 export interface Shot {
   key: number
@@ -195,9 +207,13 @@ export interface Shot {
   struck: number[]
   /** The technique it came from. */
   from: Slot | null
+  /** How far the technique had evolved. */
+  stage?: Stage
+  /** The drunk enemy that let it go. It hits whoever is in the way. */
+  wild?: number
 }
 
-export type ZoneKind = 'haven' | 'tide' | 'kodoku' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare' | 'garden'
+export type ZoneKind = 'haven' | 'tide' | 'wreath' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare' | 'garden'
 export interface Zone {
   key: number
   kind: ZoneKind
@@ -222,7 +238,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
@@ -248,6 +264,10 @@ export interface Run {
   level: number
   hp: number
   gauge: number
+  /** Magatsumi's life pool, how often its garden has evolved, and whether it is open. Nothing for the other blades. */
+  pool: number
+  evo: Evo
+  open: boolean
   stats: StatCounts
   techniques: TechniqueCardId[]
   /** Copies of the held ability cards, and the one taken last. */

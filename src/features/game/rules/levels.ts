@@ -87,19 +87,25 @@ export interface LevelPlan {
 }
 
 const costs: Record<CommonId, number> = { blade: 1, bow: 1.4, runner: 1.6, spear: 1.6, shield: 2, seeker: 2, banner: 2.6, mage: 2.6, brute: 4 }
-const firstMet: Record<CommonId, number> = { blade: 1, bow: 2, runner: 4, spear: 5, shield: 7, seeker: 9, banner: 11, mage: 13, brute: 15 }
+const firstMet: Record<CommonId, number> = { blade: 1, bow: 2, runner: 3, spear: 5, shield: 7, seeker: 9, banner: 11, mage: 13, brute: 15 }
 /** How many of a kind fit in a wave before it stops being fair. */
-const most: Partial<Record<CommonId, number>> = { bow: 3, seeker: 2, banner: 1, mage: 2, brute: 1, shield: 3 }
+const most: Partial<Record<CommonId, number>> = { seeker: 2, banner: 1, mage: 2, brute: 1, shield: 3 }
+/** Archers are rare to begin with: few in a wave, and picked less often than the rest. */
+const ARCHERS_RARE = 15
+const mostOf = (id: CommonId, level: number) => (id === 'bow' ? (level < 9 ? 1 : level < ARCHERS_RARE ? 2 : 3) : (most[id] ?? 99))
+const oftenOf = (id: CommonId, level: number) => (id === 'bow' && level < ARCHERS_RARE ? 1 : 4)
 const traitFrom: Record<Trait, number> = { swift: 9, warded: 14, cinder: 19 }
 const elites = (Object.keys(foes) as FoeId[]).filter((id): id is EliteId => foes[id].name !== undefined)
 
 /** Groups that ask for more than one answer. A wave starts with one of these, and fills up with others. */
 const squads: readonly { from: number; who: readonly CommonId[] }[] = [
-  { from: 4, who: ['runner', 'bow'] },
-  { from: 7, who: ['shield', 'bow', 'bow'] },
+  { from: 4, who: ['runner', 'blade', 'blade'] },
+  { from: 6, who: ['runner', 'bow'] },
+  { from: 7, who: ['shield', 'spear', 'blade'] },
   { from: 8, who: ['shield', 'runner', 'spear'] },
   { from: 9, who: ['seeker', 'spear', 'blade'] },
   { from: 11, who: ['banner', 'blade', 'blade', 'blade'] },
+  { from: 12, who: ['shield', 'bow', 'bow'] },
   { from: 13, who: ['mage', 'shield', 'runner'] },
   { from: 14, who: ['banner', 'runner', 'runner', 'seeker'] },
   { from: 16, who: ['brute', 'mage', 'runner'] },
@@ -146,7 +152,7 @@ const makeWave = (rng: Rng, level: number, spend: number): Spawn[] => {
   const fits = squads.filter(({ from, who }) => level >= from && who.reduce((sum, id) => sum + costs[id], 0) <= spend + 0.5)
   // The newest groups come most
   if (fits.length && roll(rng) < 0.6) for (const id of pick(rng, fits.slice(-5)).who) add(id)
-  while (spend >= 1 && wave.length < cap) add(pick(rng, known.filter((id) => costs[id] <= spend + 0.7 && wave.filter((one) => one === id).length < (most[id] ?? 99))))
+  while (spend >= 1 && wave.length < cap) add(pick(rng, known.filter((id) => costs[id] <= spend + 0.7 && wave.filter((one) => one === id).length < mostOf(id, level)).flatMap((id) => Array.from({ length: oftenOf(id, level) }, () => id))))
   return wave.map((id) => spawn(rng, level, id))
 }
 

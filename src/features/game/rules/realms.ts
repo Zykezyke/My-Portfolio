@@ -35,9 +35,9 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
     realm('A far wider fire that burns for 7 seconds. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
   ],
   magatsumi: [
-    realm('Five dragonflies in a row, each piercing the whole field in a blink.', 330, 9, 30),
-    realm('The centipede coils around you for 6 seconds, bursting out again every second.', 900, 12, 26),
-    realm('The whole field becomes the garden. Everyone in it is drained, and you can drink from five at once.', 0, 16, 34),
+    realm('Five dragonflies in a row, each piercing the whole field in a blink. They hit harder with every stage of your life pool.', 330, 9, 30),
+    realm('The centipede coils around you for 6 seconds, bursting out again every second, harder with every stage of your life pool.', 900, 12, 26),
+    realm('The garden covers the whole field, and every enemy you beat gives a quarter more life.', 0, 10, 24),
   ],
   koyoi: [
     realm('Lilies follow your sword for 8 seconds. Every slash blooms, cutting everyone around it.', 780, 6, 18),
@@ -76,9 +76,9 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
     variant('Black Fire', 'The phoenix burns black for 7 seconds. Any damage you take grows straight back, and you are stronger, faster and recover sooner. When it dies down, it takes a quarter of the health you have left.', 0, 10, 26, 'black-fire'),
   ],
   magatsumi: [
-    variant('Crimson Wings', 'One giant dragonfly crosses the field, then comes back. It stuns everyone it passes through, both times.', 480, 12, 28, 'crimson-wings'),
-    variant('Undermine', 'The centipede goes underground and bursts out under five enemies at a time, three times over.', 540, 12, 26, 'undermine'),
-    variant('Last One Standing', 'Everyone in the garden turns on each other while its poison works. It drains harder, but only heals you for each enemy it finishes.', 0, 16, 34, 'last-one-standing'),
+    variant('Crimson Wings', 'One giant dragonfly crosses the field, then comes back. It stuns everyone it passes through, both times, and hits harder with every stage of your life pool.', 480, 12, 28, 'crimson-wings'),
+    variant('Undermine', 'The centipede goes underground and bursts out under five enemies at a time, three times over, harder with every stage of your life pool.', 540, 12, 26, 'undermine'),
+    variant('Last One Standing', 'Everyone in the garden is drunk and turns on each other. It cuts half again as hard, and every enemy you beat gives half again as much life.', 0, 10, 24, 'last-one-standing'),
   ],
   koyoi: [
     variant('Black Lily', 'For 6 seconds every slash opens a black lily, bigger and far sharper. Each one costs 1% of your full health.', 780, 6, 18, 'black-lily'),

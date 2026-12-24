@@ -53,8 +53,8 @@ const aboutCard = (id: TechniqueCardId) => about[(techniqueCards[id] as { about?
 
 /** What a stat card would change, in numbers. */
 const change = (run: Run, id: StatId) => {
-  const now = deriveStats(run.stats, run.grade)
-  const next = deriveStats({ ...run.stats, [id]: run.stats[id] + 1 }, run.grade)
+  const now = deriveStats(run.stats, run.grade, undefined, run.blade)
+  const next = deriveStats({ ...run.stats, [id]: run.stats[id] + 1 }, run.grade, undefined, run.blade)
   const percent = (v: number) => `${Math.round(v * 100)}%`
   switch (id) {
     case 'vigor':
@@ -106,7 +106,7 @@ function CardFace({ card, run }: { card: Card; run: Run }) {
       )}
       {card.type === 'technique' && (
         <>
-          <span>{cardText(card.id, held + 1)}</span>
+          <span>{cardText(card.id, held + 1, run.blade)}</span>
           <Copies held={held} next />
           <span className="trial-card-note">
             {held + 1 === CARD_EXTRAS[gain] ? 'Now also' : `With ${CARD_EXTRAS[gain]}`}: {extras[techniqueCards[card.id].extras[gain]!].replace(/\.$/, '')}
@@ -160,7 +160,7 @@ export function Replace({ run, card, onReplace, onBack }: { run: Run; card: Card
                 {techniqueCards[id].name}
                 {copiesOf(run, id) > 1 && ` ×${copiesOf(run, id)}`}
               </strong>
-              <span className="text-muted">{cardText(id, copiesOf(run, id))}</span>
+              <span className="text-muted">{cardText(id, copiesOf(run, id), run.blade)}</span>
             </button>
           </li>
         ))}
@@ -265,7 +265,7 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
                     {copiesOf(run, id) > 1 && ` ×${copiesOf(run, id)}`}.
                   </strong>{' '}
                   <span className="text-muted">
-                    {cardText(id, copiesOf(run, id))}
+                    {cardText(id, copiesOf(run, id), run.blade)}
                     {techniqueCards[id].extras.map((extra, i) => copiesOf(run, id) >= CARD_EXTRAS[i]! && ` ${extras[extra]}`)}
                   </span>
                 </li>

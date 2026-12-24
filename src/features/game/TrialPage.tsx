@@ -249,6 +249,9 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               <li>When the whole ground turns red, climb a ledge. Green light marks where you are safe, and gold arrows point to what protects a boss.</li>
               <li>Ledges hold things worth fetching: health, gauge, or a short burst of strength. Press down to drop from one.</li>
               <li>Parry just as an attack lands and it does nothing: attackers are stunned and arrows fly back. Too early, and you only block part of it.</li>
+              <li>Every technique that stops attacks counts as a parry, and every one that carries you off counts as a dash, so cards for those work with them too. Cards about weakened enemies count drunk, zapped and blinded ones.</li>
+              <li>What a technique grows or sends along the ground goes over the edge of a ledge and on below, so it is worth using from up high.</li>
+              <li>{bladeNames.magatsumi} has no gauge, but a life pool. Its garden opens and closes with {settings.keys.special.label}, takes the life of everyone who falls while it is open, and evolves with its other techniques as the pool fills.</li>
               <li>Up with a slash leaps up cutting. Down in the air slams into the ground. Down on the ground crouches, and a dash from there is a slide.</li>
               <li>Shields stop slashes from the front. Get behind them, over them, or keep hitting until they break. Take down flag bearers early: everyone near them is stronger.</li>
               <li>Beaten enemies give experience, and each level you gain makes you stronger. Your blade’s techniques go up by themselves, on every {SKILL_EVERY}th level of your own.</li>

@@ -26,8 +26,16 @@ export const skillsAt = (grade: number): [number, number, number] => {
 /** Experience from one level to the next. Each level asks a little more than the last. */
 export const needed = (grade: number) => 50 + 24 * (grade - 1)
 
-/** What a level of the player's own multiplies their health and damage by. */
-export const growth = (grade: number) => ({ health: 1 + 0.028 * (grade - 1), damage: 1 + 0.024 * (grade - 1) })
+/** What a run starts with, and what each level of the player's own adds to it. */
+const usual = { health: 100, healthier: 0.028, stronger: 0.024 } as const
+/** Magatsumi's life pool makes up for a weaker start and slower growth. */
+const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number }>> = { magatsumi: { health: 80, healthier: 0.018, stronger: 0.014 } }
+
+/** The full health to begin with, and what a level of the player's own multiplies their health and damage by. */
+export const growth = (grade: number, blade?: Blade) => {
+  const { health, healthier, stronger } = (blade && builds[blade]) ?? usual
+  return { base: health, health: 1 + healthier * (grade - 1), damage: 1 + stronger * (grade - 1) }
+}
 
 /** What each level of a technique adds. */
 export const skillDamage = (level: number) => 1 + 0.07 * (level - 1)
@@ -49,7 +57,9 @@ export const skillExtras = (blade: Blade, slot: Slot): readonly [string, string,
     ? [signatures[blade], 'It repeats at a third of its strength.', 'Every enemy you beat brings it back a second sooner.']
     : slot === 1
       ? ['Using it heals 4% of your health.', 'Nothing can hurt you for a moment after using it.', 'It readies your first technique.']
-      : ['It readies your other two techniques.', 'You do 25% more damage for 8 seconds after it.', 'It leaves a quarter of the gauge.']
+      : blade === 'magatsumi'
+        ? ['Every enemy you beat gives 20% more life.', 'The garden cuts a third faster.', 'It cuts 30% harder.']
+        : ['It readies your other two techniques.', 'You do 25% more damage for 8 seconds after it.', 'It leaves a quarter of the gauge.']
 
 /** What ability cards gain at 3 and 5 copies: small effects that add up across cards. */
 export const extras: Record<ExtraId, string> = {
@@ -67,3 +77,6 @@ export const extras: Record<ExtraId, string> = {
   shock: 'A dash, a parry or getting hit shakes everyone close to you.',
   wise: 'You gain 10% more experience.',
 }
+
+/** The same for a blade: one with a life pool has no gauge to fill. */
+export const extraText = (id: ExtraId, blade: Blade) => (id === 'gauge' && blade === 'magatsumi' ? 'Your life pool fills 12% faster.' : extras[id])

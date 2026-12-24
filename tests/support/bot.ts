@@ -47,7 +47,7 @@ export const botInput = (w: World, skill: number) => {
   else if (foe.y > p.y + 80 && Math.abs(d) < 60) held |= UP
   if (tap && Math.abs(d) < 105 * near) held |= SLASH
   if (tap && Math.abs(d) < 300) {
-    if (p.gauge >= 100) held |= SPECIAL
+    if (w.run.blade === 'magatsumi' ? !w.run.open && w.run.pool > 3000 && p.gardenRest === 0 : p.gauge >= 100) held |= SPECIAL
     else if (p.stored > 0) held |= SECONDARY
     else if (p.cooldowns[0] === 0) held |= PRIMARY
     else if (p.cooldowns[1] === 0) held |= SECONDARY

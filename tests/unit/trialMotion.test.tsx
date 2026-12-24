@@ -4,8 +4,13 @@ import { Passage } from '../../src/features/game/Passage'
 import { bosses, type BossId } from '../../src/features/game/rules/foes'
 import { arrival } from '../../src/features/game/view/arrivals'
 import { bossAct, bossGuard, bossIdle, bossRise, bossWalk } from '../../src/features/game/view/bossMoves'
-import type { Pose } from '../../src/features/game/view/figure'
-import { foeLooks } from '../../src/features/game/view/looks'
+import { createBody } from '../../src/features/game/view/body'
+import { edgeOf, type Pose } from '../../src/features/game/view/figure'
+import { stand } from '../../src/features/game/view/poses'
+import { bladeNames, type Blade } from '../../src/content/sections'
+import { ROOM } from '../../src/features/game/Opening'
+import { foeLooks, playerLook } from '../../src/features/game/view/looks'
+import { flourish } from '../../src/features/game/view/moves'
 import { along } from '../../src/features/game/view/tracks'
 import { INTRO, SHADOW_INTRO } from '../../src/features/game/sim/world'
 
@@ -36,6 +41,52 @@ describe('bosses', () => {
           }
         }
       })
+  })
+})
+
+it.each(Object.keys(bladeNames) as Blade[])('%s fits whole into the picture of the opening', (blade) => {
+  const { tip } = edgeOf(playerLook(blade), flourish(0))
+  expect(Math.abs(tip[0])).toBeLessThan(ROOM.w / 2 - 2)
+  expect(-tip[1]).toBeLessThan(ROOM.foot - 2)
+  expect(tip[1]).toBeLessThan(ROOM.h - ROOM.foot)
+})
+
+describe('one move into the next', () => {
+  const raised: Pose = { ...stand, lean: 30, blade: stand.blade + 150, arm: [stand.arm[0] - 90, stand.arm[1] - 60] }
+  const body = () => createBody(foeLooks.blade.look)
+  const frame = 1 / 60
+
+  it('starts from where the body was, without a jump, and gets there', () => {
+    const one = body()
+    for (let i = 0; i < 30; i++) one.follow(stand, 'stand', 0.1, frame)
+    let before = stand.lean
+    let last: Pose = stand
+    for (let i = 0; i < 40; i++) {
+      last = one.follow(raised, 'raised', 0.1, frame)
+      expect(Math.abs(last.lean - before)).toBeLessThan(10)
+      before = last.lean
+    }
+    expect(last).toEqual(raised)
+  })
+
+  it('looks the same at any frame rate', () => {
+    const after = (fps: number) => {
+      const one = body()
+      for (let i = 0; i < fps; i++) one.follow(stand, 'stand', 0.2, 1 / fps)
+      let pose = stand
+      for (let i = 0; i <= fps * 0.1; i++) pose = one.follow(raised, 'raised', 0.2, 1 / fps)
+      return pose.blade
+    }
+    expect(Math.abs(after(60) - after(120))).toBeLessThan(6)
+  })
+
+  it('never breaks when moves change on every frame, as with fast slashes on the run', () => {
+    const one = body()
+    for (let i = 0; i < 300; i++) {
+      const pose = one.follow(i % 2 ? raised : stand, `move ${i}`, 0.08, i % 7 ? frame : 0)
+      expect(sound(pose)).toBe(true)
+      expect(Math.abs(pose.lean)).toBeLessThan(90)
+    }
   })
 })
 

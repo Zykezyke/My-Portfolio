@@ -58,7 +58,7 @@ export const kits: Record<Blade, Kit> = {
     reach: 1,
     speed: 1,
     abilities: [
-      { name: kuregumo.mei, sound: 'mei', does: 'Lightning strikes the three nearest enemies ahead, and jumps between soaked ones.', cooldown: 190, windup: 12, lasts: 26 },
+      { name: kuregumo.mei, sound: 'mei', does: 'Lightning strikes the three nearest enemies ahead and jumps between soaked ones. It leaves them zapped: hurt again and again, and halted each time.', cooldown: 190, windup: 12, lasts: 26 },
       { name: kuregumo.yui, sound: 'yui', does: 'Ice runs along the ground and freezes what it reaches. Soaked enemies stay frozen longer.', cooldown: 330, windup: 10, lasts: 26 },
       { name: kuregumo.kou, sound: 'kou', does: 'A wall of water sweeps the field and soaks everyone it hits.', cooldown: 0, windup: 14, lasts: 34 },
     ],
@@ -76,15 +76,16 @@ export const kits: Record<Blade, Kit> = {
     ],
   },
   magatsumi: {
-    style: 'Heavy and slow',
-    passive: { name: 'Sole Survivor', does: 'Every enemy you beat makes you 3% stronger until the level ends, up to 30%.' },
-    damage: 1.18,
+    style: 'Weak at first',
+    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you, 50 life for each point of health, and every 1,000 in it makes you 1% stronger.' },
+    // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
+    damage: 0.8,
     reach: 1.05,
     speed: 0.92,
     abilities: [
-      { name: magatsumi.tonbo, sound: 'tonbo', does: 'A dragonfly darts dead straight and pierces everyone in its line. Wards don’t stop it.', cooldown: 170, windup: 9, lasts: 24 },
-      { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede bursts out in every direction at once.', cooldown: 390, windup: 12, lasts: 30 },
-      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Marks the ground around you and saps the life of every enemy on it. What they lose heals you.', cooldown: 0, windup: 16, lasts: 34 },
+      { name: magatsumi.tonbo, sound: 'tonbo', does: 'A small dragonfly darts ahead. After 50,000 life, two pierce everyone and break wards. After 100,000, three great ones stun, for 1,000 life.', cooldown: 170, windup: 9, lasts: 24 },
+      { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it closes in around you, drags everyone along and bursts, for 2,500 life.', cooldown: 390, windup: 12, lasts: 30 },
+      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near. It takes 100 life a second, and every enemy you beat gives 1,000 or more. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },
   koyoi: {
@@ -107,7 +108,7 @@ export const kits: Record<Blade, Kit> = {
     reach: 1,
     speed: 1,
     abilities: [
-      { name: kumeyuri.en, sound: 'en', does: 'A banquet haze rolls out. Enemies in it get drunk, and their attacks hit each other.', cooldown: 220, windup: 8, lasts: 24 },
+      { name: kumeyuri.en, sound: 'en', does: 'A banquet haze rolls out. Enemies in it get drunk: they strike out at random, and hit each other.', cooldown: 220, windup: 8, lasts: 24 },
       { name: kumeyuri.yu, sound: 'yu', does: 'Everyone nearby is called to dance, stumbling into one spot in front of you.', cooldown: 360, windup: 8, lasts: 24 },
       { name: 'Last Call', sound: 'last-call', does: 'The whole field gets one last round. It hits drunk enemies hardest.', cooldown: 0, windup: 16, lasts: 36 },
     ],

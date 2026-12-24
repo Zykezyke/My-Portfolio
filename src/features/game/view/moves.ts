@@ -3,6 +3,7 @@ import type { Slot } from '../rules/realms'
 import { aimedSlashes, slashes } from '../sim/player'
 import type { Aim, Player, Run } from '../sim/types'
 import { castTrack } from './casts'
+import { ascendedSweeps, hovering } from './ascended'
 import { createBody } from './body'
 import { blend, type Cloth, type Look, type Pose } from './figure'
 import { beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, fall, float, hurt, kneel, lowCut, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, stand, stride, tuck, upCut, wheel, whirl } from './poses'
@@ -45,7 +46,8 @@ export const flourish = (t: number): Pose => {
 }
 
 /** The part of a swing in which the blade cuts, for the trail behind it. In the ticks of its state. */
-export const sweepOf = (aim: Aim, step: number, turn: number): { track: Track; from: number; to: number } | null => {
+export const sweepOf = (aim: Aim, step: number, turn: number, grown = false): { track: Track; from: number; to: number } | null => {
+  if (grown) return ascendedSweeps(aim, step, turn)
   if (aim === 'side') {
     if (step === 3) return { track: turn % 2 ? whirlTrack : wheelTrack, from: 2.4, to: 10 }
     const { from, to } = slashes[step]!
@@ -67,23 +69,36 @@ export interface Moment {
   turn: number
   /** Counts up whenever the player starts something, even the same thing again. */
   round: number
-  x: number
   clock: number
   /** Whether anyone is left to fight. */
   tense: boolean
 }
+/** What the mover keeps track of by itself. */
+interface Going {
+  /** Seconds since anything happened, and how much of a second jump's roll is done. */
+  since: number
+  rolled: number
+  /** Where in a stride the legs are, 0 to 8. */
+  steps: number
+  /** 1 right after a fight move, 0 a while later. */
+  armed: number
+}
 
-const running = (p: Player, x: number): Pose => {
-  const at = ((x * p.face * 0.043) % 8 + 8) % 8
-  const pose = blend(stride[Math.floor(at)]!, stride[(Math.floor(at) + 1) % 8]!, at % 1)
-  return p.sprint ? { ...pose, ...sprinting } : pose
+/** How the sword is carried on the run between two blows: low and ahead, ready for the next one. */
+const carry = (pose: Pose, sway: number): Pose => ({ ...pose, lean: pose.lean - 3, arm: [10 + sway * 7, 44 + sway * 9], off: [-24 - sway * 16, 34 - sway * 14], blade: 42 + sway * 6, nod: pose.nod + 3 })
+
+const running = (p: Player, { steps, armed }: Going): Pose => {
+  const at = Math.floor(steps)
+  const pose = blend(stride[at]!, stride[(at + 1) % 8]!, steps % 1)
+  if (p.sprint) return { ...pose, ...sprinting }
+  return blend(pose, carry(pose, Math.sin((steps / 8) * Math.PI * 2)), ease(armed))
 }
 
 /** Puts running legs under a body that is busy with something else. */
-const carried = (pose: Pose, p: Player, x: number): Pose => {
-  const speed = share(Math.abs(p.vx), 2.6, 4.4) * (p.vx * p.face > 0 ? 1 : 0.6)
+const carried = (pose: Pose, p: Player, going: Going): Pose => {
+  const speed = ease(share(Math.abs(p.vx), 0.9, 4.2)) * (p.vx * p.face > 0 ? 1 : 0.6)
   if (speed <= 0 || p.y > 0) return pose
-  const { front, back, lift } = running(p, x)
+  const { front, back, lift } = running(p, going)
   const legs = blend(pose, { ...pose, front, back, lift: pose.lift + lift }, speed)
   return { ...legs, shift: pose.shift * (1 - speed * 0.6) }
 }
@@ -100,7 +115,10 @@ const wait = (clock: number, tense: boolean, since: number): Pose => {
 
 const aloft = (p: Player) => p.y > 0 && Math.abs(p.vy) > 0.01
 
-const aim = ({ p, run, kit, t, turn, x, clock, tense }: Moment, since: number, rolled: number): Pose => {
+const aim = (moment: Moment, going: Going): Pose => {
+  const { p, run, kit, t, turn, clock, tense } = moment
+  const { since, rolled } = going
+  if (run.evo === 3) return hovering(moment, rolled)
   switch (p.state) {
     case 'free': {
       if (aloft(p)) {
@@ -110,12 +128,12 @@ const aim = ({ p, run, kit, t, turn, x, clock, tense }: Moment, since: number, r
       }
       const speed = Math.abs(p.vx)
       // Still going the other way
-      if (p.vx * p.face < -1.4) return blend(running(p, x), skid, share(speed, 1.4, 3))
+      if (p.vx * p.face < -1.4) return blend(running(p, going), skid, share(speed, 1.4, 3))
       const still = wait(clock, tense, since)
-      return speed < 0.3 ? still : blend(still, running(p, x), ease(share(speed, 0.3, 3.6)))
+      return speed < 0.3 ? still : blend(still, running(p, going), ease(share(speed, 0.3, 3.6)))
     }
     case 'slash':
-      return carried(along(cuts[p.step]!, t), p, x)
+      return carried(along(cuts[p.step]!, t), p, going)
     case 'air':
       return along(turn % 2 ? whirlTrack : wheelTrack, t)
     case 'up':
@@ -126,7 +144,7 @@ const aim = ({ p, run, kit, t, turn, x, clock, tense }: Moment, since: number, r
       const slot = p.step as Slot
       const { windup, lasts } = kit.abilities[slot]
       const pose = along(castTrack(run.blade, slot, run.realms, windup, lasts), t)
-      return aloft(p) ? { ...pose, air: 1, hip: Math.max(pose.hip, 45) } : carried(pose, p, x)
+      return aloft(p) ? { ...pose, air: 1, hip: Math.max(pose.hip, 45) } : carried(pose, p, going)
     }
     case 'dash':
       return along(dashTrack, t)
@@ -139,14 +157,19 @@ const aim = ({ p, run, kit, t, turn, x, clock, tense }: Moment, since: number, r
     case 'slide':
       return along(slideTrack, t)
     case 'block':
-      return carried(along(p.step === 1 ? blockTrack : [[0, block.hold]], t), p, x)
+      return carried(along(p.step === 1 ? blockTrack : [[0, block.hold]], t), p, going)
     case 'hurt':
       return along(hurtTrack, t)
   }
 }
 
 /** Seconds over which whatever was going on before fades into each state. */
-const settles: Partial<Record<Player['state'], number>> = { free: 0.24, slash: 0.06, air: 0.07, up: 0.05, sweep: 0.07, plunge: 0.07, dash: 0.07, block: 0.09, hurt: 0.05, dead: 0.08, cast: 0.11, crouch: 0.18, slide: 0.12 }
+const settles: Partial<Record<Player['state'], number>> = { free: 0.26, slash: 0.1, air: 0.11, up: 0.09, sweep: 0.11, plunge: 0.11, dash: 0.1, block: 0.11, hurt: 0.06, dead: 0.1, cast: 0.15, crouch: 0.18, slide: 0.12 }
+
+/** How quickly the pace of a slash is taken up. */
+const PACED = 16
+/** Units between two full strides at a walk. They get longer with speed, or the legs would only blur. */
+const STRIDE = 186
 
 /** Shows the player: what they are doing, and how running, landing and turning weigh on it. */
 export const createMover = (look: Look) => {
@@ -161,9 +184,30 @@ export const createMover = (look: Look) => {
   let rolled = 1
   let jumps = 0
   let face = 1
+  let round = -1
+  /** The ticks shown of what is being done, and how fast they go by. */
+  let at = 0
+  let pace = 60
+  let real = 0
+  let steps = 0
+  let armed = 0
+  /** Haste makes ticks pass in ones and twos. The body goes at their even pace. */
+  const paced = ({ p, t, round: now }: Moment, dt: number) => {
+    const swinging = p.state === 'slash' || p.state === 'air' || p.state === 'up' || p.state === 'sweep'
+    if (!swinging || now !== round || t < real || dt <= 0) {
+      if (!swinging) pace = 60
+      ;[round, at, real] = [now, t, t]
+      return t
+    }
+    pace += ((t - real) / dt - pace) * (1 - Math.exp(-dt * PACED))
+    real = t
+    at += pace * dt
+    at += (t - at) * (1 - Math.exp(-dt * PACED * 2))
+    return at
+  }
   return (moment: Moment, dt: number, smooth: boolean): { pose: Pose; cloth?: Cloth } => {
     const { p } = moment
-    if (!smooth) return { pose: aim(moment, 0, 1) }
+    if (!smooth) return { pose: aim(moment, { since: 0, rolled: 1, steps: 0, armed: 0 }) }
     const up = aloft(p)
     if (p.face !== face) body.mirror()
     face = p.face
@@ -177,12 +221,21 @@ export const createMover = (look: Look) => {
     sank = up ? Math.max(0, -p.vy) : 0
     landed = Math.min(1, landed + dt / (0.2 + weight * 0.22))
 
-    let pose = body.follow(aim(moment, since, rolled), `${moment.round}${up}${p.sprint}${moment.tense}${rolled < 1}`, (settles[p.state] ?? 0.1) * (p.state === 'free' && up ? 0.6 : 1), dt)
+    // Strides follow the ground that passes, whichever way the player turns
+    const quick = Math.abs(p.vx)
+    steps = (((steps + ((p.vx * p.face * 60 * dt) / STRIDE) * 8 * (quick > 4.5 ? 4.5 / (quick * 0.55 + 2.025) : 1)) % 8) + 8) % 8
+    armed = ['free', 'dash', 'slide', 'crouch'].includes(p.state) ? Math.max(0, armed - dt / 1.5) : 1
+    const t = paced(moment, dt)
+    // The faster the blows, the sooner each has to have taken over from the last
+    const hurried = Math.max(0.6, Math.min(1, 60 / pace))
+    const busy = p.state === 'free' && !up && quick > 1
+    let pose = body.follow(aim({ ...moment, t }, { since, rolled, steps, armed: Math.min(1, armed * 2) }), `${moment.round}${up}${p.sprint}${moment.tense}${rolled < 1}`, (settles[p.state] ?? 0.12) * (p.state === 'free' && up ? 0.7 : 1) * hurried, dt, busy ? 1.7 : 1.15)
     // Leans into speeding up and away from slowing down
     push += ((dt > 0 ? (p.vx - speed) * p.face : 0) - push) * (1 - Math.exp(-dt * 9))
     speed = p.vx
-    const lean = p.state === 'free' && !up ? Math.max(-9, Math.min(12, push * 26)) : 0
-    if (landed < 1 && !up && p.state !== 'dead') {
+    const lean = p.state === 'free' && !up && moment.run.evo < 3 ? Math.max(-9, Math.min(12, push * 26)) : 0
+    const hovers = moment.run.evo === 3
+    if (landed < 1 && !up && !hovers && p.state !== 'dead') {
       const give = Math.sin(Math.min(1, landed * 1.35 + 0.16) * Math.PI) * (0.35 + 0.65 * weight)
       const low = weight > 0.95 && p.state === 'free' ? kneel : crouched
       const down = blend(pose, { ...low, arm: pose.arm, off: pose.off, blade: pose.blade, both: pose.both, spin: pose.spin }, p.state === 'free' ? 0.8 : 0.35)

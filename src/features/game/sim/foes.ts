@@ -4,7 +4,7 @@ import { attackers, pace, toughness } from '../rules/levels.ts'
 import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
 import { TIDE_WARNS } from './abilities.ts'
-import { addShot, addZone, afflict, alive, bounds, clamp, emit, FIRM, floorAt, height, hostile, hurtFoe, hurtPlayer, ledgeUnder, living, might, tall, touches, wide, varied } from './combat.ts'
+import { addShot, addZone, afflict, alive, bounds, clamp, emit, FIRM, floorAt, height, hostile, hurtFoe, hurtPlayer, ledgeUnder, living, might, tall, touches, varied, wide, ZAPS } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
@@ -40,7 +40,7 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
   // Bosses come back many levels later, so they grow a little faster than the rest
   const maxHp = Math.round(type.hp * tough.hp * (boss ? hard.boss : hard.hp) * (id === 'shadow' ? shadowMight(w.run.level) : 1))
   const foe: Foe = {
-    key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves,
+    key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
     hp: maxHp, maxHp, strength: tough.damage * hard.damage * (id === 'shadow' ? 0.88 * shadowMight(w.run.level) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
     state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, climb: 0, leaps: 0, drop: 0, brace: 0,
@@ -58,16 +58,18 @@ const begin = (w: World, foe: Foe, move: number) => {
   foe.state = 'windup'
   foe.t = 0
   foe.struck = false
-  foe.face = w.player.x < foe.x ? -1 : 1
+  foe.face = foe.stray || (w.player.x < foe.x ? -1 : 1)
   emit(w, { type: 'warn', x: foe.x, y: foe.y + tall(foe), key: foe.key })
 }
 
+/** How much harder drunk enemies hit each other than they would the player. */
+const BRAWLS = 1.8
 /** Everything in an area gets hit: the player, and with a drunk attacker, its own friends too. */
 const strikeArea = (w: World, foe: Foe, x: number, y: number, halfW: number, halfH: number, damage: number) => {
   const p = w.player
   if (!foe.struck && Math.abs(p.x - x) < halfW + 16 && p.y < y + halfH && p.y + height(p) > y - halfH) foe.struck = hurtPlayer(w, damage * might(w, foe), foe.x, foe)
   if (foe.status.drunk > 0 && foe.t === 1)
-    for (const other of living(w)) if (other !== foe && touches(other, x, y, halfW, halfH)) hurtFoe(w, other, { damage: damage * might(w, foe) * 1.6, push: foe.face * 6, stray: true })
+    for (const other of living(w)) if (other !== foe && touches(other, x, y, halfW, halfH)) hurtFoe(w, other, { damage: damage * might(w, foe) * BRAWLS, push: foe.face * 6, stray: true })
 }
 
 const quakes = (w: World, foe: Foe, damage: number, speed: number, count: number) => {
@@ -88,8 +90,8 @@ const release = (w: World, foe: Foe, move: Move) => {
   switch (move.kind) {
     case 'shoot': {
       const y = foe.y + tall(foe) * 0.62
-      const dx = p.x - foe.x
-      const dy = p.y + 45 - y
+      const dx = foe.stray ? foe.stray * 300 : p.x - foe.x
+      const dy = foe.stray ? 0 : p.y + 45 - y
       const far = Math.sqrt(dx * dx + dy * dy) || 1
       // Drunk ones can't shoot straight
       const sway = foe.status.drunk > 0 ? between(rng, -0.5, 0.5) : 0
@@ -237,8 +239,11 @@ const rests = (w: World, foe: Foe) => foe.y <= 0 || (foe.vy === 0 && ledgeUnder(
 const strike = (w: World, foe: Foe, move: Move) => {
   const { left, right } = bounds(w)
   if (foe.t === 1) {
+    const first = w.nextKey
     release(w, foe, move)
     if (move.with !== undefined) release(w, foe, foe.moves[move.with]!)
+    // What a drunk one lets go of doesn't care whom it meets
+    if (foe.status.drunk > 0) for (const shot of w.shots) if (!shot.mine && shot.key >= first) shot.wild = foe.key
   }
   let done = foe.t >= move.active
   if (move.kind === 'hop' && rests(w, foe) && foe.t > 4) done = true
@@ -269,7 +274,20 @@ const strike = (w: World, foe: Foe, move: Move) => {
   }
 }
 
+/** Drunk ones go for the player or for whoever stands nearest, or just swing at nothing, and don't wait for their turn. */
+const flail = (w: World, foe: Foe) => {
+  const { rng } = w.run
+  const near = living(w).filter((other) => other !== foe && other.state !== 'arrive' && !other.type.still && Math.abs(other.x - foe.x) < 260).sort((a, b) => Math.abs(a.x - foe.x) - Math.abs(b.x - foe.x))[0]
+  const luck = roll(rng)
+  const way = luck < 0.6 && near ? near.x - foe.x : luck < 0.8 ? w.player.x - foe.x : roll(rng) - 0.5
+  const wild = foe.moves.flatMap(({ kind }, i) => (kind === 'call' || kind === 'cheer' ? [] : [i]))
+  if (!wild.length) return
+  foe.stray = way < 0 ? -1 : 1
+  begin(w, foe, wild[Math.floor(roll(rng) * wild.length)]!)
+}
+
 const choose = (w: World, foe: Foe, distance: number) => {
+  if (foe.status.drunk > 0 && !foe.type.still) return flail(w, foe)
   const busy = w.foes.filter((other) => !other.type.still && (other.state === 'windup' || other.state === 'strike')).length
   if (busy >= attackers(w.run.level) + difficulties[w.run.difficulty].attackers && !foe.type.still) return
   const fits = foe.moves.flatMap((move, i) => (distance >= move.from && distance <= move.to ? [i] : []))
@@ -369,8 +387,14 @@ const moveFoe = (w: World, foe: Foe) => {
   const { status, type } = foe
   const { left, right } = bounds(w)
   if (status.burning > 0 && status.burning % 30 === 0) hurtFoe(w, foe, { damage: 3, quiet: true })
+  const jolted = status.zapped > 0 && status.zapped % ZAPS.every === 0
+  if (jolted && alive(foe)) {
+    emit(w, { type: 'burst', kind: 'zap', x: foe.x, y: foe.y + tall(foe) / 2, face: foe.face, r: 30 })
+    hurtFoe(w, foe, { damage: ZAPS.damage, quiet: true })
+  }
   if (!alive(foe)) return
   for (const s of statuses) if (status[s] > 0) status[s]--
+  if (jolted) status.stunned = Math.max(status.stunned, ZAPS.halts)
   if (status.frozen > 0 || status.stunned > 0) {
     foe.vx = 0
     if (foe.y > 0 && foe.perch === null) foe.y = Math.max(floorAt(w, foe.x, foe.y), foe.y - 8)
@@ -405,6 +429,7 @@ const moveFoe = (w: World, foe: Foe) => {
       }
       break
     case 'walk': {
+      foe.stray = 0
       const face: Facing = p.x < foe.x ? -1 : 1
       foe.face = face
       // Bosses close in for the next move of their string
@@ -449,7 +474,7 @@ const moveFoe = (w: World, foe: Foe) => {
       if (foe.t >= foe.moves[foe.move]!.recover) {
         foe.state = 'walk'
         foe.t = 0
-        foe.rest = foe.boss && foe.line.length ? BEAT : Math.round(type.rest * between(w.run.rng, 0.7, 1.3) * Math.max(0.6, 1 - w.run.level * 0.004) * difficulties[w.run.difficulty].rest * (angry(foe) ? 0.6 : 1))
+        foe.rest = foe.boss && foe.line.length ? BEAT : foe.status.drunk > 0 && !foe.boss ? 12 : Math.round(type.rest * between(w.run.rng, 0.7, 1.3) * Math.max(0.6, 1 - w.run.level * 0.004) * difficulties[w.run.difficulty].rest * (angry(foe) ? 0.6 : 1))
       }
       break
     case 'flinch':
@@ -509,6 +534,21 @@ const home = (w: World, shot: Shot) => {
   shot.vy = (way.y / now) * speed
 }
 
+/** What a drunk enemy let go of hits the others, each once. Says whether it hit anyone just now. */
+const strays = (w: World, shot: Shot) => {
+  let hit = false
+  for (const foe of living(w)) {
+    if (foe.key === shot.wild || shot.struck.includes(foe.key) || !touches(foe, shot.x, shot.y, shot.w, shot.h)) continue
+    // The player's own place in this list is 0
+    shot.struck.push(foe.key)
+    hit = hurtFoe(w, foe, { damage: shot.damage * BRAWLS, push: Math.sign(shot.vx) * 5, stray: true }) || hit
+  }
+  return hit
+}
+
+/** Half the height of the centipede that runs along the ground. */
+export const CRAWLS = 16
+
 export const moveShots = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
@@ -525,7 +565,15 @@ export const moveShots = (w: World) => {
     shot.vy -= shot.gravity
     shot.x += shot.vx
     shot.y += shot.vy
-    // What runs along the ground runs off the end of a ledge, too
+    // What runs along the ground runs off the end of a ledge, too, and the centipede climbs down its side
+    if (shot.kind === 'crawler') {
+      const floor = floorAt(w, shot.x, shot.y - CRAWLS) + CRAWLS
+      const falls = shot.y > floor
+      if (falls) shot.x -= shot.vx
+      const under = falls ? floorAt(w, shot.x + shot.vx, shot.y - CRAWLS) + CRAWLS : floor
+      shot.y = falls ? Math.max(under, shot.y - 12) : floor
+      if (falls && shot.y === under) shot.x += shot.vx
+    }
     const rides = shot.kind === 'quake' ? 20 : shot.kind === 'flood' ? 80 : 0
     if (rides) shot.y = Math.max(floorAt(w, shot.x, shot.y - rides) + rides, shot.y - 14)
     // A goldfish of the shoal only does something once it bursts
@@ -549,17 +597,19 @@ export const moveShots = (w: World) => {
         shot.struck.push(foe.key)
         const way = shot.vx ? Math.sign(shot.vx) : Math.sign(foe.x - p.x)
         const wet = foe.status.soaked > 0
-        if (shot.kind === 'dragonfly') foe.ward = 0
+        if (shot.kind === 'dragonfly' && shot.stage !== 0) foe.ward = 0
         hurtFoe(w, foe, { damage: shot.damage, push: way * (shot.kind === 'flood' ? 11 : 4), lift: shot.kind === 'flood' ? 6 : 2 })
         if (shot.kind === 'spike') afflict(foe, 'frozen', wet ? 170 : 105)
         if (shot.kind === 'flood') afflict(foe, 'soaked', 540)
-        if (shot.kind === 'dragonfly' && varied(w, 'magatsumi', 0)) afflict(foe, 'stunned', 75)
+        if (shot.kind === 'dragonfly' && (shot.stage === 2 || varied(w, 'magatsumi', 0))) afflict(foe, 'stunned', varied(w, 'magatsumi', 0) ? 75 : 40)
         if (!shot.pierce) shot.life = 0
       }
       // A flying slash also cuts arrows out of the air
       if (shot.kind === 'fish' || shot.kind === 'return' || shot.kind === 'flood')
         for (const other of w.shots) if (!other.mine && other.wait === 0 && (other.kind === 'arrow' || other.kind === 'wisp') && Math.abs(other.x - shot.x) < shot.w + 12 && Math.abs(other.y - shot.y) < shot.h) other.life = 0
-    } else if (Math.abs(p.x - shot.x) < shot.w + 14 && p.y < shot.y + shot.h && p.y + height(p) > shot.y - shot.h && !shot.struck.length) {
+    } else if (shot.wild !== undefined && strays(w, shot)) {
+      if (!shot.pierce) shot.life = 0
+    } else if (Math.abs(p.x - shot.x) < shot.w + 14 && p.y < shot.y + shot.h && p.y + height(p) > shot.y - shot.h && !shot.struck.includes(0)) {
       const met = hurtPlayer(w, shot.damage, shot.x, shot)
       // Unless it was parried and is on its way back
       if (met && !shot.mine) {

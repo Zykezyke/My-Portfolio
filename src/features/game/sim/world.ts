@@ -3,12 +3,13 @@ import { dealAgain, deriveStats, extrasOf, HAND, MAX_TECHNIQUES, noStats, offerC
 import type { Difficulty } from '../rules/difficulty.ts'
 import { CARD_CAP, skillsAt } from '../rules/growth.ts'
 import { isBossLevel, planLevel, STAGE } from '../rules/levels.ts'
+import { POOL_START } from '../rules/pool.ts'
 import { forgedGift } from '../rules/forged.ts'
 import { foes, type FoeId } from '../rules/foes.ts'
 import { kitWith } from '../rules/realms.ts'
 import { roll } from '../rules/rng.ts'
 import { burnOut, sustain } from './abilities.ts'
-import { blackFire, bounds, card, clamp, comboLasts, earn, emit, has, heal, living, loseCombo } from './combat.ts'
+import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, has, heal, living, loseCombo } from './combat.ts'
 import { addFoe, moveFoes, moveShots } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
@@ -25,7 +26,8 @@ const SKIPS = JUMP | SLASH | PRIMARY | SECONDARY | SPECIAL | DASH | PARRY
 export const startRun = (blade: Blade, seed: number, forged = false, difficulty: Difficulty = 'steady'): Run => {
   const stats = { ...noStats(), ...(forged && forgedGift[blade].stats) }
   return {
-    v: 3, blade, difficulty, seed, forged, rng: { state: seed | 0 }, level: 1, hp: deriveStats(stats).maxHp, gauge: 0,
+    v: 3, blade, difficulty, seed, forged, rng: { state: seed | 0 }, level: 1, hp: deriveStats(stats, 1, {}, blade).maxHp, gauge: 0,
+    pool: blade === 'magatsumi' ? POOL_START : 0, evo: 0, open: false,
     stats, techniques: forged ? [forgedGift[blade].card] : [], stacks: {}, latest: null, hand: null, rerolls: [], realms: [], skills: skillsAt(1),
     grade: 1, exp: 0, cards: 0, score: 0, beaten: 0, bosses: 0, damage: 0, combo: 0, bestCombo: 0, ticks: 0,
   }
@@ -34,7 +36,7 @@ export const startRun = (blade: Blade, seed: number, forged = false, difficulty:
 /** Sets up the run's current level. Changes the run as it is played. */
 export const createWorld = (run: Run): World => {
   const extras = extrasOf(run.techniques, run.stacks)
-  const stats = deriveStats(run.stats, run.grade, extras)
+  const stats = deriveStats(run.stats, run.grade, extras, run.blade)
   run.hp = Math.min(run.hp, stats.maxHp)
   const world: World = {
     run,
@@ -68,7 +70,8 @@ export const createWorld = (run: Run): World => {
   }
   world.comboT = comboLasts(world)
   world.gifts = world.plan.stretches.flatMap(({ gifts }, i) => gifts.map(({ x, y, kind }) => ({ key: world.nextKey++, kind, x: x + i * world.plan.wide, y, t: 0 })))
-  if (has(world, 'first-breath')) world.player.gauge = Math.max(Math.min(100, card(world, 'first-breath') * 100), world.player.gauge)
+  if (has(world, 'first-breath') && run.blade === 'magatsumi') run.pool = Math.max(run.pool, Math.round(card(world, 'first-breath') * 20_000))
+  else if (has(world, 'first-breath')) world.player.gauge = Math.max(Math.min(100, card(world, 'first-breath') * 100), world.player.gauge)
   if (world.plan.boss) {
     world.phase = 'intro'
     world.wave = 0
@@ -176,7 +179,7 @@ const findGifts = (w: World) => {
     if (gift.t < 0) gift.t++
     if (gift.t < 0 || p.state === 'dead' || Math.abs(p.x - gift.x) > 34 || Math.abs(p.y - gift.y) > 50) continue
     if (gift.kind === 'heal') heal(w, w.stats.maxHp * 0.16)
-    else if (gift.kind === 'gauge') p.gauge = Math.min(100, p.gauge + 40)
+    else if (gift.kind === 'gauge') charge(w, 40)
     else p.zeal = Math.max(p.zeal, 600)
     emit(w, { type: 'burst', kind: 'gift', x: gift.x, y: gift.y + 40, face: 1, r: ['heal', 'gauge', 'might'].indexOf(gift.kind) })
     gift.t = w.plan.boss ? -GIFT_REST : -Infinity
@@ -240,9 +243,9 @@ export const takeCard = (run: Run, card: Card | null, replace?: number) => {
   run.cards = Math.max(0, run.cards - 1)
   run.hand = null
   if (card?.type === 'stat') {
-    const before = deriveStats(run.stats, run.grade).maxHp
+    const before = deriveStats(run.stats, run.grade, {}, run.blade).maxHp
     run.stats[card.id]++
-    run.hp += deriveStats(run.stats, run.grade).maxHp - before
+    run.hp += deriveStats(run.stats, run.grade, {}, run.blade).maxHp - before
   }
   if (card?.type === 'technique') {
     if (run.techniques.includes(card.id)) run.stacks[card.id] = Math.min(CARD_CAP, copiesOf(run, card.id) + 1)

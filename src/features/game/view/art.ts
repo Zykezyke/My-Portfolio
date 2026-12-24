@@ -2,6 +2,7 @@ import type { Blade } from '../../../content/sections'
 import { drawPuff } from '../../../powers/bloom'
 import { crow } from '../../../powers/birds'
 import { dragonfly, lilySprite, segmentSprites } from '../../../powers/garden'
+import { gauze, plants } from './plants'
 import { at, blob, brushed, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { drawKoi } from '../../../powers/koi'
 import { boltStrokes, inkBolt } from '../../../powers/storm'
@@ -215,6 +216,7 @@ const icons: Record<string, (ctx: Ctx) => void> = {
   slowed: (ctx) => paint(ctx, new Path2D('M-7 -8 L0 -2 L7 -8 M-7 1 L0 7 L7 1'), undefined, PAPER, 3),
   burning: (ctx) => at(ctx, 0, 0, 0, 0.26, () => flame(ctx)),
   soaked: (ctx) => paint(ctx, new Path2D('M0 -10 C5 -2 8 2 7 6 C5 12 -5 12 -7 6 C-8 2 -5 -2 0 -10z'), '#8fc3ee', INK, 1.4),
+  zapped: (ctx) => paint(ctx, new Path2D('M3 -11 L-7 2 H-1 L-4 12 L8 -3 H1z'), '#8fd0f5', INK, 1.6),
   drunk: (ctx) => paint(ctx, new Path2D('M1 1 C-3 -3 5 -7 7 0 C9 9 -7 10 -9 1 C-10 -8 2 -13 9 -8'), undefined, '#ea9f45', 2.6),
   marked: (ctx) => at(ctx, 0, 0, 0, 0.14, () => eye(ctx)),
   stunned: (ctx) => paint(ctx, new Path2D('M0 -11 L3 -3 L11 -3 L5 2 L7 10 L0 5 L-7 10 L-5 2 L-11 -3 L-3 -3z'), '#f0d35e', INK, 1.6),
@@ -385,6 +387,9 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
           paint(ctx, rim(110, 0.08), 'rgba(6,4,10,.7)', undefined)
         }),
       )
+      Object.assign(art, plants())
+      art.petal = sprite(40, (ctx) => paint(ctx, new Path2D('M-15 0 C-6 -10 8 -9 15 0 C8 8 -6 9 -15 0z'), '#f3f0ea', 'rgba(60,40,50,.7)', 1.4))
+      art.gauze = canvasOf(210, 90, gauze)
       art.mote = sprite(40, (ctx) => paint(ctx, new Path2D('M-16 0 C-6 -9 8 -8 15 0 C8 8 -6 9 -16 0z'), accent, INK, 2))
     },
     koyoi: () => {

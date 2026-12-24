@@ -11,6 +11,7 @@ import { cardFiles, fightFiles, loopsAhead } from './sounds'
 import { statCards, statIds, techniqueCards, type Card } from './rules/cards'
 import { CARD_EVERY, SKILL_EVERY } from './rules/growth'
 import { looksOf, Sign } from './Signs'
+import { EVOLVES, POOL_CAP } from './rules/pool'
 import { ranks } from './rules/combo'
 import { musicFor } from './rules/levels'
 import { keepBest, saveRun, tapeFor } from './saves'
@@ -211,7 +212,17 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
                       {hud.hp} / {hud.maxHp}
                     </span>
                   </div>
-                  <progress className="trial-gauge" aria-label="Special gauge" data-full={hud.gauge >= 100} value={hud.gauge} max={100} />
+                  {hud.life ? (
+                    <div className="trial-life" data-evo={hud.life.evo} data-open={hud.life.open}>
+                      <progress aria-label={`Life pool, stage ${hud.life.evo + 1} of 4`} value={hud.life.pool} max={POOL_CAP} />
+                      {EVOLVES.slice(0, 2).map((at, i) => (
+                        <i key={at} data-met={hud.life!.evo > i} style={{ left: `${(at / POOL_CAP) * 100}%` }} aria-hidden="true" />
+                      ))}
+                      <span>{hud.life.pool.toLocaleString('en')}</span>
+                    </div>
+                  ) : (
+                    <progress className="trial-gauge" aria-label="Special gauge" data-full={hud.gauge >= 100} value={hud.gauge} max={100} />
+                  )}
                   <progress className="trial-learned" aria-label="Experience" value={hud.learned} max={1} />
                 </div>
                 <Deck run={run} />
@@ -397,7 +408,8 @@ function Buttons({ kit, level, hud, keys, touch }: { kit: Kit; level: number; hu
     for (const name of ['left', 'right', 'up', 'down']) event.currentTarget.removeAttribute(`data-${name}`)
     touch(LEFT | RIGHT | UP | DOWN, false)
   }
-  const left = [hud?.cooldowns[0] ?? 0, hud?.cooldowns[1] ?? 0, 1 - (hud?.gauge ?? 0) / 100]
+  const left = [hud?.cooldowns[0] ?? 0, hud?.cooldowns[1] ?? 0, hud?.life ? (hud.life.pool > 0 ? 0 : 1) : 1 - (hud?.gauge ?? 0) / 100]
+  const open = hud?.life?.open
   return (
     <div className="trial-controls">
       <div className="trial-pad" aria-hidden="true" onPointerDown={steer} onPointerMove={steer} onPointerUp={letGo} onPointerCancel={letGo} onContextMenu={(event) => event.preventDefault()}>
@@ -416,7 +428,7 @@ function Buttons({ kit, level, hud, keys, touch }: { kit: Kit; level: number; hu
           const ready = left[i]! <= 0
           return (
             <li key={ability.name}>
-              <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} data-realm={ability.realm} data-slot={i} style={{ '--full': 1 - left[i]! } as React.CSSProperties} {...hold(button)}>
+              <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} data-realm={ability.realm} data-slot={i} data-open={(i === 2 && open) || undefined} style={{ '--full': 1 - left[i]! } as React.CSSProperties} {...hold(button)}>
                 <progress aria-hidden="true" value={1 - left[i]!} max={1} />
                 <kbd>{key.label}</kbd>
                 <span>{ability.name}</span>
@@ -427,6 +439,7 @@ function Buttons({ kit, level, hud, keys, touch }: { kit: Kit; level: number; hu
                   </b>
                 )}
                 {ability.realm && <span className="sr-only">, Awakened</span>}
+                {i === 2 && open && <small>Open</small>}
                 <span className="sr-only">{ready ? ' ready' : ' not ready'}</span>
               </button>
             </li>

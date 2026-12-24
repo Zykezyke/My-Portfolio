@@ -4,25 +4,18 @@ import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
 import { difficulties } from '../rules/difficulty.ts'
 import { CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
 import type { Slot } from '../rules/realms.ts'
+import { PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED } from '../rules/pool.ts'
 import { rise } from './foes.ts'
+import { caught, covered, floorAt } from './ground.ts'
 import { fallen, soaking, strength } from './passives.ts'
+
+export { floorAt, ledgeUnder } from './ground.ts'
 import type { Foe, GameEvent, Shot, Status, World, Zone } from './types.ts'
 
 export const PLAYER_TALL = 88
 /** How tall the player stands right now. Plenty passes over someone crouching or sliding. */
 export const height = ({ state }: World['player']) => (state === 'crouch' || state === 'slide' ? 46 : PLAYER_TALL)
 
-/** The highest ledge at `x` that isn't above `y`, or null where there is only the ground. */
-export const ledgeUnder = (w: World, x: number, y: number) => {
-  let found: number | null = null
-  const stretches = w.phase === 'open' ? [w.stretch, w.stretch + 1] : [w.stretch]
-  for (const i of stretches)
-    for (const ledge of w.plan.stretches[i]?.ledges ?? [])
-      if (Math.abs(x - ledge.x - i * w.plan.wide) <= ledge.w / 2 + 8 && ledge.y <= y + 0.01 && (found === null || ledge.y > found)) found = ledge.y
-  return found
-}
-/** Where something falling from `y` at `x` comes down. */
-export const floorAt = (w: World, x: number, y: number) => ledgeUnder(w, x, y) ?? 0
 /** The ground the player stands on or is above, which is where techniques of the ground come up. */
 export const footing = (w: World) => floorAt(w, w.player.x, w.player.y)
 
@@ -65,11 +58,45 @@ export const heal = (w: World, amount: number) => {
   if (w.run.hp - before >= 1) emit(w, { type: 'heal', x: w.player.x, y: w.player.y + PLAYER_TALL })
 }
 
+/** Fills the special gauge, or what stands in for it: Magatsumi's life pool only takes what isn't earned by plain hits. */
+export const charge = (w: World, amount: number, hit = false) => {
+  if (w.run.blade !== 'magatsumi') w.player.gauge = Math.min(100, w.player.gauge + amount)
+  else if (!hit) absorb(w, amount * PER_CHARGE)
+}
+/** Adds to Magatsumi's life pool, which evolves its techniques. */
+export const absorb = (w: World, life: number) => {
+  const { run, player: p } = w
+  if (run.blade !== 'magatsumi' || p.state === 'dead') return
+  run.pool = Math.min(POOL_CAP, run.pool + Math.round(life))
+  while (run.evo < 3 && run.pool >= EVOLVES[run.evo as 0 | 1 | 2]) {
+    run.evo++
+    // Fully grown, it never closes again
+    if (run.evo === 3) run.open = true
+    p.safe = Math.max(p.safe, 60)
+    w.hold = Math.max(w.hold, 12)
+    emit(w, { type: 'burst', kind: 'evolve', x: p.x, y: p.y + 45, face: p.face, r: run.evo })
+  }
+}
+/** Takes life out of the pool. False, and nothing is taken, if there isn't enough. The final form always has enough, but never goes below its floor. */
+export const spend = (w: World, life: number) => {
+  const { run } = w
+  if (run.evo < 3 && run.pool < life) return false
+  run.pool = Math.max(run.evo === 3 ? POOL_FLOOR : 0, run.pool - life)
+  return true
+}
+/** Whether Magatsumi has reached its final form. */
+export const ascended = ({ run }: Pick<World, 'run'>) => run.blade === 'magatsumi' && run.evo === 3
+
 export const afflict = (foe: Foe, status: Status, ticks: number) => {
   // Bosses shake things off sooner
   const kept = foe.boss && status !== 'marked' && status !== 'soaked' ? ticks * 0.3 : ticks
   foe.status[status] = Math.max(foe.status[status], Math.round(kept))
 }
+
+/** What Stormcoil's lightning leaves behind. sim/foes.ts plays it. */
+export const zap = (foe: Foe) => afflict(foe, 'zapped', ZAPS.lasts)
+/** Ticks it lasts, ticks between two jolts, what each does, and for how many ticks it halts them: a fiftieth of a second. */
+export const ZAPS = { lasts: 180, every: 18, damage: 3, halts: 1 } as const
 
 /** How many times an enemy can be made to flinch before it shrugs that off for a while. */
 export const FIRM = 3
@@ -107,7 +134,7 @@ export const chain = (w: World) => {
   emit(w, { type: 'rank', rank })
   if (has(w, 'applause')) {
     heal(w, w.stats.maxHp * card(w, 'applause'))
-    w.player.gauge = Math.min(100, w.player.gauge + 10)
+    charge(w, 10)
   }
 }
 /** Ticks the combo waits for the next hit. */
@@ -130,7 +157,7 @@ const slip = (w: World) => {
 const refresh = (w: World) => {
   w.run.skills = skillsAt(w.run.grade)
   w.extras = extrasOf(w.run.techniques, w.run.stacks)
-  w.stats = deriveStats(w.run.stats, w.run.grade, w.extras)
+  w.stats = deriveStats(w.run.stats, w.run.grade, w.extras, w.run.blade)
 }
 
 /** Experience towards the player's own next level. */
@@ -157,6 +184,9 @@ export const shock = (w: World) => {
   emit(w, { type: 'burst', kind: 'shock', x: p.x, y: p.y + 40, face: p.face, r: 110 })
   for (const foe of living(w)) if (touches(foe, p.x, p.y + 45, 110, 80)) hurtFoe(w, foe, { damage: 8 * count, quiet: true, push: Math.sign(foe.x - p.x) * 4 })
 }
+
+/** Frozen, stunned, drunk, zapped or blinded: what cards about helpless enemies look for. */
+const ailing = ({ status }: Foe) => status.frozen > 0 || status.stunned > 0 || status.drunk > 0 || status.zapped > 0 || status.blinded > 0
 
 /** Zones that enemies left. */
 export const hostile = ({ kind }: Zone) => kind === 'garden' || kind === 'snare' || kind === 'tide' || kind === 'haven'
@@ -258,7 +288,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     if (has(w, 'last-stand') && w.run.hp < w.stats.maxHp * 0.3) power *= 1 + card(w, 'last-stand')
     if (has(w, 'crescendo')) power *= 1 + Math.min(w.combo * 0.01, card(w, 'crescendo'))
     if (has(w, 'final-cut') && foe.hp < foe.maxHp / 4) power *= 1 + card(w, 'final-cut')
-    if (has(w, 'shatter') && (foe.status.frozen > 0 || foe.status.stunned > 0)) power *= 1 + card(w, 'shatter')
+    if (has(w, 'shatter') && ailing(foe)) power *= 1 + card(w, 'shatter')
     if (!quiet && small(w, 'crit') && (p.counted + 1) % 8 === 0) power *= 1 + small(w, 'crit')
     if (slash) {
       if (has(w, 'opening-cut') && foe.state === 'windup') power *= 1 + card(w, 'opening-cut')
@@ -290,9 +320,9 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
         if (w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: other.x, toY: other.y + tall(other) * 0.6 })
       }
     }
-    p.gauge = Math.min(100, p.gauge + (slash ? 3 : 1.2) * spent * (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge')))
+    charge(w, (slash ? 3 : 1.2) * spent * (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge')), true)
     if (has(w, 'red-thread') && w.combo % 10 === 0) heal(w, w.stats.maxHp * card(w, 'red-thread'))
-    if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || foe.status.frozen > 0)) {
+    if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || ailing(foe))) {
       foe.status.burning = foe.status.slowed = foe.status.frozen = 0
       emit(w, { type: 'burst', kind: 'steam', ...at, face: 1, r: 120 })
       for (const near of living(w)) if (touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: card(w, 'steam-burst'), quiet: true })
@@ -300,11 +330,15 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     if (slash) {
       if (last) soaking(w, foe)
       if (imbued(w, 'kumeyuri')) afflict(foe, 'drunk', 300)
-      if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'spark', x: p.x + p.face * 30, y: p.y + 50, face: p.face, r: 10, toX: at.x, toY: at.y })
+      if (imbued(w, 'kuregumo')) {
+        zap(foe)
+        emit(w, { type: 'burst', kind: 'spark', x: p.x + p.face * 30, y: p.y + 50, face: p.face, r: 10, toX: at.x, toY: at.y })
+      }
       if (imbued(w, 'kuregumo') && varied(w, 'kuregumo', 0))
         for (const other of living(w).filter((one) => one !== foe && Math.abs(one.x - foe.x) < 420).slice(0, 2)) {
           emit(w, { type: 'burst', kind: 'bolt', x: other.x, y: other.y, face: p.face, r: 40 })
           hurtFoe(w, other, { damage: 12, quiet: true })
+          zap(other)
         }
       if (p.cloak > 0 && realm(w, 'enten', 2)) heal(w, w.stats.maxHp * 0.004)
       if (has(w, 'ember-edge')) afflict(foe, 'burning', card(w, 'ember-edge') * 60)
@@ -364,8 +398,7 @@ const parry = (w: World, by: Foe | Shot | undefined) => {
   // Another attack right behind this one can be parried too
   p.t = 0
   p.safe = Math.max(p.safe, 14)
-  p.riposte = 60
-  p.gauge = Math.min(100, p.gauge + 12 * (1 + card(w, 'overflow')))
+  charge(w, 12 * (1 + card(w, 'overflow')))
   chain(w)
   earn(w, 25)
   w.hold = Math.max(w.hold, 9)
@@ -381,11 +414,28 @@ const parry = (w: World, by: Foe | Shot | undefined) => {
     if (by.perch !== null) by.perch = null
     afflict(by, 'stunned', 70)
   }
+  counter(w)
+}
+
+/** What the cards about parrying do, for a parry and for every technique that swallows or stops an attack. */
+const counter = (w: World) => {
+  const p = w.player
+  p.riposte = 60
   if (has(w, 'second-wind')) heal(w, w.stats.maxHp * card(w, 'second-wind'))
   if (has(w, 'turning-tide')) p.cooldowns = p.cooldowns.map((c) => Math.max(0, c - card(w, 'turning-tide') * 60)) as [number, number]
   if (has(w, 'still-water')) for (const foe of living(w)) afflict(foe, 'slowed', card(w, 'still-water') * 60)
   shock(w)
   if (has(w, 'mirror-edge')) for (const foe of living(w)) if (touches(foe, p.x, p.y + 45, 120, 80)) hurtFoe(w, foe, { damage: card(w, 'mirror-edge'), push: Math.sign(foe.x - p.x) * 5 })
+}
+
+/** Ticks between two attacks that a technique stops and that count as parries, so a rain of arrows isn't dozens of them. */
+const COUNTER_REST = 24
+const stopped = (w: World) => {
+  const p = w.player
+  emit(w, { type: 'block', x: p.x + p.face * 26, y: p.y + 54 })
+  if (p.countered > 0) return
+  p.countered = COUNTER_REST
+  counter(w)
 }
 
 /** Hits the player, unless something stops it. Returns whether it was dealt with at all. */
@@ -395,13 +445,13 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   if (p.guard > 0) {
     if (varied(w, 'enten', 1)) p.stored = Math.min(p.stored + 1, MOST_STORED)
     else p.absorbed += damage
-    emit(w, { type: 'block', x: p.x + p.face * 26, y: p.y + 54 })
+    stopped(w)
     return true
   }
   if (p.rime > 0) {
     // Never less than a moment without it
     p.cooldowns[1] = Math.min(p.cooldowns[1], Math.max(RIME_REST, p.cooldowns[1] - 90))
-    emit(w, { type: 'block', x: p.x + p.face * 26, y: p.y + 54 })
+    stopped(w)
     return true
   }
   if (p.safe > 0 || p.mask > 0 || p.crows > 0) return false
@@ -422,7 +472,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
       return true
     }
   }
-  const sheltered = w.zones.some((zone) => zone.kind === 'lily' && Math.abs(zone.x - p.x) < zone.w && inside(zone, p.y))
+  const sheltered = w.zones.some((zone) => zone.kind === 'lily' && caught(covered(w, zone), zone, p))
   const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
   if (blackFire(w)) {
     // It hurts, but it all grows back
@@ -435,6 +485,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     return true
   }
   w.run.hp = Math.max(0, w.run.hp - amount)
+  let safe = 50
   if (w.run.hp === 0) {
     if (p.flames > 0 && p.ashes) {
       p.ashes = false
@@ -444,12 +495,18 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
       p.will = true
       w.run.hp = Math.max(1, Math.round(w.stats.maxHp * card(w, 'iron-will')))
       emit(w, { type: 'burst', kind: 'parry', x: p.x, y: p.y + 50, face: p.face, r: 120 })
+    } else if (ascended(w) && !p.reborn) {
+      p.reborn = true
+      w.run.hp = Math.round(w.stats.maxHp * ASCENDED.revives)
+      w.hold = 20
+      safe = 120
+      emit(w, { type: 'burst', kind: 'reborn', x: p.x, y: p.y + 45, face: p.face, r: 260 })
     }
   }
   w.tookDamage = true
   slip(w)
-  p.gauge = Math.min(100, p.gauge + 5)
-  p.safe = 50
+  charge(w, 5, true)
+  p.safe = safe
   p.state = w.run.hp > 0 ? 'hurt' : 'dead'
   p.t = 0
   p.echo = 0
@@ -470,8 +527,6 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
 export const addShot = (w: World, shot: Partial<Shot> & Pick<Shot, 'kind' | 'mine' | 'x' | 'y' | 'damage'>) =>
   void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...shot })
 
-/** Whether something at this height is in a zone. They pour over the edge of a ledge, down to the ground below it. */
-export const inside = (zone: Zone, y: number) => y <= zone.y + zone.h && y >= zone.y - 130
 
 export const addZone = (w: World, zone: Omit<Zone, 'key' | 't' | 'from'>) => void w.zones.push({ key: w.nextKey++, t: 0, from: w.from, ...zone })
 
