@@ -10,6 +10,7 @@ export const siteSets = {
   small: 'Taps and unsheathing',
 }
 export const gameSets = {
+  openings: 'Openings',
   music: 'Music',
   fight: 'Slashes, hits and dodges',
   techniques: 'Techniques',
@@ -20,7 +21,7 @@ export type SoundSet = keyof typeof siteSets | keyof typeof gameSets
 
 /** The set a sound file or cue belongs to. */
 export const setOf = (name: string): SoundSet => {
-  if (name in bladeNames) return 'openings'
+  if (name in bladeNames || name === 'trial-opening') return 'openings'
   if (name.endsWith('-linger')) return 'lingering'
   if (/^(furnace|hammer|quench)/.test(name)) return 'forge'
   if (name === 'tap' || name === 'unsheathe') return 'small'

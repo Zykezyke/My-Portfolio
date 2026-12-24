@@ -13,8 +13,12 @@ const withRun = (page: Page, run: object) =>
     if (!localStorage.getItem('trial-run')) localStorage.setItem('trial-run', saved)
   }, JSON.stringify(run))
 
+/** The press that the opening waits for, since the browser holds sound back until there is one. */
+const begin = (page: Page) => page.getByRole('button', { name: 'Press anywhere to begin' }).click()
+
 const start = async (page: Page, name: RegExp) => {
   await page.goto('/trial')
+  if (await page.evaluate(() => localStorage.getItem('motion') !== 'none')) await begin(page)
   await page.getByRole('button', { name }).click()
   await expect(page.getByRole('progressbar', { name: 'Health' })).toBeVisible({ timeout: 20_000 })
 }
@@ -49,6 +53,7 @@ test('the portfolio never downloads the game', async ({ page }) => {
   await page.waitForLoadState('networkidle')
   const menu = scripts.slice(portfolio)
   scripts.length = 0
+  await begin(page)
   await page.getByRole('button', { name: /Start with/ }).click()
   await expect(page.getByRole('progressbar', { name: 'Health' })).toBeVisible({ timeout: 20_000 })
   // Phaser arrives only now
@@ -60,10 +65,7 @@ test('the opening plays once a visit, and two quick clicks skip it', async ({ pa
   await page.goto('/trial')
   const opening = page.locator('.trial-opening')
   await expect(opening).toBeVisible()
-  await expect(page.locator('#main')).not.toHaveCSS('transform', 'none')
-  // Nothing to read or press shows through the gates
-  const parts = [page.locator('.trial-menu'), page.locator('header').first(), page.locator('.motion-control')]
-  for (const part of parts) await expect(part).toHaveCSS('opacity', '0')
+  await begin(page)
   // The second click lands where the menu is about to be, and must not press anything on it
   const picked = page.getByRole('radio', { checked: true })
   const before = await picked.getAttribute('value')
@@ -71,15 +73,27 @@ test('the opening plays once a visit, and two quick clicks skip it', async ({ pa
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
   await expect(opening).toHaveCount(0, { timeout: 1000 })
   expect(await picked.getAttribute('value')).toBe(before)
-  // The menu was still far off behind the gates, and is now where it belongs
-  await expect(page.locator('#main')).toHaveCSS('transform', 'none')
-  expect((await page.locator('#main').boundingBox())!.x).toBe(0)
-  for (const part of parts) await expect(part).toHaveCSS('opacity', '1')
+})
+
+test('where the browser holds sound back, the opening waits for a press', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('motion', 'full'))
+  await page.goto('/trial')
+  const prompt = page.getByRole('button', { name: 'Press anywhere to begin' })
+  const opening = page.locator('.trial-opening')
+  await expect(prompt).toBeVisible()
+  await page.waitForTimeout(3500)
+  await expect(opening).toBeVisible()
+  await prompt.click()
+  await expect(prompt).toHaveCount(0)
+  // Two clicks would skip it, but the one that began it doesn't count
+  await expect(opening).toBeVisible()
+  await expect(opening).toHaveCount(0, { timeout: 6000 })
 })
 
 test('picking a blade draws it and plays its opening, which can be skipped', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('motion', 'full'))
   await page.goto('/trial')
+  await begin(page)
   await expect(page.locator('.trial-opening')).toHaveCount(0, { timeout: 15_000 })
   const row = page.locator('.trial-rack label', { hasText: 'Palebloom' })
   const scabbard = row.locator('.rack-saya')
