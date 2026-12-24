@@ -84,7 +84,15 @@ test('every file has a name the sound guide lists', async () => {
   const { urls } = await import('../../src/sound/recordings')
   const { lingers } = await import('../../src/features/game/sounds')
   // The guide's owner asked for these after writing it
-  const later = [...lingers, 'trial-opening']
+  const fights = [
+    ...['trial-loop-2', 'trial-loop-3', 'trial-loop-4', 'boss-loop', 'boss-loop-2', 'shadow-loop', 'shadow-loop-2', 'shadow-loop-3', 'meadow-loop'],
+    ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
+    ...['pogo', 'sprint', 'level-up', 'train', 'rank-e', 'rank-d', 'rank-c', 'rank-b', 'rank-a', 'combo-lost'],
+    ...['encore', 'momentum', 'long-breath', 'unbroken', 'fever-pitch', 'grand-finale', 'applause'].map((card) => `card-${card}`),
+    ...['boss-intro', 'seal-up', 'seal-break', 'boss-rise'],
+    ...['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest'].map((move) => `shadow-${move}`),
+  ]
+  const later = [...lingers, 'trial-opening', ...fights]
   expect(Object.keys(urls).filter((name) => !guide.includes(name) && !later.includes(name))).toEqual([])
   expect([...guide, ...later].filter((name) => !(name in urls))).toEqual([])
   const { moments } = await import('../../src/sound/moments')
@@ -120,8 +128,8 @@ test('a set of sounds can be off on its own, and stays off', async () => {
 
 test('every sound belongs to the set a visitor would look for it in', async () => {
   const { setOf } = await import('../../src/sound/sets')
-  const names = ['enten', 'hammer-2', 'tap', 'slash-1', 'enten-kuro', 'enten-kuro-linger', 'bloom', 'card-riposte', 'defeat', 'thud']
-  expect(names.map(setOf)).toEqual(['openings', 'forge', 'small', 'fight', 'techniques', 'lingering', 'techniques', 'cards', 'cards', 'fight'])
+  const names = ['enten', 'hammer-2', 'tap', 'slash-1', 'enten-kuro', 'enten-kuro-linger', 'bloom', 'card-riposte', 'defeat', 'level-up', 'thud']
+  expect(names.map(setOf)).toEqual(['openings', 'forge', 'small', 'fight', 'techniques', 'lingering', 'techniques', 'cards', 'cards', 'cards', 'fight'])
 })
 
 test('lingering sounds last as long as their effect', async () => {

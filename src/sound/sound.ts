@@ -72,7 +72,7 @@ const fill = () => {
     if (!name) return
     loading++
     // Loops take a lot of memory once decoded, so only the one that plays is
-    void (name.endsWith('-loop') ? studio.fetchAhead(name) : studio.load(name)).finally(() => {
+    void (/-loop(-\d+)?$/.test(name) ? studio.fetchAhead(name) : studio.load(name)).finally(() => {
       loading--
       fill()
     })
