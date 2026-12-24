@@ -112,6 +112,8 @@ export class TrialScene extends Scene {
   private ahead = 0
   private punch = 0
   private zoom = 1
+  /** Pixels the player is drawn with for each one of the world. No more than the screen shows, since it is sent to the graphics card every frame. */
+  private fine = 2
   /** Seconds the phoenix has been out, up to one. */
   private risen = 0
   private shades: GameObjects.Image[] = []
@@ -194,7 +196,7 @@ export class TrialScene extends Scene {
     this.near = this.add.tileSprite(0, 0, 100, LAYER.h, 'sun').setDepth(2).setOrigin(0.5, 1)
     this.ground = this.add.graphics().setDepth(3)
     this.lines = this.add.graphics().setDepth(12)
-    this.player = this.add.image(0, 0, 'who-player').setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11).setScale(0.5)
+    this.player = this.add.image(0, 0, 'who-player').setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11)
     this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
     this.fx = createEffects(this, (key) => this.details.get(key) ?? 1)
     this.scale.on(Scale.Events.RESIZE, this.resize, this)
@@ -321,6 +323,11 @@ export class TrialScene extends Scene {
     camera.setSize(width, height)
     this.zoom = Math.max(height / VIEW_TALL, width / STAGE)
     camera.setZoom(this.zoom)
+    const fine = clamp(Math.ceil(this.zoom * 4) / 4, 1, 2)
+    if (fine === this.fine) return
+    this.fine = fine
+    this.figure.setSize(FRAME.w * fine, FRAME.h * fine)
+    this.player.setTexture('who-player')
   }
 
   override update(_: number, delta: number) {
@@ -434,9 +441,9 @@ export class TrialScene extends Scene {
     const target = aim(p, p.t + (still ? 0 : this.between), still ? 0 : this.clock, windup, p.face, x)
     const pose: Pose = this.mover(p, target, dt, !still)
     const { context } = this.figure
-    context.clearRect(0, 0, FRAME.w * 2, FRAME.h * 2)
+    context.clearRect(0, 0, this.figure.width, this.figure.height)
     context.save()
-    context.scale(2, 2)
+    context.scale(this.fine, this.fine)
     context.translate(FRAME.footX, FRAME.footY)
     drawFigure(context, playerLook(this.world.run.blade), pose)
     context.restore()
@@ -477,7 +484,7 @@ export class TrialScene extends Scene {
     this.turned += (p.face - this.turned) * (1 - Math.exp(-dt * 34))
     if (motion === 'none') [this.spring, this.turned] = [0, p.face]
     const wide = Math.abs(this.turned) < 0.25 ? 0.25 * p.face : this.turned
-    this.player.setPosition(x, y).setScale(0.5 * wide * (1 - this.spring * 0.8), 0.5 * (1 + this.spring)).setAlpha(p.mask > 0 ? 0.4 : blink && motion !== 'none' ? 0.55 : 1)
+    this.player.setPosition(x, y).setScale((wide * (1 - this.spring * 0.8)) / this.fine, (1 + this.spring) / this.fine).setAlpha(p.mask > 0 ? 0.4 : blink && motion !== 'none' ? 0.55 : 1)
     const fast = p.state === 'dash' || p.state === 'plunge' || (p.state === 'slash' && p.step === 2 && p.t < 14) || (p.sprint !== 0 && p.state === 'free')
     if (fast && motion !== 'none' && this.clock > this.echoAt) {
       this.echoAt = this.clock + 0.04

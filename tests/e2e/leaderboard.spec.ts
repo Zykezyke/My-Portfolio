@@ -6,7 +6,11 @@ if (!configured) throw new Error('Start the local Supabase stack and build the s
 
 test.beforeEach(async ({ page }) => {
   await sql('truncate public.trial_records, private.trial_posts, private.players, private.name_claims cascade')
-  await page.addInitScript(() => localStorage.setItem('motion', 'none'))
+  await page.addInitScript(() => {
+    localStorage.setItem('motion', 'none')
+    // A test can't change the size of a full screen
+    Element.prototype.requestFullscreen = () => Promise.reject(new Error('Not in tests'))
+  })
 })
 const violations = async (page: Page) => (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)
 
