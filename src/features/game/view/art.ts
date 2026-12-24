@@ -120,14 +120,15 @@ const spike = (ctx: Ctx) => {
   paint(ctx, new Path2D('M2 -42 L6 40 L-4 40z M-22 -6 L-18 40 M24 -14 L22 40'), '#93c4d9', 'rgba(20,50,70,.6)', 1.2)
 }
 
-const flame = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M0 -40 C10 -20 26 -8 22 14 C20 32 6 38 -2 38 C-18 38 -26 24 -20 8 C-16 -2 -8 -4 -10 -18 C-2 -14 2 -26 0 -40z'), '#d8461f', INK, 2)
-  paint(ctx, new Path2D('M2 -14 C8 0 16 6 12 20 C8 32 -6 34 -10 24 C-14 12 0 6 2 -14z'), '#ffb14a')
+const flame = (ctx: Ctx, deep = '#d8461f', bright = '#ffb14a', edge = INK) => {
+  paint(ctx, new Path2D('M0 -40 C10 -20 26 -8 22 14 C20 32 6 38 -2 38 C-18 38 -26 24 -20 8 C-16 -2 -8 -4 -10 -18 C-2 -14 2 -26 0 -40z'), deep, edge, 2)
+  paint(ctx, new Path2D('M2 -14 C8 0 16 6 12 20 C8 32 -6 34 -10 24 C-14 12 0 6 2 -14z'), bright)
 }
 
 const FLAME = { edge: '#7d1f0c', deep: '#cf3f1b', mid: '#f0792b', bright: '#ffc766' }
 type Flame = typeof FLAME
-const BLUE_FLAME: Flame = { edge: '#122a5c', deep: '#2f62c4', mid: '#5aa5ee', bright: '#d8f3ff' }
+/** Black fire, with embers along its edges so it stands out against the dark. */
+const BLACK_FLAME: Flame = { edge: '#f2703a', deep: '#0d0b11', mid: '#2b1d24', bright: '#a8321c' }
 
 /** One of the phoenix's wings, raised to the right from its shoulder: flames for feathers, longest at the top. */
 const phoenixWing = (ctx: Ctx, fire: Flame) => {
@@ -216,7 +217,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
     drop: sprite(36, (ctx) => paint(ctx, new Path2D('M-14 0 C-4 -7 6 -7 14 0 C6 7 -4 7 -14 0z'), PAPER, INK, 1.4)),
     ink: sprite(40, (ctx) => paint(ctx, blob([[-12, -3], [-2, -12], [11, -6], [12, 7], [0, 12], [-11, 7]]), INK, 'rgba(235,231,223,.5)', 1.4)),
     dust: sprite(210, (ctx) => smokePuff(ctx, 7, '#8f8a86', INK), 1),
-    flame: sprite(90, flame),
+    flame: sprite(90, (ctx) => flame(ctx)),
     ring: sprite(260, (ctx) => {
       ctx.strokeStyle = accent
       for (const [r, a, w] of [[118, 0.2, 7], [112, 2.5, 4], [120, 4.4, 5]] as const) {
@@ -274,6 +275,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
           for (const path of thick(0.72)) paint(ctx, path, '#120c1c')
         }, 1.5)
       art.spike = sprite(96, spike)
+      art.shard = sprite(40, (ctx) => paint(ctx, new Path2D('M-15 4 L-3 -10 L15 -3 L4 9z'), '#cfe9f2', INK, 1.8))
       art.pool = canvasOf(640, 130, (ctx) =>
         at(ctx, 320, 65, 0, 1, () => {
           // Rings of water winding inwards, seen from a low angle
@@ -297,11 +299,20 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
         paint(ctx, new Path2D('M-26 3 C-12 -11 10 -13 26 -5 C12 7 -8 11 -26 3z'), INK, 'rgba(235,231,223,.6)', 1.6)
         paint(ctx, new Path2D('M-28 5 C-8 0 10 -4 24 -5'), undefined, 'rgba(235,231,223,.6)', 1.2)
       })
+      // A crow's flight feather, large enough to cover the view with
+      art.plume = sprite(190, (ctx) => {
+        const vane = new Path2D('M-52 9 C-44 -8 -22 -21 6 -24 C34 -27 64 -22 86 -8 C76 -6 70 -3 74 0 C62 0 56 3 58 7 C44 6 38 10 40 14 C22 13 14 17 14 21 C-2 19 -10 21 -12 25 C-28 25 -44 19 -52 9z')
+        paint(ctx, vane, '#0c0b10', 'rgba(150,146,160,.55)', 1.2)
+        paint(ctx, new Path2D('M-40 4 C-20 -10 14 -17 62 -14 C30 -12 -6 -4 -40 4z'), '#25232d')
+        paint(ctx, new Path2D('M-22 1 L-8 -14 M-2 -4 L14 -19 M18 -8 L34 -21 M38 -10 L52 -20 M-20 4 L-16 18 M0 0 L8 15 M20 -4 L32 9 M40 -7 L52 4'), undefined, 'rgba(120,116,132,.4)', 1)
+        paint(ctx, new Path2D('M-88 19 C-60 10 -30 2 6 -4 C36 -9 62 -11 84 -8'), undefined, 'rgba(205,200,210,.7)', 1.8)
+      }, 1.5)
+      art.flameBlack = sprite(90, (ctx) => flame(ctx, BLACK_FLAME.deep, BLACK_FLAME.bright, BLACK_FLAME.edge))
       art.eye = sprite(180, eye)
       art.wing = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx, FLAME)))
       art.phoenix = sprite(290, (ctx) => phoenixBody(ctx, FLAME))
-      art.wingBlue = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx, BLUE_FLAME)))
-      art.phoenixBlue = sprite(290, (ctx) => phoenixBody(ctx, BLUE_FLAME))
+      art.wingBlack = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx, BLACK_FLAME)))
+      art.phoenixBlack = sprite(290, (ctx) => phoenixBody(ctx, BLACK_FLAME))
     },
     magatsumi: () => {
       art.dragonfly = sprite(190, (ctx) => dragonfly(ctx, 0), 1.5)

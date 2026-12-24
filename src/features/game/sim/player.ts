@@ -1,6 +1,6 @@
-import { cast } from './abilities.ts'
+import { cast, unleash } from './abilities.ts'
 import { STAGE } from '../rules/levels.ts'
-import { addShot, afflict, bounds, clamp, emit, has, hurtFoe, imbued, living, realm, touches, varied } from './combat.ts'
+import { addShot, afflict, blackFire, breathing, bounds, clamp, emit, has, hurtFoe, imbued, living, realm, touches, varied } from './combat.ts'
 import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Facing, type Player, type World } from './types.ts'
 
 const RUN = 4.7
@@ -15,6 +15,8 @@ const COYOTE = 6
 /** Share of the difference made up each tick when changing speed on the ground: a short push off, and a quick stop. */
 const PICK_UP = 0.45
 const SETTLE = 0.6
+/** The most a boost speeds up the feet. Any faster and the player only bounces between the edges. */
+const TOP_PACE = 3
 /** Falling Star's radius. */
 const SHAKE = 135
 
@@ -33,6 +35,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   guard: 0, absorbed: 0, cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
   parryRest: 0, riposte: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, crows: 0, night: 0, burrow: 0, venom: 0, mask: 0, share: 0,
+  rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0,
 })
 
 const enter = (p: Player, state: Player['state'], step = 0) => {
@@ -51,6 +54,12 @@ const tryAbility = (w: World) => {
   const p = w.player
   for (const [slot, button] of [[2, SPECIAL], [0, PRIMARY], [1, SECONDARY]] as const) {
     if (!wants(w, button)) continue
+    // What Divine Protection kept comes first
+    if (slot === 1 && p.stored > 0 && p.guard === 0) {
+      take(w, button)
+      unleash(w)
+      return true
+    }
     if (slot === 2 ? p.gauge < 100 : p.cooldowns[slot] > 0) continue
     take(w, button)
     if (slot === 2) p.gauge = 0
@@ -145,15 +154,16 @@ export const movePlayer = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   const grounded = p.y <= 0 || standing(w)
-  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : 1.18) : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.slowed > 0 ? 0.45 : 1)
+  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : realm(w, 'koyoi', 1) ? 1.3 : 1.18) : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.boost > 0 ? Math.min(p.might, TOP_PACE) : 1) * (blackFire(w) ? 1.3 : 1) * (p.slowed > 0 ? 0.45 : 1)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
 
   p.t++
   if (p.safe > 0) p.safe--
   if (p.slowed > 0) p.slowed--
-  const recovers = p.cloak > 0 ? (realm(w, 'enten', 2) ? 2 : varied(w, 'enten', 2) ? 5 : 1) : 1
-  // A shield still up doesn't recover
-  for (const i of [0, 1] as const) if (i === 0 || p.guard === 0) p.cooldowns[i] = Math.max(0, p.cooldowns[i] - recovers)
+  const recovers = p.cloak > 0 ? (realm(w, 'enten', 2) ? 2 : varied(w, 'enten', 2) ? 5 : 1) : blackFire(w) ? 2 : breathing(w) ? 1.5 : 1
+  p.cooldowns[0] = Math.max(0, p.cooldowns[0] - recovers * (p.boost > 0 ? p.might : 1))
+  // A shield still up doesn't recover, and what it swallowed doesn't bring it back sooner
+  if (p.guard === 0 && p.stored === 0 && p.rime === 0) p.cooldowns[1] = Math.max(0, p.cooldowns[1] - recovers)
   if (p.parryRest > 0) p.parryRest--
   if (p.riposte > 0) p.riposte--
   if (p.dashRest > 0 && --p.dashRest === 0) p.dashes = 0
@@ -180,8 +190,8 @@ export const movePlayer = (w: World) => {
         if (p.t === s.to && p.step === 2 && has(w, 'third-wave')) addShot(w, { kind: 'wave', mine: true, x: p.x + p.face * 50, y: p.y + 48, vx: p.face * 10, w: 20, h: 40, damage: 12, life: 40, pierce: true })
       }
       cut()
-      // Lightning in the sword: two ticks of the slash for every one that passes
-      if (imbued(w, 'kuregumo') && p.t < s.next) {
+      // Lightning in the sword, or a boost: two ticks of the slash for every one that passes
+      if ((imbued(w, 'kuregumo') || p.boost > 0) && p.t < s.next) {
         p.t++
         cut()
       }

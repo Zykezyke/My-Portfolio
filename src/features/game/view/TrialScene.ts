@@ -1,7 +1,8 @@
 import { Scene, Scale, type GameObjects, type Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, clamp, realm, tall, varied } from '../sim/combat'
+import { alive, breathing, clamp, realm, tall, varied } from '../sim/combat'
 import type { Foe, GameEvent, Player, Run, Shot, World, Zone } from '../sim/types'
+import { GATHER } from '../sim/abilities'
 import { createWorld, step, TICK } from '../sim/world'
 import { STAGE } from '../rules/levels'
 import { drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, FRAME, LAYER, toNumber, type Sheet } from './art'
@@ -267,7 +268,7 @@ export class TrialScene extends Scene {
     this.hudAt = 0
     const { run, stats, player, kit, foes, phase, combo } = this.world
     const boss = foes.find((foe) => foe.boss)
-    const left = (i: 0 | 1) => Math.min(1, player.cooldowns[i] / Math.max(1, kit.abilities[i].cooldown * stats.cooldown))
+    const left = (i: 0 | 1) => (i && player.stored > 0 && player.guard === 0 ? 0 : Math.min(1, player.cooldowns[i] / Math.max(1, kit.abilities[i].cooldown * stats.cooldown)))
     this.options.onHud({
       hp: Math.ceil(run.hp),
       maxHp: stats.maxHp,
@@ -377,21 +378,21 @@ export class TrialScene extends Scene {
   private drawPhoenix(p: Player, x: number, y: number) {
     const still = this.options.motion === 'none'
     const beat = still ? 0 : Math.sin(this.clock * 5.2)
-    const blue = varied(this.world, 'tobimune', 2)
-    const size = (blue ? 1.7 : realm(this.world, 'tobimune', 2) ? 1.3 : 0.86) * Math.min(1, 0.3 + this.risen)
+    const black = varied(this.world, 'tobimune', 2)
+    const size = (black ? 1.45 : realm(this.world, 'tobimune', 2) ? 1.3 : 0.86) * Math.min(1, 0.3 + this.risen)
     // Fades out as it ends, so nobody is caught out
-    const alpha = 0.72 * Math.min(1, p.flames / 40)
+    const alpha = (black ? 0.95 : 0.72) * Math.min(1, p.flames / 40)
     const up = y - 74 * size - 4 + beat * 4
     // A second, larger and fainter one behind it is the glow
     for (const [grow, faint, depth] of [[1.14, 0.3, 9.2], [1, 1, 9.4]] as const) {
       const s = size * grow
       for (const way of [-1, 1])
-        this.fx.add({ key: blue ? 'wingBlue' : 'wing', x: x + way * 3 * s, y: up + 6, life: 0, from: s, tall: 1 + beat * 0.14, alpha: alpha * faint, fade: 1, rotate: way * (0.04 + beat * -0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth })
-      this.fx.add({ key: blue ? 'phoenixBlue' : 'phoenix', x, y: up, life: 0, from: s, alpha: alpha * faint, fade: 1, rotate: (beat * 0.03 - 0.02) * p.face, flip: p.face < 0, depth: depth + 0.1 })
+        this.fx.add({ key: black ? 'wingBlack' : 'wing', x: x + way * 3 * s, y: up + 6, life: 0, from: s, tall: 1 + beat * 0.14, alpha: alpha * faint, fade: 1, rotate: way * (0.04 + beat * -0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth })
+      this.fx.add({ key: black ? 'phoenixBlack' : 'phoenix', x, y: up, life: 0, from: s, alpha: alpha * faint, fade: 1, rotate: (beat * 0.03 - 0.02) * p.face, flip: p.face < 0, depth: depth + 0.1 })
     }
     if (Math.random() < 0.35 * this.density) {
       const side = (Math.random() - 0.5) * 2
-      this.fx.add({ key: 'flame', x: x + side * 130 * size, y: up - Math.abs(side) * 40 * size + 10, life: 0.6, from: 0.3, to: 0.08, vy: -70, vx: side * 20, depth: 9.6, tint: blue ? 0x7fb8ff : undefined })
+      this.fx.add({ key: black ? 'flameBlack' : 'flame', x: x + side * 130 * size, y: up - Math.abs(side) * 40 * size + 10, life: 0.6, from: 0.3, to: 0.08, vy: -70, vx: side * 20, depth: 9.6 })
     }
   }
 
@@ -428,10 +429,19 @@ export class TrialScene extends Scene {
       around(['spike'], 6, 74, 0.42, 1.2)
       this.fx.add({ key: 'ring', x, y, life: 0, from: 1.15, tall: 0.2, alpha: 0.7, fade: 1, rotate: 0, depth: 5.5 })
     }
-    if (shown(p.crows)) around([Math.floor(this.clock * 9) % 2 ? 'crow' : 'crow2'], 3, 78, 0.3, 2.6)
+    if (p.crows > 0) this.drawFeathers(p)
+    if (p.rain > 0) this.drawRain(p)
     if (shown(p.mask)) around(['fan'], 3, 52, 0.55, 3)
     if (shown(p.share)) around(['cup'], 5, 74, 0.62, 1.6)
     if (shown(p.venom)) around(['cup'], 2, 60, 0.6, 2, false, 0xb58cff)
+    if (p.stored > 0) around(['fishRed'], p.stored, 62, 0.3, 2.4, true)
+    if (shown(p.boost)) {
+      // Grows with the strength it gives
+      const size = 0.55 + p.might * 0.05
+      for (const way of [-1, 1]) this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: size + 0.04 * Math.sin(this.clock * 12), alpha: 0.75, fade: 1, rotate: way * this.clock * 5, depth: way < 0 ? 9.5 : 12, tint: way < 0 ? 0xff6a50 : 0xffd27a })
+      if (Math.random() < (0.25 + p.might * 0.06) * this.density) this.fx.add({ key: 'mark', x: x + (Math.random() - 0.5) * 70, y: y - Math.random() * 80, life: 0.45, from: 0.45, to: 0.1, vy: -110, tint: Math.random() < 0.5 ? 0xff6a50 : 0xffd27a })
+    }
+    if (shown(p.pollen) && breathing(this.world)) this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: 0.5 + 0.03 * Math.sin(this.clock * 6), alpha: 0.7, fade: 1, rotate: this.clock * 2, depth: 9.5 })
     if (p.guard > 0 && varied(this.world, 'enten', 1)) this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: 0.7 + 0.08 * Math.sin(this.clock * 14), fade: 1, rotate: this.clock * 4, depth: 12, tint: 0xff8f80 })
     if (p.cloak > 0 && varied(this.world, 'enten', 2)) {
       this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: 0.5 + 0.05 * Math.sin(this.clock * 18), alpha: 0.8, fade: 1, rotate: -this.clock * 6, depth: 9.5, tint: 0xff5a4a })
@@ -447,6 +457,45 @@ export class TrialScene extends Scene {
         this.fx.add({ key: i ? 'segment' : 'segmentHead', x: x + Math.cos(a) * 62, y: y - 46 + Math.sin(a) * 26, life: 0, from: 0.95, fade: 1, rotate: Math.atan2(Math.cos(a) * 26, -Math.sin(a) * 62), depth: Math.sin(a) > 0 ? 12.5 : 10 })
       }
     if (p.hush > 0) this.fx.add({ key: 'eye', x: this.cameraX, y: this.cameras.main.worldView.y + this.cameras.main.worldView.height * 0.2, life: 0, from: 1.5 + 0.05 * Math.sin(this.clock * 2), alpha: Math.min(0.85, p.hush / 60), fade: 1, depth: 3.5 })
+  }
+
+  /** Hunting Crows: feathers fly in from every side until there is nothing else to see. */
+  private drawFeathers(p: Player) {
+    const view = this.cameras.main.worldView
+    const k = clamp(1 - (p.crows - this.between) / GATHER, 0, 1)
+    this.lines.fillStyle(0x08080b, 0.8 * k * k).fillRect(view.x - 20, view.y - 20, view.width + 40, view.height + 40)
+    const [columns, rows] = [12, 8]
+    for (let i = 0; i < columns * rows; i++) {
+      const stray = (n: number) => ((i * n) % 97) / 97
+      const start = stray(61) * 0.55
+      const near = clamp((k - start) / 0.4, 0, 1)
+      if (near === 0) continue
+      const [column, row] = [i % columns, Math.floor(i / columns)]
+      const x = view.x + ((column + stray(37)) / columns) * view.width
+      const y = view.y + ((row + stray(53)) / rows) * view.height
+      // Each comes from beyond the nearer side
+      const far = (1 - near) ** 2
+      this.fx.add({ key: 'plume', x: x + (column < columns / 2 ? -1 : 1) * far * view.width * 0.6, y: y - far * 160, life: 0, from: 1.15 + stray(29) * 0.5, alpha: Math.min(1, near * 2), fade: 1, rotate: stray(71) * 6.3 + far * 5, depth: 14 })
+    }
+  }
+
+  /** Kou's rain: slanting strokes over the whole view, under a darker sky. */
+  private drawRain(p: Player) {
+    const view = this.cameras.main.worldView
+    const alpha = Math.min(1, p.rain / 40, (600 - p.rain) / 20 + 0.1)
+    this.lines.fillStyle(0x0b1a2a, 0.3 * alpha).fillRect(view.x - 20, view.y - 20, view.width + 40, view.height + 40)
+    const count = this.options.motion === 'full' ? 110 : 60
+    const time = this.options.motion === 'none' ? 0 : this.clock
+    const floor = view.y + view.height * GROUND_AT
+    for (let i = 0; i < count; i++) {
+      const lane = ((i * 61) % 211) / 211
+      const fall = (time * (1.5 + (i % 5) * 0.2) + ((i * 83) % 197) / 197) % 1
+      const long = 26 + (i % 4) * 10
+      const x = view.x + lane * (view.width + 120) - fall * 90
+      const y = view.y - 40 + fall * (floor - view.y + 40 + (i % 6) * 9)
+      this.lines.lineStyle(i % 3 ? 1.6 : 2.6, i % 3 ? 0x8fc3ee : 0xeaf5fb, (i % 3 ? 0.45 : 0.7) * alpha).lineBetween(x, y, x - long * 0.17, y + long)
+      if (fall > 0.93) this.lines.lineStyle(1.6, 0xeaf5fb, 0.6 * alpha).strokeEllipse(x - 8, (i % 6) * 9, 18 * (fall - 0.9) * 10, 5)
+    }
   }
 
   /** Lightning, black while that True Realm runs. */
@@ -595,6 +644,11 @@ export class TrialScene extends Scene {
         this.fx.add({ key: 'slash', x: x + way * 26, y, life: 0, from: shot.damage > 15 ? 0.85 : 0.6, fade: 1, flip: way < 0, depth: 11 })
         if (this.density > 0 && Math.random() < 0.3 * this.density) this.fx.add({ key: 'ink', x: x - way * 60, y: y + (Math.random() - 0.5) * 40, life: 0.5, from: 0.5, to: 0.1, vx: -way * 40, vy: 30 })
         break
+      case 'shoal':
+        set(beat ? 'fishBlack' : 'fishBlack2', 0.72, angle)
+        // Swells just before it bursts
+        if (shot.life < 7) image.setScale(image.scaleX * (1 + (7 - shot.life) * 0.05)).setTint(0xffd9c0)
+        break
       case 'return':
         set('fishRed', 1.5, angle)
         break
@@ -648,7 +702,7 @@ export class TrialScene extends Scene {
       const alpha = Math.min(1, zone.life / 30)
       images.forEach((image, i) => {
         image.setAlpha(alpha * (zone.kind === 'smoke' ? 0.8 : 1))
-        if (zone.kind === 'smoke') image.setScale((opened * (0.85 + 0.08 * Math.sin(this.clock * 1.6 + i * 2))) / 1.5).setX(zone.x + (i - 1) * 78 + Math.sin(this.clock * 0.9 + i) * 8)
+        if (zone.kind === 'smoke') image.setScale((opened * Math.min(1, zone.w / 110) * (0.85 + 0.08 * Math.sin(this.clock * 1.6 + i * 2))) / 1.5).setX(zone.x + (i - 1) * 78 * Math.min(1, zone.w / 110) + Math.sin(this.clock * 0.9 + i) * 8)
         else if (zone.kind === 'lily') image.setPosition(zone.x, i ? 0 : -165).setScale((opened * (i ? 0.5 : (2.3 * zone.w) / 210) * (1 + (zone.t % 34 > 28 ? 0.08 : 0))) / 2).setRotation(i ? this.clock + i : Math.sin(this.clock * 0.7) * 0.06)
         else if (zone.kind === 'pool') image.setScale(((zone.w / 300) * opened * (1 + 0.03 * Math.sin(this.clock * 5))) / 2, (1.2 * opened) / 2)
         else if (zone.kind === 'kodoku') image.setScale(((zone.w / 300) * opened * (1 + 0.02 * Math.sin(this.clock * 3))) / 2, (Math.min(1.25, zone.w / 300) * opened) / 2)
@@ -841,7 +895,7 @@ export class TrialScene extends Scene {
     }
     const some = (count: number) => Math.max(2, Math.round(count * (0.4 + this.density * 0.6)))
     if (kind === 'parry') options.sound.play('parry')
-    else if (kind !== 'sap' && kind !== 'spark') options.sound.play(['cloak', 'flames', 'call', 'mukade', 'kodoku', 'pool', 'wither', 'night'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt', 'erupt'].includes(kind) ? 'heavy' : 'cast')
+    else if (kind !== 'sap' && kind !== 'spark') options.sound.play(['cloak', 'flames', 'call', 'mukade', 'kodoku', 'pool', 'wither', 'night', 'feathers', 'mimosa', 'boost'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt', 'erupt', 'shatter', 'shoal'].includes(kind) ? 'heavy' : 'cast')
     switch (kind) {
       case 'bolt':
         fx.add({ key: this.bolt(), x, y: up + 6, life: 0.32, originY: 1, fade: 0.45, flip: Math.random() < 0.5 })
@@ -938,6 +992,61 @@ export class TrialScene extends Scene {
         this.jolt(20)
         break
       }
+      case 'shoal':
+        // The goldfish bursts into a handful of small slashes
+        for (let i = 0; i < some(5); i++) {
+          const a = (i / some(5)) * Math.PI * 2 + x
+          fx.add({ key: i % 2 ? 'slash' : 'slash2', x: x + Math.cos(a) * r * 0.45, y: up + Math.sin(a) * r * 0.4, life: 0.26, from: 0.3, to: 0.62, wide: 0.7, vx: Math.cos(a) * 130, vy: Math.sin(a) * 110, rotate: a, spin: 3, delay: i * 0.018, fade: 0.35 })
+        }
+        this.scatter('ink', 6, x, up, 300, 0.6)
+        this.jolt(5)
+        break
+      case 'shatter':
+        fx.add({ key: 'mark', x, y: up, life: 0.22, from: 2.6, to: 0.5, rotate: 0.5, spin: 2 })
+        fx.add({ key: 'ring', x, y: up, life: 0.3, from: 0.2, to: r / 118, tint: 0xcfe9f2 })
+        for (let i = 0; i < some(9); i++) {
+          const a = (i / some(9)) * Math.PI * 2 + 0.4
+          const v = 260 + (i % 3) * 110
+          fx.add({ key: 'shard', x: x + Math.cos(a) * 18, y: up + Math.sin(a) * 26, life: 0.55, from: 1.3 - (i % 3) * 0.25, to: 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, gravity: 900, rotate: a, spin: 9 - (i % 4) * 5, fade: 0.6 })
+        }
+        this.jolt(8)
+        break
+      case 'feathers': {
+        const view = this.cameras.main.worldView
+        for (let i = 0; i < some(60); i++) {
+          const [across, down] = [((i * 61) % 97) / 97 - 0.5, ((i * 37) % 89) / 89 - 0.5]
+          const far = Math.hypot(across, down) + 0.08
+          fx.add({ key: 'plume', x: view.centerX + across * view.width, y: view.centerY + down * view.height, life: 0.7 + (i % 5) * 0.12, from: 1.3, to: 0.8, vx: (across / far) * 900, vy: (down / far) * 620, gravity: 260, rotate: i, spin: 7 - (i % 5) * 3, fade: 0.3, depth: 14 })
+        }
+        // One long cut through every enemy
+        for (const foe of this.world.foes) if (foe.state !== 'arrive') fx.add({ key: 'streak', x: foe.x, y: -foe.y - tall(foe) / 2, life: 0.4, from: 3, to: 2, wide: 1.7, rotate: -0.5 + (foe.key % 3) * 0.5, fade: 0.4, depth: 15 })
+        if (options.motion === 'full') this.flash.setAlpha(0.45)
+        this.punch = Math.max(this.punch, 0.06)
+        this.jolt(22)
+        break
+      }
+      case 'mimosa':
+        fx.add({ key: 'puff', x, y: up - 40, life: 0.5, from: 0.6, to: 4.4, spin: 0.6, fade: 0.55, depth: 12.5 })
+        for (const [i, size] of [2.6, 1.7].entries()) fx.add({ key: 'ring', x, y: up - 40, life: 0.6, from: 0.3, to: size, delay: 0.1 * i, fade: 0.3 })
+        for (let i = 0; i < some(22); i++) {
+          const a = (i / some(22)) * Math.PI * 2
+          const v = 420 + (i % 4) * 130
+          fx.add({ key: 'puff', x, y: up - 40, life: 1 + (i % 3) * 0.2, from: 0.4, to: 0.12, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, gravity: 260, delay: 0.32, spin: 3, fade: 0.6 })
+        }
+        this.punch = Math.max(this.punch, 0.05)
+        this.jolt(16)
+        break
+      case 'boost':
+        blow('fishRed', 3, 260, 0.6, 0.6)
+        fx.add({ key: 'ring', x, y: up, life: 0.5, from: 1.7, to: 0.3, tint: 0xffd27a })
+        this.punch = Math.max(this.punch, 0.05)
+        this.jolt(14)
+        break
+      case 'ashes':
+        this.scatter('flameBlack', 9, x, up, 200, 0.5, 0.8, 200)
+        fx.add({ key: 'dust', x, y: up, life: 0.7, from: 0.3, to: 0.9, fade: 0.1 })
+        this.jolt(9)
+        break
       case 'mukade':
         fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.3, to: 1.1 })
         this.jolt(12)
@@ -966,4 +1075,4 @@ export class TrialScene extends Scene {
 
 /** The same detail art.ts draws each picture at. */
 const detailOf = (key: string) =>
-  key.startsWith('fish') || key.startsWith('bolt') || key.startsWith('dark') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2
+  key.startsWith('fish') || key.startsWith('bolt') || key.startsWith('dark') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2

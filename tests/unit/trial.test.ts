@@ -6,7 +6,7 @@ import { bossFor, levelKind, planLevel } from '../../src/features/game/rules/lev
 import { realmCard, realmsLeft, realmsOf } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe } from '../../src/features/game/sim/foes'
-import { hurtPlayer } from '../../src/features/game/sim/combat'
+import { hurtFoe, hurtPlayer } from '../../src/features/game/sim/combat'
 import { DASH, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type World } from '../../src/features/game/sim/types'
 import { createWorld, nextLevel, offer, startRun, step } from '../../src/features/game/sim/world'
 import { botInput } from '../support/bot'
@@ -246,8 +246,10 @@ describe('the fight', () => {
     expect(w.phase).toBe('over')
   })
 
-  // Golden Grove gives up the blinding, which this counts, and is checked below
-  it.each(blades.flatMap(realmsOf).filter((id) => id !== 'koyoi-1-b'))('True Realm %s does more than the technique it replaces', (id) => {
+  // These trade what this counts for something else, and are checked below: Golden Grove for strength, Divine Protection
+  // for a boost that has to be called on, Rime for being out of reach
+  const apart = ['koyoi-1-b', 'enten-1-b', 'kuregumo-1-b']
+  it.each(blades.flatMap(realmsOf).filter((id) => !apart.includes(id)))('True Realm %s does more than the technique it replaces', (id) => {
     const slot = Number(id.split('-')[1])
     const button = [PRIMARY, SECONDARY, SPECIAL][slot]!
     const dealt = (owned: boolean) => {
@@ -283,6 +285,170 @@ describe('the fight', () => {
     const [grove, plain] = [after(['koyoi-1-b']), after([])]
     expect(grove.dealt).toBeGreaterThan(plain.dealt)
     expect(grove.hp).toBeGreaterThan(plain.hp)
+  })
+
+  describe('the reworked True Realms', () => {
+    const fight = (id: ReturnType<typeof realmsOf>[number], more: Partial<ReturnType<typeof startRun>> = {}) => {
+      const made = duel(id.split('-')[0] as Blade, (r) => Object.assign(r, { realms: [id], gauge: 100, ...more }))
+      Object.assign(made.foe, { hp: 5000, maxHp: 5000 })
+      return made
+    }
+    /** Another enemy that only stands there, so many steps to the right of the player. */
+    const join = (w: World, away: number) => {
+      addFoe(w, 'brute', w.player.x + away)
+      const foe = w.foes.at(-1)!
+      Object.assign(foe, { state: 'walk', rest: 9999, hp: 5000, maxHp: 5000 })
+      return foe
+    }
+
+    it('Deep Shoal: bursts all over the field, and hits the same enemy for half after the first', () => {
+      const { w, foe } = fight('enten-0-b')
+      const far = join(w, 700)
+      const hits: number[] = []
+      for (let i = 0; i < 90; i++) {
+        step(w, i < 3 ? PRIMARY : 0)
+        for (const event of w.events) if (event.type === 'hit' && event.key === foe.key) hits.push(event.amount)
+      }
+      expect(hits.length).toBeGreaterThanOrEqual(2)
+      expect(hits.slice(1).every((amount) => amount === Math.round(hits[0]! / 2))).toBe(true)
+      expect(far.hp).toBeLessThan(5000)
+    })
+
+    it('Divine Protection: keeps attacks until it is used again, then multiplies the player’s strength up to 10 times', () => {
+      const boosted = (attacks: number) => {
+        const { run, w, foe } = fight('enten-1-b')
+        wait(w, 10, SECONDARY)
+        for (let i = 0; i < attacks; i++) expect(hurtPlayer(w, 20, 0)).toBe(true)
+        wait(w, 200)
+        expect(run.hp).toBe(100)
+        expect(w.player.stored).toBe(Math.min(attacks, 9))
+        expect(w.player.boost).toBe(0)
+        wait(w, 3, SECONDARY)
+        const before = foe.hp
+        hurtFoe(w, foe, { damage: 10 })
+        const dealt = before - foe.hp
+        hurtPlayer(w, 60, 0)
+        return { might: w.player.might, dealt, lost: 100 - run.hp, w }
+      }
+      expect(boosted(1)).toMatchObject({ might: 2, dealt: 20, lost: 30 })
+      expect(boosted(3)).toMatchObject({ might: 4, dealt: 40, lost: 15 })
+      const { might, dealt, w } = boosted(30)
+      expect([might, dealt]).toEqual([10, 100])
+      wait(w, 500)
+      expect([w.player.boost, w.player.might]).toEqual([0, 1])
+      // Nothing swallowed, nothing gained
+      const empty = fight('enten-1-b').w
+      wait(empty, 10, SECONDARY)
+      wait(empty, 200)
+      wait(empty, 3, SECONDARY)
+      expect(empty.player.boost).toBe(0)
+    })
+
+    it('Yui: hurts while it lasts, and shatters once when the frozen enemy is hit', () => {
+      const { w, foe } = fight('kuregumo-1')
+      const beside = join(w, 170)
+      wait(w, 20, SECONDARY)
+      expect(foe.status.frozen).toBeGreaterThan(0)
+      const cold = foe.hp
+      wait(w, 65)
+      expect(foe.hp).toBeLessThan(cold)
+      const [before, near] = [foe.hp, beside.hp]
+      hurtFoe(w, foe, { damage: 1 })
+      expect(before - foe.hp).toBeGreaterThan(30)
+      expect(beside.hp).toBeLessThan(near)
+      expect(foe.status.frozen).toBe(0)
+      expect(beside.status.frozen).toBeGreaterThan(0)
+      const after = foe.hp
+      hurtFoe(w, foe, { damage: 1 })
+      expect(after - foe.hp).toBeLessThan(5)
+    })
+
+    it('Rime: lets nothing through, and comes back sooner for every attack it stops', () => {
+      const { run, w } = fight('kuregumo-1-b')
+      wait(w, 15, SECONDARY)
+      const full = w.player.cooldowns[1]
+      hurtPlayer(w, 500, 0)
+      hurtPlayer(w, 500, 0)
+      expect(run.hp).toBe(100)
+      expect(w.player.cooldowns[1]).toBe(full - 180)
+      for (let i = 0; i < 20; i++) hurtPlayer(w, 500, 0)
+      expect(w.player.cooldowns[1]).toBe(240)
+      wait(w, 400)
+      hurtPlayer(w, 20, 0)
+      expect(run.hp).toBeLessThan(100)
+    })
+
+    it('Kou: rains on everyone for 10 seconds', () => {
+      const { w, foe } = fight('kuregumo-2')
+      const far = join(w, 700)
+      wait(w, 60, SPECIAL)
+      expect(far.status.slowed).toBeGreaterThan(0)
+      const early = [foe.hp, far.hp]
+      wait(w, 400)
+      expect(foe.hp).toBeLessThan(early[0]!)
+      expect(far.hp).toBeLessThan(early[1]!)
+      wait(w, 200)
+      expect(w.player.rain).toBe(0)
+    })
+
+    it('Hunting Crows: nothing can touch the player until the feathers strike everyone at once', () => {
+      const { run, w, foe } = fight('tobimune-0-b')
+      const far = join(w, 700)
+      for (let i = 0; i < 70; i++) {
+        step(w, i < 3 ? PRIMARY : 0)
+        if (i > 6) expect(hurtPlayer(w, 50, 0)).toBe(false)
+      }
+      expect([run.hp, foe.hp]).toEqual([100, 5000])
+      wait(w, 30)
+      for (const one of [foe, far]) expect(5000 - one.hp).toBeGreaterThan(130)
+    })
+
+    it('Black Fire: grows back all damage, then takes a quarter of what is left', () => {
+      const { run, w } = fight('tobimune-2-b', { hp: 80 })
+      wait(w, 20, SPECIAL)
+      // The special itself is safe until it is out
+      w.player.safe = 0
+      hurtPlayer(w, 5000, 0)
+      expect(w.player.state).not.toBe('dead')
+      expect(run.hp).toBeLessThan(5)
+      wait(w, 120)
+      expect(run.hp).toBeCloseTo(80)
+      wait(w, 400)
+      expect(w.player.flames).toBe(0)
+      expect(run.hp).toBeCloseTo(60)
+    })
+
+    it('Black Fire: is still paid for when the level ends first', () => {
+      const { run, w } = fight('tobimune-2-b', { hp: 80 })
+      wait(w, 20, SPECIAL)
+      w.foes = []
+      w.stretch = w.plan.stretches.length - 1
+      w.wave = 9
+      for (let i = 0; i < 200 && w.phase !== 'won'; i++) step(w, 0)
+      expect(w.phase).toBe('won')
+      expect(run.hp).toBeCloseTo(60 + 100 * w.stats.mend)
+    })
+
+    it('Mimosa: blinds everyone, and its clouds make the player stronger in every way', () => {
+      const { w, foe } = fight('koyoi-1')
+      const far = join(w, 700)
+      const lost = () => {
+        const before = w.run.hp
+        w.player.safe = 0
+        hurtPlayer(w, 40, 0)
+        return before - w.run.hp
+      }
+      const plain = lost()
+      Object.assign(w.player, { state: 'free', safe: 0, t: 0 })
+      w.hold = 0
+      for (let i = 0; i < 30 && !w.zones.length; i++) step(w, i < 3 ? SECONDARY : 0)
+      for (const one of [foe, far]) expect(one.status.blinded).toBeGreaterThan(150)
+      expect(w.zones.filter(({ kind }) => kind === 'smoke')).toHaveLength(4)
+      w.player.x = w.zones[0]!.x
+      wait(w, 2)
+      expect(w.player.pollen).toBeGreaterThan(590)
+      expect(lost()).toBeLessThan(plain)
+    })
   })
 
   it('hides the player behind the mask, and stops the night for everyone else', () => {

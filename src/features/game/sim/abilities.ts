@@ -198,6 +198,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       const { left } = bounds(w)
       const { x, face } = w.player
+      // These only show the ice
       for (let i = 0; i < 14; i++) addShot(w, { kind: 'spike', mine: true, x: left + 40 + i * 80, y: 34, w: 30, h: 40, damage: 0, wait: Math.round(Math.abs(left + 40 + i * 80 - x) / 60), life: 50, pierce: true })
       emit(w, { type: 'burst', kind: 'ice', x, y: 0, face, r: 1100 })
       for (const foe of living(w)) {
@@ -206,8 +207,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
       }
     },
     (w) => {
-      const { x } = w.player
-      for (const i of [0, 1, 2]) for (const way of [-1, 1]) addShot(w, { kind: 'flood', mine: true, x: x - way * 60, y: 80, vx: way * 12, w: 60, h: 110, damage: 24, wait: i * 34, life: 100, pierce: true })
+      w.player.rain = 600
     },
   ],
   tobimune: [
@@ -242,15 +242,13 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
   koyoi: [
     imbue,
     (w) => {
-      w.player.pollen = 600
-      const spots = living(w).slice(0, 5)
-      for (const x of spots.length ? spots.map((foe) => foe.x) : [w.player.x + w.player.face * 150]) {
-        addZone(w, { kind: 'smoke', x, y: 0, w: 110, h: 130, life: 270, damage: 4 })
-        emit(w, { type: 'burst', kind: 'smoke', x, y: 50, face: 1, r: 140 })
-      }
-      for (const foe of spots) {
-        hurtFoe(w, foe, { damage: 18, lift: 4 })
-        afflict(foe, 'blinded', 180)
+      const { left } = bounds(w)
+      const { x, y, face } = w.player
+      emit(w, { type: 'burst', kind: 'mimosa', x: x + face * 60, y: y + 120, face, r: 700 })
+      for (let i = 0; i < 4; i++) addZone(w, { kind: 'smoke', x: left + (STAGE * (i + 0.5)) / 4, y: 0, w: 72, h: 130, life: 330, damage: 4 })
+      for (const foe of living(w)) {
+        hurtFoe(w, foe, { damage: 26, push: away(w, foe) * 3, lift: 4 })
+        afflict(foe, 'blinded', 210)
       }
     },
     (w) => {
@@ -278,19 +276,27 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
 }
 
+/** Ticks the feathers take to cover everything. */
+export const GATHER = 75
+
 /** And with the variants. */
 const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
   enten: [
     (w) => {
       const { x, y } = w.player
-      for (let i = 0; i < 8; i++) {
-        const way = i % 2 ? -w.player.face : w.player.face
-        addShot(w, { kind: 'fish', mine: true, x: x + way * 40, y: y + 34 + ((i >> 1) % 3) * 22, vx: way * 12, w: 34, h: 40, damage: 17, wait: (i >> 1) * 6, life: 70, pierce: true })
+      const { left, right } = bounds(w)
+      w.player.shoal = []
+      for (let i = 0; i < 10; i++) {
+        // Spread evenly over the field, each reaching its place a little after the one before
+        const to = left + ((right - left) * (i + 0.5)) / 10
+        const high = [44, 150, 92][i % 3]!
+        const life = 26 + ((i * 7) % 10) * 3
+        addShot(w, { kind: 'shoal', mine: true, x, y: y + 48, vx: (to - x) / life, vy: (high - y - 48) / life, w: 105, h: 90, damage: 34, life, pierce: true })
       }
     },
     (w) => {
-      w.player.guard = 90
-      w.player.absorbed = 0
+      w.player.guard = 120
+      w.player.stored = 0
     },
     (w) => {
       effects.enten[2](w, 1)
@@ -315,7 +321,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
   tobimune: [
     (w) => {
-      w.player.crows = 360
+      w.player.crows = GATHER
     },
     (w) => {
       w.player.night = 150
@@ -323,7 +329,8 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       effects.tobimune[2](w, 1)
-      w.player.flames = 180
+      w.player.flames = 420
+      w.player.mending = 0
     },
   ],
   magatsumi: [
@@ -383,16 +390,30 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
 export const releaseAka = (w: World) => {
   const p = w.player
   emit(w, { type: 'burst', kind: 'aka', x: p.x, y: p.y + 45, face: p.face, r: 120 })
+  // Divine Protection keeps it until it is called on
   if (p.absorbed <= 0) return
-  if (varied(w, 'enten', 1)) {
-    for (const foe of living(w)) hurtFoe(w, foe, { damage: 34 + p.absorbed * 3, push: away(w, foe) * 8, lift: 6 })
-    emit(w, { type: 'burst', kind: 'cloak', x: p.x, y: p.y + 45, face: p.face, r: 300 })
-    p.absorbed = 0
-    return
-  }
   if (realm(w, 'enten', 1)) addShot(w, { kind: 'return', mine: true, x: p.x - p.face * 40, y: p.y + 50, vx: -p.face * 12, w: 46, h: 60, damage: 22 + p.absorbed * 2.2, life: 70, pierce: true })
   addShot(w, { kind: 'return', mine: true, x: p.x + p.face * 40, y: p.y + 50, vx: p.face * 12, w: 46, h: 60, damage: 22 + p.absorbed * 2.2, life: 70, pierce: true })
   p.absorbed = 0
+}
+
+/** Divine Protection turns the attacks it kept into strength. */
+export const unleash = (w: World) => {
+  const p = w.player
+  p.might = 1 + p.stored
+  p.stored = 0
+  p.boost = 480
+  emit(w, { type: 'realm', slot: 1, x: p.x, y: p.y + 45 })
+  emit(w, { type: 'burst', kind: 'boost', x: p.x, y: p.y + 45, face: p.face, r: 160 })
+}
+
+/** The black fire dies down: the last of the damage grows back, and then it takes its price. */
+export const burnOut = (w: World) => {
+  const p = w.player
+  w.run.hp = Math.max(1, (w.run.hp + p.mending) * 0.75)
+  p.mending = 0
+  p.flames = 0
+  emit(w, { type: 'burst', kind: 'ashes', x: p.x, y: p.y + 45, face: p.face, r: 100 })
 }
 
 /** Called every tick for the parts that last. */
@@ -417,18 +438,25 @@ export const sustain = (w: World) => {
   }
   if (p.mask > 0) p.mask--
   if (p.share > 0) p.share--
+  if (p.boost > 0 && --p.boost === 0) p.might = 1
   if (p.rime > 0 && --p.rime % 30 === 0)
     for (const foe of living(w))
       if (touches(foe, p.x, p.y + 45, 150, 90)) {
         hurtFoe(w, foe, { damage: 12, quiet: true })
-        afflict(foe, 'frozen', 55)
+        afflict(foe, 'slowed', 60)
       }
-  if (p.crows > 0 && --p.crows % 30 === 0) {
-    const prey = living(w).filter((foe) => foe.state !== 'arrive').sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0]
-    if (prey) {
-      emit(w, { type: 'burst', kind: 'crow', x: prey.x, y: prey.y + 50, face: away(w, prey), r: 40 })
-      hurtFoe(w, prey, { damage: 18, push: away(w, prey) * 2, lift: 2 })
+  // The cold of a frozen field
+  if (w.tick % 30 === 0 && realm(w, 'kuregumo', 1)) for (const foe of living(w)) if (foe.status.frozen > 0) hurtFoe(w, foe, { damage: 6, quiet: true })
+  if (p.rain > 0 && --p.rain % 30 === 0)
+    for (const foe of living(w)) {
+      hurtFoe(w, foe, { damage: 9, quiet: true })
+      afflict(foe, 'soaked', 300)
+      afflict(foe, 'slowed', 120)
     }
+  if (p.crows > 0 && --p.crows === 0) {
+    emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: 900 })
+    for (const foe of living(w)) hurtFoe(w, foe, { damage: 150, push: away(w, foe) * 6, lift: 8 })
+    w.hold = Math.max(w.hold, 8)
   }
   if (p.night > 0) {
     p.night--
@@ -445,14 +473,20 @@ export const sustain = (w: World) => {
   if (p.dance > 0 && --p.dance === 0) for (const foe of living(w)) afflict(foe, 'stunned', 120)
   if (p.rounds > 0 && --p.rounds % 40 === 0) round(w, 30, 48)
   if (p.flames > 0) {
-    const blue = varied(w, 'tobimune', 2)
-    const reach = blue ? 260 : realm(w, 'tobimune', 2) ? 200 : 130
+    const black = varied(w, 'tobimune', 2)
+    const reach = black ? 220 : realm(w, 'tobimune', 2) ? 200 : 130
     p.flames--
+    if (black) {
+      const back = Math.min(p.mending, w.stats.maxHp * 0.02)
+      p.mending -= back
+      w.run.hp = Math.min(w.stats.maxHp, w.run.hp + back)
+      if (p.flames === 0) burnOut(w)
+    }
     if (p.flames % 20 === 0) {
-      if (!blue) w.run.hp = Math.min(w.stats.maxHp, w.run.hp + w.stats.maxHp * 0.007)
+      if (!black) w.run.hp = Math.min(w.stats.maxHp, w.run.hp + w.stats.maxHp * 0.007)
       for (const foe of living(w))
         if (touches(foe, p.x, p.y + 45, reach, 90)) {
-          hurtFoe(w, foe, { damage: blue ? 30 : 9, quiet: true })
+          hurtFoe(w, foe, { damage: black ? 12 : 9, quiet: true })
           afflict(foe, 'burning', 120)
         }
     }
@@ -466,7 +500,7 @@ export const sustain = (w: World) => {
       if (Math.abs(p.x - zone.x) < zone.w && p.y < 10) p.slowed = 6
       continue
     }
-    if (zone.kind === 'smoke' && Math.abs(p.x - zone.x) < zone.w && p.y < zone.h) p.pollen = Math.max(p.pollen, 300)
+    if (zone.kind === 'smoke' && Math.abs(p.x - zone.x) < zone.w && p.y < zone.h) p.pollen = Math.max(p.pollen, realm(w, 'koyoi', 1) ? 600 : 300)
     if (zone.kind === 'lily' && realm(w, 'koyoi', 2)) zone.x += (p.x - zone.x) * 0.08
     const jar = zone.kind === 'kodoku' && varied(w, 'magatsumi', 2)
     let sapped = 0
