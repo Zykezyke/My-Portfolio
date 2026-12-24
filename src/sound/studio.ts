@@ -3,7 +3,12 @@ import { createRecordings } from './recordings'
 /* The few building blocks every sound is made from. */
 
 /** Plays one sound that starts at the time `at`, in seconds on the audio clock. */
-export type Cue = (studio: Studio, at: number) => void
+export interface Cue {
+  (studio: Studio, at: number): void
+  /** The files an opening's cue is made of, which it waits for, and the seconds until the last of them lands. */
+  files?: readonly string[]
+  lands?: number
+}
 
 interface Shape {
   /** When it starts, and how long until it has died away. */

@@ -110,3 +110,41 @@ test('the portfolio links to it and never downloads it', async ({ page, isMobile
   await page.getByRole('navigation').getByRole('link', { name: 'The Forge' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'The Forge' })).toBeVisible()
 })
+
+test('the opening is heard from its files, even when they arrive after it has begun', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('motion', 'full')
+    localStorage.setItem('sound-sets-off', '["backgrounds"]')
+    const heard = { files: [] as number[], made: 0, opened: 0 }
+    Object.assign(window, { heard })
+    new MutationObserver(() => {
+      if (document.documentElement.hasAttribute('data-skippable')) heard.opened ||= performance.now()
+    }).observe(document, { subtree: true, attributes: true })
+    const { start } = AudioBufferSourceNode.prototype
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      // When it is heard from the start, in milliseconds after the page began
+      heard.files.push(performance.now() + ((args[0] ?? 0) - this.context.currentTime - (args[1] ?? 0)) * 1000)
+      start.apply(this, args)
+    }
+    const { start: hum } = OscillatorNode.prototype
+    OscillatorNode.prototype.start = function (...args) {
+      heard.made++
+      hum.apply(this, args)
+    }
+  })
+  await page.route(/(furnace|hammer)[^/]*\.mp3/, async (route) => {
+    await new Promise((done) => setTimeout(done, 1200))
+    await route.continue()
+  })
+  await page.goto('/forge')
+  await expect(page.locator('html[data-skippable]')).toBeAttached()
+  await page.keyboard.press('Shift')
+  const heard = () => page.evaluate(() => (window as unknown as { heard: { files: number[]; made: number; opened: number } }).heard)
+  await expect.poll(async () => (await heard()).files.length).toBeGreaterThan(0)
+  await expect(page.locator('html[data-skippable]')).not.toBeAttached()
+  const { files, made, opened } = await heard()
+  // The furnace may be over by then. The hammer still lands when it is seen to, 2.35 s in
+  expect(files.at(-1)! - opened).toBeGreaterThan(2250)
+  expect(files.at(-1)! - opened).toBeLessThan(2500)
+  expect(made).toBe(0)
+})
