@@ -60,13 +60,17 @@ test('the opening plays once a visit, and two quick clicks skip it', async ({ pa
   await page.goto('/trial')
   const opening = page.locator('.trial-opening')
   await expect(opening).toBeVisible()
-  // The second click lands where a blade is picked, which must not pick it
+  await expect(page.locator('#main')).not.toHaveCSS('transform', 'none')
+  // The second click lands where the menu is about to be, and must not press anything on it
   const picked = page.getByRole('radio', { checked: true })
   const before = await picked.getAttribute('value')
-  const box = (await page.locator('.trial-rack label').nth(1).boundingBox())!
+  const box = { x: 0, y: 0, ...page.viewportSize()! }
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
   await expect(opening).toHaveCount(0, { timeout: 1000 })
   expect(await picked.getAttribute('value')).toBe(before)
+  // The menu was still far off behind the gates, and is now where it belongs
+  await expect(page.locator('#main')).toHaveCSS('transform', 'none')
+  expect((await page.locator('#main').boundingBox())!.x).toBe(0)
 })
 
 test('picking a blade draws it and plays its opening, which can be skipped', async ({ page }) => {

@@ -10,20 +10,24 @@ import { flourish } from './view/moves'
 import { stand } from './view/poses'
 
 /** The chosen blade's fighter and scenery. Picking another blade plays that blade's own opening in between. */
-export function Preview({ blade, motion }: { blade: Blade; motion: Motion }) {
+export function Preview({ blade, motion, arriving }: { blade: Blade; motion: Motion; arriving: boolean }) {
   const [shown, setShown] = useState({ blade, wait: 0 })
   const swap = useCallback((next: Blade, wait: number) => setShown({ blade: next, wait }), [])
   return (
     <>
-      <Fighter {...shown} motion={motion} />
+      <Fighter {...shown} motion={motion} held={arriving} />
       <Transition blade={blade} motion={motion} onCovered={swap} />
     </>
   )
 }
 
-/** Stands in the game's own scenery, and swings `wait` seconds after the blade changes. */
-function Fighter({ blade, wait, motion }: { blade: Blade; wait: number; motion: Motion }) {
+/** Stands in the game's own scenery, and swings `wait` seconds after the blade changes, or once it is no longer `held`. */
+function Fighter({ blade, wait, motion, held }: { blade: Blade; wait: number; motion: Motion; held: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const holding = useRef(held)
+  useEffect(() => {
+    holding.current = held
+  }, [held])
 
   useEffect(() => {
     const canvas = ref.current!
@@ -65,12 +69,13 @@ function Fighter({ blade, wait, motion }: { blade: Blade; wait: number; motion: 
       return paper
     }
 
-    const began = performance.now() + wait * 1000
+    let began = performance.now() + wait * 1000
     let shown = ''
     const draw = (now: number) => {
+      if (holding.current) began = now
       const t = Math.max(0, now - began) / 1000
       // Every frame while it swings, then half as many, since breathing is slow
-      const key = still ? 'still' : t < 2 ? String(now) : `i${Math.floor(t * 30)}`
+      const key = still ? 'still' : t === 0 ? 'ready' : t < 2 ? String(now) : `i${Math.floor(t * 30)}`
       if (key === shown || !canvas.width) return
       shown = key
       scenery ??= backdrop()

@@ -78,7 +78,7 @@ export default function TrialPage() {
   if (run) return <Play first={run} motion={motion} settings={settings} onStruggle={() => setFitting(stepDown)} onLeave={() => setRun(null)} />
   return (
     <>
-      <Menu blade={blade} onBlade={setBlade} settings={settings} motion={motion} onStart={setRun} />
+      <Menu blade={blade} onBlade={setBlade} settings={settings} motion={motion} arriving={opening} onStart={setRun} />
       {opening && <Opening blade={blade} motion={motion} onDone={() => setOpening(false)} />}
     </>
   )
@@ -89,10 +89,12 @@ interface MenuProps {
   onBlade: (blade: Blade) => void
   settings: Settings
   motion: ReturnType<typeof pickMotion>
+  /** Whether the opening is still on its way here. */
+  arriving: boolean
   onStart: (run: Run) => void
 }
 
-function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
+function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps) {
   const [saved] = useState(loadRun)
   const [best] = useState(loadBest)
   const [unposted] = useState(loadBestTape)
@@ -118,7 +120,7 @@ function Menu({ blade, onBlade, settings, motion, onStart }: MenuProps) {
       <Header page="/trial" />
       <main id="main" tabIndex={-1} className="overflow-x-clip pt-16 outline-none" data-blade={blade}>
         <section className="trial-hero" aria-labelledby="page-title">
-          <Preview blade={blade} motion={motion} />
+          <Preview blade={blade} motion={motion} arriving={arriving} />
           <div className="wrap trial-menu">
             <div className="trial-intro">
               <h1 id="page-title" className="font-display font-black">
