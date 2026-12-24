@@ -12,7 +12,7 @@ const claim = async (name: string, key: string) => {
 }
 
 describe('usernames', () => {
-  beforeEach(() => sql('truncate public.trial_scores, private.players, private.name_claims, private.name_salts'))
+  beforeEach(() => sql('truncate public.trial_scores, public.trial_records, private.players, private.name_claims, private.name_salts'))
 
   it('gives each name to one visitor, whatever its capitals, and keeps it as typed', async () => {
     const [mine, theirs] = [newKey(), newKey()]
