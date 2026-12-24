@@ -37,9 +37,11 @@ export const forgeFiles = ['furnace', 'hammer-1', 'hammer-2', 'hammer-3', 'quenc
 
 let blow = 0
 /** The hammer on hot steel. */
-const clang: Cue = ({ hiss, tone, recording }, at) => {
+const clang: Cue = ({ hiss, tone, recording, expects }, at) => {
   blow = (blow % 3) + 1
-  if (recording(`hammer-${blow}`, at)) return
+  const file = `hammer-${blow}`
+  // One that is still on its way is missed, since any other hammer would stand out
+  if (recording(file, at) || expects(file)) return
   hiss({ at, lasts: 0.06, gain: 0.45, attack: 0.001, from: 3200, q: 0.7 })
   tone({ at, lasts: 0.14, gain: 0.45, attack: 0.001, from: 210, to: 90 })
   for (const [note, gain, lasts] of [[1240, 0.11, 0.5], [2015, 0.07, 0.8], [3380, 0.04, 0.6]] as const) tone({ at, lasts, gain, attack: 0.001, from: note, type: 'triangle' })
@@ -53,6 +55,8 @@ export const forgeSound: Cue = (studio, at) => {
   }
   clang(studio, at + STRIKE)
 }
+forgeSound.files = ['furnace', 'hammer-1', 'hammer-2', 'hammer-3']
+forgeSound.lands = STRIKE
 
 const smooth = (t: number) => clamp(t) ** 2 * (3 - 2 * clamp(t))
 const mix = (from: readonly number[], to: readonly number[], t: number) => `rgb(${from.map((v, i) => Math.round(lerp(v, to[i]!, clamp(t)))).join()})`

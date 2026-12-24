@@ -234,7 +234,7 @@ let joinOpening = nothing
 const OVER = 2.2
 
 /** Plays the sound of an opening. If it can't be heard yet, it is joined at the point the opening has reached. `lands` is when the moment it leads up to is seen, for one that can last longer or shorter. Returns how to end it early, with whatever it still had to come. */
-export const playOpening = (cue: CueName | Cue, lands?: number) => {
+export const playOpening = (cue: CueName | Cue, lands = typeof cue === 'string' ? undefined : cue.lands) => {
   joinOpening = nothing
   if (!on || !setIsOn('openings')) return nothing
   const began = performance.now()
@@ -250,8 +250,9 @@ export const playOpening = (cue: CueName | Cue, lands?: number) => {
     }
     joinOpening = nothing
     const { studio } = ready!
-    if (typeof cue === 'string' && studio.expects(cue)) {
-      void studio.load(cue).then(begin)
+    const coming = (typeof cue === 'string' ? [cue] : (cue.files ?? [])).filter(studio.expects)
+    if (coming.length) {
+      void Promise.all(coming.map(studio.load)).then(begin)
       return
     }
     const level = studio.ctx.createGain()
