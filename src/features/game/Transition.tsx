@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import type { Blade } from '../../content/sections'
 import { DENSITY, GATHER, makers } from '../../powers/engine'
 import { clamp, type Cover, type Power } from '../../powers/kit'
@@ -9,6 +9,8 @@ import { playOpening } from '../../sound/sound'
 interface Props {
   blade: Blade
   motion: Motion
+  /** The scenery behind it. */
+  behind: RefObject<HTMLCanvasElement | null>
   /** The page's opening is still playing over this. */
   held: boolean
   /** Called once nothing of the old scene can be seen, with the seconds until the new one shows. */
@@ -16,7 +18,7 @@ interface Props {
 }
 
 /** Plays the picked blade's own opening from the portfolio over the scenery, under the text. */
-export function Transition({ blade, motion, held, onCovered }: Props) {
+export function Transition({ blade, motion, behind, held, onCovered }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const powers = useRef<Partial<Record<Blade, Power>>>({})
   const current = useRef(blade)
@@ -107,6 +109,7 @@ export function Transition({ blade, motion, held, onCovered }: Props) {
       const cover: Cover = { ctx, t, age, w, h, top: 0, bottom: h, cx: w >= 900 ? w * 0.64 : w / 2, cy: h / 2, start: () => 0, end: () => h, view: { top: 0, bottom: h }, density: DENSITY[motion] }
       // Measured from the further side, since the middle isn't always in the middle
       if (closed < 1) ctx.clip(power.gather({ ...cover, w: Math.max(cover.cx, w - cover.cx) * 2 }, closed))
+      else if (behind.current) power.daze?.(cover, behind.current)
       power.opening(cover)
       ctx.restore()
       frame = requestAnimationFrame(tick)
@@ -119,7 +122,7 @@ export function Transition({ blade, motion, held, onCovered }: Props) {
       hush()
       skips.stop()
     }
-  }, [blade, motion])
+  }, [blade, motion, behind])
 
   return <canvas ref={ref} className="trial-preview trial-transition" aria-hidden="true" />
 }

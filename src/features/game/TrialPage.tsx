@@ -60,6 +60,8 @@ export default function TrialPage() {
     // The music and the lingering sounds are most of the download, and nothing plays them before a press
     prepareLater(files.filter(long))
   }, [run, blade])
+  // Every blade that can be picked has its opening
+  useEffect(() => prepare(blades), [])
   useEffect(() => () => setAmbience(null), [])
 
   const settings: Settings = {

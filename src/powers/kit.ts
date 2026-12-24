@@ -88,6 +88,8 @@ export interface Cover {
 export interface Power {
   scene: Scene
   opening: (cover: Cover) => void
+  /** Blurs `picture` for eyes that still have to find their focus. For a page that draws its own scene behind the opening, where `scene` can't do it. */
+  daze?: (cover: Cover, picture: HTMLCanvasElement) => void
   /** The part of the section already hidden while the opening closes over it to play again, from `k` 0 to 1. */
   gather: (cover: Cover, k: number) => Path2D
   /** Undoes anything the opening did to the page itself. Runs whenever the opening isn't playing. */
