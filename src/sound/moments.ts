@@ -8,7 +8,7 @@ export const moments: Partial<Record<string, number>> = {
   enten: 0.38,
   kuregumo: 0.2,
   tobimune: 0.04,
-  magatsumi: 0.25,
+  magatsumi: 0.27,
   koyoi: 0.05,
   kumeyuri: 0.74,
   // The Forge and small sounds
@@ -69,7 +69,7 @@ export const moments: Partial<Record<string, number>> = {
   'koyoi-mimosa-tr': 0.05,
   'koyoi-mimosa-golden-grove': 0.05,
   'koyoi-yuri-type-0': 0.03,
-  'koyoi-yuri-type-0-tr': 0.13,
+  'koyoi-yuri-type-0-tr': 0.12,
   'koyoi-yuri-type-0-full-wither': 0.04,
   'kumeyuri-en-tr': 0.04,
   'kumeyuri-en-poisoned-cup': 0.13,
