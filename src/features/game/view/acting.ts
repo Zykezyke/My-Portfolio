@@ -1,8 +1,8 @@
 import type { Foe } from '../sim/types'
 import { clamp } from '../../../powers/kit'
-import type { Entrance } from './entrances'
+import { bossAct, bossGuard, bossIdle, bossRise, bossWalk, restsFor } from './bossMoves'
 import type { Pose } from './figure'
-import { actOf, downTrack, guardOf, hurtTrack, idlePose, riseTrack, walkPose, type Manner } from './foeMoves'
+import { downTrack, hurtTrack, type Manner } from './foeMoves'
 import { along } from './tracks'
 
 /* Which part of which move an enemy shows, from what it is doing in the fight. */
@@ -29,22 +29,14 @@ interface Now {
   x: number
   clock: number
   runs: boolean
-  coming: Entrance | null
 }
 
 const round = (v: number) => ((v % 1) + 1) % 1
 
-export const actingOf = (foe: Foe, { t, windup, rises, x, clock, runs, coming }: Now): Act => {
+export const actingOf = (foe: Foe, { t, windup, rises, x, clock, runs }: Now): Act => {
   const move = foe.moves[foe.move]
-  const waits: Act = { part: 'idle', k: round(clock / 2.2 + foe.key * 0.37) }
+  const waits: Act = { part: 'idle', k: round(clock / restsFor(foe.id) + foe.key * 0.37) }
   const pace = (at: number) => round((at * foe.face) / (runs ? PACE.runs : PACE.walks) / foe.type.size)
-  if (coming) {
-    const cut = foe.moves.findIndex(({ kind }) => kind === 'rush' || kind === 'cut')
-    if (coming.strip === 'walk') return { part: 'walk', k: pace(x) }
-    if (coming.strip === 'windup') return { part: `wind${Math.max(0, cut)}`, k: 0.6 }
-    if (coming.strip === 'strike') return { part: `hit${Math.max(0, cut)}`, k: 0.5 }
-    return waits
-  }
   if (foe.status.stunned > 0 && foe.state !== 'dead') return { part: 'hurt', k: 0.35 }
   switch (foe.state) {
     case 'rise':
@@ -65,22 +57,22 @@ export const actingOf = (foe: Foe, { t, windup, rises, x, clock, runs, coming }:
 }
 
 /** The same, worked out exactly: for bosses, who are drawn afresh for every frame. */
-export const actPose = ({ part, k }: Act, foe: Foe, manner: Manner, runs: boolean): Pose => {
+export const actPose = ({ part, k }: Act, foe: Foe, manner: Manner, runs: boolean, turn: number): Pose => {
   switch (part) {
     case 'idle':
-      return idlePose(manner, k)
+      return bossIdle(foe.id, manner, k)
     case 'walk':
-      return walkPose(manner, k, runs)
+      return bossWalk(foe.id, manner, k, runs)
     case 'hurt':
       return along(hurtTrack(manner), k)
     case 'down':
       return along(downTrack, k)
     case 'rise':
-      return along(riseTrack(manner), k)
+      return along(bossRise(foe.id, manner), k)
   }
   const [, name, at] = /^(\w+?)(\d+)$/.exec(part)!
-  const act = foe.moves[Number(at)] && actOf(manner, foe.moves, Number(at))
-  return act ? along(act[name as 'wind' | 'hit' | 'rest'], k) : guardOf(manner)
+  const act = foe.moves[Number(at)] && bossAct(foe.id, manner, foe.moves, Number(at), turn)
+  return act ? along(act[name as 'wind' | 'hit' | 'rest'], k) : bossGuard(foe.id, manner)
 }
 
 /** Seconds over which a boss lets go of what it did before. The blow itself always starts at once. */

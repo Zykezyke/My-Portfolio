@@ -10,7 +10,7 @@ import { along, type Ease, type Track } from './tracks'
 export type Manner = 'chop' | 'thrust' | 'aim' | 'raise' | 'lunge' | 'bear' | 'command' | 'heavy' | 'drum' | 'dance' | 'fan' | 'peerless' | 'armed'
 
 /** A move in three parts, each from 0 to 1: drawing back, the blow, and getting over it. */
-interface Act {
+export interface Act {
   wind: Track
   hit: Track
   rest: Track
@@ -32,8 +32,6 @@ const guards: Record<Manner, Pose> = {
   peerless: p({ lean: -3, front: [10, -6], back: [-8, -20], arm: [-34, 22], off: [-40, 10], blade: 90, nod: 4, lift: 9, wind: 0.35 }),
   armed: p({ lean: 4, front: [24, -8], back: [-20, -30], arm: [-20, -8], off: [-30, 20], blade: -24, nod: 4, lift: 5, wind: 0.4 }),
 }
-
-export const guardOf = (manner: Manner) => guards[manner]
 
 /** Waiting for an opening. `k` goes round from 0 to 1. */
 export const idlePose = (manner: Manner, k: number): Pose => {
@@ -57,6 +55,11 @@ const steps: Pose[] = [
   p({ front: [-14, -24], back: [36, -8], lift: 2 }),
 ]
 const walk = [...steps, ...steps.map((pose) => ({ ...pose, front: pose.back, back: pose.front }))]
+/** The legs of someone walking. */
+export const gait = (k: number) => {
+  const at = (((k % 1) + 1) % 1) * 8
+  return blend(walk[Math.floor(at)]!, walk[(Math.floor(at) + 1) % 8]!, at % 1)
+}
 export const walkPose = (manner: Manner, k: number, fast = false): Pose => {
   const at = (k * 8) % 8
   const guard = guards[manner]
@@ -76,11 +79,12 @@ export const walkPose = (manner: Manner, k: number, fast = false): Pose => {
 
 type Extra = { hold?: Pose; ease?: Ease }
 /** Back quickly, a held breath in which it only draws tighter, then through. */
-const blow = (manner: Manner, coil: Pose, hit: Pose, through: Pose, { hold, ease = 'even' }: Extra = {}): Act => ({
-  wind: [[0, guards[manner]], [0.42, coil, 'out'], [0.88, hold ?? tight(coil), 'even'], [1, blend(hold ?? tight(coil), hit, 0.14), 'in']],
+export const blowFrom = (guard: Pose, coil: Pose, hit: Pose, through: Pose, { hold, ease = 'even' }: Extra = {}): Act => ({
+  wind: [[0, guard], [0.42, coil, 'out'], [0.88, hold ?? tight(coil), 'even'], [1, blend(hold ?? tight(coil), hit, 0.14), 'in']],
   hit: [[0, blend(hold ?? tight(coil), hit, 0.2)], [0.42, hit, ease], [1, through, 'out']],
-  rest: [[0, through], [0.38, blend(through, guards[manner], 0.08)], [1, unwound(guards[manner], through), 'glide']],
+  rest: [[0, through], [0.38, blend(through, guard, 0.08)], [1, unwound(guard, through), 'glide']],
 })
+const blow = (manner: Manner, ...rest: [coil: Pose, hit: Pose, through: Pose, extra?: Extra]) => blowFrom(guards[manner], ...rest)
 const tight = (pose: Pose): Pose => ({ ...pose, lean: pose.lean * 1.18 - 2, shift: pose.shift - 2, front: [pose.front[0] + 6, pose.front[1] - 8], back: [pose.back[0], pose.back[1] - 9], blade: pose.blade + 9 })
 /** The guard after as many turns as the blow left it with, so nobody unwinds. */
 const unwound = (guard: Pose, from: Pose): Pose => ({ ...guard, spin: Math.round(from.spin / 360) * 360, flip: Math.round(from.flip / 360) * 360, blade: guard.blade + Math.round((from.blade - guard.blade) / 360) * 360 })
@@ -285,12 +289,12 @@ export const downTrack: Track = [
   [0.86, p({ hip: 30, lean: -14, front: [58, -4], back: [30, 0], arm: [130, 150], off: [104, 130], blade: 172, turn: -78, air: 1, wind: 0 }), 'out'],
   [1, p({ hip: 24, lean: -6, front: [34, -14], back: [2, 4], arm: [146, 160], off: [114, 140], blade: 178, turn: -84, air: 1, wind: 0 }), 'in'],
 ]
-/** Down on one knee, and slowly up again: a boss with more to show. */
-export const riseTrack = (manner: Manner): Track => [
+/** Down on one knee, and slowly up again to show it isn't over: a boss with more to give. */
+export const riseTrack = (manner: Manner, roar?: Pose, guard = guards[manner]): Track => [
   [0, along(hurtTrack(manner), 0)],
   [0.12, p({ lean: 58, front: [92, -10], back: [-20, -104], arm: [40, 20], off: [20, 0], blade: 20, nod: 20, lift: 0, wind: 0.1 }), 'in'],
   [0.42, p({ lean: 54, front: [90, -10], back: [-20, -102], arm: [44, 26], off: [24, 6], blade: 24, nod: 16, wind: 0.3 })],
   [0.6, p({ lean: 14, front: [40, -10], back: [-24, -50], arm: [10, 20], off: [-10, 0], blade: 60, nod: 4, lift: 4, wind: 0.7 })],
-  [0.76, p({ lean: -22, front: [20, -6], back: [-22, -40], arm: [118, 130], off: [-112, -124], blade: 130, nod: -30, lift: 16, wind: 1 }), 'over'],
-  [1, guards[manner]],
+  [0.76, roar ?? p({ lean: -22, front: [20, -6], back: [-22, -40], arm: [118, 130], off: [-112, -124], blade: 130, nod: -30, lift: 16, wind: 1 }), 'over'],
+  [1, guard],
 ]

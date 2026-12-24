@@ -129,6 +129,14 @@ test('picking a blade draws it and plays its opening, which can be skipped', asy
   await expect(scabbard).toHaveCSS('opacity', '1')
 })
 
+test('the fighter shows each technique in turn, and its description is marked meanwhile', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('motion', 'reduced'))
+  await page.goto('/trial')
+  await begin(page)
+  const kit = page.locator('.trial-kit > div')
+  for (const i of [1, 2, 3]) await expect(kit.nth(i)).toHaveAttribute('data-showing', 'true', { timeout: 20_000 })
+})
+
 test('without motion there is no opening and no transition', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('motion', 'none'))
   await page.goto('/trial')

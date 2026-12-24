@@ -73,7 +73,7 @@ export function Passage({ level, blade, motion, onCovered, onOpening, onDone }: 
       }
       return path
     }
-    const sun = drawSun(blade)
+    const sun = ctx && drawSun(blade)
     const draw = (c: Ctx, t: number, dt: number) => {
       c.setTransform(k, 0, 0, k, 0, 0)
       c.clearRect(0, 0, w, h)
@@ -91,7 +91,7 @@ export function Passage({ level, blade, motion, onCovered, onOpening, onDone }: 
       const floor = h * 0.84
       const disc = Math.min(h * 0.92, w * 0.6)
       c.globalAlpha = 0.6
-      c.drawImage(sun, w / 2 - disc / 2, floor - disc * 0.94, disc, disc)
+      if (sun) c.drawImage(sun, w / 2 - disc / 2, floor - disc * 0.94, disc, disc)
       c.globalAlpha = 1
       c.fillStyle = INK
       c.fillRect(0, floor, w, h - floor)

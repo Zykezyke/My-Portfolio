@@ -16,14 +16,16 @@ import { detailOf, drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, drawTh
 import { createEffects, type Effects } from './effects'
 import { foeLooks, palettes, playerLook } from './looks'
 import { beats, entrance, type Entrance } from './entrances'
-import { drawFigure, things, type Look, type Pair } from './figure'
+import { drawFigure, edgeOf, things, type Look, type Pair } from './figure'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { drawFloating, drawWings } from './stagecraft'
 import { createMover, sweepOf } from './moves'
+import { arrival } from './arrivals'
+import { bossAct } from './bossMoves'
+import { actOf } from './foeMoves'
 import { actingOf, actPose, FALL, settling, type Act } from './acting'
 import { createBody } from './body'
-import { actOf } from './foeMoves'
 import { createSmears, floated, sample } from './smears'
 import { foeStrips } from './strips'
 import { Scale, Scene } from './phaser'
@@ -140,6 +142,13 @@ export class TrialScene extends Scene {
   private bossBody: ReturnType<typeof createBody> | null = null
   private bossRound = ''
   private bossEcho = 0
+  /** How many attacks it has begun, so they can take turns, and what it did a frame ago. */
+  private bossTurn = 0
+  private bossWas = ''
+  /** The point of what it holds. */
+  private bossTip: Spot = { x: 0, y: 0 }
+  /** How much closer the view has moved, for whoever is being introduced. */
+  private close = 0
   private smears!: ReturnType<typeof createSmears>
   /** How long each enemy, and the player as 0, had been at what they do before the last step. */
   private timed = new Map<number, { state: string; t: number }>()
@@ -809,7 +818,7 @@ export class TrialScene extends Scene {
       const tremble = near && this.options.motion === 'full' ? Math.sin(this.clock * 90) * 1.6 : 0
       // Structures come up out of the ground
       const grown = foe.type.still && foe.state === 'arrive' ? clamp(foe.t / 16, 0.05, 1) : 1
-      const act = actingOf(foe, { t: this.since(foe.key, `${foe.state}${foe.move}`, foe.t), windup, rises: risesFor(foe), x, clock: foe.status.frozen > 0 || this.options.motion === 'none' ? 0 : this.clock, runs: runs(foe), coming })
+      const act = actingOf(foe, { t: this.since(foe.key, `${foe.state}${foe.move}`, foe.t), windup, rises: risesFor(foe), x, clock: foe.status.frozen > 0 || this.options.motion === 'none' ? 0 : this.clock, runs: runs(foe) })
       if (foe.boss) this.poseBoss(foe, act, x, y, dt)
       else image.setTexture(`who-${foe.id}`, this.foeFrame(foe, act))
       image
@@ -876,7 +885,10 @@ export class TrialScene extends Scene {
   private poseBoss(foe: Foe, act: Act, x: number, y: number, dt: number) {
     const still = this.options.motion === 'none'
     const { look, manner } = this.guise(foe)
-    const target = actPose(act, foe, manner, runs(foe))
+    if (foe.state === 'windup' && this.bossWas !== 'windup') this.bossTurn++
+    this.bossWas = foe.state
+    const comes = foe.state === 'intro' && !still
+    const target = comes ? arrival(foe.id as BossId, this.world.phaseT + this.between) : actPose(act, foe, manner, runs(foe), this.bossTurn)
     const body = (this.bossBody ??= createBody(look))
     const held = this.world.hold > 0 || foe.status.frozen > 0 ? 0.15 : 1
     const drift: Pair = [-foe.vx * foe.face * 60, foe.vy * 42]
@@ -884,7 +896,7 @@ export class TrialScene extends Scene {
       body.mirror()
       this.bossRound = `${foe.face}`
     }
-    const pose = still ? target : body.follow(target, `${act.part}${manner}`, settling(act.part), dt * held)
+    const pose = still ? target : body.follow(target, comes ? 'comes' : `${act.part}${manner}`, settling(act.part), dt * held)
     const { context } = this.stage
     context.clearRect(0, 0, this.stage.width, this.stage.height)
     context.save()
@@ -892,6 +904,8 @@ export class TrialScene extends Scene {
     context.translate(FRAME.footX, FRAME.footY)
     drawFigure(context, look, pose, still ? undefined : body.dress(pose, dt * held, drift))
     context.restore()
+    const { tip } = edgeOf(look, pose)
+    this.bossTip = { x: x + tip[0] * foe.face * foe.type.size, y: y + tip[1] * foe.type.size }
     this.stage.refresh()
     const kind = foe.moves[foe.move]?.kind
     if (foe.state === 'strike' && (kind === 'rush' || kind === 'leap') && !still && this.clock > this.bossEcho) {
@@ -901,8 +915,8 @@ export class TrialScene extends Scene {
   }
 
   private coming(foe: Foe): Entrance {
-    const { phaseT, plan } = this.world
-    return this.options.motion === 'none' ? { dx: 0, dy: 0, alpha: 1, strip: 'idle' } : entrance(foe.id as BossId, phaseT + this.between, plan.boss === 'shadow' ? SHADOW_INTRO : INTRO)
+    const { phaseT } = this.world
+    return this.options.motion === 'none' ? { dx: 0, dy: 0, alpha: 1 } : entrance(foe.id as BossId, phaseT + this.between)
   }
 
   private foeFrame(foe: Foe, { part, k }: Act) {
@@ -1156,9 +1170,14 @@ export class TrialScene extends Scene {
 
   private follow(dt: number) {
     const camera = this.cameras.main
-    const { player, stretch, phase } = this.world
+    const { player, stretch, phase, phaseT, plan } = this.world
+    // Slowly closer while a boss makes its entrance, and back before the fight
+    const lasts = plan.boss === 'shadow' ? SHADOW_INTRO : INTRO
+    const watching = phase === 'intro' && phaseT > 14 && phaseT < lasts - 30
+    const nearer = watching && this.options.motion === 'full' ? 0.06 + 0.12 * (phaseT / lasts) : 0
+    this.close += (nearer - this.close) * (1 - Math.exp(-dt * (watching ? 1.8 : 6)))
     this.punch = this.options.motion === 'full' ? this.punch * Math.exp(-dt * 11) : 0
-    camera.setZoom(this.zoom * (1 + this.punch))
+    camera.setZoom(this.zoom * (1 + this.punch + this.close))
     const [w, h] = [camera.width / camera.zoom, camera.height / camera.zoom]
     const { wide } = this.world.plan
     const [from, to] = [stretch * wide, (stretch + (phase === 'open' && this.world.plan.stretches.length > stretch + 1 ? 2 : 1)) * wide]
@@ -1179,9 +1198,7 @@ export class TrialScene extends Scene {
     const at = this.spot(0, player.x, player.y)
     // Over to the boss while it is introduced, and back in time
     const boss = phase === 'intro' ? this.world.foes[0] : undefined
-    const lasts = this.world.plan.boss === 'shadow' ? SHADOW_INTRO : INTRO
-    const away = boss && this.world.phaseT > 14 && this.world.phaseT < lasts - 30
-    const want = clamp(away ? boss.x - 40 : at.x + this.ahead, left, Math.max(left, right))
+    const want = clamp(boss && watching ? boss.x - 40 : at.x + this.ahead, left, Math.max(left, right))
     this.cameraX += (want - this.cameraX) * (1 - Math.exp(-dt * (phase === 'intro' ? 4.2 : 9)))
     // Up with a player who has climbed near the top of the view
     const top = h * GROUND_AT - 175
@@ -1249,8 +1266,11 @@ export class TrialScene extends Scene {
         // Dark, until his light is lit
         const lit = clamp((now - 66) / 30, 0, 1)
         night(0.86 * (1 - lit))
-        if (now > 40 && now < 110) fx.add({ key: 'flame', x: x - 74, y: -112, life: 0, from: 0.3 + lit * 0.9 + Math.sin(this.clock * 21) * 0.05, fade: 1, depth: 14 })
-        if (beat) fx.add({ key: 'halo', x: x - 74, y: -112, life: 0.7, from: 0.2, to: 3, tint: 0xffc766, fade: 0.2 })
+        const light = { x: this.bossTip.x, y: this.bossTip.y + 26 * foe.type.size }
+        if (now > 52 && now < 110) fx.add({ key: 'flame', ...light, life: 0, from: 0.3 + lit * 0.5 + Math.sin(this.clock * 21) * 0.05, fade: 1, depth: 14 })
+        if (beat) for (const size of [1.6, 3]) fx.add({ key: 'halo', ...light, life: 0.8, from: 0.2, to: size, tint: 0xffc766, fade: 0.2 })
+        // Embers follow it up
+        if (now > 72 && now < 170 && Math.random() < 0.5 * this.density) fx.add({ key: 'flame', x: light.x + (Math.random() - 0.5) * 22, y: light.y, life: 0.9, from: 0.2, to: 0.04, vx: (Math.random() - 0.5) * 50, vy: -70 - Math.random() * 50, depth: 14 })
         break
       }
       case 'reed':
@@ -1258,11 +1278,18 @@ export class TrialScene extends Scene {
           this.jolt(9)
           for (let i = 0; i < 6; i++) fx.add({ key: 'streak', x: x + 60 - i * 40, y: -28 - (i % 4) * 22, life: 0.35, from: 2.6, to: 1, wide: 1.8, fade: 0.2, depth: 12 })
         }
+        // Dug in after the first pass, and a ring of dust from the turns
+        if (now > 58 && now < 70) fx.add({ key: 'dust', x: x + this.coming(foe).dx - 20, y: -8, life: 0.5, from: 0.1, to: 0.34, vx: 90, vy: -20, fade: 0.1 })
+        if (now > 86 && now < 110 && Math.floor(now) !== Math.floor(from) && Math.floor(now) % 4 === 0) for (const way of [-1, 1]) fx.add({ key: 'dust', x: x + way * 20, y: -6, life: 0.6, from: 0.06, to: 0.24, vx: way * 190, fade: 0.1, depth: 9 })
         break
       case 'bell':
         if (beat) {
           land(24)
           for (const [i, size] of [0.8, 1.8, 3].entries()) fx.add({ key: 'halo', x, y: -70, life: 0.9, from: 0.2, to: size, delay: i * 0.16, tint: 0xc9a95e, fade: 0.3 })
+        }
+        if (passes(140)) {
+          this.jolt(12)
+          for (const [i, size] of [0.9, 1.9, 3.2].entries()) fx.add({ key: 'halo', x: this.bossTip.x, y: this.bossTip.y, life: 1, from: 0.1, to: size, delay: i * 0.14, tint: 0xe2c67c, fade: 0.3 })
         }
         break
       case 'abbot':
@@ -1277,6 +1304,12 @@ export class TrialScene extends Scene {
           this.scatter('drop', 16, x, -60, 420, 1, 0.8, 700)
           this.jolt(12)
         }
+        if (passes(134)) {
+          // The foot of the staff on the bottom of the lake
+          this.jolt(14)
+          for (const [i, size] of [1.2, 2.2, 3.4].entries()) fx.add({ key: 'halo', x: x - 24, y: -2, life: 0.8, from: 0.2, to: size, tall: 0.22, delay: i * 0.12, tint: 0x9fd3cc, fade: 0.2, depth: 8 })
+          this.scatter('drop', 20, x - 24, -8, 460, 1, 0.9, 760)
+        }
         break
       case 'kite': {
         const { dx, dy } = this.coming(foe)
@@ -1284,6 +1317,7 @@ export class TrialScene extends Scene {
         this.lines.lineStyle(1.6, 0xebe7df, 0.6 * clamp((140 - now) / 26, 0, 1))
         for (const i of [-1, 0, 1]) this.lines.lineBetween(x + dx + i * 22, -dy - 96, x + dx * 0.3 + i * 90, view.y - 20)
         if (beat) land(8)
+        if (passes(136)) for (let i = 0; i < 5; i++) fx.add({ key: 'streak', x: x - 30, y: -80, life: 0.45, from: 0.6, to: 1.6, vx: foe.face * (260 + i * 30), vy: (i - 2) * 90, rotate: Math.atan2((i - 2) * 90, foe.face * 260), tint: 0xa9c0cc, fade: 0.2 })
         break
       }
       case 'mask':
@@ -1292,9 +1326,18 @@ export class TrialScene extends Scene {
           fx.add({ key: 'dust', x: x + dx, y: -50, life: 0.5, from: 0.3, to: 0.9, fade: 0.1 })
           fx.add({ key: 'mark', x: x + dx, y: -60, life: 0.25, from: 3, to: 0.4, rotate: 0.4, spin: 3 })
         }
+        // Three wooden clappers: up, down, and look
+        if (passes(125)) land(12)
+        if (passes(108) || passes(125)) fx.add({ key: 'halo', x, y: -80, life: 0.5, from: 0.3, to: 1.7, tint: 0xd9694a, fade: 0.2 })
         break
       case 'gate':
         if (beat) land(15)
+        if (passes(124)) {
+          // Shut
+          land(26)
+          this.scatter('rock', 14, x - 60, -20, 420, 0.4, 0.9, 900)
+          fx.add({ key: 'halo', x: x - 50, y: 0, life: 0.7, from: 0.3, to: 3, tall: 0.2, tint: 0xc2b79c, fade: 0.2, depth: 8 })
+        }
         break
       case 'shadow':
         // Petals blow away from him while the field dries up
@@ -1307,6 +1350,10 @@ export class TrialScene extends Scene {
           if (options.motion === 'full') this.flash.setAlpha(0.5)
           this.scatter('ink', 44, x, -90, 760, 1.1, 1.5, 180)
           for (const size of [2, 4.4]) fx.add({ key: 'halo', x, y: -90, life: 0.9, from: 0.3, to: size, tint: 0xb096e6, fade: 0.2 })
+        }
+        if (passes(294)) {
+          this.jolt(10)
+          for (const size of [0.9, 1.8]) fx.add({ key: 'halo', x: x + foe.face * 50, y: -72, life: 0.6, from: 0.1, to: size, tint: 0xb096e6, fade: 0.2 })
         }
         if (passes(SHADOW_INTRO - 44))
           // They come apart into small ones that fly off
@@ -1326,7 +1373,10 @@ export class TrialScene extends Scene {
     const clock = this.options.motion === 'none' ? 0 : this.clock
     const still = this.world.phase === 'intro'
     if (this.wings > 0.02) drawWings(this.fx, x, y - 74, this.wings, still ? 0.84 : 0.52, still ? Math.min(1, this.wings * 2) : 0.7 * this.wings, clock)
-    drawFloating(this.fx, foe, this.since(foe.key, `${foe.state}${foe.move}`, foe.t), x, y, clock, risesFor(foe))
+    // It comes down out of the sky when he lifts a hand for it, and stops before it touches the ground
+    const t = still && this.options.motion !== 'none' ? this.world.phaseT + this.between : Infinity
+    if (t < 262) return
+    drawFloating(this.fx, foe, this.since(foe.key, `${foe.state}${foe.move}`, foe.t), x, y - 460 * (1 - clamp((t - 262) / 32, 0, 1)) ** 2, clock, risesFor(foe))
   }
 
   /** Ties whoever keeps a boss from being hurt to it, so it's clear what has to go first. */
@@ -1612,7 +1662,7 @@ export class TrialScene extends Scene {
     const put = (edges: ReturnType<typeof sample>, deep = 0.75) => this.smears.add({ edges, sweep: lasts, linger: foe.boss ? 0.2 : 0.13, face: foe.face, at, shown: () => (foe.state === 'strike' ? (this.since(foe.key, `strike${foe.move}`, foe.t) / Math.max(1, move.active)) * lasts : null), color, core, deep })
     if (foe.id === 'shadow' && foe.phase === 1) return put(floated(foe.move % 2 === 0, reach), 0.7)
     const { look, manner } = foe.boss ? this.guise(foe) : foeLooks[foe.id as keyof typeof foeLooks]
-    const { hit } = actOf(manner, foe.moves, foe.move)
+    const { hit } = foe.boss ? bossAct(foe.id, manner, foe.moves, foe.move, this.bossTurn) : actOf(manner, foe.moves, foe.move)
     const plain = sample(look, hit, 0, 1, 1)
     const [low, high] = [Math.min(...plain.map(({ y }) => y)), Math.max(...plain.map(({ y }) => y))]
     if (look.weapon === 'none') {
