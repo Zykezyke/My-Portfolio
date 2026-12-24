@@ -88,7 +88,7 @@ export const kits: Record<Blade, Kit> = {
     ],
   },
   koyoi: {
-    style: 'Short reach, strong up close',
+    style: 'Short, but strong',
     passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
     // Its blade is short: it reaches half as far as the others, and makes up for that up close
     damage: 1.25,
