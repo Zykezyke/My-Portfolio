@@ -1,7 +1,8 @@
 import { shape, at, brushed, clamp, ease, INK, lerp, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, shutters, type Box, type Cover, type Ctx, type Frame, type Power, type Range } from './kit'
 
 /* Magatsumi: black liquid spreads, a field of flowers drinks from it, and pure
-   black insects move through it. It opens with Centipede slashing the section apart. */
+   black insects move through it. It opens with Centipede: it curls into
+   a ring, collapses into itself, and bursts into a slash that travels out over the section. */
 
 const RIM = 'rgba(205,190,235,.6)'
 
@@ -185,107 +186,210 @@ const centipede = (ctx: Ctx, segments: HTMLCanvasElement[], frame: Box, t: numbe
   }
 }
 
-/** Centipede's path across the screen: far and small at the top left, huge at the bottom right. */
-const slashPath = ({ w, top, bottom }: Cover, k: number) => {
-  const y = (v: number) => lerp(top - 60, bottom + 60, v)
-  const [a, b, c, d] = [(1 - k) ** 3, 3 * (1 - k) ** 2 * k, 3 * (1 - k) * k * k, k ** 3]
-  return [a * -60 + b * w * 0.62 + c * w * 0.2 + d * (w + 60), a * y(0) + b * y(0.04) + c * y(0.86) + d * y(1)] as const
-}
+/* Seconds into the opening. The sound in src/sound/cues.ts follows these. */
+/** Centipede comes in from the side of the window. */
+const ENTERS = 0.1
+/** Its head has gone all the way round and reached its tail. */
+const CLOSES = 1.15
+/** The ring pulls tight and falls into its own middle. */
+const COLLAPSES = 1.25
+/** The slash bursts out of what is left of it, and starts to uncover the section. */
+const BURSTS = 1.66
+/** The slash has left the window. */
+const LEAVES = 2.4
 
-/** The moment Centipede's last and largest segment lands. */
-const IMPACT = 0.62
-/** From then on it is pressed flat into its own path, head first to last, and each part becomes the cut. */
-const PRESSES = 0.26
-/** Seconds after the impact when the wall parts along that cut. */
-const PARTS = 0.4
+/** Seconds the garden takes to grow, and how many of them have passed when it is first seen. */
+const GROWS = 2.2
+const SPROUTED = 1
 
 const WALL = 700
+const PARTS = 22
 
-const centipedeSlash = (cover: Cover, wall: HTMLCanvasElement) => {
-  const { ctx, age, w, h, cx, cy, view } = cover
-  const since = age - IMPACT
+/** One part of Centipede, facing along x, with its bladed legs swung by `swing`. */
+const drawPart = (ctx: Ctx, swing: number) => {
+  for (const s of [-1, 1])
+    at(ctx, -6, s * 48, s * swing, 1, () => paint(ctx, s < 0 ? shape('M-10 0 Q26 -20 22 -88 Q-10 -50 -14 0z') : shape('M-10 0 Q26 20 22 88 Q-10 50 -14 0z'), INK, '#cbb6f7', 2.4))
+  paint(ctx, shape('M-74 0 C-70 -52 40 -62 82 0 C40 62 -70 52 -74 0z'), INK, '#cbb6f7', 3)
+  paint(ctx, shape('M-52 -12 Q0 -40 58 -8 M-50 2 Q0 -16 64 2 M-44 16 Q4 6 52 14'), undefined, 'rgba(203,182,247,.35)', 2)
+}
+
+const drawHead = (ctx: Ctx, swing: number) => {
+  paint(ctx, shape('M50 -26 C110 -50 150 -96 146 -150 M50 26 C110 50 150 96 146 150'), undefined, '#cbb6f7', 5)
+  for (const s of [-1, 1])
+    at(ctx, 58, s * 26, s * swing * 0.7, 1, () => paint(ctx, s < 0 ? shape('M-12 0 C10 -34 52 -30 66 14 C44 -4 22 0 0 14z') : shape('M-12 0 C10 34 52 30 66 -14 C44 4 22 0 0 -14z'), INK, '#cbb6f7', 2.6))
+  paint(ctx, shape('M-66 0 C-62 -58 48 -66 86 -20 L92 0 L86 20 C48 66 -62 58 -66 0z'), INK, '#cbb6f7', 3)
+  paint(ctx, shape('M38 -34 L66 -20 L44 -16z M38 34 L66 20 L44 16z'), '#e8cf62')
+}
+
+const ringRadius = ({ w, h }: Cover) => Math.min(w * 0.31, h * 0.25)
+
+/** The middle of the ring: the middle of what the visitor looks at, unless its legs would be cut off by the section's borders there. */
+const ringMiddle = (cover: Cover) => {
+  const { cx, cy, start, end } = cover
+  const radius = ringRadius(cover)
+  const room = radius * 1.45
+  const [high, low] = [Math.max(start(cx - radius), start(cx + radius)) + room, Math.min(end(cx - radius), end(cx + radius)) - room]
+  return high < low ? clamp(cy, high, low) : (high + low) / 2
+}
+
+/** Centipede crawls to the middle of the window, closes into a ring, and collapses into itself. */
+const centipedeRing = (cover: Cover, cy: number) => {
+  const { ctx, age, h, cx, start } = cover
+  const radius = ringRadius(cover)
+  const round = TAU * radius
+  // Sideways into the window, then along the bottom of the ring and up its right side
+  const side = Math.max(cy - h * 0.18, start(0) + radius * 0.5)
+  const [x0, y0, x1, y1, x2, y2] = [(-round / PARTS) * 2, side, cx * 0.35, side - h * 0.06, cx * 0.45, cy + radius]
+  const way = Array.from({ length: 41 }, (_, i) => {
+    const k = i / 40
+    const [a, b, c, d] = [(1 - k) ** 3, 3 * (1 - k) ** 2 * k, 3 * (1 - k) * k * k, k ** 3]
+    return [a * x0 + b * x1 + c * x2 + d * cx, a * y0 + b * y1 + (c + d) * y2] as const
+  })
+  const marks = [0]
+  for (let i = 1; i < way.length; i++) marks.push(marks[i - 1]! + Math.hypot(way[i]![0] - way[i - 1]![0], way[i]![1] - way[i - 1]![1]))
+  const before = marks.at(-1)!
+
+  const pull = clamp((age - COLLAPSES) / (BURSTS - 0.05 - COLLAPSES))
+  // It draws a breath before it is pulled in
+  const swell = 1 + 0.05 * Math.sin(clamp((age - CLOSES) / (COLLAPSES - CLOSES + 0.08)) * Math.PI)
+  const r = radius * swell * (1 - pull ** 2.2)
+  const turn = Math.max(0, age - CLOSES) * 0.9 + pull ** 2 * 5
+  const spot = (d: number): readonly [number, number, number] => {
+    if (d >= before) {
+      const a = Math.PI / 2 - (d - before) / radius - turn
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a), a - Math.PI / 2]
+    }
+    const i = clamp(marks.findIndex((mark) => mark > d), 1, way.length - 1)
+    const [[ax, ay], [bx, by]] = [way[i - 1]!, way[i]!]
+    const k = (d - marks[i - 1]!) / (marks[i]! - marks[i - 1]!)
+    return [lerp(ax, bx, k), lerp(ay, by, k), Math.atan2(by - ay, bx - ax)]
+  }
+
+  const crawled = 1 - (1 - clamp((age - ENTERS) / (CLOSES - ENTERS))) ** 1.35
+  const head = crawled * (before + round)
+  const size = (round / PARTS / 104) * lerp(0.8, 1, 1 - pull ** 2.2) * (1 - pull ** 9)
+  if (size <= 0) return
+  for (let i = PARTS - 1; i >= 0; i--) {
+    const d = head - (i * round) / PARTS
+    if (d <= 0) continue
+    const [x, y, angle] = spot(d)
+    const swing = Math.sin(age * 34 + i * 1.1) * 0.3
+    const taper = i > PARTS - 6 ? 1 - (i - PARTS + 6) * 0.09 : 1
+    at(ctx, x, y, angle, size * taper, () => (i ? drawPart : drawHead)(ctx, swing))
+  }
+}
+
+/** A slash that goes all the way round: thin where it starts, widest most of the way along. */
+const roundSlash = (cx: number, cy: number, radius: number, width: number, turn: number) => {
+  const path = new Path2D()
+  for (const side of [0.35, -0.65]) {
+    for (let i = 0; i <= 90; i++) {
+      const k = i / 90
+      const a = turn + k * TAU
+      const reach = Math.max(0, radius + side * width * (0.07 + 0.93 * Math.sin(Math.PI * k ** 2) ** 1.5))
+      const [x, y] = [cx + Math.cos(a) * reach, cy + Math.sin(a) * reach]
+      if (i) path.lineTo(x, y)
+      else path.moveTo(x, y)
+    }
+    path.closePath()
+  }
+  return path
+}
+
+const centipedeBurst = (cover: Cover, wall: HTMLCanvasElement) => {
+  const { ctx, age, w, h, cx, view, density } = cover
+  const cy = ringMiddle(cover)
+  const since = age - BURSTS
   const small = clamp(w / 1200, 0.55, 1)
-  // The cut hangs in the air for a beat, then the halves are blown apart
-  const fall = Math.max(0, since - PARTS)
-  const open = since > PARTS
+  const pull = clamp((age - COLLAPSES) / (BURSTS - COLLAPSES))
+  // Far enough to clear all of the section on screen, also for someone who has scrolled on
+  const far = Math.hypot(Math.max(cx, w - cx), Math.max(h * 0.62, cy - view.top, view.bottom - cy)) + 90 * small
+  const gone = clamp(since / (LEAVES - BURSTS))
+  const front = far * (1 - (1 - gone) ** 1.5)
   ctx.save()
   if (since > 0 && since < 0.5) {
-    const jolt = 26 * small * (1 - since / 0.5) ** 2
+    const jolt = 24 * small * (1 - since / 0.5) ** 2
     ctx.translate(Math.sin(since * 95) * jolt, Math.cos(since * 78) * jolt * 0.7)
   }
-  if (fall < 0.8) {
-    for (const s of [-1, 1]) {
-      if (!open && s > 0) break
-      ctx.save()
-      const gap = open ? 16 * small * ease(fall / 0.05) : 0
-      const drop = s * (gap * 0.5 + fall ** 1.9 * h * 1.7)
-      ctx.translate(cx - s * (gap + fall ** 1.7 * w * 1.9), cy + drop)
-      ctx.rotate(-s * fall * 0.2)
-      ctx.translate(-cx, -cy)
-      const side = new Path2D()
-      for (let i = 0; i <= 40; i++) side.lineTo(...slashPath(cover, i / 40))
-      // From where the cut leaves the page, round everything above or below it
-      const [far, start, end] = [s > 0 ? 1e4 : -1e4, slashPath(cover, 0)[1], slashPath(cover, 1)[1]]
-      for (const point of [[w * 3, end], [w * 3, far], [-w * 2, far], [-w * 2, start]] as const) side.lineTo(...point)
-      side.closePath()
-      // Whole until it is cut, so nothing gives the line away
-      if (open) ctx.clip(side)
-      // Enough of the wall to fill the window wherever this half has got to
-      const lean = 40 + w * 0.12 * fall
-      const shown = { top: view.top - drop - lean, bottom: view.bottom - drop + lean }
-      ctx.fillStyle = '#4b2f86'
-      ctx.fillRect(-w, shown.top, w * 3, shown.bottom - shown.top)
-      tileDown(ctx, wall, w, WALL, shown)
-      if (open) paint(ctx, side, undefined, '#efe8ff', 6)
-      ctx.restore()
+  if (gone < 1) {
+    ctx.save()
+    const shown = { top: view.top - 40, bottom: view.bottom + 40 }
+    if (front > 0) {
+      const left = new Path2D()
+      left.rect(-w, shown.top, w * 3, shown.bottom - shown.top)
+      left.moveTo(cx + front, cy)
+      left.arc(cx, cy, front, 0, TAU)
+      ctx.clip(left, 'evenodd')
+    }
+    ctx.fillStyle = '#4b2f86'
+    ctx.fillRect(-w, shown.top, w * 3, shown.bottom - shown.top)
+    tileDown(ctx, wall, w, WALL, shown)
+    // The air it pushes ahead of itself
+    if (front > 0)
+      for (const [ahead, alpha] of [[70, 0.5], [130, 0.25]] as const) {
+        ctx.beginPath()
+        ctx.arc(cx, cy, front + ahead * small * ease(since / 0.25), 0, TAU)
+        ctx.strokeStyle = `rgba(203,182,247,${alpha})`
+        ctx.lineWidth = 5 * small
+        ctx.stroke()
+      }
+    ctx.restore()
+  }
+  const rand = seeded(97)
+  if (pull > 0 && since < 0) {
+    // Ink is dragged in with it
+    for (let i = 0; i < 10 + 14 * density; i++) {
+      const a = rand() * TAU
+      const k = clamp(pull * 1.7 - rand() * 0.7)
+      const reach = lerp(0.3 + rand() * 0.35, 0, k ** 2) * Math.min(w, h)
+      if (k > 0 && k < 1) at(ctx, cx + Math.cos(a - k) * reach, cy + Math.sin(a - k) * reach, a - k + Math.PI, Math.sin(k * Math.PI) * 1.6 * small, () => paint(ctx, shape('M12 0 C10 -5 0 -5 -8 -3 L-46 0 L-8 3 C0 5 10 5 12 0z'), INK))
     }
   }
-  const count = 24
-  for (let i = 0; i < count; i++) {
-    const k = (i + 0.5) / count
-    // Each segment comes down faster than the one before
-    const land = clamp((age - 0.16 - (1 - (1 - k) ** 1.8) * (IMPACT - 0.24)) / 0.08)
-    // Pressed flat across its path, one segment after another
-    const crush = clamp((since - 0.04 - k * PRESSES) / 0.1) ** 1.4
-    if (land === 0 || crush === 1) continue
-    const [x, y] = slashPath(cover, k)
-    const [nx, ny] = slashPath(cover, k + 0.01)
-    const punch = since > 0 ? 1 + 0.22 * Math.max(0, 1 - since / 0.25) : 1
-    at(ctx, x, y, Math.atan2(ny - y, nx - x), lerp(0.18, 1.75, k ** 1.5) * small * (2.4 - 1.4 * land) * punch, () => {
-      ctx.scale(1 + 0.5 * crush, 1 - crush)
-      paint(ctx, shape('M-74 0 C-70 -52 40 -62 82 0 C40 62 -70 52 -74 0z'), INK, '#cbb6f7', 3)
-      paint(ctx, shape('M-52 -12 Q0 -40 58 -8 M-50 2 Q0 -16 64 2 M-44 16 Q4 6 52 14'), undefined, 'rgba(203,182,247,.35)', 2)
-      for (const s of [-1, 1]) paint(ctx, new Path2D(`M-10 ${s * 66} Q26 ${s * 84} 34 ${s * 150} Q-4 ${s * 112} -10 ${s * 66}z`), INK, '#cbb6f7', 2.4)
-    })
+  if (since < 0) centipedeRing(cover, cy)
+  // What it is crushed down to, just before it bursts
+  const core = clamp((pull - 0.8) / 0.2) * (1 - clamp(since / 0.08))
+  if (core > 0) {
+    for (const [r, fill] of [[50, INK], [37, '#8a5cf0'], [22, '#f8f4ff']] as const) {
+      ctx.beginPath()
+      ctx.arc(cx, cy, r * core * small, 0, TAU)
+      ctx.fillStyle = fill
+      ctx.fill()
+    }
   }
-  if (open && fall < 1.1) {
-    // Ink and broken pieces are thrown clear of the cut
-    const rand = seeded(97)
-    for (let i = 0; i < 18 + 22 * cover.density; i++) {
-      const [x, y] = slashPath(cover, 0.1 + rand() * 0.85)
-      const a = (i % 2 ? 2.4 : -0.75) + (rand() - 0.5) * 1.7
-      const reach = (60 + rand() ** 2 * 760) * small * ease(fall / 0.9)
-      const shrink = clamp((1.1 - fall) * 2)
+  if (since > 0 && since < 0.9) {
+    // Ink and broken pieces are thrown clear of the burst
+    for (let i = 0; i < 18 + 22 * density; i++) {
+      const a = rand() * TAU
+      const reach = (0.35 + rand() * 0.75) * far * ease(since / 0.85)
       const piece = i % 5 === 0
-      at(ctx, x + Math.cos(a) * reach, y + Math.sin(a) * reach + fall ** 2 * 260, a + (piece ? fall * (rand() * 10 - 5) : 0), (0.6 + rand() * 1.5) * small * shrink, () =>
+      at(ctx, cx + Math.cos(a) * reach, cy + Math.sin(a) * reach, a + (piece ? since * (rand() * 10 - 5) : 0), (0.6 + rand() * 1.5) * small * ease(since / 0.2) * clamp((0.9 - since) * 2.4), () =>
         piece
-          ? paint(ctx, new Path2D(i % 2 ? 'M-34 -8 L4 -20 L20 2 L-12 16z' : 'M-14 -26 L16 -6 L6 24 L-22 6z'), '#5d3ca3', '#efe8ff', 2)
+          ? paint(ctx, i % 2 ? shape('M-34 -8 L4 -20 L20 2 L-12 16z') : shape('M-14 -26 L16 -6 L6 24 L-22 6z'), '#5d3ca3', '#efe8ff', 2)
           : paint(ctx, shape('M12 0 C10 -7 0 -7 -8 -4 L-26 0 L-8 4 C0 7 10 7 12 0z'), INK, 'rgba(203,182,247,.5)', 1),
       )
     }
   }
-  ctx.restore()
-  // The slash runs down the path right behind the pressing body, wide and bright, and outlasts it
-  const reached = clamp((since - 0.04) / PRESSES)
-  const fade = 1 - clamp((since - PARTS + 0.06) / 0.36)
-  if (reached > 0 && fade > 0) {
-    const line = Array.from({ length: 41 }, (_, i) => slashPath(cover, (i / 40) * reached))
-    // Thin where it began, widest near its head, and closed to a point
-    const blade = (size: number) => ribbon(line, (k) => size * small * fade ** 1.5 * (0.25 + 0.75 * k) * Math.min(1, (1 - k) * 9 + (reached < 1 ? 0 : 1)))
-    paint(ctx, blade(62), INK, '#cbb6f7', 2)
-    paint(ctx, blade(46), '#8a5cf0')
-    paint(ctx, blade(26), '#f8f4ff')
+  if (gone > 0 && gone < 1) {
+    // It whips round as it travels out
+    const turn = -0.6 - 2.6 * ease(gone)
+    const wide = small * clamp(front / (260 * small))
+    // Thinner cuts whip round with it, just inside
+    for (const [from, span, inside, width] of [[2.4, 1.7, 0.86, 26], [4.6, 1.3, 0.78, 18], [0.6, 1.1, 0.72, 13]] as const) {
+      const line = Array.from({ length: 25 }, (_, i) => {
+        const a = turn * 1.3 + from + (i / 24) * span
+        return [cx + Math.cos(a) * front * inside, cy + Math.sin(a) * front * inside] as const
+      })
+      const cut = ribbon(line, (k) => width * wide * Math.sin(Math.PI * k ** 1.6) * (1 - gone))
+      paint(ctx, cut, '#f8f4ff', '#8a5cf0', 3 * small)
+    }
+    for (const [width, fill] of [[150, INK], [112, '#8a5cf0'], [62, '#f8f4ff']] as const) {
+      const blade = roundSlash(cx, cy, front, width * wide, turn)
+      ctx.fillStyle = fill
+      ctx.fill(blade, 'evenodd')
+      if (fill === INK) paint(ctx, blade, undefined, '#cbb6f7', 2)
+    }
   }
+  ctx.restore()
 }
 
 export const createGarden = (): Power => {
@@ -307,7 +411,7 @@ export const createGarden = (): Power => {
     ctx.fill()
   })
   const segments = segmentSprites()
-  // The wall Centipede breaks through, drawn once for each window width
+  // The wall Centipede crawls over and bursts through, drawn once for each window width
   const wall = document.createElement('canvas')
   const paintWall = (w: number) => {
     if (wall.width === Math.round(w)) return
@@ -357,7 +461,9 @@ export const createGarden = (): Power => {
     if (y > view.top - 160 && y < view.bottom + 160) at(ctx, box.x + wings.x, y, clamp(wings.vx / 700, -0.6, 0.6) + Math.sin(t * 0.5) * 0.08, wings.size * ease(grown * 1.3), () => drawButterfly(ctx, flap))
   }
 
-  const scene = (frame: Frame) => {
+  const scene = (seen: Frame) => {
+    // The bed grows as the slash uncovers it, not behind the wall
+    const frame = { ...seen, grown: clamp((seen.age - BURSTS + SPROUTED) / GROWS) }
     const { ctx, t, box, floor, grown, density, view, pointer, anchor } = frame
     const scale = clamp(box.w / 1200, 0.6, 1)
     const inView = (y: number, room: number) => y > view.top - room && y < view.bottom + room
@@ -460,7 +566,7 @@ export const createGarden = (): Power => {
   }
   const opening = (cover: Cover) => {
     paintWall(cover.w)
-    centipedeSlash(cover, wall)
+    centipedeBurst(cover, wall)
   }
-  return { scene, opening, gather: (cover, k) => shutters(cover, k, -0.3), lasts: 2.4, solid: IMPACT + PARTS, settles: 0.16 }
+  return { scene, opening, gather: (cover, k) => shutters(cover, k, -0.3), lasts: BURSTS + 0.9, solid: BURSTS, settles: ENTERS }
 }
