@@ -318,8 +318,8 @@ export class TrialScene extends Scene {
   }
 
   private setBackdrop(scene: number, mood: LevelPlan['mood'], wide: number) {
-    const { sky, ground, line, far, near, props } = drawBackdrop(this.options.run.blade, scene, mood)
-    this.cameras.main.setBackgroundColor(ground)
+    const { sky, above, ground, line, far, near, props } = drawBackdrop(this.options.run.blade, scene, mood)
+    this.cameras.main.setBackgroundColor(above)
     const past = this.backdrop
     this.backdrop = `${scene} ${mood}`
     this.floor = wide
@@ -329,6 +329,8 @@ export class TrialScene extends Scene {
       if (!this.textures.exists(name)) this.textures.addCanvas(name, canvas)
       this[key as keyof typeof layers].setTexture(name)
     }
+    // Only where it is more than one color and not under the ground: filling the screen once less is a fifth of the work of a frame
+    this.sky.setCrop(0, 115, 8, 98)
     // Each place is drawn again when it comes back, rather than kept
     if (past && past !== this.backdrop) for (const key of Object.keys(layers)) this.textures.remove(`${key} ${past}`)
     const { sun } = hours[mood]
@@ -445,7 +447,8 @@ export class TrialScene extends Scene {
 
   /** Asks for less when frames keep coming late. */
   private watchSpeed(delta: number) {
-    this.slow = delta > 26 ? this.slow + delta : Math.max(0, this.slow - delta * 2)
+    // One long pause isn't a slow device
+    this.slow = delta > 26 ? this.slow + Math.min(delta, 100) : Math.max(0, this.slow - delta * 2)
     if (this.slow < 3000) return
     this.slow = -6000
     this.options.onStruggle()

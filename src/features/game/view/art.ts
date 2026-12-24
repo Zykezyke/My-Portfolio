@@ -413,6 +413,8 @@ export const LAYER = { w: 1024, h: 512 } as const
 export interface Backdrop {
   /** Darker overhead, lighter along the horizon. */
   sky: HTMLCanvasElement
+  /** The sky's one color above its middle, where only that needs to be filled in. */
+  above: string
   props: HTMLCanvasElement
   ground: string
   line: string
@@ -554,6 +556,7 @@ export const drawBackdrop = (blade: Blade, scene: number, mood: Mood): Backdrop 
   const shade = (share: number) => mixColor(mixColor(tone, PAPER, 0.5), sky, share)
   const layer = (near: boolean, fill: string, line: string) => canvasOf(LAYER.w, LAYER.h, (ctx) => scenery[scene]!(ctx, near, fill, line), 1)
   return {
+    above: sky,
     sky: canvasOf(8, 256, (ctx) => {
       const light = ctx.createLinearGradient(0, 0, 0, 256)
       light.addColorStop(0, mixColor(sky, '#08080b', 0.8))
