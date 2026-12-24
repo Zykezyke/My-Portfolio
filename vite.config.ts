@@ -8,6 +8,13 @@ import { defineConfig } from 'vitest/config'
 const fillHeaders = (text: string, supabaseUrl: string | undefined) =>
   text.replaceAll(' SUPABASE_ORIGIN', supabaseUrl ? ` ${new URL(supabaseUrl).origin}` : '')
 
+/** Which parts Phaser's own build switches on and off. Its files are used one by one, see src/features/game/view/phaser.ts */
+const phaserParts = {
+  'typeof CANVAS_RENDERER': 'true',
+  'typeof WEBGL_RENDERER': 'true',
+  ...Object.fromEntries(['WEBGL_DEBUG', 'EXPERIMENTAL', 'PLUGIN_3D', 'PLUGIN_CAMERA3D', 'PLUGIN_FBINSTANT', 'FEATURE_SOUND'].map((part) => [`typeof ${part}`, 'false'])),
+}
+
 export default defineConfig(({ mode }) => {
   const url = process.env.VITEST ? undefined : loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL
   const text = fillHeaders(readFileSync(new URL('./public/_headers', import.meta.url), 'utf8'), url)
@@ -26,6 +33,9 @@ export default defineConfig(({ mode }) => {
   )
 
   return {
+    define: phaserParts,
+    // The development server prepares packages by itself, without the line above
+    optimizeDeps: { rolldownOptions: { transform: { define: phaserParts } } },
     plugins: [
       react(),
       tailwindcss(),

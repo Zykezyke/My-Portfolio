@@ -25,6 +25,14 @@ import type { Run } from './sim/types'
 import { startRun } from './sim/world'
 import { fightFiles } from './sounds'
 
+/** Fetches what only a fight needs, for someone about to start one. */
+const aboutToStart = () => {
+  prepareLater(['trial-loop'])
+  void import('./view/start').catch(() => {
+    // Play.tsx tries again, and says so if it still fails
+  })
+}
+
 const blades = Object.keys(bladeNames) as Blade[]
 
 // The game is heard or not whatever the rest of the site does
@@ -57,8 +65,8 @@ export default function TrialPage() {
     const files = fightFiles(run ?? { blade, realms: [] })
     const long = (name: string) => /-(loop|linger)$/.test(name)
     prepare(files.filter((name) => !long(name)))
-    // The music and the lingering sounds are most of the download, and nothing plays them before a press
-    prepareLater(files.filter(long))
+    // The music and the lingering sounds are most of the download, and only a fight plays them
+    if (run) prepareLater(files.filter(long))
   }, [run, blade])
   // Every blade that can be picked has its opening
   useEffect(() => prepare(blades), [])
@@ -144,7 +152,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
                 </label>
               ))}
             </fieldset>
-            <div className="trial-start">
+            <div className="trial-start" onPointerEnter={aboutToStart} onFocus={aboutToStart}>
               {player ? (
                 <>
                   <button type="button" className="button button-primary" onClick={start}>

@@ -60,6 +60,19 @@ test('the portfolio never downloads the game', async ({ page }) => {
   expect(scripts.filter((url) => !menu.includes(url)).length).toBeGreaterThan(0)
 })
 
+test('the music of a fight is only downloaded by someone about to start one', async ({ page }) => {
+  const sounds: string[] = []
+  page.on('request', (request) => /\.mp3$/.test(request.url()) && sounds.push(request.url().replace(/.*\/(.+)-[\w-]{8}\.mp3$/, '$1')))
+  await page.goto('/trial')
+  await begin(page)
+  // Every opening that can be picked is there before it is picked
+  await expect.poll(() => sounds).toEqual(expect.arrayContaining(['enten', 'kuregumo', 'tobimune', 'magatsumi', 'koyoi', 'kumeyuri', 'enten-loop']))
+  await expect(page.locator('.trial-opening')).toHaveCount(0, { timeout: 15_000 })
+  expect(sounds.filter((name) => /^trial-loop|-linger$/.test(name))).toEqual([])
+  await page.getByRole('button', { name: /Start with/ }).click()
+  await expect.poll(() => sounds).toEqual(expect.arrayContaining(['trial-loop', 'enten-kuro-linger']))
+})
+
 test('the opening plays once a visit, and two quick clicks skip it', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('motion', 'full'))
   await page.goto('/trial')
