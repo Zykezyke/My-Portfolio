@@ -34,7 +34,8 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
   const get = (name: string) => {
     let data = fetching.get(name)
     if (!data) {
-      data = fetch(files[name]!).then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(response.statusText))))
+      // Until it can be heard, the page's own downloads go first
+      data = fetch(files[name]!, { priority: ctx.state === 'running' ? 'auto' : 'low' }).then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(response.statusText))))
       fetching.set(name, data)
       // Tried again the next time it is wanted
       data.catch(() => fetching.delete(name))

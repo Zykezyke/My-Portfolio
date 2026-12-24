@@ -1,4 +1,4 @@
-import { AWAY, blob, clamp, crescent, ease, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, stamp, TAU, at, shutters, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { AWAY, blob, clamp, crescent, ease, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, stamp, TAU, trim, at, shutters, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Enten: three koi, one black, one red and one tricolour, roam the intro. It opens on a
    black screen that is cut in two and scatters into black fish. One of them stays. */
@@ -296,11 +296,14 @@ const bubbles = ({ ctx, t, box, density }: Frame) => {
 }
 
 /** The black koi mid-stroke, for the shoal in the opening. */
-const swimmer = (bend: number) =>
-  sprite(170, (ctx) => {
+const swimmer = (bend: number) => {
+  const picture = sprite(170, (ctx) => {
     const spine = Array.from({ length: SEGMENTS }, (_, i): Point => [66 - i * 7.6, Math.sin(i * 0.16) * bend * i * 0.9])
     drawKoi(ctx, spine, 150, 'black', bend * 3)
   })
+  // Its tail swings to one side
+  return trim(picture, 170, -85, bend < 0 ? -67 : -56, 76, bend < 0 ? 54 : 63)
+}
 
 const CUT = -0.3
 /** When the blade passes and the dark starts to part. */

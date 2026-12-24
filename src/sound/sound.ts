@@ -13,6 +13,7 @@ import { setOf, type SoundSet } from './sets'
  *   playOpening('enten')     an opening's, which is joined partway if it can't be heard at once. Returns how to end it early
  *   playFile('card-riposte') a file only. False if it can't be heard right now
  *   prepare(['hammer-1'])    files that are about to be needed
+ *   prepareLater(['a-loop']) files that can wait until sound is heard
  *   linger({ name: 1 })      loops that go with effects that last, and how loud each is
  *   setAmbience('koyoi')     what is heard quietly behind the page, or null for nothing
  *   ownSwitch('name', true)  a switch for this page alone, as the game has
@@ -52,7 +53,10 @@ let allowed = false
 const listeners = new Set<() => void>()
 const tell = () => listeners.forEach((listen) => listen())
 
-/** Files to load, in this order, and the loops that can wait until there is something to hear. */
+/** A visitor who saves data, or is on a slow connection. */
+const network = (): { saveData?: boolean; effectiveType?: string } => (navigator as Navigator & { connection?: object }).connection ?? {}
+
+/** Files to load, in this order, and those that can wait until there is something to hear. */
 const queue = ['unsheathe', 'tap']
 const later: string[] = []
 /** How many are loaded at a time, so that the first ones aren't held up by the rest. */
@@ -62,7 +66,9 @@ const fill = () => {
   if (!ready || !on) return
   const { studio } = ready
   while (loading < AT_ONCE) {
-    const name = queue.shift() ?? (context?.state === 'running' ? later.shift() : undefined)
+    const heard = context?.state === 'running'
+    // Many visitors never turn sound on, so someone who saves data only downloads what they will hear
+    const name = heard || !network().saveData ? (queue.shift() ?? (heard ? later.shift() : undefined)) : undefined
     if (!name) return
     loading++
     // Loops take a lot of memory once decoded, so only the one that plays is
@@ -317,7 +323,7 @@ export const prepare = (names: readonly string[]) => {
   queue.push(...names)
   fill()
 }
-/** The same for loops that may be needed at some point. They wait until everything else is there and sound is heard. */
+/** The same for those that may be needed at some point. They wait until everything else is there and sound is heard. */
 export const prepareLater = (names: readonly string[]) => {
   later.push(...names)
   fill()
@@ -327,6 +333,7 @@ export const prepareLater = (names: readonly string[]) => {
 export const setAmbience = (blade: Surroundings | null, music?: string) => {
   if (ambience[0] === blade && ambience[1] === music) return
   ambience = [blade, music]
-  if (blade) prepare([music ?? `${blade}-loop`])
+  // By far the largest files. On a slow connection they would hold everything else up
+  if (blade) (/2g|3g/.test(network().effectiveType ?? '') ? prepareLater : prepare)([music ?? `${blade}-loop`])
   refresh()
 }

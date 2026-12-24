@@ -6,7 +6,7 @@ import { bladeFromSlug, bladeNames, type Blade } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
 import { gameSets } from '../../sound/sets'
 import { SoundSets, SoundToggle } from '../../sound/SoundToggle'
-import { onSound, ownSwitch, play, prepare, setAmbience, setSound, soundIsOn } from '../../sound/sound'
+import { onSound, ownSwitch, play, prepare, prepareLater, setAmbience, setSound, soundIsOn } from '../../sound/sound'
 import { loadChoice, pickMotion, readSpecs, saveChoice, stepDown } from '../../powers/motion'
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/trial.css'
@@ -54,7 +54,11 @@ export default function TrialPage() {
     document.documentElement.dataset.blade = run?.blade ?? blade
     setAmbience(run?.blade ?? blade, run ? 'trial-loop' : undefined)
     // Already while choosing, so the first fight has its sounds from the start
-    prepare(fightFiles(run ?? { blade, realms: [] }))
+    const files = fightFiles(run ?? { blade, realms: [] })
+    const long = (name: string) => /-(loop|linger)$/.test(name)
+    prepare(files.filter((name) => !long(name)))
+    // The music and the lingering sounds are most of the download, and nothing plays them before a press
+    prepareLater(files.filter(long))
   }, [run, blade])
   useEffect(() => () => setAmbience(null), [])
 

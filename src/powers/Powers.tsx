@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Place, startPowers } from './engine'
 import { SoundSets, SoundToggle } from '../sound/SoundToggle'
-import { sections } from '../content/sections'
-import { prepare, prepareLater } from '../sound/sound'
+import { prepare } from '../sound/sound'
 import { choices, loadChoice, pickMotion, readSpecs, saveChoice, stepDown, type Choice, type Motion } from './motion'
 
 const labels: Record<Motion, string> = { full: 'full', reduced: 'reduced', none: 'none' }
@@ -22,9 +21,9 @@ export function Powers({ places, end }: { places?: readonly Place[]; end?: strin
   const wanted = useRef(motion)
 
   useEffect(() => {
-    const shown: readonly Place[] = places ?? sections
-    prepare(shown.flatMap(({ blade, sound = blade }) => (typeof sound === 'string' ? [sound] : [])))
-    prepareLater(shown.map(({ blade }) => `${blade}-loop`))
+    // The portfolio asks for its own as the visitor gets to them
+    const openings = places?.flatMap(({ blade, sound = blade }) => (typeof sound === 'string' ? [sound] : []))
+    if (openings) prepare(openings)
   }, [places])
 
   useEffect(() => {

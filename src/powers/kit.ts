@@ -163,6 +163,17 @@ export const sprite = (size: number, draw: (ctx: Ctx) => void, detail = 2) => {
   return canvas
 }
 
+/** Left, top, right and bottom of what is on a picture, as shares of its size. */
+const filled = new WeakMap<HTMLCanvasElement, readonly [number, number, number, number]>()
+/**
+ * Notes which part of a sprite of `size` has something on it, measured from its middle. The rest is
+ * empty, but looks no different to a graphics card, so `stamp` leaves it out.
+ */
+export const trim = (image: HTMLCanvasElement, size: number, ...edges: readonly [left: number, top: number, right: number, bottom: number]) => {
+  filled.set(image, edges.map((edge) => clamp(edge / size + 0.5)) as [number, number, number, number])
+  return image
+}
+
 export const stamp = (ctx: Ctx, image: HTMLCanvasElement, x: number, y: number, size: number, rotate = 0, alpha = 1, squash = 1) => {
   if (alpha <= 0) return
   ctx.save()
@@ -170,7 +181,11 @@ export const stamp = (ctx: Ctx, image: HTMLCanvasElement, x: number, y: number, 
   ctx.translate(x, y)
   ctx.rotate(rotate)
   ctx.scale(1, squash)
-  ctx.drawImage(image, -size / 2, -size / 2, size, size)
+  const part = filled.get(image)
+  if (part) {
+    const [left, top, right, bottom] = part
+    ctx.drawImage(image, left * image.width, top * image.height, (right - left) * image.width, (bottom - top) * image.height, (left - 0.5) * size, (top - 0.5) * size, (right - left) * size, (bottom - top) * size)
+  } else ctx.drawImage(image, -size / 2, -size / 2, size, size)
   ctx.restore()
 }
 
