@@ -51,6 +51,8 @@ export function PostBody({ body, media }: { body: string; media: ReadonlyMap<str
       delete attributes.node
       return <PostLink {...attributes} />
     },
+    // A checklist's boxes only show what is done. Readers can't tick them
+    input: ({ checked }) => <input type="checkbox" checked={checked} disabled aria-label={checked ? 'Done' : 'Not done'} />,
     pre: ({ children }) => <pre tabIndex={0}>{children}</pre>,
     table: ({ children }) => (
       <div className="table-scroll" tabIndex={0}>
