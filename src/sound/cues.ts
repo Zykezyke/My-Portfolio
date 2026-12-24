@@ -110,7 +110,14 @@ const kumeyuri: Cue = (studio, at) => {
   }
 }
 
-/** When what a file goes with is seen, in seconds: each opening's cut, strike or burst, and for a sheath the moment the section is covered. */
-export const strikes: Partial<Record<string, number>> = { enten: 0.48, kuregumo: 0.3, tobimune: 0.27, magatsumi: 0.84, koyoi: 0.75, kumeyuri: 0.75, unsheathe: 0.4 }
+/** Rushing down a road of gates, and through the last one. */
+const trialOpening: Cue = (studio, at) => {
+  studio.hiss({ at, lasts: 3.2, gain: 0.3, attack: 1.5, from: 400, to: 1200, q: 0.6 })
+  dash(studio, at + 2.5)
+  thud(studio, at + 2.58)
+}
 
-export const cues = { slash, unsheathe, thud, parry, hit, dash, tap, reward, enten, kuregumo, tobimune, magatsumi, koyoi, kumeyuri }
+/** When what a file goes with is seen, in seconds: each opening's cut, strike or burst, and for a sheath the moment the section is covered. */
+export const strikes: Partial<Record<string, number>> = { enten: 0.48, kuregumo: 0.3, tobimune: 0.27, magatsumi: 0.84, koyoi: 0.75, kumeyuri: 0.75, unsheathe: 0.4, 'trial-opening': 2.58 }
+
+export const cues = { slash, unsheathe, thud, parry, hit, dash, tap, reward, enten, kuregumo, tobimune, magatsumi, koyoi, kumeyuri, 'trial-opening': trialOpening }

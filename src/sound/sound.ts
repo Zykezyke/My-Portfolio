@@ -215,20 +215,20 @@ export const play = (cue: CueName | Cue, wait = 0, set: SoundSet = typeof cue ==
   if (on && setIsOn(set) && canPlay()) sound(ready!.studio, cue, wait)
 }
 
-const sound = (studio: Studio, cue: CueName | Cue, wait: number) => {
+const sound = (studio: Studio, cue: CueName | Cue, wait: number, lands?: number) => {
   const { cues } = ready!
   if (typeof cue === 'function') cue(studio, heardIn(wait))
-  else if (!studio.recording(cue, heardIn(wait + (cues.strikes[cue] ?? 0)))) cues.cues[cue](studio, heardIn(wait))
+  else if (!studio.recording(cue, heardIn(wait + (lands ?? cues.strikes[cue] ?? 0)))) cues.cues[cue](studio, heardIn(wait))
 }
 
 const nothing = () => {}
 /** Begins the sound of an opening that is playing in silence, once it can be heard. */
 let joinOpening = nothing
-/** Seconds after which an opening is as good as over. */
+/** Seconds after which an opening is as good as over, unless it lands later than that. */
 const OVER = 2.2
 
-/** Plays the sound of an opening. If it can't be heard yet, it is joined at the point the opening has reached. Returns how to end it early, with whatever it still had to come. */
-export const playOpening = (cue: CueName | Cue) => {
+/** Plays the sound of an opening. If it can't be heard yet, it is joined at the point the opening has reached. `lands` is when the moment it leads up to is seen, for one that can last longer or shorter. Returns how to end it early, with whatever it still had to come. */
+export const playOpening = (cue: CueName | Cue, lands?: number) => {
   joinOpening = nothing
   if (!on || !setIsOn('openings')) return nothing
   const began = performance.now()
@@ -237,7 +237,7 @@ export const playOpening = (cue: CueName | Cue) => {
   let end = () => {}
 
   const begin = () => {
-    if (ended || !on || late() > OVER) return
+    if (ended || !on || late() > Math.max(OVER, lands ?? 0)) return
     if (!canPlay()) {
       joinOpening = begin
       return
@@ -260,7 +260,7 @@ export const playOpening = (cue: CueName | Cue) => {
       pluck: (shape) => studio.pluck({ into: level, ...shape }),
       recording: (name, at, gain) => studio.recording(name, at, gain, level),
     }
-    sound(own, cue, -late())
+    sound(own, cue, -late(), lands)
     end = () => {
       level.gain.setTargetAtTime(0, studio.ctx.currentTime, 0.04)
       window.setTimeout(() => level.disconnect(), 400)

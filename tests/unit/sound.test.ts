@@ -83,9 +83,10 @@ test('loops repeat over whole seconds', async () => {
 test('every file has a name the sound guide lists', async () => {
   const { urls } = await import('../../src/sound/recordings')
   const { lingers } = await import('../../src/features/game/sounds')
-  // The guide's owner asked for the lingering ones later
-  expect(Object.keys(urls).filter((name) => !guide.includes(name) && !lingers.includes(name))).toEqual([])
-  expect([...guide, ...lingers].filter((name) => !(name in urls))).toEqual([])
+  // The guide's owner asked for these after writing it
+  const later = [...lingers, 'trial-opening']
+  expect(Object.keys(urls).filter((name) => !guide.includes(name) && !later.includes(name))).toEqual([])
+  expect([...guide, ...later].filter((name) => !(name in urls))).toEqual([])
   const { moments } = await import('../../src/sound/moments')
   expect(Object.keys(moments).filter((name) => !(name in urls))).toEqual([])
 })
