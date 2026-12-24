@@ -229,6 +229,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"trial_records": {
+                  Row: {
+                    "blade": string,"category": string,"created_at": string,"id": string,"name": string,"player": string,"rules": number,"seed": number,"value": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "blade": string,"category": string,"created_at"?: string,"id"?: string,"name": string,"player": string,"rules": number,"seed": number,"value": number
+                  }
+                  Update: {
+                    "blade"?: string,"category"?: string,"created_at"?: string,"id"?: string,"name"?: string,"player"?: string,"rules"?: number,"seed"?: number,"value"?: number
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"trial_scores": {
                   Row: {
                     "blade": string,"created_at": string,"id": string,"level": number,"name": string,"player": string,"rules": number,"score": number,"seed": number
@@ -281,6 +295,9 @@ isOneToOne: false
                            },
 "trial_post":
 { Args: { "blade": string,"key": string,"level": number,"name": string,"rules": number,"score": number,"seed": number }; Returns: number
+                           },
+"trial_record":
+{ Args: { "blade": string,"key": string,"name": string,"results": Json,"rules": number,"seed": number }; Returns: Json
                            }
           }
           Enums: {

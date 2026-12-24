@@ -252,13 +252,22 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
               </p>
             )}
             {hud.intro && (
-              <div className="trial-scene" data-special={hud.intro.special}>
+              <div
+                className="trial-scene"
+                data-special={hud.intro.special}
+                onPointerDown={() => touch(SLASH, true)}
+                onPointerUp={() => touch(SLASH, false)}
+                onPointerCancel={() => touch(SLASH, false)}
+              >
                 {hud.intro.shown && (
                   <p className="trial-title">
                     <span>{hud.intro.title}</span> {hud.intro.name}
                   </p>
                 )}
-                <p className="trial-skip">Slash or jump to skip</p>
+                <p className="trial-skip">
+                  <span className="trial-by-key">Slash or jump to skip</span>
+                  <span className="trial-by-touch">Tap to skip</span>
+                </p>
               </div>
             )}
             {hud.realm && (

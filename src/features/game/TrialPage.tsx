@@ -155,7 +155,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               <h1 id="page-title" className="font-display font-black">
                 The Endless Trial
               </h1>
-              <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how many levels you last. A boss waits every tenth one, and something worse on the 25th.</p>
+              <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how long you last. Bosses wait along the way, and something worse on level 25.</p>
             </div>
             <fieldset className="trial-rack">
               <legend className="sr-only">Choose your blade</legend>

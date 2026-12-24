@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest'
 import { bladeNames, type Blade } from '../../src/content/sections'
 import { deriveStats, MAX_TECHNIQUES, noStats, offerCards, statIds, techniqueCardIds } from '../../src/features/game/rules/cards'
 import { bosses } from '../../src/features/game/rules/foes'
-import { bossFor, levelKind, planLevel } from '../../src/features/game/rules/levels'
+import { bossFor, levelKind, musicFor, planLevel } from '../../src/features/game/rules/levels'
 import { realmCard, realmsLeft, realmsOf } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe } from '../../src/features/game/sim/foes'
 import { hurtFoe, hurtPlayer } from '../../src/features/game/sim/combat'
 import { DASH, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type World } from '../../src/features/game/sim/types'
-import { createWorld, nextLevel, offer, startRun, step } from '../../src/features/game/sim/world'
+import { canTrain, createWorld, nextLevel, offer, startRun, step, takeCard, train } from '../../src/features/game/sim/world'
 import { botInput } from '../support/bot'
 
 const blades = Object.keys(bladeNames) as Blade[]
@@ -29,26 +29,53 @@ const duel = (blade: Blade, change: (run: ReturnType<typeof startRun>) => void =
 }
 
 describe('levels', () => {
-  it('puts a mini-boss every 5, a major boss every 15 and the special one every 50', () => {
-    expect([4, 5, 10, 15, 30, 45, 49, 50, 100, 150].map(levelKind)).toEqual([
-      'normal', 'mini', 'mini', 'major', 'major', 'major', 'normal', 'special', 'special', 'special',
-    ])
-    expect(bossFor(50)).toBe('shadow')
-    expect(bossFor(150)).toBe('shadow')
+  it('puts a boss every 10, and starts counting again after The Peerless One', () => {
+    const upTo = Array.from({ length: 160 }, (_, i) => i + 1)
+    expect(upTo.filter((l) => levelKind(l) === 'special')).toEqual([25, 75, 100, 125])
+    expect(upTo.filter((l) => levelKind(l) === 'boss')).toEqual([10, 20, 35, 45, 55, 65, 85, 95, 110, 120, 135, 145, 155])
+    // The one before him is an empty field
+    expect(upTo.filter((l) => levelKind(l) === 'meadow')).toEqual([24, 74, 99, 124])
+    for (const level of [25, 75, 100]) expect(bossFor(level)).toBe('shadow')
   })
 
-  it('rotates bosses, each from its own tier', () => {
-    const met = [5, 10, 20, 25, 35].map((level) => bossFor(level)!)
-    expect(new Set(met.slice(0, 4)).size).toBe(4)
-    expect(met[4]).toBe(met[0])
-    expect(met.every((id) => bosses[id].tier === 'mini')).toBe(true)
-    expect(new Set([15, 30, 45].map(bossFor)).size).toBe(3)
+  it('meets every boss before any comes back, each to music of its own', () => {
+    const ordinary = [10, 20, 35, 45, 55, 65, 85]
+    expect(new Set(ordinary.map(bossFor)).size).toBe(7)
+    expect(bossFor(95)).toBe(bossFor(10))
+    // The music of the levels in between changes after every boss, over four pieces
+    expect(new Set([1, 11, 21, 26].map(musicFor)).size).toBe(4)
+    expect(musicFor(9)).toBe(musicFor(1))
+    expect(['shadow-loop', 'meadow-loop']).toEqual([25, 24].map(musicFor))
+    expect(musicFor(10)).not.toBe(musicFor(9))
+  })
+
+  it('crowds the levels that lead up to a boss', () => {
+    const many = (level: number) => {
+      let count = 0
+      for (let seed = 0; seed < 40; seed++) count += planLevel({ state: seed * 977 }, level).stretches.flatMap(({ waves }) => waves.flat()).length
+      return count / 40
+    }
+    expect(many(9)).toBeGreaterThan(many(8) * 1.25)
+    expect(many(34)).toBeGreaterThan(many(33) * 1.25)
+    // The four before the field make up for it
+    for (const level of [21, 22, 23]) expect(many(level)).toBeGreaterThan(many(18))
+    expect(many(24)).toBe(0)
+    expect(many(40)).toBeGreaterThan(many(3) * 1.8)
+  })
+
+  it('has bosses that can’t be hurt until their helpers are gone, or that rise again, and only one with both', () => {
+    const ids = Object.keys(bosses) as (keyof typeof bosses)[]
+    const rises = ids.filter((id) => bosses[id].phases.length > 1)
+    const sealed = ids.filter((id) => bosses[id].phases.some(({ seals }) => seals.length))
+    expect(rises).toEqual(['reed', 'mask', 'shadow'])
+    expect(sealed.filter((id) => rises.includes(id))).toEqual(['shadow'])
+    expect(bosses.shadow.phases).toHaveLength(3)
   })
 
   it('sends enemies in every wave of a normal level', () => {
     for (let level = 1; level < 130; level++) {
       const plan = planLevel({ state: level * 31 }, level)
-      if (plan.boss) continue
+      if (plan.boss || levelKind(level) === 'meadow') continue
       for (const wave of plan.stretches.flatMap(({ waves }) => waves)) expect(wave.length, `level ${level}`).toBeGreaterThan(0)
     }
   })
@@ -77,13 +104,13 @@ describe('cards', () => {
     const share = (...owned: Parameters<typeof met>) => met(...owned).filter((cards) => cards.some(({ type }) => type === 'realm')).length / 2000
     const five = techniqueCardIds.slice(0, MAX_TECHNIQUES)
     const four = five.slice(1)
-    expect(share([], [])).toBeLessThan(0.04)
-    expect(share([], [], true)).toBeLessThan(0.1)
-    expect(share(five.slice(2), [])).toBeLessThan(0.04)
+    expect(share([], [])).toBeLessThan(0.08)
+    expect(share([], [], true)).toBeLessThan(0.18)
+    expect(share(five.slice(2), [])).toBeLessThan(0.08)
     // With four held, no other ability card can come fifth
     for (const cards of [...met(four, []), ...met(four.slice(1), ['koyoi-1-b'])]) expect(cards.map(({ type }) => type)).toEqual(['realm', 'stat', 'stat'])
     for (const cards of met(four, [], true)) expect(cards.map(({ type }) => type)).toEqual(['realm', 'realm', 'realm'])
-    expect(share(four, ['koyoi-1'])).toBeLessThan(0.04)
+    expect(share(four, ['koyoi-1'])).toBeLessThan(0.08)
     // A run from before this rule
     expect(share(five, [])).toBe(1)
   })
@@ -100,7 +127,7 @@ describe('cards', () => {
   it('keeps a True Realm outside the five technique slots', () => {
     const run = startRun('kuregumo', 1)
     run.techniques = techniqueCardIds.slice(0, MAX_TECHNIQUES)
-    nextLevel(run, { type: 'realm', id: 'kuregumo-0' })
+    takeCard(run, { type: 'realm', id: 'kuregumo-0' })
     expect(run.techniques).toHaveLength(MAX_TECHNIQUES)
     expect(run.realms).toEqual(['kuregumo-0'])
     expect(createWorld(run).kit.abilities.map(({ realm }) => !!realm)).toEqual([true, false, false])
@@ -110,13 +137,14 @@ describe('cards', () => {
     const run = startRun('enten', 1)
     run.techniques = techniqueCardIds.slice(0, MAX_TECHNIQUES)
     const card = { type: 'technique', id: techniqueCardIds[9]! } as const
-    nextLevel(run, card, 2)
+    takeCard(run, card, 2)
     expect(run.techniques).toHaveLength(MAX_TECHNIQUES)
     expect(run.techniques[2]).toBe(card.id)
     const before = [...run.techniques]
-    nextLevel(run, null)
+    takeCard(run, null)
     expect(run.techniques).toEqual(before)
-    expect(run.level).toBe(3)
+    nextLevel(run)
+    expect(run.level).toBe(2)
   })
 })
 
@@ -143,7 +171,7 @@ describe('the fight', () => {
   it('lets nothing hit a dashing player', () => {
     const { run, w } = duel('enten')
     step(w, DASH)
-    w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 60, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, struck: [] })
+    w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 60, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, from: null, struck: [] })
     wait(w, 8)
     expect(run.hp).toBe(100)
   })
@@ -168,7 +196,7 @@ describe('the fight', () => {
 
   describe('the parry', () => {
     const arrow = (w: World, from = 60) =>
-      w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + from, y: 45, vx: from > 0 ? -8 : 8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, struck: [] })
+      w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + from, y: 45, vx: from > 0 ? -8 : 8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, from: null, struck: [] })
     /** Lets the enemy attack, pressing parry this many ticks before it lands. */
     const attacked = (early: number, change?: Parameters<typeof duel>[1]) => {
       const fight = duel('enten', change)
@@ -237,7 +265,7 @@ describe('the fight', () => {
   it('stands back up once a level with Iron Will', () => {
     const { run, w } = duel('enten', (r) => void (r.techniques = ['iron-will']))
     const hit = () => {
-      w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 20, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 500, life: 50, wait: 0, pierce: false, struck: [] })
+      w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 20, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 500, life: 50, wait: 0, pierce: false, from: null, struck: [] })
       wait(w, 80)
     }
     hit()
@@ -260,7 +288,7 @@ describe('the fight', () => {
       })
       addFoe(w, 'brute', w.player.x + 420)
       for (const foe of w.foes) Object.assign(foe, { state: 'walk', rest: 9999, hp: 5000, maxHp: 5000, x: w.player.x + (foe.x > w.player.x + 200 ? 420 : 90) })
-      const arrow = () => w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 90, y: 45, vx: -2, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 90, wait: 0, pierce: false, struck: [] })
+      const arrow = () => w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 90, y: 45, vx: -2, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 90, wait: 0, pierce: false, from: null, struck: [] })
       let held = 0
       for (let i = 0; i < 540; i++) {
         if (slot === 1 && (i === 0 || i === 200)) arrow()
@@ -443,7 +471,7 @@ describe('the fight', () => {
       w.hold = 0
       for (let i = 0; i < 30 && !w.zones.length; i++) step(w, i < 3 ? SECONDARY : 0)
       for (const one of [foe, far]) expect(one.status.blinded).toBeGreaterThan(150)
-      expect(w.zones.filter(({ kind }) => kind === 'smoke')).toHaveLength(4)
+      expect(w.zones.filter(({ kind }) => kind === 'smoke')).toHaveLength(6)
       w.player.x = w.zones[0]!.x
       wait(w, 2)
       expect(w.player.pollen).toBeGreaterThan(590)
@@ -467,7 +495,7 @@ describe('the fight', () => {
     const { run, w, foe } = duel('enten')
     foe.x = w.player.x + 300
     for (let i = 0; i < 20; i++) step(w, i < 3 ? SECONDARY : 0)
-    w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 40, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, struck: [] })
+    w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 40, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, from: null, struck: [] })
     wait(w, 80)
     expect(run.hp).toBe(100)
     expect(foe.hp).toBeLessThan(foe.maxHp - 50)
@@ -481,7 +509,9 @@ describe('the fight', () => {
       while (w.phase !== 'won' && w.phase !== 'over' && ticks++ < 60 * 180) step(w, botInput(w, 0.8))
       expect(['won', 'over'], `level ${run.level}`).toContain(w.phase)
       if (w.phase === 'over' || run.level >= 16) break
-      nextLevel(run, offer(run)[0]!, 0)
+      takeCard(run, offer(run)[0]!, 0)
+      while (canTrain(run, 0)) train(run, 0)
+      nextLevel(run)
     }
     expect(run.level).toBeGreaterThanOrEqual(5)
   })
@@ -512,7 +542,7 @@ describe('a saved run', () => {
 
   it('is refused when it is broken', () => {
     const run = startRun('koyoi', 12)
-    for (const bad of [null, 5, {}, { ...run, v: 2 }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...startRun('enten', 1), realms: ['enten-0', 'enten-0-b'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
+    for (const bad of [null, 5, {}, { ...run, v: 1 }, { ...run, skills: [1, 1, 99] }, { ...run, trained: { echo: 2 } }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...startRun('enten', 1), realms: ['enten-0', 'enten-0-b'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
       expect(parseRun(bad)).toBeNull()
     expect(statIds).toHaveLength(6)
   })

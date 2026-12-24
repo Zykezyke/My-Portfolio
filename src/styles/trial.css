@@ -658,12 +658,25 @@
   }
 }
 
-/* A boss is introduced between two bars of black */
+/* A boss is introduced between two bars of black, with nothing else over it */
+.trial:has(.trial-scene) :is(.trial-hud, .trial-boss, .trial-combo, .trial-controls) {
+  visibility: hidden;
+}
+.trial-by-touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .trial-by-key {
+    display: none;
+  }
+  .trial-by-touch {
+    display: inline;
+  }
+}
 .trial-scene {
   position: absolute;
   inset: 0;
   z-index: 1;
-  pointer-events: none;
   &::before,
   &::after {
     content: '';
@@ -678,8 +691,9 @@
 }
 .trial-title {
   position: absolute;
-  bottom: 17%;
-  left: max(6%, env(safe-area-inset-left));
+  bottom: max(1rem, 3.5%);
+  left: max(4%, env(safe-area-inset-left));
+  z-index: 1;
   max-width: 88%;
   font-family: var(--font-display);
   font-size: clamp(2.5rem, 7vw, 5.5rem);
@@ -695,7 +709,6 @@
 }
 .trial-scene[data-special='true'] .trial-title {
   left: 50%;
-  bottom: 15%;
   translate: -50% 0;
   width: max-content;
   text-align: center;
@@ -871,6 +884,7 @@
 }
 @media (hover: none) and (pointer: coarse) {
   .trial-controls {
+    --k: 1;
     align-items: end;
     justify-content: space-between;
     gap: 0.75rem;
@@ -931,10 +945,10 @@
     place-content: center;
     min-width: 0;
     min-height: 0;
-    width: var(--size);
-    height: var(--size);
-    right: calc(max(0.75rem, env(safe-area-inset-right)) + var(--x));
-    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + var(--y));
+    width: calc(var(--size) * var(--k));
+    height: calc(var(--size) * var(--k));
+    right: calc(max(0.75rem, env(safe-area-inset-right)) + var(--x) * var(--k));
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + var(--y) * var(--k));
     padding: 0.2rem;
     border: 1.5px solid var(--control-border);
     border-radius: 50%;
@@ -996,11 +1010,17 @@
   /* Short screens: a little smaller, so the fight stays in view */
   @media (max-height: 26rem) {
     .trial-controls {
-      font-size: 0.9em;
+      --k: 0.84;
+    }
+    .trial-acts button {
+      font-size: 0.875rem;
+    }
+    .trial-skill {
+      font-size: 0.7rem;
     }
     .trial-pad {
-      width: 8.75rem;
-      height: 8.75rem;
+      width: 8.5rem;
+      height: 8.5rem;
     }
     .trial-combo {
       top: 3.75rem;
@@ -1014,15 +1034,25 @@
         font-size: 1.35rem;
       }
     }
-    .trial-title {
-      bottom: 15%;
+  }
+  /* Tablets: larger, since they are held further from the thumb */
+  @media (min-width: 48rem) and (min-height: 40rem) {
+    .trial-controls {
+      --k: 1.2;
+    }
+    .trial-pad {
+      width: 12rem;
+      height: 12rem;
+    }
+    .trial-skill {
+      font-size: 0.95rem;
     }
   }
   /* A tablet held upright has room for the buttons under the fight */
   @media (orientation: portrait) {
     .trial-controls {
       position: relative;
-      height: 15.5rem;
+      height: calc(14.25rem * var(--k));
       padding-top: 0.75rem;
       border-top: 2px solid var(--control-border);
     }
@@ -1198,6 +1228,26 @@
   summary {
     width: fit-content;
     cursor: pointer;
+  }
+}
+.trial-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.35rem 1.5rem;
+  max-width: 34rem;
+  margin-top: 0.75rem;
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 1px solid var(--divider);
+  }
+  dt {
+    color: var(--text-muted);
+  }
+  dd {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
   }
 }
 .trial-board {

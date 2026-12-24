@@ -118,7 +118,7 @@ const drawWeapon = (ctx: Ctx, look: Look, hand: Point, angle: number) => {
         paint(ctx, new Path2D('M110 -4 L124 0 L110 4z'), metal, INK, 1.2)
         // The cloth hangs from the top of the pole, whichever way that points
         paint(ctx, new Path2D('M108 2 C104 20 110 34 104 52 L92 46 L80 54 L68 46 L52 52 C58 34 50 20 54 2z'), look.trim, INK, 2)
-        paint(ctx, new Path2D('M98 12 L64 12 M81 12 V40 M96 28 L66 28'), undefined, INK, 3)
+        paint(ctx, new Path2D('M81 10 L94 27 L81 44 L68 27z M81 21 L86 27 L81 34 L76 27z'), undefined, INK, 3)
         break
       case 'rings':
         paint(ctx, new Path2D('M-48 -2 H64 V2 H-48z'), wood, INK, 1.2)

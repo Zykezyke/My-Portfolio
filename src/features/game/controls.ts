@@ -70,6 +70,8 @@ export const parseKeys = (value: unknown): Keys => {
 export const useControls = (keys: Keys, active: boolean, onPause: () => void) => {
   const typed = useRef(new Map<string, number>())
   const touched = useRef(0)
+  // Pressed since the fight last looked, so a tap shorter than a frame still counts
+  const fresh = useRef(0)
   const pause = useRef(onPause)
   useEffect(() => {
     pause.current = onPause
@@ -91,6 +93,7 @@ export const useControls = (keys: Keys, active: boolean, onPause: () => void) =>
       if (button === undefined || event.ctrlKey || event.metaKey || event.altKey) return
       event.preventDefault()
       held.set(event.code, button)
+      if (!event.repeat) fresh.current |= button
     }
     const up = (event: KeyboardEvent) => held.delete(event.code)
     const leave = () => {
@@ -103,6 +106,7 @@ export const useControls = (keys: Keys, active: boolean, onPause: () => void) =>
     return () => {
       held.clear()
       touched.current = 0
+      fresh.current = 0
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', leave)
@@ -112,13 +116,16 @@ export const useControls = (keys: Keys, active: boolean, onPause: () => void) =>
 
   return {
     held: () => {
-      let bits = touched.current
+      let bits = touched.current | fresh.current
+      fresh.current = 0
       for (const button of typed.current.values()) bits |= button
       return bits
     },
     touch: (button: number, down: boolean) => {
-      if (down) touched.current |= button
-      else touched.current &= ~button
+      if (down) {
+        touched.current |= button
+        fresh.current |= button
+      } else touched.current &= ~button
     },
   }
 }

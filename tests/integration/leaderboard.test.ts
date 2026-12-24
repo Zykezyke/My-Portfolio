@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { categories, resultsOf, type Category } from '../../src/features/game/sim/results'
 import { playTape } from '../support/bot'
 import { configured, sql, visitor } from '../support/local'
 
@@ -11,41 +12,46 @@ const outcome = async (response: Response) => [response.status, await response.j
 // Seeds whose runs end well before the longest the function accepts
 const good = playTape('enten', 12)
 const better = playTape('kuregumo', 6)
+const [goodResults, betterResults] = [good, better].map(({ run }) => resultsOf(run)) as [ReturnType<typeof resultsOf>, ReturnType<typeof resultsOf>]
+/** The lists a run gets onto, since a zero isn't kept. */
+const listsOf = (results: typeof goodResults) => categories.filter((id) => results[id] > 0)
+const board = async () => (await sql('select name, category, value::int from public.trial_records order by category')) as { name: string; category: Category; value: number }[]
 
 const heron = { name: 'Quiet_Heron', key: '1'.repeat(32) }
 const fox = { name: 'Late_Fox', key: '2'.repeat(32) }
 
 describe('the leaderboard', () => {
   beforeEach(async () => {
-    await sql('truncate public.trial_scores, private.trial_posts, private.players, private.name_claims')
+    await sql('truncate public.trial_records, private.trial_posts, private.players, private.name_claims cascade')
     for (const player of [heron, fox]) expect((await visitor().rpc('claim_name', player)).data).toBe('ok')
   })
 
-  it('lists each player once, with their best run', async () => {
-    const [low, high] = [good, better].sort((a, b) => a.run.score - b.run.score) as [typeof good, typeof good]
-    for (const { tape } of [low, high, low]) expect((await post({ ...heron, name: 'quiet_heron', tape })).status).toBe(200)
-    expect(await sql('select name, score::int from public.trial_scores')).toEqual([{ name: heron.name, score: high.run.score }])
+  it('keeps each player once on every list, with their best at it', async () => {
+    for (const { tape } of [good, better, good]) expect((await post({ ...heron, name: 'quiet_heron', tape })).status).toBe(200)
+    const rows = await board()
+    expect(rows.map(({ category }) => category).sort()).toEqual([...new Set([...listsOf(goodResults), ...listsOf(betterResults)])].sort())
+    for (const { name, category, value } of rows) expect([name, value], category).toEqual([heron.name, Math.max(goodResults[category], betterResults[category])])
   })
 
   it('only takes a name from whoever claimed it', async () => {
     for (const player of [{ ...heron, key: fox.key }, { name: 'Nobody_Yet', key: heron.key }]) expect(await outcome(await post({ ...player, tape: good.tape }))).toEqual([403, { error: 'not-yours' }])
     expect(await outcome(await post({ name: heron.name, tape: good.tape }))).toEqual([400, { error: 'invalid' }])
-    expect(await sql('select 1 from public.trial_scores')).toEqual([])
+    expect(await board()).toEqual([])
   })
 
-  it('works out the score itself, and ranks it', async () => {
-    const results = [await outcome(await post({ ...heron, tape: good.tape, score: 1e9 })), await outcome(await post({ ...fox, tape: better.tape }))]
-    const order = [good, better].sort((a, b) => b.run.score - a.run.score)
-    expect(results[0]).toEqual([200, { rank: 1, level: good.run.level, score: good.run.score }])
-    expect(results[1]).toEqual([200, { rank: order.indexOf(better) + 1, level: better.run.level, score: better.run.score }])
-    const { data } = await visitor().from('trial_scores').select('name, blade, level, score').order('score', { ascending: false })
-    expect(data?.map(({ score }) => score)).toEqual(order.map(({ run }) => run.score))
+  it('works out the results itself, and ranks each list by itself', async () => {
+    expect(await outcome(await post({ ...heron, tape: good.tape, results: { score: 1e9 } }))).toEqual([200, { results: goodResults, places: Object.fromEntries(listsOf(goodResults).map((id) => [id, 1])) }])
+    const [status, answer] = await outcome(await post({ ...fox, tape: better.tape }))
+    expect(status).toBe(200)
+    expect(answer).toEqual({ results: betterResults, places: Object.fromEntries(listsOf(betterResults).map((id) => [id, goodResults[id] > betterResults[id] ? 2 : 1])) })
+    const { data } = await visitor().from('trial_records').select('name, blade, value').eq('category', 'score').order('value', { ascending: false })
+    expect(data?.map(({ value }) => value)).toEqual([goodResults.score, betterResults.score].sort((a, b) => b - a))
   })
 
   it('counts a run once, however often it is posted', async () => {
     await post({ ...heron, tape: good.tape })
-    expect(await outcome(await post({ ...fox, tape: good.tape }))).toEqual([200, { rank: 1, level: good.run.level, score: good.run.score }])
-    expect(await sql('select name from public.trial_scores')).toEqual([{ name: heron.name }])
+    expect(await outcome(await post({ ...fox, tape: good.tape }))).toEqual([200, { results: goodResults, places: {} }])
+    expect(new Set((await board()).map(({ name }) => name))).toEqual(new Set([heron.name]))
   })
 
   it('refuses anything that isn’t a real run', async () => {
@@ -58,7 +64,7 @@ describe('the leaderboard', () => {
     expect(await outcome(await post('{'))).toEqual([400, { error: 'invalid' }])
     expect(await outcome(await post('x'.repeat(1_600_000)))).toEqual([413, { error: 'too-long' }])
     expect((await post(null, 'GET')).status).toBe(405)
-    expect(await sql('select 1 from public.trial_scores')).toEqual([])
+    expect(await board()).toEqual([])
   })
 
   it('stops after ten posts an hour, and keeps no address', async () => {
@@ -76,15 +82,16 @@ describe('the leaderboard', () => {
 
   it('lets visitors read the board and nothing else', async () => {
     await post({ ...heron, tape: good.tape })
+    const before = await board()
     const anyone = visitor()
-    expect((await anyone.from('trial_scores').select('id, name, blade, level, score, created_at')).data).toHaveLength(1)
-    expect((await anyone.from('trial_scores').select('seed')).error).not.toBeNull()
-    expect((await anyone.from('trial_scores').select('player')).error).not.toBeNull()
-    expect((await anyone.from('trial_scores').insert({ name: fox.name, player: crypto.randomUUID(), blade: 'enten', level: 99, score: 1e9, seed: 1, rules: 1 })).error).not.toBeNull()
-    expect((await anyone.from('trial_scores').update({ score: 1e9 }).eq('name', heron.name)).error).not.toBeNull()
-    expect((await anyone.from('trial_scores').delete().eq('name', heron.name)).error).not.toBeNull()
-    expect((await anyone.rpc('trial_post', { ...fox, blade: 'enten', level: 99, score: 1e9, seed: 1, rules: 1 })).error).not.toBeNull()
+    expect((await anyone.from('trial_records').select('id, category, value, name, blade, created_at')).data).toHaveLength(listsOf(goodResults).length)
+    expect((await anyone.from('trial_records').select('seed')).error).not.toBeNull()
+    expect((await anyone.from('trial_records').select('player')).error).not.toBeNull()
+    expect((await anyone.from('trial_records').insert({ name: fox.name, player: crypto.randomUUID(), blade: 'enten', category: 'score', value: 1e9, seed: 1, rules: 1 })).error).not.toBeNull()
+    expect((await anyone.from('trial_records').update({ value: 1e9 }).eq('name', heron.name)).error).not.toBeNull()
+    expect((await anyone.from('trial_records').delete().eq('name', heron.name)).error).not.toBeNull()
+    expect((await anyone.rpc('trial_record', { ...fox, blade: 'enten', seed: 1, rules: 1, results: { score: 1e9 } })).error).not.toBeNull()
     expect((await anyone.rpc('trial_admit', { who: 'x' })).error).not.toBeNull()
-    expect(await sql('select name, score::int from public.trial_scores')).toEqual([{ name: heron.name, score: good.run.score }])
+    expect(await board()).toEqual(before)
   })
 })

@@ -78,6 +78,15 @@ const koi = (kind: 'black' | 'red' | 'tricolour', bend: number) =>
     drawKoi(ctx, spine, 160, kind, bend * 3)
   }, 1.5)
 
+const ring = (ctx: Ctx, color: string) => {
+  ctx.strokeStyle = color
+  for (const [r, a, w] of [[118, 0.2, 7], [112, 2.5, 4], [120, 4.4, 5]] as const) {
+    ctx.lineWidth = w
+    ctx.beginPath()
+    ctx.arc(0, 0, r, a, a + 1.8)
+    ctx.stroke()
+  }
+}
 const web = (ctx: Ctx, line: string) => {
   // Seen from a low angle, lying on the ground
   const ring = (r: number) => {
@@ -234,15 +243,9 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
     ink: sprite(40, (ctx) => paint(ctx, blob([[-12, -3], [-2, -12], [11, -6], [12, 7], [0, 12], [-11, 7]]), INK, 'rgba(235,231,223,.5)', 1.4)),
     dust: sprite(210, (ctx) => smokePuff(ctx, 7, '#8f8a86', INK), 1),
     flame: sprite(90, (ctx) => flame(ctx)),
-    ring: sprite(260, (ctx) => {
-      ctx.strokeStyle = accent
-      for (const [r, a, w] of [[118, 0.2, 7], [112, 2.5, 4], [120, 4.4, 5]] as const) {
-        ctx.lineWidth = w
-        ctx.beginPath()
-        ctx.arc(0, 0, r, a, a + 1.8)
-        ctx.stroke()
-      }
-    }),
+    // The blade's own color, and one without a color of its own for everyone else's
+    ring: sprite(260, (ctx) => ring(ctx, accent)),
+    halo: sprite(260, (ctx) => ring(ctx, PAPER)),
     snare: canvasOf(320, 60, (ctx) => at(ctx, 160, 30, 0, 1, () => web(ctx, '#a59db0'))),
     ledge: canvasOf(270, 44, (ctx) => {
       paint(ctx, ribbon([[8, 14], [70, 11], [200, 13], [262, 12]], (k) => 9 - Math.abs(k - 0.5) * 6), '#4c4a55', INK, 3)
@@ -260,14 +263,18 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
       paint(ctx, new Path2D('M-34 52 L-42 -8 L-22 -46 L4 -56 L32 -40 L42 0 L34 52z'), 'rgba(190,228,240,.5)', '#eaf7fb', 3)
       paint(ctx, new Path2D('M-22 -46 L-12 52 M4 -56 L10 10 L34 52 M-42 -8 L-14 6'), undefined, 'rgba(234,247,251,.8)', 1.8)
     }),
+    // Two thin arcs, so a whole guarded crowd can still be seen
     ward: sprite(130, (ctx) => {
-      ctx.setLineDash([22, 12])
       ctx.strokeStyle = PAPER
-      ctx.lineWidth = 4
-      ctx.beginPath()
-      ctx.ellipse(0, 0, 40, 56, 0, 0, TAU)
-      ctx.stroke()
+      ctx.globalAlpha = 0.6
+      for (const turn of [0, Math.PI]) {
+        ctx.lineWidth = 3
+        ctx.beginPath()
+        ctx.ellipse(0, 0, 38, 56, 0, turn - 0.75, turn + 0.75)
+        ctx.stroke()
+      }
     }),
+
   }
   for (const [name, draw] of Object.entries(icons)) art[`is-${name}`] = sprite(28, draw)
 

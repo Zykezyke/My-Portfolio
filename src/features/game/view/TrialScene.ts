@@ -565,13 +565,13 @@ export class TrialScene extends Scene {
     if (shown(p.boost)) {
       // Grows with the strength it gives
       const size = 0.55 + p.might * 0.05
-      for (const way of [-1, 1]) this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: size + 0.04 * Math.sin(this.clock * 12), alpha: 0.75, fade: 1, rotate: way * this.clock * 5, depth: way < 0 ? 9.5 : 12, tint: way < 0 ? 0xff6a50 : 0xffd27a })
+      for (const way of [-1, 1]) this.fx.add({ key: 'halo', x, y: y - 46, life: 0, from: size + 0.04 * Math.sin(this.clock * 12), alpha: 0.75, fade: 1, rotate: way * this.clock * 5, depth: way < 0 ? 9.5 : 12, tint: way < 0 ? 0xff6a50 : 0xffd27a })
       if (Math.random() < (0.25 + p.might * 0.06) * this.density) this.fx.add({ key: 'mark', x: x + (Math.random() - 0.5) * 70, y: y - Math.random() * 80, life: 0.45, from: 0.45, to: 0.1, vy: -110, tint: Math.random() < 0.5 ? 0xff6a50 : 0xffd27a })
     }
     if (shown(p.pollen) && breathing(this.world)) this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: 0.5 + 0.03 * Math.sin(this.clock * 6), alpha: 0.7, fade: 1, rotate: this.clock * 2, depth: 9.5 })
-    if (p.guard > 0 && varied(this.world, 'enten', 1)) this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: 0.7 + 0.08 * Math.sin(this.clock * 14), fade: 1, rotate: this.clock * 4, depth: 12, tint: 0xff8f80 })
+    if (p.guard > 0 && varied(this.world, 'enten', 1)) this.fx.add({ key: 'halo', x, y: y - 46, life: 0, from: 0.7 + 0.08 * Math.sin(this.clock * 14), fade: 1, rotate: this.clock * 4, depth: 12, tint: 0xff8f80 })
     if (p.cloak > 0 && varied(this.world, 'enten', 2)) {
-      this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: 0.5 + 0.05 * Math.sin(this.clock * 18), alpha: 0.8, fade: 1, rotate: -this.clock * 6, depth: 9.5, tint: 0xff5a4a })
+      this.fx.add({ key: 'halo', x, y: y - 46, life: 0, from: 0.5 + 0.05 * Math.sin(this.clock * 18), alpha: 0.8, fade: 1, rotate: -this.clock * 6, depth: 9.5, tint: 0xff5a4a })
       if (Math.random() < 0.5 * this.density) this.fx.add({ key: 'mark', x: x + (Math.random() - 0.5) * 60, y: y - 20 - Math.random() * 60, life: 0.4, from: 0.4, to: 0.1, vy: -90, tint: Math.random() < 0.5 ? 0xff6a50 : 0xffd27a })
     }
     if (p.night > 0) {
@@ -1065,7 +1065,7 @@ export class TrialScene extends Scene {
         const lit = clamp((now - 66) / 30, 0, 1)
         night(0.86 * (1 - lit))
         if (now > 40 && now < 110) fx.add({ key: 'flame', x: x - 74, y: -112, life: 0, from: 0.3 + lit * 0.9 + Math.sin(this.clock * 21) * 0.05, fade: 1, depth: 14 })
-        if (beat) fx.add({ key: 'ring', x: x - 74, y: -112, life: 0.7, from: 0.2, to: 3, tint: 0xffc766, fade: 0.2 })
+        if (beat) fx.add({ key: 'halo', x: x - 74, y: -112, life: 0.7, from: 0.2, to: 3, tint: 0xffc766, fade: 0.2 })
         break
       }
       case 'reed':
@@ -1077,7 +1077,7 @@ export class TrialScene extends Scene {
       case 'bell':
         if (beat) {
           land(24)
-          for (const [i, size] of [0.8, 1.8, 3].entries()) fx.add({ key: 'ring', x, y: -70, life: 0.9, from: 0.2, to: size, delay: i * 0.16, tint: 0xc9a95e, fade: 0.3 })
+          for (const [i, size] of [0.8, 1.8, 3].entries()) fx.add({ key: 'halo', x, y: -70, life: 0.9, from: 0.2, to: size, delay: i * 0.16, tint: 0xc9a95e, fade: 0.3 })
         }
         break
       case 'abbot':
@@ -1088,7 +1088,7 @@ export class TrialScene extends Scene {
             fx.add({ key: 'wisp', x: x + Math.cos(a) * 300 * (1 - k), y: -80 - Math.sin(a) * 150 * (1 - k), life: 0, from: 0.8, alpha: Math.min(1, k * 4), fade: 1, rotate: a + 2, depth: 12 })
           }
         if (beat) {
-          fx.add({ key: 'ring', x, y: -70, life: 0.8, from: 0.2, to: 2.2, tint: 0x9fd3cc, fade: 0.2 })
+          fx.add({ key: 'halo', x, y: -70, life: 0.8, from: 0.2, to: 2.2, tint: 0x9fd3cc, fade: 0.2 })
           this.scatter('drop', 16, x, -60, 420, 1, 0.8, 700)
           this.jolt(12)
         }
@@ -1121,7 +1121,7 @@ export class TrialScene extends Scene {
           this.punch = 0.06
           if (options.motion === 'full') this.flash.setAlpha(0.5)
           this.scatter('ink', 44, x, -90, 760, 1.1, 1.5, 180)
-          for (const size of [2, 4.4]) fx.add({ key: 'ring', x, y: -90, life: 0.9, from: 0.3, to: size, tint: 0xb096e6, fade: 0.2 })
+          for (const size of [2, 4.4]) fx.add({ key: 'halo', x, y: -90, life: 0.9, from: 0.3, to: size, tint: 0xb096e6, fade: 0.2 })
         }
         if (passes(SHADOW_INTRO - 44))
           // They come apart into small ones that fly off
@@ -1153,7 +1153,7 @@ export class TrialScene extends Scene {
     g.lineStyle(2, 0xf0d35e, 0.35).lineBetween(fromX, fromY, toX, toY)
     const k = this.options.motion === 'none' ? 0.5 : (this.clock * 0.9 + foe.key * 0.3) % 1
     this.fx.add({ key: 'link', x: fromX + (toX - fromX) * k, y: fromY + (toY - fromY) * k, life: 0, from: 0.6, fade: 1, depth: 12, tint: 0xf0d35e })
-    this.fx.add({ key: 'ring', x: toX, y: toY, life: 0, from: 0.62 * boss.type.size, alpha: 0.5, fade: 1, rotate: this.clock * 1.4, depth: 9.5, tint: 0xf0d35e })
+    this.fx.add({ key: 'halo', x: toX, y: toY, life: 0, from: 0.62 * boss.type.size, alpha: 0.5, fade: 1, rotate: this.clock * 1.4, depth: 9.5, tint: 0xf0d35e })
   }
 
   private jolt(amount: number) {
@@ -1272,7 +1272,7 @@ export class TrialScene extends Scene {
         break
       case 'grown':
         this.grown++
-        fx.add({ key: 'ring', x: event.x, y: -event.y - 46, life: 0.6, from: 0.2, to: 1.2, tint: 0xf0d35e, fade: 0.2 })
+        fx.add({ key: 'halo', x: event.x, y: -event.y - 46, life: 0.6, from: 0.2, to: 1.2, tint: 0xf0d35e, fade: 0.2 })
         for (let i = 0; i < Math.round(12 * this.density); i++) fx.add({ key: 'streak', x: event.x + ((i * 37) % 80) - 40, y: -event.y - ((i * 23) % 60), life: 0.6, from: 0.7, to: 0.2, vy: -190 - (i % 4) * 40, rotate: Math.PI / 2, delay: (i % 4) * 0.04, tint: 0xffe6a0 })
         sound.play('grown', 'level-up')
         break
@@ -1393,12 +1393,12 @@ const peerless = kind === 'rise' ? this.peerless() : undefined
         this.jolt(10)
         break
       case 'seal':
-        for (const [i, size] of [1.6, 1].entries()) fx.add({ key: 'ring', x, y: up, life: 0.6, from: size * 1.6, to: size * 0.6, delay: i * 0.1, tint: 0xf0d35e, fade: 0.5 })
+        for (const [i, size] of [1.6, 1].entries()) fx.add({ key: 'halo', x, y: up, life: 0.6, from: size * 1.6, to: size * 0.6, delay: i * 0.1, tint: 0xf0d35e, fade: 0.5 })
         this.jolt(9)
         break
       case 'unseal':
         fx.add({ key: 'mark', x, y: up, life: 0.3, from: 4, to: 0.6, rotate: 0.4, spin: 2, tint: 0xffe6a0 })
-        for (const size of [1.2, 2]) fx.add({ key: 'ring', x, y: up, life: 0.5, from: 0.4, to: size, tint: 0xf0d35e, fade: 0.2 })
+        for (const size of [1.2, 2]) fx.add({ key: 'halo', x, y: up, life: 0.5, from: 0.4, to: size, tint: 0xf0d35e, fade: 0.2 })
         this.scatter('mark', 10, x, up, 420, 0.5, 0.6)
         this.jolt(16)
         break
@@ -1410,7 +1410,7 @@ const peerless = kind === 'rise' ? this.peerless() : undefined
         this.jolt(20)
         break
       case 'rally':
-        for (const size of [1, 1.9]) fx.add({ key: 'ring', x, y: up, life: 0.6, from: 0.2, to: size, tint: 0xe2675c, fade: 0.2 })
+        for (const size of [1, 1.9]) fx.add({ key: 'halo', x, y: up, life: 0.6, from: 0.2, to: size, tint: 0xe2675c, fade: 0.2 })
         break
       case 'shock':
         fx.add({ key: 'ring', x, y: up, life: 0.25, from: 0.2, to: r / 118 })
@@ -1420,7 +1420,7 @@ const peerless = kind === 'rise' ? this.peerless() : undefined
         fx.add({ key: 'streak', x: (x + toX) / 2, y: up, life: 0.26, from: 1, wide: Math.abs(toX - x) / 72, tall: 0.9, tint: 0xe2c4a8, fade: 0.4 })
         break
       case 'swarm':
-        fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.3, to: 1.2, tint: 0xb096e6, fade: 0.3 })
+        fx.add({ key: 'halo', x, y: up, life: 0.35, from: 0.3, to: 1.2, tint: 0xb096e6, fade: 0.3 })
         this.jolt(7)
         break
       case 'harvest':
@@ -1533,7 +1533,7 @@ const peerless = kind === 'rise' ? this.peerless() : undefined
         break
       case 'shatter':
         fx.add({ key: 'mark', x, y: up, life: 0.22, from: 2.6, to: 0.5, rotate: 0.5, spin: 2 })
-        fx.add({ key: 'ring', x, y: up, life: 0.3, from: 0.2, to: r / 118, tint: 0xcfe9f2 })
+        fx.add({ key: 'halo', x, y: up, life: 0.3, from: 0.2, to: r / 118, tint: 0xcfe9f2 })
         for (let i = 0; i < some(9); i++) {
           const a = (i / some(9)) * Math.PI * 2 + 0.4
           const v = 260 + (i % 3) * 110
@@ -1568,7 +1568,7 @@ const peerless = kind === 'rise' ? this.peerless() : undefined
         break
       case 'boost':
         blow('fishRed', 3, 260, 0.6, 0.6)
-        fx.add({ key: 'ring', x, y: up, life: 0.5, from: 1.7, to: 0.3, tint: 0xffd27a })
+        fx.add({ key: 'halo', x, y: up, life: 0.5, from: 1.7, to: 0.3, tint: 0xffd27a })
         this.punch = Math.max(this.punch, 0.05)
         this.jolt(14)
         break
