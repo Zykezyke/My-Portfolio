@@ -55,7 +55,8 @@ export default function TrialPage() {
   useEffect(() => {
     document.documentElement.dataset.blade = run?.blade ?? blade
     setAmbience(run?.blade ?? blade, run ? 'trial-loop' : undefined)
-    if (run) prepare(fightFiles(run))
+    // Already while choosing, so the first fight has its sounds from the start
+    prepare(fightFiles(run ?? { blade, realms: [] }))
   }, [run, blade])
   useEffect(() => () => setAmbience(null), [])
 

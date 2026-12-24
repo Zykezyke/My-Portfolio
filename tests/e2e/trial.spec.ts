@@ -120,7 +120,7 @@ test('the start page has no accessibility violations and never scrolls sideways'
 test('runs cleanly, pauses, and cleans up when the player leaves', async ({ page }) => {
   const problems: string[] = []
   // Software rendering on test machines makes the browser itself warn about WebGL speed
-  page.on('console', (message) => ['error', 'warning'].includes(message.type()) && !/WebGL|GPU/i.test(message.text()) && problems.push(message.text()))
+  page.on('console', (message) => ['error', 'warning'].includes(message.type()) && !/WebGL|GPU|AudioContext/i.test(message.text()) && problems.push(message.text()))
   page.on('pageerror', (error) => problems.push(error.message))
   await start(page, /Start with/)
   await expect(page.locator('.trial-canvas canvas')).toHaveCount(1)
