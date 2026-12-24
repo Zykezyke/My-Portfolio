@@ -33,6 +33,7 @@ export const botInput = (w: World, skill: number) => {
   if (tap && Math.abs(d) < 105) held |= SLASH
   if (tap && Math.abs(d) < 300) {
     if (p.gauge >= 100) held |= SPECIAL
+    else if (p.stored > 0) held |= SECONDARY
     else if (p.cooldowns[0] === 0) held |= PRIMARY
     else if (p.cooldowns[1] === 0) held |= SECONDARY
   }

@@ -3,8 +3,8 @@ import { deriveStats, MAX_TECHNIQUES, noStats, offerCards, type Card } from '../
 import { levelKind, planLevel, STAGE } from '../rules/levels.ts'
 import { forgedGift } from '../rules/forged.ts'
 import { kitWith } from '../rules/realms.ts'
-import { sustain } from './abilities.ts'
-import { has, living } from './combat.ts'
+import { burnOut, sustain } from './abilities.ts'
+import { blackFire, has, living } from './combat.ts'
 import { addFoe, moveFoes, moveShots } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
 import { DASH, JUMP, PARRY, PRIMARY, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
@@ -106,6 +106,8 @@ const direct = (w: World) => {
     go(w, 'fight')
   } else if (w.phase === 'clear' && w.phaseT > 75) {
     w.run.score += levelBonus(w)
+    // Its price is paid before the next level
+    if (blackFire(w)) burnOut(w)
     w.run.hp = Math.min(w.stats.maxHp, w.run.hp + w.stats.maxHp * w.stats.mend)
     w.run.gauge = w.player.gauge
     go(w, 'won')

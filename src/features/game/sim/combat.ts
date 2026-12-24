@@ -14,6 +14,10 @@ export const realm = (w: World, blade: Blade, slot: Slot) => w.run.blade === bla
 export const varied = (w: World, blade: Blade, slot: Slot) => w.run.blade === blade && w.run.realms.includes(`${blade}-${slot}-b`)
 /** The blade whose first True Realm is running through the sword right now. */
 export const imbued = (w: World, blade: Blade) => w.player.imbue > 0 && w.run.blade === blade
+/** Whether Suzaku burns black right now. */
+export const blackFire = (w: World) => w.player.flames > 0 && varied(w, 'tobimune', 2)
+/** Whether the giant mimosa's pollen is at work. */
+export const breathing = (w: World) => w.player.pollen > 0 && realm(w, 'koyoi', 1)
 export const emit = (w: World, event: GameEvent) => void w.events.push(event)
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 /** The sides of the stretch being fought over. The right one moves on once it is clear. */
@@ -78,6 +82,14 @@ const beat = (w: World, foe: Foe) => {
   }
 }
 
+/** Yui's True Realm: the ice around a foe breaks. */
+const shatter = (w: World, foe: Foe) => {
+  foe.status.frozen = 0
+  foe.shaken = foe.type.poise
+  emit(w, { type: 'burst', kind: 'shatter', x: foe.x, y: foe.y + tall(foe) / 2, face: 1, r: 120 })
+  for (const near of living(w)) if (near === foe || touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: near === foe ? 42 : 14, quiet: true })
+}
+
 export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, quiet = false, stray = false }: Hit) => {
   if (!alive(foe) || foe.state === 'arrive') return false
   const at = { x: foe.x, y: foe.y + tall(foe) * 0.6 }
@@ -91,7 +103,9 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   if (stray) power = damage
   else {
     if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.2 : 1.4
-    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.6 : 1.2
+    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.6 : breathing(w) ? 1.45 : 1.2
+    if (p.boost > 0) power *= p.might
+    if (blackFire(w)) power *= 1.5
     if (p.night > 0) power *= 2
     if (has(w, 'last-stand') && w.run.hp < w.stats.maxHp * 0.3) power *= 1.4
     if (has(w, 'crescendo')) power *= 1 + Math.min(w.combo, 30) * 0.01
@@ -119,7 +133,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     w.run.score += 5
     // The stronger specials that last would otherwise pay for themselves and never end
     const special = w.kit.abilities[2].realm !== undefined
-    const spent = special && (p.cloak > 0 || p.flames > 0 || p.share > 0) ? 0.3 : 1
+    const spent = special && (p.cloak > 0 || p.flames > 0 || p.share > 0 || p.rain > 0) ? 0.3 : 1
     if (p.share > 0) {
       for (const other of living(w)) {
         if (other === foe) continue
@@ -154,8 +168,11 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       }
     }
   }
+  const shatters = !quiet && foe.status.frozen > 0 && realm(w, 'kuregumo', 1)
+  if (shatters) shatter(w, foe)
   if (foe.hp <= 0) {
-    beat(w, foe)
+    // The ice may have finished it already
+    if (alive(foe)) beat(w, foe)
     return true
   }
   if (quiet) return true
@@ -172,6 +189,11 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   } else if (foe.state !== 'strike') foe.vx += (push * 0.12) / foe.type.size
   return true
 }
+
+/** Attacks Divine Protection can keep: the first doubles the player's strength, and each adds as much again. */
+const MOST_STORED = 9
+/** The least time between two Rimes, however much the frost stops. */
+const RIME_REST = 240
 
 /** Ticks after pressing the button in which it parries rather than blocks. */
 const PARRY_TICKS = 11
@@ -212,18 +234,26 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   const p = w.player
   if (p.state === 'dead' || w.phase !== 'fight') return false
   if (p.guard > 0) {
-    p.absorbed += damage
+    if (varied(w, 'enten', 1)) p.stored = Math.min(p.stored + 1, MOST_STORED)
+    else p.absorbed += damage
     emit(w, { type: 'block', x: p.x + p.face * 26, y: p.y + 54 })
     return true
   }
-  if (p.safe > 0 || p.mask > 0) return false
+  if (p.rime > 0) {
+    // Never less than a moment without it
+    p.cooldowns[1] = Math.min(p.cooldowns[1], Math.max(RIME_REST, p.cooldowns[1] - 90))
+    emit(w, { type: 'block', x: p.x + p.face * 26, y: p.y + 54 })
+    return true
+  }
+  if (p.safe > 0 || p.mask > 0 || p.crows > 0) return false
+  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.65 : 1)
   if (p.state === 'block') {
     if (p.step === 1 && p.t <= PARRY_TICKS * (has(w, 'open-palm') ? 1.6 : 1)) {
       parry(w, by)
       return true
     }
     // Holding the block only helps against what comes from the front, and gives way when too little health is left
-    const through = Math.max(1, Math.round(damage * w.stats.taken * (has(w, 'iron-stance') ? 0.06 : 0.3)))
+    const through = Math.max(1, Math.round(damage * tough * w.stats.taken * (has(w, 'iron-stance') ? 0.06 : 0.3)))
     if ((fromX - p.x) * p.face > -10 && through < w.run.hp) {
       w.run.hp -= through
       w.tookDamage = true
@@ -234,7 +264,17 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     }
   }
   const sheltered = w.zones.some((zone) => zone.kind === 'lily' && Math.abs(zone.x - p.x) < zone.w)
-  const amount = Math.max(1, Math.round(damage * w.stats.taken * (sheltered ? 0.65 : 1) * (p.rime > 0 ? 0.5 : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
+  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
+  if (blackFire(w)) {
+    // It hurts, but it all grows back
+    const lost = Math.max(0, Math.min(amount, w.run.hp - 1))
+    w.run.hp -= lost
+    p.mending += lost
+    p.safe = 12
+    w.tookDamage = true
+    emit(w, { type: 'hurt', x: p.x, y: p.y + 50, amount })
+    return true
+  }
   w.run.hp = Math.max(0, w.run.hp - amount)
   if (w.run.hp === 0) {
     if (p.flames > 0 && p.ashes) {

@@ -75,7 +75,9 @@ export interface Player extends Body {
   hush: number
   dance: number
   rounds: number
-  /** Variants. Ticks left of: the frost, the hunting crows, the night in which only the player moves, the
+  /** Ticks left of the rain. */
+  rain: number
+  /** Variants. Ticks left of: the frost, the crows gathering, the night in which only the player moves, the
       centipede underground, the poison, the mask, the shared cup. */
   rime: number
   crows: number
@@ -84,6 +86,14 @@ export interface Player extends Body {
   venom: number
   mask: number
   share: number
+  /** Which foes this cast of Deep Shoal has hit, once for every burst. */
+  shoal: number[]
+  /** Divine Protection: attacks kept, ticks left of the boost they gave, and how many times stronger it makes the player. */
+  stored: number
+  boost: number
+  might: number
+  /** Health the black fire has yet to grow back. */
+  mending: number
   /** Whether the fire can still bring the player back. */
   ashes: boolean
 }
@@ -116,7 +126,7 @@ export interface Foe extends Body {
   status: Record<Status, number>
 }
 
-export type ShotKind = 'fish' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake'
+export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake'
 
 export interface Shot {
   key: number
@@ -152,7 +162,7 @@ export interface Zone {
   damage: number
 }
 
-export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night'
+export type Burst = 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'kodoku' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes'
 
 export type GameEvent =
   | { type: 'slash'; step: number; x: number; y: number; face: Facing; reach: number }

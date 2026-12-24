@@ -26,8 +26,8 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   ],
   kuregumo: [
     realm('Lightning runs through you for 8 seconds: faster slashes, longer reach, quicker feet, and a dash that shocks and stuns everyone it passes through.', 900, 8, 18),
-    realm('The whole field freezes over at once, and nobody on it moves for 3 seconds.', 780, 14, 30),
-    realm('Three tides roll out both ways, one after another, and soak and sweep away everyone.', 0, 14, 34),
+    realm('The whole field freezes over for 3 seconds, and the cold keeps biting. Hit a frozen enemy and the ice shatters, hurting it badly and cutting everyone beside it.', 780, 14, 30),
+    realm('Rain pours over the whole field for 10 seconds. It keeps hurting, soaking and slowing everyone under it.', 0, 14, 30),
   ],
   tobimune: [
     realm('You become the flock. Strike five times in a row, from feather to feather, and nothing can touch you.', 420, 5, 14),
@@ -41,7 +41,7 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   ],
   koyoi: [
     realm('Lilies follow your sword for 8 seconds. Every slash blooms, cutting everyone around it.', 780, 6, 18),
-    realm('A mimosa bursts on every enemy, up to five. All of them are blinded, and you breathe the pollen for 10 seconds.', 780, 8, 22),
+    realm('One giant mimosa pops and blinds every enemy, leaving clouds of pollen across the field. Touch one and for 10 seconds you hit harder, move faster, take less damage and recover sooner.', 960, 12, 28),
     realm('The giant lily blooms bigger, lasts longer and follows you. It costs 12% of your full health.', 0, 14, 30),
   ],
   kumeyuri: [
@@ -59,19 +59,19 @@ const variant = (title: string, does: string, cooldown: number, windup: number, 
 
 const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
   enten: [
-    variant('Deep Shoal', 'No slashes needed: eight black goldfish surge out at once, four each way.', 480, 8, 22),
-    variant('Blood Tide', 'The red goldfish swallows attacks for only a second and a half, but then gives back three times their force to every enemy on the field.', 900, 2, 14),
+    variant('Deep Shoal', 'Ten black goldfish scatter across the field and burst into small slashes. After the first burst, an enemy takes half the damage from the others.', 480, 8, 22),
+    variant('Divine Protection', 'The red goldfish swallows attacks for 2 seconds and keeps them. Use it again to take them in: for 8 seconds your damage, speed, toughness and recovery all double, and grow further with every extra attack, up to 10 times.', 1200, 2, 14),
     variant('Torn Scales', 'For 6 seconds you hit over twice as hard and your techniques recover five times as fast, but you take 25% more damage.', 0, 10, 24),
   ],
   kuregumo: [
     variant('Black Lightning', 'Black lightning runs through you for only 5 seconds. Slashes hit far harder and jump to two more enemies, and your dash stuns for longer. It takes longer to come back.', 1260, 8, 18),
-    variant('Rime', 'Frost covers you for 6 seconds. You take half the damage, and everyone who comes close freezes.', 840, 10, 22),
+    variant('Rime', 'Frost covers you for 6 seconds. Nothing can hurt you, enemies close by slow down, and every attack the frost stops brings the next Rime a second and a half closer.', 840, 10, 22),
     variant('Maelstrom', 'A whirlpool opens ahead for 5 seconds. It drags everyone in, and soaks and grinds them.', 0, 14, 30),
   ],
   tobimune: [
-    variant('Hunting Crows', 'You stay where you are and the crows go hunting. For 6 seconds one dives at the nearest enemy every half second.', 720, 5, 16),
+    variant('Hunting Crows', 'Black feathers cover everything while nothing can touch you. Then they scatter, and every enemy takes a massive hit.', 1500, 5, 85),
     variant('Moonless Night', 'The eyes close, and for two and a half seconds nothing moves but you. Every hit does twice the damage.', 1200, 8, 20),
-    variant('Blue Fire', 'The phoenix burns blue: only 3 seconds, but far hotter and wider. It doesn’t heal you.', 0, 10, 26),
+    variant('Black Fire', 'The phoenix burns black for 7 seconds. Any damage you take grows straight back, and you are stronger, faster and recover sooner. When it dies down, it takes a quarter of the health you have left.', 0, 10, 26),
   ],
   magatsumi: [
     variant('Crimson Wings', 'One giant dragonfly crosses the field, then comes back. It stuns everyone it passes through, both times.', 480, 12, 28),

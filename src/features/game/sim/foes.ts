@@ -281,6 +281,21 @@ export const moveShots = (w: World) => {
     shot.vy -= shot.gravity
     shot.x += shot.vx
     shot.y += shot.vy
+    // A goldfish of the shoal only does something once it bursts
+    if (shot.kind === 'shoal') {
+      if (shot.life <= 0) {
+        emit(w, { type: 'burst', kind: 'shoal', x: shot.x, y: shot.y, face: shot.vx < 0 ? -1 : 1, r: shot.w })
+        for (const foe of living(w)) {
+          if (!touches(foe, shot.x, shot.y, shot.w, shot.h)) continue
+          const again = p.shoal.includes(foe.key)
+          p.shoal.push(foe.key)
+          hurtFoe(w, foe, { damage: shot.damage * (again ? 0.5 : 1), push: Math.sign(foe.x - shot.x) * 2, lift: 2 })
+        }
+      }
+      continue
+    }
+    // Ice that is only there to be seen
+    if (shot.mine && shot.kind === 'spike' && shot.damage === 0) continue
     if (shot.mine) {
       for (const foe of living(w)) {
         if (shot.life <= 0 || shot.struck.includes(foe.key) || !touches(foe, shot.x, shot.y, shot.w, shot.h)) continue
