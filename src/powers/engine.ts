@@ -41,6 +41,10 @@ const PACE: Record<Motion, number> = { full: 1000 / 60, reduced: 1000 / 30, none
 export const DENSITY: Record<Motion, number> = { full: 1, reduced: 0.4, none: 0 }
 /** Most pixels to draw on each canvas, so large and sharp screens cost no more than others. */
 const PIXELS: Record<Motion, number> = { full: 2.6e6, reduced: 1.3e6, none: 6e6 }
+/** Refreshes watched at a time before judging whether the system keeps up. */
+const WATCHED = 30
+/** The least of the usual pixels each way that a system which can't keep up gets to draw. */
+const COARSEST = 0.5
 const GROW_SECONDS = 2.2
 /** Seconds an opening takes to close over its section again before it is replayed. */
 export const GATHER = 0.4
@@ -427,6 +431,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   // Time between screen refreshes, to notice a system that can't keep up
   let previous = 0
   let gaps: number[] = []
+  /** Times in a row it was too slow, even with the fewest pixels. */
+  let strained = 0
+  /** Share of the usual pixels each way. Fewer of them keeps everything moving, where the next mode down would leave things out. */
+  let share = 1
   /** Draw on every nth refresh. */
   let every = 1
   let beat = 0
@@ -436,18 +444,23 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     // Long gaps are a hidden tab or a page still loading, not steady strain
     if (gap > 250) return
     gaps.push(gap)
-    if (gaps.length < 90) return
-    const usual = gaps.sort((a, b) => a - b)[45]!
+    if (gaps.length < WATCHED) return
+    const usual = gaps.sort((a, b) => a - b)[WATCHED / 2]!
     gaps = []
     every = Math.max(1, Math.round(PACE[motion] / usual))
-    if (usual > SLOW[motion]) onStruggle()
+    if (usual <= SLOW[motion]) strained = 0
+    else if (share > COARSEST) {
+      share = Math.max(COARSEST, share * (usual > SLOW[motion] * 1.6 ? COARSEST : 0.7))
+      sharpen()
+    } else if (++strained === 3) onStruggle()
   }
 
   const tick = (now: number) => {
     frame = requestAnimationFrame(tick)
+    const pixels = canvas.width
     watch(now)
     // Between drawings the page scrolls the canvases by itself, unless it is running off their edge
-    if (++beat % every && Math.abs(window.scrollY - drawnAt) < over * 0.4) return
+    if (++beat % every && canvas.width === pixels && Math.abs(window.scrollY - drawnAt) < over * 0.4) return
     const dt = Math.min(0.05, (now - last) / 1000)
     last = now
     draw(dt)
@@ -465,13 +478,10 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       frame = requestAnimationFrame(tick)
     } else drawOnce()
   }
-  const resize = () => {
-    const width = document.documentElement.clientWidth
-    w = width
-    h = window.innerHeight
-    over = Math.round(moving ? Math.max(100, h * 0.12) : h * 0.75)
+  /** Gives the canvases as many pixels as the screen, the mode and the system can use. Emptied by it, they have to be drawn again at once. */
+  const sharpen = () => {
     const tall = h + over * 2
-    const ratio = Math.min(window.devicePixelRatio || 1, motion === 'reduced' ? 1 : 1.5, Math.sqrt(PIXELS[motion] / (w * tall)))
+    const ratio = (moving ? share : 1) * Math.min(window.devicePixelRatio || 1, motion === 'reduced' ? 1 : 1.5, Math.sqrt(PIXELS[motion] / (w * tall)))
     for (const layer of [canvas, front]) {
       // Openings are over in a moment and always moving, so they get by with fewer pixels
       const sharp = layer === front ? ratio * 0.75 : ratio
@@ -479,6 +489,12 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       layer.height = Math.round(tall * sharp)
       layer.style.height = `${tall}px`
     }
+  }
+  const resize = () => {
+    w = document.documentElement.clientWidth
+    h = window.innerHeight
+    over = Math.round(moving ? Math.max(100, h * 0.12) : h * 0.75)
+    sharpen()
     layout = null
     drawnAt = NaN
     if (!moving) drawOnce()
@@ -520,6 +536,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   return {
     setMotion(next: Motion) {
       motion = next
+      // Each mode starts out sharp, and is judged by itself
+      share = 1
+      strained = 0
       moving = next !== 'none'
       resize()
       play()

@@ -19,7 +19,7 @@ const petalRing = (ctx: Ctx, count: number, length: number, width: number, fill:
   }
 }
 
-export const lilySprite = () =>
+export const lilySprite = (detail?: number) =>
   sprite(150, (ctx) => {
     petalRing(ctx, 3, 64, 19, '#d9d5cf', 'rgba(150,160,120,.7)', Math.PI / 3)
     petalRing(ctx, 3, 70, 21, '#f3f0ea', 'rgba(150,160,120,.7)')
@@ -28,7 +28,7 @@ export const lilySprite = () =>
         paint(ctx, shape('M0 0 Q4 -16 1 -30'), undefined, '#b7bd7d', 1.6)
         paint(ctx, shape('M-4 -31 h9 v4 h-9z'), '#c4762b')
       })
-  })
+  }, detail)
 
 const drawButterfly = (ctx: Ctx, flap: number) => {
   for (const s of [-1, 1]) {
@@ -393,7 +393,7 @@ const centipedeBurst = (cover: Cover, wall: HTMLCanvasElement) => {
 }
 
 export const createGarden = (): Power => {
-  const lily = lilySprite()
+  const lily = lilySprite(1)
   const iris = sprite(150, (ctx) => {
     petalRing(ctx, 3, 68, 26, '#5b3a9e', 'rgba(240,205,90,.9)', Math.PI / 3)
     petalRing(ctx, 3, 58, 20, '#8d68d6', 'rgba(230,215,255,.7)')
@@ -401,7 +401,7 @@ export const createGarden = (): Power => {
     ctx.beginPath()
     ctx.arc(0, 0, 8, 0, TAU)
     ctx.fill()
-  })
+  }, 1)
   const gold = sprite(150, (ctx) => {
     petalRing(ctx, 9, 52, 12, '#c99a2a', 'rgba(110,70,10,.5)', 0.2)
     petalRing(ctx, 9, 46, 11, '#f0cf5a', 'rgba(150,100,20,.5)')
@@ -409,7 +409,7 @@ export const createGarden = (): Power => {
     ctx.beginPath()
     ctx.arc(0, 0, 11, 0, TAU)
     ctx.fill()
-  })
+  }, 1)
   const segments = segmentSprites()
   // The wall Centipede crawls over and bursts through, drawn once for each window width
   const wall = document.createElement('canvas')

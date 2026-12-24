@@ -262,7 +262,7 @@ const readWords = (block: HTMLElement) => {
 /** The room drifts slightly, seen double, and the two copies slide together as it steadies. */
 const seeDouble = (ctx: Ctx, after: number, cx: number, cy: number, draw: () => void) => {
   const sway = daze(after) ** 1.6
-  ctx.imageSmoothingQuality = 'high'
+  ctx.imageSmoothingQuality = 'low'
   for (let i = 0; i < 2; i++) {
     const side = i ? 1 : -1
     ctx.save()

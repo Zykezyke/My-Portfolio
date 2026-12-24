@@ -1,4 +1,4 @@
-import { AWAY, blob, clamp, crescent, ease, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, stamp, TAU, trim, at, shutters, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { AWAY, blob, clamp, crescent, ease, INK, lerp, merge, paint, PAPER, place, ribbon, seeded, sprite, stamp, TAU, trim, at, shutters, type Box, type Cover, type Ctx, type Frame, type Power } from './kit'
 
 /* Enten: three koi, one black, one red and one tricolour, roam the intro. It opens on a
    black screen that is cut in two and scatters into black fish. One of them stays. */
@@ -88,7 +88,7 @@ export const drawKoi = (ctx: Ctx, spine: readonly Point[], size: number, kind: K
   })
 
   // A pale halo round the whole silhouette, as if the ink were backlit
-  const all = [...tail.map(({ path }) => path), ...fins, trunk, ...eyes.map(({ ball }) => ball)]
+  const all = merge([...tail.map(({ path }) => path), ...fins, trunk, ...eyes.map(({ ball }) => ball)])
   ctx.lineJoin = ctx.lineCap = 'round'
   for (const [width, color] of [
     [0.05, 'rgba(235,231,223,.1)'],
@@ -97,7 +97,7 @@ export const drawKoi = (ctx: Ctx, spine: readonly Point[], size: number, kind: K
   ] as const) {
     ctx.strokeStyle = color
     ctx.lineWidth = size * width
-    for (const path of all) ctx.stroke(path)
+    ctx.stroke(all)
   }
   for (const { path, color } of tail) paint(ctx, path, color)
   for (const path of fins) paint(ctx, path, wisps[0])
@@ -386,7 +386,7 @@ export const createPond = (): Power => {
   }
 
   const scene = (frame: Frame) => {
-    const { ctx, t, dt, box, view, pointer, still, anchor } = frame
+    const { ctx, t, dt, box, view, pointer, still, age, anchor } = frame
     ctx.translate(box.x, box.y)
     bubbles(frame)
     const local = { x: pointer.x - box.x, y: pointer.y - box.y }
@@ -401,7 +401,8 @@ export const createPond = (): Power => {
     for (const koi of school) {
       if (dt > 0) koi.swim({ t, dt, w: box.w, h: box.h, pointer: local }, shade, school)
       const y = box.y + koi.head[1]
-      if (y > view.top - koi.length * 1.4 && y < view.bottom + koi.length * 1.4) koi.draw(ctx)
+      // Until the dark parts, nobody can see them
+      if (age >= PART && y > view.top - koi.length * 1.4 && y < view.bottom + koi.length * 1.4) koi.draw(ctx)
     }
   }
   return { scene, opening, gather: (cover, k) => shutters(cover, k, Math.tan(CUT)), lasts: 2.9 }

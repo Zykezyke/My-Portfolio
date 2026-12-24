@@ -6,7 +6,7 @@ import { bladeNames } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
 import { supabaseUrl } from '../../lib/supabase/config'
 import { Disclaimer } from '../../sections/Contact'
-import { playFile, prepare } from '../../sound/sound'
+import { playFile, prepare, prepareLater } from '../../sound/sound'
 import '../../styles/forge.css'
 import { createForge, forgeFiles, forgeSound, GROUND, strike } from './anvil'
 import { Blank } from './Blank'
@@ -33,8 +33,11 @@ export default function ForgeApp() {
     document.title = step.name === 'result' ? `${bladeNames[step.result.blade]} | The Forge` : 'The Forge | Zyke R. Victoria'
   }, [step])
 
-  // And any of the openings, since the answers decide which one is needed
-  useEffect(() => prepare([...forgeFiles, ...Object.keys(bladeNames)]), [])
+  useEffect(() => {
+    prepare(forgeFiles)
+    // Any of the openings, since the answers decide which one is needed. That is ten presses away
+    prepareLater(Object.keys(bladeNames))
+  }, [])
 
   const start = () => {
     setQuestions(draw(questions))
