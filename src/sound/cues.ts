@@ -78,16 +78,16 @@ export const crackle = ({ hiss }: Parameters<Cue>[0], at: number, count: number,
   for (let i = 0; i < count; i++) hiss({ at: at + Math.random() * over, lasts: 0.02 + Math.random() * 0.03, gain: gain * (0.3 + Math.random() * 0.7), attack: 0.001, from: 1500 + Math.random() * 3500, q: 2, pan: Math.random() * 1.6 - 0.8, into })
 }
 
-/** Centipede's segments land faster and faster, then it is crushed into the cut and the wall parts. */
+/** Centipede's legs patter in and round, it is sucked into itself, and a slash bursts out as a shockwave. */
 const magatsumi: Cue = (studio, at) => {
-  for (let i = 0; i < 14; i++) {
-    const k = i / 13
-    studio.hiss({ at: at + 0.14 + (1 - (1 - k) ** 1.8) * 0.38, lasts: 0.045, gain: 0.16 + k * 0.2, attack: 0.001, from: 1500 - k * 900, q: 3, pan: 0.4 - k * 0.8 })
+  for (let i = 0; i < 16; i++) {
+    const k = i / 15
+    studio.hiss({ at: at + 0.14 + k * 1.05, lasts: 0.04, gain: 0.1 + k * 0.08, attack: 0.001, from: 1500 - k * 600, q: 3, pan: Math.sin(k * 7) * 0.5 })
   }
-  thud(studio, at + 0.62)
-  // With the light that runs down the cut, not with the landing
-  slash(studio, at + 0.78)
-  studio.hiss({ at: at + 1.02, lasts: 0.9, gain: 0.4, attack: 0.03, from: 900, to: 180, q: 0.6 })
+  studio.hiss({ at: at + 1.25, lasts: 0.4, gain: 0.35, attack: 0.36, from: 300, to: 2400, q: 1 })
+  thud(studio, at + 1.66)
+  slash(studio, at + 1.62)
+  studio.hiss({ at: at + 1.68, lasts: 1.4, gain: 0.7, attack: 0.03, from: 700, to: 80, filter: 'lowpass' })
 }
 
 /** A mimosa swells, pops, and drifts off as smoke. */
@@ -118,6 +118,6 @@ const trialOpening: Cue = (studio, at) => {
 }
 
 /** When what a file goes with is seen, in seconds: each opening's cut, strike or burst, and for a sheath the moment the section is covered. */
-export const strikes: Partial<Record<string, number>> = { enten: 0.48, kuregumo: 0.3, tobimune: 0.27, magatsumi: 0.84, koyoi: 0.75, kumeyuri: 0.75, unsheathe: 0.4, 'trial-opening': 2.58 }
+export const strikes: Partial<Record<string, number>> = { enten: 0.48, kuregumo: 0.3, tobimune: 0.27, magatsumi: 1.66, koyoi: 0.75, kumeyuri: 0.75, unsheathe: 0.4, 'trial-opening': 2.58 }
 
 export const cues = { slash, unsheathe, thud, parry, hit, dash, tap, reward, enten, kuregumo, tobimune, magatsumi, koyoi, kumeyuri, 'trial-opening': trialOpening }
