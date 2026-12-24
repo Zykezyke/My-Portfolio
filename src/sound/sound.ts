@@ -9,6 +9,7 @@ import { setOf, type SoundSet } from './sets'
  *
  *   play('slash')            one of the cues in cues.ts, or its file
  *   play((studio, at) => …)  a cue of your own, starting `at` that time
+ *   playOpening('enten')     the same, and returns how to fade it out early
  *   playFile('card-riposte') a file only. False if it can't be heard right now
  *   prepare(['hammer-1'])    files that are about to be needed
  *   linger({ name: 1 })      loops that go with effects that last, and how loud each is
@@ -127,9 +128,37 @@ const heardIn = (wait: number) => context!.currentTime + SOON + wait - Math.min(
 /** Plays a sound now, or `wait` seconds from now. Silent while sound is off, and never saved up for later. */
 export const play = (cue: CueName | Cue, wait = 0, set: SoundSet = typeof cue === 'string' ? setOf(cue) : 'openings') => {
   if (!on || !setIsOn(set) || !ready || context?.state !== 'running') return
-  const { studio, cues } = ready
+  sound(ready.studio, cue, wait)
+}
+
+const sound = (studio: Studio, cue: CueName | Cue, wait: number) => {
+  const { cues } = ready!
   if (typeof cue === 'function') cue(studio, heardIn(wait))
   else if (!studio.recording(cue, heardIn(wait + (cues.strikes[cue] ?? 0)))) cues.cues[cue](studio, heardIn(wait))
+}
+
+/** Plays the sound of an opening. Returns how to end it early, with whatever it still had to come. */
+export const playOpening = (cue: CueName | Cue) => {
+  if (!on || !setIsOn('openings') || !ready || context?.state !== 'running') return () => {}
+  const { studio } = ready
+  const { currentTime } = context
+  const level = context.createGain()
+  level.gain.setValueAtTime(1, currentTime)
+  level.connect(studio.out)
+  // The same studio, but everything it makes goes through this one opening's level
+  const own: Studio = {
+    ...studio,
+    out: level,
+    tone: (shape) => studio.tone({ into: level, ...shape }),
+    hiss: (shape) => studio.hiss({ into: level, ...shape }),
+    pluck: (shape) => studio.pluck({ into: level, ...shape }),
+    recording: (name, at, gain) => studio.recording(name, at, gain, level),
+  }
+  sound(own, cue, 0)
+  return () => {
+    level.gain.setTargetAtTime(0, studio.ctx.currentTime, 0.04)
+    window.setTimeout(() => level.disconnect(), 400)
+  }
 }
 
 /** Plays a sound file so that it lands `wait` seconds from now. Returns false if there is none or it can't be heard right now. */

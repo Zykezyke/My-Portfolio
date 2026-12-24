@@ -55,6 +55,7 @@ them the site builds and works, and has no blog link.
   Loaded after the page itself, and only sections on screen are drawn. The canvases lie on the
   page and scroll with it. Sections out of sight are paused, and each opening plays once per visit, when
   the visitor slows down on its section, and again when the hilt of the section's sword is clicked (`replay.ts`).
+  Two quick clicks or taps on empty space skip the opening on screen, with its sound (`skip.ts`, which other pages can use too).
   Until then a cover hides the section. It is an element of its own, so it scrolls with the page.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
@@ -98,7 +99,8 @@ Which traits suit a blade is this site's own idea. What the techniques do was ch
 and Koyoi's techniques follow the owner's descriptions.
 
 `anvil.ts` draws the Forge's own opening and background: an ingot goes into the furnace, and the
-view dives in and pulls back out to a hammer and anvil. The hammer also falls with each answer.
+view dives in and pulls back out to a hammer and anvil. After that the hammer stays raised,
+and falls only when a question is answered.
 With sound on, `anvil.ts` also makes the furnace and the hammer heard. Clicking the hilt of the unfinished
 blade plays the opening again, as on the portfolio.
 
@@ -244,7 +246,7 @@ every check passes.
   has three modes: full, reduced (40% of the particles, half the frame rate, lower resolution)
   and none (a still picture for each blade, no particles). "Auto" picks one from processor threads, memory, data saver and the
   reduced-motion setting, then steps down if frames keep arriving late.
-- **The openings have no skip button.** Each plays once per visit, over its section, for 2 to 3 seconds; the "none"
+- **The openings have no skip button.** Two quick clicks or taps on empty space skip one. Each plays once per visit, over its section, for 2 to 3 seconds; the "none"
   motion mode has no openings at all.
 - **Contact uses Kumeyuri**, not Enten, so all six blades appear on the page.
 - **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the

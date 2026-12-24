@@ -7,7 +7,8 @@ import { AWAY, type Box, type Cover, type Power, type Range } from './kit'
 import { createPond } from './koi'
 import type { Motion } from './motion'
 import { onReplay } from './replay'
-import { play as playSound, type CueName } from '../sound/sound'
+import { watchSkips } from './skip'
+import { play as playSound, playOpening, type CueName } from '../sound/sound'
 import type { Cue } from '../sound/studio'
 import { createStorm } from './storm'
 
@@ -93,8 +94,13 @@ interface Item {
   age: number
   t: number
   playing: boolean
+  /** Ends the sound of its opening early. */
+  hush: () => void
   stage: Range
 }
+
+/** The age at which most of a section can be seen again. */
+const clearsAt = ({ clears, solid = 0, lasts }: Power) => clears ?? (solid + lasts) / 2
 
 /** The height of a slanted border at x. */
 type Border = (x: number) => number
@@ -115,7 +121,7 @@ interface Layout {
  * plays once, the first time its visitor slows down on the section, and then again when asked to.
  * Until then a cover hides the section. It is an element of its own that lies on the page, not
  * something drawn along with the visitor, so no scrolling is fast enough to see past it. An
- * opening that has begun plays to its end, wherever the visitor goes.
+ * opening that has begun plays to its end, wherever the visitor goes, unless they skip it.
  * `end` selects what follows the last place and holds the cut between them.
  */
 export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections, end = 'footer') => {
@@ -152,7 +158,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     veil.ariaHidden = 'true'
     veil.style.background = ground
     front.before(veil)
-    return [{ el, edge: el.querySelector('.cut-edge'), blade, make, sound, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, stage: { top: 0, bottom: 0 } }]
+    return [{ el, edge: el.querySelector('.cut-edge'), blade, make, sound, power: null, veil, painted: false, seen: false, closed: 0, age: 0, t: 0, playing: false, hush: () => {}, stage: { top: 0, bottom: 0 } }]
   })
   const lastEdge = document.querySelector(`${end} .cut-edge`)
 
@@ -247,7 +253,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
 
   const begin = (item: Item, closed: number) => {
     Object.assign(item, { seen: true, playing: true, closed, age: 0 })
-    if (closed === 1) playSound(item.sound)
+    if (closed === 1) item.hush = playOpening(item.sound)
   }
 
   const finish = (item: Item) => {
@@ -269,6 +275,29 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     if (item.seen) begin(item, 0)
     playSound('unsheathe')
   }
+
+  /** How much of the window shows a section. */
+  const shownNow = (i: number) => {
+    const [high, low] = reachOf(i)
+    return Math.min(h, low - window.scrollY) - Math.max(0, high - window.scrollY)
+  }
+
+  const skips = watchSkips({
+    /** Ends one opening on screen: the one asked for, or else the one that shows most. Sections still waiting go on waiting. */
+    skip: ({ x, y }) => {
+      if (!layout) return
+      const { borders } = layout
+      const playing = stage.flatMap((item, i) => (item.playing && shownNow(i) > 0 ? [i] : []))
+      const under = playing.find((i) => borders[i]!(x) <= y + window.scrollY && y + window.scrollY < borders[i + 1]!(x))
+      const i = under ?? playing.sort((a, b) => shownNow(b) - shownNow(a))[0]
+      if (i === undefined) return
+      const item = stage[i]!
+      item.hush()
+      finish(item)
+      Object.assign(item, { closed: 1, age: SETTLED })
+    },
+    hides: (el) => stage.some((item) => item.playing && item.closed === 1 && item.age < clearsAt(item.power!) && item.el.contains(el) && !el.closest('.hilt')),
+  })
 
   const draw = (dt: number) => {
     const scrolled = window.scrollY
@@ -310,15 +339,14 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       if (item.playing) {
         if (item.closed < 1) {
           item.closed = Math.min(1, item.closed + dt / GATHER)
-          if (item.closed === 1) playSound(item.sound)
+          if (item.closed === 1) item.hush = playOpening(item.sound)
         } else item.age += dt
         if (item.age >= item.power!.lasts) finish(item)
       } else if (item.seen) item.age += away ? 0 : dt
       if (item.playing || (item.seen && !away)) item.t += dt
       if (!item.seen && high < h * 2 && low > -h) paintCover(i)
       if (away) {
-        const { solid = 0, lasts } = item.power ?? { lasts: 0 }
-        const hidden = item.playing && item.closed === 1 && item.age < (solid + lasts) / 2
+        const hidden = item.playing && item.closed === 1 && item.age < clearsAt(item.power!)
         showCover(i, !item.seen || hidden ? 'whole' : 'gone')
         continue
       }
@@ -341,7 +369,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       const open = !playing || closed < 1
       const age = open && item.age <= solid ? SETTLED : item.age
       // Past the edge of the canvas the cover stands in, until most of the section has been revealed
-      showCover(i, open || age >= (solid + item.power.lasts) / 2 ? 'gone' : age < solid ? 'whole' : 'around')
+      showCover(i, open || age >= clearsAt(item.power) ? 'gone' : age < solid ? 'whole' : 'around')
       const time = moving ? item.t : Math.max(item.t, STILL)
       const inSection = (ctx: CanvasRenderingContext2D, paint: () => void) => {
         ctx.save()
@@ -391,6 +419,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       }
     }
     first = false
+    skips.ready(stage.some(({ playing }, i) => playing && shownNow(i) > 0))
     // An empty layer the size of the window still costs the browser work
     front.style.display = covered ? '' : 'none'
   }
@@ -506,6 +535,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       document.removeEventListener('visibilitychange', play)
       settle.disconnect()
       ignore()
+      skips.stop()
       stage.forEach(({ veil }) => veil.remove())
       delete document.documentElement.dataset.powers
     },

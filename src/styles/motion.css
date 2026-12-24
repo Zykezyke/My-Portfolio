@@ -10,6 +10,11 @@ html:is([data-motion='full'], [data-motion='reduced']) {
     --accent 400ms ease,
     --accent-2 400ms ease;
 
+  /* Two quick taps skip an opening, so meanwhile they don't zoom in. See skip.ts */
+  &[data-skippable] {
+    touch-action: manipulation;
+  }
+
   /* Gives up on its own if the artwork never loads */
   .powers-front[data-waiting] {
     background: #08080b;

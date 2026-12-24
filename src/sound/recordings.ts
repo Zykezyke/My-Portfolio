@@ -64,7 +64,7 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
   }
 
   /** Plays a file so that it lands at the time `at` (see moments.ts), joining it partway if it is too late to start from the top. False if there is none, or it hasn't arrived yet, so that something else can be heard. */
-  const recording = (name: string, at: number, gain = 1) => {
+  const recording = (name: string, at: number, gain = 1, into = out) => {
     const buffer = ready.get(name)
     if (!buffer) {
       void load(name)
@@ -74,7 +74,7 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
       last.set(name, at)
       const moment = moments[name] ?? 0
       const begins = Math.max(at - moment, Math.min(at, ctx.currentTime))
-      playing.set(name, start(buffer, begins, gain, out, Math.max(0, begins - (at - moment))))
+      playing.set(name, start(buffer, begins, gain, into, Math.max(0, begins - (at - moment))))
     }
     return true
   }
