@@ -330,7 +330,9 @@ const createDaze = () => {
     const [room, tall] = [Math.ceil(w * full), Math.ceil(h * full)]
     if (tiny.width !== room || tiny.height !== tall) [tiny.width, tiny.height] = [room, tall]
     const scale = full / (1 + strength * 4)
-    tiny.getContext('2d')!.drawImage(picture, 0, 0, w * scale, h * scale)
+    const lens = tiny.getContext('2d')!
+    lens.imageSmoothingQuality = 'high'
+    lens.drawImage(picture, 0, 0, w * scale, h * scale)
     seeDouble(ctx, after, w / 2, h / 2, () => ctx.drawImage(tiny, 0, 0, w * scale, h * scale, -w / 2, -h / 2, w, h))
   }
 }
