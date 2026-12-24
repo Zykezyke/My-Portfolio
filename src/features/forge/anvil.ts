@@ -34,8 +34,14 @@ export const strike = () => {
   play(clang, SWING)
 }
 
+/** The files heard in The Forge. */
+export const forgeFiles = ['furnace', 'hammer-1', 'hammer-2', 'hammer-3', 'quench']
+
+let blow = 0
 /** The hammer on hot steel. */
-const clang: Cue = ({ hiss, tone }, at) => {
+const clang: Cue = ({ hiss, tone, recording }, at) => {
+  blow = (blow % 3) + 1
+  if (recording(`hammer-${blow}`, at)) return
   hiss({ at, lasts: 0.06, gain: 0.45, attack: 0.001, from: 3200, q: 0.7 })
   tone({ at, lasts: 0.14, gain: 0.45, attack: 0.001, from: 210, to: 90 })
   for (const [note, gain, lasts] of [[1240, 0.11, 0.5], [2015, 0.07, 0.8], [3380, 0.04, 0.6]] as const) tone({ at, lasts, gain, attack: 0.001, from: note, type: 'triangle' })
@@ -43,8 +49,10 @@ const clang: Cue = ({ hiss, tone }, at) => {
 
 /** The fire, the dive into it, and the hammer coming down. */
 export const forgeSound: Cue = (studio, at) => {
-  studio.hiss({ at, lasts: FULL + 0.4, gain: 0.5, attack: 0.5, from: 260, to: 620, q: 0.5, filter: 'lowpass' })
-  studio.hiss({ at: at + DIVE, lasts: FULL - DIVE + 0.3, gain: 0.35, attack: 0.7, from: 500, to: 2200, q: 0.8 })
+  if (!studio.recording('furnace', at)) {
+    studio.hiss({ at, lasts: FULL + 0.4, gain: 0.5, attack: 0.5, from: 260, to: 620, q: 0.5, filter: 'lowpass' })
+    studio.hiss({ at: at + DIVE, lasts: FULL - DIVE + 0.3, gain: 0.35, attack: 0.7, from: 500, to: 2200, q: 0.8 })
+  }
   clang(studio, at + STRIKE)
 }
 

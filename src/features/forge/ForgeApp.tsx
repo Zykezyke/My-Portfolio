@@ -6,8 +6,9 @@ import { bladeNames } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
 import { supabaseUrl } from '../../lib/supabase/config'
 import { Disclaimer } from '../../sections/Contact'
+import { playFile, prepare } from '../../sound/sound'
 import '../../styles/forge.css'
-import { createForge, forgeSound, GROUND, strike } from './anvil'
+import { createForge, forgeFiles, forgeSound, GROUND, strike } from './anvil'
 import { Blank } from './Blank'
 import { loadOptions, saveOption, type Option } from './options'
 import { draw, pool, ROUND } from './questions'
@@ -32,6 +33,8 @@ export default function ForgeApp() {
     document.title = step.name === 'result' ? `${bladeNames[step.result.blade]} | The Forge` : 'The Forge | Zyke R. Victoria'
   }, [step])
 
+  useEffect(() => prepare(forgeFiles), [])
+
   const start = () => {
     setQuestions(draw(questions))
     setAnswers([])
@@ -45,6 +48,7 @@ export default function ForgeApp() {
     const result = score(questions, next)
     saveForgeResult(result)
     setLast(result)
+    playFile('quench', 0.3)
     setStep({ name: 'result', result })
   }
 

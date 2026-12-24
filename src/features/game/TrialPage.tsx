@@ -4,7 +4,7 @@ import { NameForm } from '../../components/NameForm'
 import { Sword } from '../../components/blades/Sword'
 import { bladeNames, type Blade } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
-import { onSound, ownSwitch, setAmbience, setSound, soundIsOn } from '../../sound/sound'
+import { onSound, ownSwitch, prepare, setAmbience, setSound, soundIsOn } from '../../sound/sound'
 import { loadChoice, pickMotion, readSpecs, saveChoice, stepDown } from '../../powers/motion'
 import { Disclaimer } from '../../sections/Contact'
 import '../../styles/trial.css'
@@ -20,6 +20,7 @@ import { kits } from './rules/blades'
 import { loadBest, loadBestTape, loadKeys, loadRun, saveKeys } from './saves'
 import type { Run } from './sim/types'
 import { startRun } from './sim/world'
+import { fightFiles } from './sounds'
 
 const blades = Object.keys(bladeNames) as Blade[]
 
@@ -49,7 +50,8 @@ export default function TrialPage() {
   }, [motion])
   useEffect(() => {
     document.documentElement.dataset.blade = run?.blade ?? blade
-    setAmbience(run?.blade ?? blade)
+    setAmbience(run?.blade ?? blade, run ? 'trial-loop' : undefined)
+    if (run) prepare(fightFiles(run))
   }, [run, blade])
   useEffect(() => () => setAmbience(null), [])
 

@@ -1,8 +1,9 @@
 import type { Blade } from '../content/sections'
 import { crackle } from './cues'
+import { urls } from './recordings'
 import type { Studio } from './studio'
 
-/* What is heard quietly behind each blade's section: one or two steady layers, and now and then a small sound. */
+/* What is heard quietly behind each blade's section: its loop from src/sound/files, or without one one or two steady layers, and now and then a small sound. */
 
 interface Place {
   layers: Omit<Parameters<Studio['drone']>[0], 'into'>[]
@@ -98,12 +99,14 @@ const FADE = 1.6
 /** Returns how to change the place that is heard. */
 export const createAmbience = (studio: Studio, loudness = 0.32) => {
   const { ctx, master } = studio
-  let now: Surroundings | null = null
+  let now: string | null = null
   let leave = () => {}
 
-  return (blade: Surroundings | null) => {
-    if (blade === now) return
-    now = blade
+  return (blade: Surroundings | null, music?: string) => {
+    const file = music && music in urls ? music : `${blade}-loop`
+    const next = blade && (file in urls ? file : blade)
+    if (next === now) return
+    now = next
     leave()
     leave = () => {}
     if (!blade) return
@@ -112,16 +115,17 @@ export const createAmbience = (studio: Studio, loudness = 0.32) => {
     room.gain.setValueAtTime(0, ctx.currentTime)
     room.gain.linearRampToValueAtTime(loudness, ctx.currentTime + FADE)
     room.connect(master)
-    const stops = layers.map((layer) => studio.drone({ ...layer, into: room }))
+    const looping = studio.loop(file, room)
+    const stops = looping ? [looping] : layers.map((layer) => studio.drone({ ...layer, into: room }))
     let timer = 0
-    const next = () => {
+    const soon = () => {
       timer = window.setTimeout(() => {
         // The clock stands still while the tab is hidden, and sounds must not pile up in it
         if (ctx.state === 'running') detail(studio, ctx.currentTime + 0.05, room)
-        next()
+        soon()
       }, every * (0.5 + Math.random()) * 1000)
     }
-    next()
+    if (!looping) soon()
     leave = () => {
       window.clearTimeout(timer)
       room.gain.cancelScheduledValues(ctx.currentTime)

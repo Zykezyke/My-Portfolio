@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useControls, type Keys } from './controls'
 import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
 import type { Kit } from './rules/blades'
+import { playFile, prepare } from '../../sound/sound'
 import { kitWith } from './rules/realms'
+import { cardFiles, fightFiles } from './sounds'
 import { MAX_TECHNIQUES, type Card } from './rules/cards'
 import { bossFor } from './rules/levels'
 import { keepBest, saveRun, tapeFor } from './saves'
@@ -44,7 +46,11 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     calls.current = {
       held,
       onStruggle,
-      onWon: () => setOver({ name: 'cards', cards: offer(run) }),
+      onWon: () => {
+        const cards = offer(run)
+        prepare(cards.flatMap(cardFiles))
+        setOver({ name: 'cards', cards })
+      },
       onOver: () => {
         saveRun(null)
         // Long enough to see the fall
@@ -110,6 +116,8 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     }
     const next = structuredClone(run)
     nextLevel(next, card, replace)
+    if (card) cardFiles(card).some((file) => playFile(file))
+    prepare(fightFiles(next))
     const pick = over.name === 'cards' && card ? over.cards.indexOf(card) : -1
     begin(next, tape.current && turnTape(tape.current, pick, replace))
   }

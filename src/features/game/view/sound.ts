@@ -1,4 +1,6 @@
-/* Small synthesized sounds, made on the spot. Nothing is downloaded. */
+import { playFile } from '../../../sound/sound'
+
+/* The fight's sounds: files from src/sound/files, or small synthesized ones made on the spot. */
 
 type Sound = 'slash' | 'hit' | 'heavy' | 'hurt' | 'block' | 'parry' | 'realm' | 'cast' | 'special' | 'jump' | 'dash' | 'beaten' | 'clear' | 'warn'
 
@@ -78,13 +80,17 @@ export const createSound = () => {
 
   return {
     start,
-    play: (name: Sound) => {
+    /** Plays `file` if there is one, and otherwise the synthesized sound. */
+    play: (name: Sound, file?: string) => {
+      if (on && file && playFile(file)) return
       if (!on || !audio || audio.state !== 'running') return void audio?.resume()
       // The same sound twice at once only gets louder
       if (audio.currentTime - (last.get(name) ?? -1) < 0.045) return
       last.set(name, audio.currentTime)
       sounds[name]()
     },
+    /** Plays a file only. Returns whether it is heard. */
+    playFile: (file: string, gain?: number) => on && playFile(file, 0, gain),
     mute: (muted: boolean) => {
       on = !muted
     },

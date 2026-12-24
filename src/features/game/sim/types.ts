@@ -169,7 +169,7 @@ export type GameEvent =
   | { type: 'hit'; x: number; y: number; amount: number; strong: boolean; key: number }
   | { type: 'hurt'; x: number; y: number; amount: number }
   | { type: 'ward' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'heal' | 'jump' | 'dash'; x: number; y: number; key?: number; big?: boolean }
-  | { type: 'realm'; slot: number; x: number; y: number }
+  | { type: 'cast' | 'realm'; slot: number; x: number; y: number }
   | { type: 'burst'; kind: Burst; x: number; y: number; face: Facing; r: number; toX?: number; toY?: number }
 
 /** What carries over from level to level. Saved between levels, so a run can be continued. */

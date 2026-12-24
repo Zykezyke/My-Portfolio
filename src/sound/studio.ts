@@ -1,3 +1,5 @@
+import { createRecordings } from './recordings'
+
 /* The few building blocks every sound is made from. */
 
 /** Plays one sound that starts at the time `at`, in seconds on the audio clock. */
@@ -124,5 +126,5 @@ export const createStudio = (ctx: BaseAudioContext) => {
     }
   }
 
-  return { ctx, out, master, tone, hiss, pluck, drone }
+  return { ctx, out, master, tone, hiss, pluck, drone, ...createRecordings(ctx, out) }
 }

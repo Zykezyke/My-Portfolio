@@ -42,8 +42,9 @@ them the site builds and works, and has no blog link.
 
 - `src/content/`: all text and facts shown on the site. Edit these files to change wording.
 - `src/sections/`: one component per section.
-- `src/sound/`: the site's sound, off until the visitor turns it on. Every sound is made in the
-  browser as it plays, so there are no audio files. `sound.ts` is what the rest of the site uses:
+- `src/sound/`: the site's sound, off until the visitor turns it on. A sound with a file in
+  `src/sound/files/` plays that file, and any other is made in the browser as it plays. `files/README.md` says how to
+  add one. In the game, `src/features/game/sounds.ts` says which file goes with what. `sound.ts` is what the rest of the site uses:
   `play(name)` for the short sounds in `cues.ts`, `setAmbience(blade)` for the quiet background in
   `ambience.ts`. `SoundToggle.tsx` is the button. The game has a switch of its own (`ownSwitch`), which starts on.
 - `src/powers/`: the moving artwork behind each section, plus the opening that covers and

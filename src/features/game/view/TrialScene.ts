@@ -12,6 +12,7 @@ import { drawFigure, type Pose } from './figure'
 import { aim, createMover } from './moves'
 import { foeStrips } from './poses'
 import type { SoundKit } from './sound'
+import { techniqueFile } from '../sounds'
 
 /** What the page shows around the fight. */
 export interface Hud {
@@ -95,6 +96,8 @@ export class TrialScene extends Scene {
   private slow = 0
   private clock = 0
   private called = { name: '', until: 0 }
+  /** Until when a technique's own file stands for the sounds it sets off. */
+  private voiced = 0
   private backdrop = -1
   private flash!: GameObjects.Rectangle
 
@@ -252,7 +255,10 @@ export class TrialScene extends Scene {
       this.report()
       if (phase === 'clear') options.sound.play('clear')
       if (phase === 'won') options.onWon()
-      if (phase === 'over') options.onOver()
+      if (phase === 'over') {
+        options.sound.playFile('defeat')
+        options.onOver()
+      }
     } else if ((this.hudAt += dt) > 0.08) this.report()
   }
 
@@ -813,7 +819,8 @@ export class TrialScene extends Scene {
         // A thinner second stroke chases the first
         if (this.density > 0) fx.add({ key: which === 2 ? 'slash' : 'slash2', x: x + face * reach * 0.36, y: -y - 48, life: 0.24, from: size * 0.7, to: size * 1.12, wide: 0.62, alpha: 0.55, delay: 0.035, flip: face < 0, rotate: face * (tilt - (which === 1 ? -0.3 : 0.3)), spin: face * (which === 1 ? -2.4 : 2.4), vx: face * 90, tall: which === 1 ? -1 : 1, fade: 0.1, depth: 12.9 })
         if (which === 2) for (let i = 0; i < Math.round(3 * this.density); i++) fx.add({ key: 'dust', x: x + face * (30 + i * 26), y: -y - 5, life: 0.35, from: 0.08, to: 0.26, tall: 0.6, alpha: 0.5, vx: face * (120 - i * 20), fade: 0, delay: 0.03 * i, depth: 9 })
-        sound.play('slash')
+        // The third slash of a combo is the heavy one
+        sound.play('slash', `slash-${[1, 3, 2, 1][which]}`)
         break
       }
       case 'hit':
@@ -826,13 +833,13 @@ export class TrialScene extends Scene {
           this.punch = Math.max(this.punch, 0.018)
           this.jolt(7)
         }
-        sound.play(event.strong ? 'heavy' : 'hit')
+        sound.play(event.strong ? 'heavy' : 'hit', 'hit')
         break
       case 'hurt':
         this.number(event.x, -event.y - 40, event.amount, true, 0xff8f80)
         this.scatter('ink', 8, event.x, -event.y, 300, 0.5)
         this.jolt(12)
-        sound.play('hurt')
+        sound.play('hurt', 'hurt')
         break
       case 'heal':
         fx.add({ key: 'ring', x: event.x, y: -event.y + 44, life: 0.4, from: 0.2, to: 0.5, alpha: 0.8 })
@@ -850,13 +857,16 @@ export class TrialScene extends Scene {
         if (event.type === 'jump') this.spring = 0.15
         else if (this.density > 0) for (const high of [22, 48, 70]) fx.add({ key: 'streak', x: event.x - this.world.player.face * 20, y: -event.y - high, life: 0.24, from: 1.1, to: 0.7, wide: 1.8, alpha: 0.6, vx: -this.world.player.face * 160, fade: 0.2, depth: 9 })
         fx.add({ key: 'dust', x: event.x, y: -event.y - 6, life: 0.4, from: 0.1, to: 0.42, tall: 0.6, alpha: 0.5, fade: 0, depth: 9 })
-        sound.play(event.type)
+        sound.play(event.type, event.type)
         break
       case 'blink':
         fx.add({ key: 'dust', x: event.x, y: -event.y, life: 0.5, from: 0.3, to: 0.9, fade: 0.1 })
         break
       case 'arrive':
-        if (event.big) this.jolt(10)
+        if (event.big) {
+          this.jolt(10)
+          sound.playFile('boss')
+        }
         break
       case 'beaten':
         // Defeated fighters go up in ink and smoke
@@ -871,13 +881,17 @@ export class TrialScene extends Scene {
         }
         sound.play('beaten')
         break
+      case 'cast':
+        // Its file covers what the technique sets off right away
+        if (sound.playFile(techniqueFile(this.world.run.blade, this.world.kit.abilities[event.slot as 0 | 1 | 2]))) this.voiced = this.clock + 0.3
+        break
       case 'realm':
         this.called = { name: this.world.kit.abilities[event.slot as 0 | 1 | 2].realm ?? '', until: this.clock + 1.5 }
         fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.45, from: 0.2, to: 1.5, spin: 3 })
         this.scatter('ink', 16, event.x, -event.y, 460, 0.7, 0.8)
         if (options.motion === 'full') this.flash.setAlpha(0.3)
         this.jolt(16)
-        sound.play('realm')
+        if (this.clock >= this.voiced) sound.play('realm')
         break
       case 'burst':
         this.burst(event)
@@ -894,8 +908,10 @@ export class TrialScene extends Scene {
       }
     }
     const some = (count: number) => Math.max(2, Math.round(count * (0.4 + this.density * 0.6)))
-    if (kind === 'parry') options.sound.play('parry')
-    else if (kind !== 'sap' && kind !== 'spark') options.sound.play(['cloak', 'flames', 'call', 'mukade', 'kodoku', 'pool', 'wither', 'night', 'feathers', 'mimosa', 'boost'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt', 'erupt', 'shatter', 'shoal'].includes(kind) ? 'heavy' : 'cast')
+    const own = kind === 'mimosa' ? 'bloom' : kind === 'flames' && this.world.run.realms.includes('tobimune-2-b') ? 'black-fire' : kind === 'shatter' || kind === 'feathers' ? kind : null
+    const layered = own !== null && options.sound.playFile(own, this.clock < this.voiced ? 0.5 : 1)
+    if (kind === 'parry') options.sound.play('parry', 'parry')
+    else if (!layered && this.clock >= this.voiced && kind !== 'sap' && kind !== 'spark') options.sound.play(['cloak', 'flames', 'call', 'mukade', 'kodoku', 'pool', 'wither', 'night', 'feathers', 'mimosa', 'boost'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt', 'erupt', 'shatter', 'shoal'].includes(kind) ? 'heavy' : 'cast', kind === 'land' || kind === 'plunge' ? 'thud' : undefined)
     switch (kind) {
       case 'bolt':
         fx.add({ key: this.bolt(), x, y: up + 6, life: 0.32, originY: 1, fade: 0.45, flip: Math.random() < 0.5 })

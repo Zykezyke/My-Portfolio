@@ -531,6 +531,7 @@ export const sustain = (w: World) => {
 
 export const cast = (w: World, slot: number) => {
   const { blade } = w.run
+  emit(w, { type: 'cast', slot, x: w.player.x, y: w.player.y })
   const other = varied(w, blade, slot as Slot)
   if (other || realm(w, blade, slot as Slot)) {
     emit(w, { type: 'realm', slot, x: w.player.x, y: w.player.y + 45 })
