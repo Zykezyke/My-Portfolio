@@ -1085,8 +1085,18 @@ export class TrialScene extends Scene {
     camera.setZoom(this.zoom * (1 + this.punch))
     const [w, h] = [camera.width / camera.zoom, camera.height / camera.zoom]
     const { wide } = this.world.plan
-    const left = stretch * wide + w / 2
-    const right = (stretch + (phase === 'open' && this.world.plan.stretches.length > stretch + 1 ? 2 : 1)) * wide - w / 2
+    const [from, to] = [stretch * wide, (stretch + (phase === 'open' && this.world.plan.stretches.length > stretch + 1 ? 2 : 1)) * wide]
+    // Past the ends of the field too, so the player never stands at the edge of the screen or under the touch buttons
+    const [before, after] = matchMedia('(hover: none) and (pointer: coarse)').matches ? [w * 0.26, w * 0.4] : [w * 0.16, w * 0.16]
+    const left = from - before + w / 2
+    const right = to + after - w / 2
+    if (phase === 'fight')
+      for (const edge of [from, to]) {
+        // Where the field ends
+        const near = 1 - clamp(Math.abs(player.x - edge) / 420, 0, 1)
+        this.below.fillStyle(0xebe7df, 0.12 + near * 0.3)
+        for (let y = -10; y > -330; y -= 26) this.below.fillRect(edge - 1.5, y - 14, 3, 14)
+      }
     // Looks a little further ahead the faster the player goes, and turns round gently
     const lead = player.face * 42 + clamp(player.vx, -8, 8) * 11
     this.ahead += (lead - this.ahead) * (1 - Math.exp(-dt * 3.2))

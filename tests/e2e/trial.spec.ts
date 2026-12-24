@@ -87,7 +87,7 @@ test('the opening plays once a visit, and two quick clicks skip it', async ({ pa
   await expect(opening).toBeVisible()
   await begin(page)
   // The second click lands where the menu is about to be, and must not press anything on it
-  const picked = page.getByRole('radio', { checked: true })
+  const picked = page.locator('input[name=blade]:checked')
   const before = await picked.getAttribute('value')
   const box = { x: 0, y: 0, ...page.viewportSize()! }
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)

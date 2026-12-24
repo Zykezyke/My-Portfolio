@@ -267,6 +267,9 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - Each blade has three ability slots: primary, secondary, special. These are game classifications, not canon claims. Where a blade has fewer than three known techniques, fill the gap with a clearly labeled original ability.
 - **Technique cards:** equip up to five. They may modify cooldown, range, behavior, effects, or synergy. At capacity, the player replaces one or declines.
 - **True Realm cards:** very rare, but the fifth ability card is always one. Each changes one technique, and each technique can hold one of its two versions, so a run can have up to three.
+- **Card choice:** five cards on every fourth player level. Each place can be dealt again twice. Copies of an ability stack up to five, and its next copy is on offer right after one is taken. The blade's techniques level up by themselves.
+- **Difficulty:** Calm, Steady, Fierce or Peerless, picked on the menu and part of the recorded run.
+- **Movement:** attacks don't stop the player. Up and slash leaps, down slams from the air, crouches or drops from a ledge, and a dash from a crouch slides.
 - **Stat cards:** unlimited collection, with stat caps and diminishing returns. Example stats: HP, damage, speed, recovery, defense, cooldown.
 - **Enemies:** ranged, mid-range extended-melee, short-range basic, and rare high-HP heavies.
 - Mini-boss every 5 levels; major boss every 15 levels, which takes priority when both coincide.
