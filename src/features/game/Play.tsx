@@ -189,25 +189,29 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
           <>
             <div className="trial-hud">
               <div className="trial-health">
-                <div className="trial-bar" data-low={hud.hp < hud.maxHp * 0.3}>
-                  <progress aria-label="Health" value={hud.hp} max={hud.maxHp} />
-                  <span>
-                    {hud.hp} / {hud.maxHp}
-                  </span>
-                </div>
-                <progress className="trial-gauge" aria-label="Special gauge" data-full={hud.gauge >= 100} value={hud.gauge} max={100} />
-                <progress className="trial-learned" aria-label="Experience" value={hud.learned} max={1} />
                 <p key={hud.grade} className="trial-grade">
                   <span className="sr-only">Your level </span>
                   <span>{hud.grade}</span>
                 </p>
+                <div className="trial-plate">
+                  <div className="trial-bar" data-low={hud.hp < hud.maxHp * 0.3}>
+                    <progress aria-label="Health" value={hud.hp} max={hud.maxHp} />
+                    <span>
+                      {hud.hp} / {hud.maxHp}
+                    </span>
+                  </div>
+                  <progress className="trial-gauge" aria-label="Special gauge" data-full={hud.gauge >= 100} value={hud.gauge} max={100} />
+                  <progress className="trial-learned" aria-label="Experience" value={hud.learned} max={1} />
+                </div>
                 <Deck run={run} />
               </div>
-              <p className="trial-level">Level {hud.level}</p>
-              <p className="trial-score">
-                <span className="sr-only">Score </span>
-                {hud.score.toLocaleString('en')}
-              </p>
+              <div className="trial-tally">
+                <p className="trial-level">Level {hud.level}</p>
+                <p className="trial-score">
+                  <span className="sr-only">Score </span>
+                  {hud.score.toLocaleString('en')}
+                </p>
+              </div>
               <button
                 type="button"
                 className="trial-pause"
