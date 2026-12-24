@@ -33,7 +33,8 @@ export default function ForgeApp() {
     document.title = step.name === 'result' ? `${bladeNames[step.result.blade]} | The Forge` : 'The Forge | Zyke R. Victoria'
   }, [step])
 
-  useEffect(() => prepare(forgeFiles), [])
+  // And any of the openings, since the answers decide which one is needed
+  useEffect(() => prepare([...forgeFiles, ...Object.keys(bladeNames)]), [])
 
   const start = () => {
     setQuestions(draw(questions))

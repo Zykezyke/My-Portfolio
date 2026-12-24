@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import type { Blade } from '../../content/sections'
 import type { Motion } from '../../powers/motion'
 import { Transition } from './Transition'
@@ -11,18 +11,18 @@ import { layoutOf, vistaOf } from './view/vista'
 /** The chosen blade's fighter and scenery. Picking another blade plays that blade's own opening in between. */
 export function Preview({ blade, motion, arriving }: { blade: Blade; motion: Motion; arriving: boolean }) {
   const [shown, setShown] = useState({ blade, wait: 0 })
+  const scenery = useRef<HTMLCanvasElement>(null)
   const swap = useCallback((next: Blade, wait: number) => setShown({ blade: next, wait }), [])
   return (
     <>
-      <Fighter {...shown} motion={motion} held={arriving} />
-      <Transition blade={blade} motion={motion} held={arriving} onCovered={swap} />
+      <Fighter {...shown} canvasRef={scenery} motion={motion} held={arriving} />
+      <Transition blade={blade} motion={motion} behind={scenery} held={arriving} onCovered={swap} />
     </>
   )
 }
 
 /** Stands in the game's own scenery, and swings `wait` seconds after the blade changes, or once it is no longer `held`. */
-function Fighter({ blade, wait, motion, held }: { blade: Blade; wait: number; motion: Motion; held: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null)
+function Fighter({ canvasRef: ref, blade, wait, motion, held }: { canvasRef: RefObject<HTMLCanvasElement | null>; blade: Blade; wait: number; motion: Motion; held: boolean }) {
   const holding = useRef(held)
   useEffect(() => {
     holding.current = held
@@ -92,7 +92,7 @@ function Fighter({ blade, wait, motion, held }: { blade: Blade; wait: number; mo
       cancelAnimationFrame(frame)
       watcher.disconnect()
     }
-  }, [blade, wait, motion])
+  }, [ref, blade, wait, motion])
 
   return <canvas ref={ref} className="trial-preview" aria-hidden="true" />
 }

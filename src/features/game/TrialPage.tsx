@@ -58,6 +58,8 @@ export default function TrialPage() {
     // Already while choosing, so the first fight has its sounds from the start
     prepare(fightFiles(run ?? { blade, realms: [] }))
   }, [run, blade])
+  // Every blade that can be picked has its opening
+  useEffect(() => prepare(blades), [])
   useEffect(() => () => setAmbience(null), [])
 
   const settings: Settings = {

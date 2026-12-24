@@ -259,6 +259,21 @@ const readWords = (block: HTMLElement) => {
   return words
 }
 
+/** The room drifts slightly, seen double, and the two copies slide together as it steadies. */
+const seeDouble = (ctx: Ctx, after: number, cx: number, cy: number, draw: () => void) => {
+  const sway = daze(after) ** 1.6
+  ctx.imageSmoothingQuality = 'high'
+  for (let i = 0; i < 2; i++) {
+    const side = i ? 1 : -1
+    ctx.save()
+    ctx.globalAlpha = 1 / (i + 1)
+    ctx.translate(cx + side * 7 * sway, cy + Math.sin(after * 2.2) * 4 * sway)
+    ctx.transform(1 + 0.02 * sway, 0, slosh(after) * 0.03 * sway, 1 + 0.02 * sway, 0, 0)
+    draw()
+    ctx.restore()
+  }
+}
+
 /**
  * Draws the scene and a copy of the section's text, soft and swaying. Drawing them small and
  * stretching the result is a cheap blur, where a CSS filter on the text would cost far more.
@@ -299,19 +314,24 @@ const createHaze = (party: (frame: Frame) => void) => {
       block.style.opacity = (1 - clamp((strength - 0.04) / 0.2)).toFixed(3)
     }
     last = after
-    // The room drifts slightly, seen double, and the two copies slide together as it steadies
-    const sway = strength ** 1.6
     const [cx, cy] = [w / 2, box.y + h / 2]
-    ctx.imageSmoothingQuality = 'high'
-    for (let i = 0; i < 2; i++) {
-      const side = i ? 1 : -1
-      ctx.save()
-      ctx.globalAlpha = 1 / (i + 1)
-      ctx.translate(cx + side * 7 * sway, cy + Math.sin(after * 2.2) * 4 * sway)
-      ctx.transform(1 + 0.02 * sway, 0, slosh(after) * 0.03 * sway, 1 + 0.02 * sway, 0, 0)
-      ctx.drawImage(tiny, 0, 0, w * scale, (to - from) * scale, -cx, from - cy, w, to - from)
-      ctx.restore()
-    }
+    seeDouble(ctx, after, cx, cy, () => ctx.drawImage(tiny, 0, 0, w * scale, (to - from) * scale, -cx, from - cy, w, to - from))
+  }
+}
+
+/** The same for a picture that is already drawn, as large as the window it fills. */
+const createDaze = () => {
+  const tiny = document.createElement('canvas')
+  return ({ ctx, age, w, h }: Cover, picture: HTMLCanvasElement) => {
+    const after = age - CUT
+    const strength = daze(after)
+    if (after <= 0 || strength <= 0.02) return
+    const full = Math.min(1, 1100 / w)
+    const [room, tall] = [Math.ceil(w * full), Math.ceil(h * full)]
+    if (tiny.width !== room || tiny.height !== tall) [tiny.width, tiny.height] = [room, tall]
+    const scale = full / (1 + strength * 4)
+    tiny.getContext('2d')!.drawImage(picture, 0, 0, w * scale, h * scale)
+    seeDouble(ctx, after, w / 2, h / 2, () => ctx.drawImage(tiny, 0, 0, w * scale, h * scale, -w / 2, -h / 2, w, h))
   }
 }
 
@@ -469,5 +489,5 @@ export const createBanquet = (): Power => {
       party(frame)
     }
   }
-  return { scene, opening, gather: (cover, k) => bloomOut(cover, k, fit(cover).cy), rest: sober, lasts: CUT + DAZE, solid: CUT }
+  return { scene, opening, daze: createDaze(), gather: (cover, k) => bloomOut(cover, k, fit(cover).cy), rest: sober, lasts: CUT + DAZE, solid: CUT }
 }
