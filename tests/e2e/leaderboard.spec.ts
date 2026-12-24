@@ -16,8 +16,6 @@ const lose = async (page: Page, name: string) => {
   const size = page.viewportSize()!
   await page.setViewportSize({ width: 480, height: 270 })
   await page.goto('/trial')
-  // The opening waits for a press, since the browser holds sound back until there is one
-  await page.getByRole('button', { name: 'Press anywhere to begin' }).click()
   await page.getByLabel('Pick a username').fill(name)
   await page.getByRole('button', { name: /Start with/ }).click()
   await expect(page.getByRole('progressbar', { name: 'Health' })).toBeVisible({ timeout: 20_000 })
@@ -29,8 +27,6 @@ const lose = async (page: Page, name: string) => {
 test('a run played in the browser is replayed to the same score, and posted', async ({ page }) => {
   test.setTimeout(150_000)
   await page.goto('/trial')
-  // The opening waits for a press, since the browser holds sound back until there is one
-  await page.getByRole('button', { name: 'Press anywhere to begin' }).click()
   await expect(page.getByText('Nobody has posted a run yet.')).toBeVisible()
   // Without a visit to The Forge, the name is asked for before the first run
   const name = 'Quiet_Heron'
