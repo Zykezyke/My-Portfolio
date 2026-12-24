@@ -7,11 +7,8 @@ import type { Run, Status, World } from './sim/types'
 
 /* Which sound file belongs to what in the game. Names follow the owner's sound guide. */
 
-const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
-
 /** `enten-kuro`, `enten-kuro-tr` as a True Realm, or `enten-kuro-deep-shoal` as its variant. */
-export const techniqueFile = (blade: Blade, { name, realm }: Pick<Ability, 'name' | 'realm'>) =>
-  `${blade}-${realm === undefined ? slug(name) : realm === name ? `${slug(name)}-tr` : slug(realm)}`
+export const techniqueFile = (blade: Blade, { sound }: Pick<Ability, 'sound'>) => `${blade}-${sound}`
 
 /** Seconds from a technique taking effect until what its sound is about: Aka giving back what it swallowed, the water reaching the player, the first eruption. */
 export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-undermine': 28 * TICK }

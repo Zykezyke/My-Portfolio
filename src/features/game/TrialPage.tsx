@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Header } from '../../components/Header'
 import { NameForm } from '../../components/NameForm'
 import { SheathedSword } from '../../components/blades/SheathedSword'
-import { bladeNames, type Blade } from '../../content/sections'
+import { bladeFromSlug, bladeNames, type Blade } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
 import { gameSets } from '../../sound/sets'
 import { SoundSets, SoundToggle } from '../../sound/SoundToggle'
@@ -31,10 +31,8 @@ const blades = Object.keys(bladeNames) as Blade[]
 ownSwitch('trial-sound', true)
 
 /** The blade in the address wins, then The Forge's result, then the last run's. */
-const firstBlade = (): Blade => {
-  const asked = new URLSearchParams(location.search).get('blade')
-  return blades.find((blade) => blade === asked) ?? loadForgeResult()?.blade ?? loadRun()?.blade ?? 'enten'
-}
+const firstBlade = (): Blade =>
+  bladeFromSlug(new URLSearchParams(location.search).get('blade')) ?? loadForgeResult()?.blade ?? loadRun()?.blade ?? 'enten'
 
 export default function TrialPage() {
   const [run, setRun] = useState<Run | null>(null)
@@ -197,11 +195,11 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               <li>Parry just as an attack lands and it does nothing: attackers are stunned and arrows fly back. Too early, and you only block part of it.</li>
               <li>Every fifth level ends with a boss, and every fiftieth with a special one.</li>
               <li>After each level you take one card. Stats stack for as long as you last. You can hold five techniques.</li>
-              <li>A True Realm card is very rare, and turns one of your blade’s techniques into something else. Each technique has two, and can hold one. If you hold four ability cards, your fifth is sure to be a True Realm.</li>
+              <li>An Awakened card is very rare, and turns one of your blade’s techniques into something else. Each technique has two, and can hold one. If you hold four ability cards, your fifth is sure to be an Awakened one.</li>
               <li>
                 Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>. The blade it gives you starts each run with bonus stats and a free technique.
               </li>
-              <li>Technique names come from Kagurabachi, but what they do here is this game’s own version. The enemies, bosses and cards are original.</li>
+              <li>The blades and techniques are inspired by Kagurabachi, but their names and what they do here are this game’s own. The enemies, bosses and cards are original.</li>
               <li>{boardEnabled ? 'Your run and best score stay in this browser, unless you post one.' : 'Your run and best score stay in this browser.'}</li>
             </ul>
             <div className="mt-6">

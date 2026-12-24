@@ -166,6 +166,21 @@ Where this differs from sections 3.1 to 3.5, this wins.
 
 The inspiration guides visual and interaction direction. It does not permit reproducing protected work.
 
+### Names
+
+Owner decision, 2026-12-24: visitors read this site's own names, not the official ones or their usual English translations. The rest of this document, the code's ids, the sound files and the database keep the series' terms.
+
+| In code and in this document | What visitors read | Techniques, in the order of the canon list below |
+|---|---|---|
+| Enten | Inkwater | Inkstream, Scarlet Maw, Threefold Veil |
+| Kuregumo | Stormcoil | Skybreak, Frostlock, Floodwall |
+| Tobimune | Emberwing | Plumeshift, Golden Gaze, Pyre Mantle |
+| Kumeyuri | Nightrevel | Heady Haze, Puppet Waltz |
+| Magatsumi | Thornswarm | Snareweb, Needle Flight, Carapace Rush, Flutterfall, Devouring Garden |
+| Koyoi | Palebloom | White Requiem, White Requiem: Unbound, Blinding Blush, Blinding Blush: Unbound |
+
+True Realm reads as "Awakened". The special boss is The Nameless Shadow.
+
 ### Canon terms
 
 - **Enten:** Kuro, Aka, Nishiki

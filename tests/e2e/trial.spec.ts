@@ -77,7 +77,7 @@ test('picking a blade draws it and plays its opening, which can be skipped', asy
   await page.addInitScript(() => localStorage.setItem('motion', 'full'))
   await page.goto('/trial')
   await expect(page.locator('.trial-opening')).toHaveCount(0, { timeout: 15_000 })
-  const row = page.locator('.trial-rack label', { hasText: 'Koyoi' })
+  const row = page.locator('.trial-rack label', { hasText: 'Palebloom' })
   const scabbard = row.locator('.rack-saya')
   await expect(scabbard).toHaveCSS('opacity', '1')
   await row.click()
@@ -87,7 +87,7 @@ test('picking a blade draws it and plays its opening, which can be skipped', asy
   // The heading is text, not something to press
   await page.getByRole('heading', { level: 1 }).dblclick({ position: { x: 10, y: 10 } })
   await expect(transition).toBeHidden({ timeout: 1000 })
-  await page.locator('.trial-rack label', { hasText: 'Enten' }).click()
+  await page.locator('.trial-rack label', { hasText: 'Inkwater' }).click()
   await expect(scabbard).toHaveCSS('opacity', '1')
 })
 
@@ -96,8 +96,8 @@ test('without motion there is no opening and no transition', async ({ page }) =>
   await page.goto('/trial')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page.locator('.trial-opening')).toHaveCount(0)
-  await page.locator('.trial-rack label', { hasText: 'Koyoi' }).click()
-  await expect(page.getByRole('button', { name: 'Start with Koyoi' })).toBeVisible()
+  await page.locator('.trial-rack label', { hasText: 'Palebloom' }).click()
+  await expect(page.getByRole('button', { name: 'Start with Palebloom' })).toBeVisible()
   await expect(page.locator('.trial-transition')).toBeHidden()
 })
 

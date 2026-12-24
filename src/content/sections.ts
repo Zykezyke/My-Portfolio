@@ -1,13 +1,24 @@
 export type Blade = 'enten' | 'kuregumo' | 'tobimune' | 'magatsumi' | 'koyoi' | 'kumeyuri'
 
+/**
+ * What visitors read. The ids are older than these names and stay as they are: saved results and runs,
+ * the database and the sound files all use them.
+ */
 export const bladeNames: Record<Blade, string> = {
-  enten: 'Enten',
-  kuregumo: 'Kuregumo',
-  tobimune: 'Tobimune',
-  magatsumi: 'Magatsumi',
-  koyoi: 'Koyoi',
-  kumeyuri: 'Kumeyuri',
+  enten: 'Inkwater',
+  kuregumo: 'Stormcoil',
+  tobimune: 'Emberwing',
+  magatsumi: 'Thornswarm',
+  koyoi: 'Palebloom',
+  kumeyuri: 'Nightrevel',
 }
+
+/** How an address names a blade. */
+export const bladeSlug = (blade: Blade) => bladeNames[blade].toLowerCase()
+
+/** The blade an address asks for, by its name or, in older links, by its id. */
+export const bladeFromSlug = (slug: string | null) =>
+  (Object.keys(bladeNames) as Blade[]).find((blade) => blade === slug || bladeSlug(blade) === slug)
 
 export interface SectionInfo {
   id: string

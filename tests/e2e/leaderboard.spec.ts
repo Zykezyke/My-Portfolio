@@ -42,7 +42,7 @@ test('a run played in the browser is replayed to the same score, and posted', as
   await expect(page.getByText(`${name} is 1st on the leaderboard.`)).toBeVisible()
 
   await page.getByRole('button', { name: 'Choose another blade' }).click()
-  await expect(page.getByRole('row', { name: new RegExp(`1 ${name} Enten \\d+ ${score}`) })).toBeVisible()
+  await expect(page.getByRole('row', { name: new RegExp(`1 ${name} Inkwater \\d+ ${score}`) })).toBeVisible()
   // Already posted, so it isn't offered again
   await expect(page.getByRole('button', { name: 'Post to the leaderboard' })).toHaveCount(0)
   expect(await violations(page)).toEqual([])

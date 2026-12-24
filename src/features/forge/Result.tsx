@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { bladeNames } from '../../content/sections'
+import { bladeNames, bladeSlug } from '../../content/sections'
 import { techniques } from '../../content/techniques'
 import { giftText } from '../game/rules/forged'
 import type { ForgeResult } from './result'
@@ -32,7 +32,7 @@ export function Result({ result, onAgain }: { result: ForgeResult; onAgain: () =
         In The Endless Trial, your {bladeNames[blade]} starts every run with {giftText(blade)}.
       </p>
       <div className="mt-8 flex flex-wrap gap-4">
-        <a className="button button-primary" href={`/trial?blade=${blade}`}>
+        <a className="button button-primary" href={`/trial?blade=${bladeSlug(blade)}`}>
           Play The Endless Trial with {bladeNames[blade]}
         </a>
         <button type="button" className="button bg-ground" onClick={onAgain}>

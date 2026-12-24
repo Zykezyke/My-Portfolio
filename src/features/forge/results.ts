@@ -14,12 +14,12 @@ export const traitNames: Record<Trait, string> = {
 
 /** What each blade says about the answers. About the quiz, not about who the visitor is. */
 export const readings: Record<Blade, string> = {
-  enten: 'You picked your moment, then used whatever the other side gave you. Enten’s three goldfish work the same way.',
-  kuregumo: 'You kept coming, never the same way twice, and always on your terms. Kuregumo answers with lightning, ice and water.',
-  tobimune: 'You trusted your gut, moved when you had to and planned to still be standing at the end. Tobimune burns, heals and is suddenly somewhere else.',
-  magatsumi: 'You waited, watched and struck once, hard. Magatsumi has a web for the waiting and a centipede for the rest.',
-  koyoi: 'You jumped first and asked how deep it was later. Koyoi is a prototype, and it holds nothing back either.',
-  kumeyuri: 'You turned most problems into a party and stayed the host. Kumeyuri makes everyone a guest at its banquet.',
+  enten: 'You picked your moment, then used whatever the other side gave you. Inkwater’s three goldfish work the same way.',
+  kuregumo: 'You kept coming, never the same way twice, and always on your terms. Stormcoil answers with lightning, ice and water.',
+  tobimune: 'You trusted your gut, moved when you had to and planned to still be standing at the end. Emberwing burns, heals and is suddenly somewhere else.',
+  magatsumi: 'You waited, watched and struck once, hard. Thornswarm has a web for the waiting and a centipede for the rest.',
+  koyoi: 'You jumped first and asked how deep it was later. Palebloom is a prototype, and it holds nothing back either.',
+  kumeyuri: 'You turned most problems into a party and stayed the host. Nightrevel makes everyone a guest at its banquet.',
 }
 
 /** What each technique does in the series, in one line. Sources are listed in README.md. */

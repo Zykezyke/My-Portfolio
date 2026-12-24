@@ -238,7 +238,10 @@ every check passes.
   replayed exactly. Phaser does the drawing.
 - **The blade The Forge gives has an advantage in the game**, at the owner's request: three stat cards and one technique
   card from the start (`src/features/game/rules/forged.ts`).
-- **Techniques in the game are its own versions** of the named ones, and the page says so. Kumeyuri's third is
+- **Visitors read this site's own names** for the blades and techniques, at the owner's request. `src/content/sections.ts` and
+  `src/content/techniques.ts` hold them. The ids behind them (`enten`, `kuro`) stay, because saved results, the database and
+  the sound files use them. `/trial?blade=` takes both the new name and the old id.
+- **Techniques in the game are its own versions** of the series' ones, and the page says so. Kumeyuri's third is
   unrevealed in the series, so its special, Last Call, is original and labeled that way.
 - **Supabase comes with the blog and the leaderboard**, not before The Forge, because nothing earlier needed it.
 - **The blog was built alongside The Forge and the game**, at the owner's request.
