@@ -164,7 +164,6 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               <div className="trial-passive">
                 <dt>
                   <span className="trial-always">Always on</span> {kit.passive.name}
-                  <span className="trial-original">Original to this game</span>
                 </dt>
                 <dd>{kit.passive.does}</dd>
               </div>
@@ -172,7 +171,6 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
                 <div key={ability.name}>
                   <dt>
                     <kbd>{settings.keys[(['primary', 'secondary', 'special'] as const)[i]!].label}</kbd> {ability.name}
-                    {ability.original && <span className="trial-original">Original to this game</span>}
                   </dt>
                   <dd>{ability.does}</dd>
                 </div>
@@ -200,7 +198,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               <li>
                 Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>. The blade it gives you starts each run with bonus stats and a free technique.
               </li>
-              <li>The blades and techniques are inspired by Kagurabachi, but their names and what they do here are this game’s own. The enemies, bosses and cards are original.</li>
+              <li>The blades and techniques are inspired by Kagurabachi, but their names and what they do here are this game’s own.</li>
               <li>{boardEnabled ? 'Your run and best score stay in this browser, unless you post one.' : 'Your run and best score stay in this browser.'}</li>
             </ul>
             <div className="mt-6">

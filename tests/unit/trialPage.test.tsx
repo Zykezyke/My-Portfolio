@@ -66,8 +66,8 @@ describe('the start page', () => {
     await userEvent.click(screen.getByRole('radio', { name: /Nightrevel/ }))
     expect(screen.getByRole('button', { name: 'Start with Nightrevel' })).toBeInTheDocument()
     expect(screen.queryByText(/You forged this blade/)).not.toBeInTheDocument()
-    // Last Call, and the passive
-    expect(screen.getAllByText('Original to this game')).toHaveLength(2)
+    expect(screen.getByText('Last Call')).toBeInTheDocument()
+    expect(screen.queryByText(/original to this game/i)).not.toBeInTheDocument()
     expect(screen.getByText(/One More Cup/)).toBeInTheDocument()
   })
 

@@ -203,12 +203,6 @@
   color: var(--canvas);
   font-size: 0.875rem;
 }
-.trial-original {
-  margin-left: 0.5rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--text-muted);
-}
 :is(.trial-kit, .trial-skill) kbd {
   display: inline-grid;
   place-items: center;

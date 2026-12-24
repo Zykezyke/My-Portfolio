@@ -15,8 +15,6 @@ export interface Ability {
   /** Ticks from pressing the key until it takes effect, and until the player can act again. */
   windup: number
   lasts: number
-  /** Made up for this game, not from the series. */
-  original?: true
   /** Its full name once a True Realm card has changed it. */
   realm?: string
 }
@@ -110,7 +108,7 @@ export const kits: Record<Blade, Kit> = {
     abilities: [
       { name: kumeyuri.en, sound: 'en', does: 'A banquet haze rolls out. Enemies in it get drunk, and their attacks hit each other.', cooldown: 220, windup: 8, lasts: 24 },
       { name: kumeyuri.yu, sound: 'yu', does: 'Everyone nearby is called to dance, stumbling into one spot in front of you.', cooldown: 360, windup: 8, lasts: 24 },
-      { name: 'Last Call', sound: 'last-call', does: 'The whole field gets one last round. It hits drunk enemies hardest.', cooldown: 0, windup: 16, lasts: 36, original: true },
+      { name: 'Last Call', sound: 'last-call', does: 'The whole field gets one last round. It hits drunk enemies hardest.', cooldown: 0, windup: 16, lasts: 36 },
     ],
   },
 }
