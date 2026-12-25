@@ -241,7 +241,8 @@ every check passes.
 
 - **The game has a dash (Shift)**, which the specification's controls don't list. `W` and the up arrow also jump.
 - **The game has a parry and True Realms**, both added at the owner's request. `F` parries, and
-  blocks while held. Players can move any action to another key. A True Realm card changes one of the blade's techniques
+  blocks while held. Parries in a row build strength, up to three steps (`rules/parry.ts`), and shots go back to whoever
+  fired them. Players can move any action to another key. A True Realm card changes one of the blade's techniques
   for the rest of a run. Each technique has two, a first and a variant, 36 in all, and can hold one, so a run can have
   three. They are very rare, but the fifth ability card is sure to be one: with four held, technique cards and True Realms
   counted together, no other kind of ability card is offered. They take none of the five technique slots.

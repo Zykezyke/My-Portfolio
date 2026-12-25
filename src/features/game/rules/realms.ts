@@ -21,7 +21,7 @@ const realm = (does: string, cooldown: number, windup: number, lasts: number): R
 const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   enten: [
     realm('The black goldfish swims with your sword for 8 seconds. Every slash you make throws an Inkstream of its own.', 780, 8, 20),
-    realm('The red goldfish circles you for 4 seconds and swallows everything, even while you attack. Then it gives it all back, both ways.', 1080, 2, 14),
+    realm('The red goldfish circles you for 4 seconds and swallows everything, even while you attack. Then it goes back at everyone who attacked you, half as strong again.', 1080, 2, 14),
     realm('A longer, deeper cloak. Your techniques recover twice as fast and every slash heals you.', 0, 10, 24),
   ],
   kuregumo: [

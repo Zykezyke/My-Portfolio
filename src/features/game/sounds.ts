@@ -89,7 +89,7 @@ export const cardFiles = (card: Card) => (card.type === 'realm' ? ['true-realm']
 export const loopsAhead = (level: number) => [...new Set([musicFor(level), ...(isShadow(level) ? ['shadow-loop-2', 'shadow-loop-3'] : []), musicFor(level + 1)])]
 
 const common = [
-  ...['slash-1', 'slash-2', 'slash-3', 'hit', 'hurt', 'dash', 'sprint', 'pogo', 'parry', 'thud', 'boss', 'defeat', 'reward', 'true-realm', 'level-up', 'train', 'combo-lost'],
+  ...['slash-1', 'slash-2', 'slash-3', 'hit', 'hurt', 'dash', 'sprint', 'pogo', 'parry', 'parry-2', 'parry-3', 'thud', 'boss', 'defeat', 'reward', 'true-realm', 'level-up', 'train', 'combo-lost'],
   ...['charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-thunk'],
   ...['e', 'd', 'c', 'b', 'a'].map((rank) => `rank-${rank}`),
   ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
@@ -108,5 +108,5 @@ export const fightFiles = (run: Pick<Run, 'blade' | 'realms'> & { level?: number
   ...(isShadow(run.level ?? 1) || isShadow((run.level ?? 1) + 1) ? forShadow : []),
   ...kitWith(run.blade, run.realms).abilities.map((ability) => techniqueFile(run.blade, ability)),
   ...lingers.filter((name) => name.startsWith(run.blade)),
-  ...{ enten: [], kuregumo: ['shatter', 'zap'], tobimune: ['feathers', 'black-fire'], magatsumi: garden, koyoi: ['bloom'], kumeyuri: [] }[run.blade],
+  ...{ enten: ['enten-aka-parry'], kuregumo: ['shatter', 'zap'], tobimune: ['feathers', 'black-fire'], magatsumi: garden, koyoi: ['bloom'], kumeyuri: [] }[run.blade],
 ]

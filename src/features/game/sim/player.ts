@@ -2,10 +2,11 @@ import type { Slot } from '../rules/realms.ts'
 import { cast, closeGarden, unleash } from './abilities.ts'
 import { dashed, slashed } from './passives.ts'
 import { chargeOf, LEAST, STRIKE } from '../rules/charge.ts'
+import { PARRY as TIMING, POISE } from '../rules/parry.ts'
 import { skillCooldown, slashGrowth, slashLevel } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
 import { ASCENDED, castTimes, GARDEN_REST } from '../rules/pool.ts'
-import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, realm, small, touches, varied, zap } from './combat.ts'
+import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, small, touches, varied, zap } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Foe, type Player, type World } from './types.ts'
 
 const RUN = 5
@@ -62,8 +63,8 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   x, y: 0, vx: 0, vy: 0, face: 1,
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, risen: false, ran: 0, drop: 0, above: 0, follow: 0, followT: 0, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
-  guard: 0, absorbed: 0, cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
-  parryRest: 0, riposte: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
+  guard: 0, fed: [], cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
+  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, crows: 0, night: 0, burrow: 0, venom: 0, mask: 0, share: 0,
   rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, wake: 0, wind: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
@@ -379,7 +380,7 @@ export const movePlayer = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   const grounded = p.y <= 0 || standing(w)
-  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : realm(w, 'koyoi', 1) ? 1.3 : 1.18) : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.boost > 0 ? Math.min(p.might, TOP_PACE) : 1) * (blackFire(w) ? 1.3 : ascended(w) ? ASCENDED.speed : 1) * (p.slowed > 0 ? 0.45 : 1) * flow(w)
+  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : realm(w, 'koyoi', 1) ? 1.3 : 1.18) : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.boost > 0 ? Math.min(p.might, TOP_PACE) : 1) * (blackFire(w) ? 1.3 : ascended(w) ? ASCENDED.speed : 1) * (p.slowed > 0 ? 0.45 : 1) * (1 + POISE.speed * p.poise) * flow(w)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
 
   trySprint(w)
@@ -398,6 +399,7 @@ export const movePlayer = (w: World) => {
   if (p.guard === 0 && p.stored === 0 && p.rime === 0) p.cooldowns[1] = Math.max(0, p.cooldowns[1] - recovers * flow(w))
   if (p.parryRest > 0) p.parryRest--
   if (p.riposte > 0) p.riposte--
+  if (p.poiseT > 0 && --p.poiseT === 0) p.poise = 0
   if (p.countered > 0) p.countered--
   if (p.gardenRest > 0) p.gardenRest--
   if (p.wind > 0) p.wind--
@@ -522,9 +524,10 @@ export const movePlayer = (w: World) => {
     case 'block':
       steer(p, way * speed * 0.35, grounded)
       if (tryDash(w, grounded) || trySlash(w, grounded, 0) || tryAbility(w) || tryJump(w, grounded)) break
-      if (!(w.held & PARRY) && p.t >= 8) {
+      // A tap is as good as holding it: the whole time to parry counts either way
+      if (!(w.held & PARRY) && p.t >= (p.step === 1 && p.riposte === 0 ? parryLasts(w) : 8)) {
         // A missed parry has to be paid for, so tapping it all the time doesn't work
-        if (p.riposte === 0) p.parryRest = 22
+        if (p.riposte === 0) p.parryRest = TIMING.rests
         enter(p, 'free')
       }
       break

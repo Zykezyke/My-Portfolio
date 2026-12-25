@@ -16,6 +16,7 @@ import { ranks } from './rules/combo'
 import { musicFor } from './rules/levels'
 import { keepBest, saveRun, tapeFor } from './saves'
 import { record, rewound, startTape, turnTape, type Deed, type Tape } from './sim/tape'
+import { POISE } from './rules/parry'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Run } from './sim/types'
 import { copiesOf, needsRoom, nextLevel, offer, reroll, startRun, takeCard } from './sim/world'
 import type { Motion } from '../../powers/motion'
@@ -231,6 +232,19 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
                   <progress className="trial-learned" aria-label="Experience" value={hud.learned} max={1} />
                 </div>
                 <Deck run={run} />
+                {hud.poise > 0 && (
+                  <div className="trial-poise" data-full={hud.poise === POISE.most || undefined}>
+                    <p key={hud.poise}>
+                      <span className="sr-only">
+                        Parries in a row: {hud.poise} of {POISE.most}
+                      </span>
+                      {Array.from({ length: POISE.most }, (_, i) => (
+                        <i key={i} data-on={i < hud.poise || undefined} aria-hidden="true" />
+                      ))}
+                    </p>
+                    <progress aria-label="Time left of the parry strength" value={hud.poiseLeft} max={1} />
+                  </div>
+                )}
               </div>
               <div className="trial-tally">
                 <p className="trial-level">Level {hud.level}</p>

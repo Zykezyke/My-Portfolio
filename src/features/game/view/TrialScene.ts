@@ -1,6 +1,6 @@
 import type { GameObjects, Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, breathing, card, clamp, comboLasts, floorAt, footing, isSealed, realm, tall, varied } from '../sim/combat'
+import { alive, breathing, card, clamp, comboLasts, floorAt, footing, isSealed, parryLasts, realm, tall, varied } from '../sim/combat'
 import { caught, covered, crawl } from '../sim/ground'
 import { haste, risesFor } from '../sim/foes'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
@@ -9,6 +9,7 @@ import { createWorld, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
+import { POISE } from '../rules/parry'
 import { DRAW, hastened, HEAVY } from '../sim/player'
 import { castTimes } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
@@ -48,6 +49,9 @@ export interface Hud {
   gauge: number
   /** How much of a charged attack is gathered, 0 to 1. */
   charge: number
+  /** Parries in a row that still give strength, and the share of its time that is left. */
+  poise: number
+  poiseLeft: number
   /** Magatsumi's life pool, how far it has evolved, and whether the garden is open. Null for every other blade. */
   life: { pool: number; evo: number; open: boolean } | null
   /** Share of each cooldown left, 0 when ready. */
@@ -568,6 +572,8 @@ export class TrialScene extends Scene {
       maxHp: stats.maxHp,
       gauge: Math.floor(player.gauge),
       charge: player.state === 'charge' ? Math.round(full({ p: player, run }) * 20) / 20 : 0,
+      poise: player.poise,
+      poiseLeft: Math.ceil((player.poiseT / POISE.lasts) * 50) / 50,
       life: run.blade === 'magatsumi' ? { pool: run.pool, evo: run.evo, open: run.open } : null,
       cooldowns: [left(0), left(1)],
       score: run.score,
@@ -674,7 +680,7 @@ export class TrialScene extends Scene {
     this.kickUp(p, x, y)
 
     this.drawRealms(p, x, y)
-    if (p.state === 'block' && p.step === 1 && p.t < 12) this.fx.add({ key: 'mark', x: x + p.face * 28, y: y - 62, life: 0, from: 0.7, fade: 1, rotate: this.clock * 6 })
+    if (p.state === 'block' && p.step === 1 && p.t <= parryLasts(this.world)) this.fx.add({ key: 'mark', x: x + p.face * 28, y: y - 62, life: 0, from: 0.7, fade: 1, rotate: this.clock * 6 })
     if (p.guard > 0 && !p.coil) this.fx.add({ key: 'fishRed', x: x + p.face * 26, y: y - 50, life: 0, from: 0.62, fade: 1, rotate: (p.face > 0 ? -0.5 : 3.6) + Math.sin(this.clock * 9) * 0.2, depth: 12 })
     if (p.cloak > 0) {
       const a = this.clock * 4.4
@@ -864,6 +870,7 @@ export class TrialScene extends Scene {
     if (shown(p.mask)) around(['fan'], 3, 52, 0.55, 3)
     if (shown(p.share)) around(['cup'], 5, 74, 0.62, 1.6)
     if (shown(p.venom)) around(['cup'], 2, 60, 0.6, 2, false, 0xb58cff)
+    if (shown(p.poiseT) && p.poise === POISE.most) this.fx.add({ key: 'halo', x, y: y - 46, life: 0, from: 0.46 + 0.03 * Math.sin(this.clock * 7), alpha: 0.45, fade: 1, rotate: this.clock * 1.5, depth: 9.5, tint: 0xf0d35e })
     if (p.stored > 0) around(['fishRed'], p.stored, 62, 0.3, 2.4, true)
     if (shown(p.boost)) {
       // Grows with the strength it gives
@@ -1897,7 +1904,7 @@ export class TrialScene extends Scene {
     if (look.weapon === 'twin') put(sample(look, hit, 0, 1, size, { grow, other: true }), 0.55)
   }
 
-  private burst({ kind, x, y, face, r, toX, toY }: Extract<GameEvent, { type: 'burst' }>) {
+  private burst({ kind, x, y, face, r, toX, toY, step = 1 }: Extract<GameEvent, { type: 'burst' }>) {
     const { fx, options } = this
     const up = -y
     const blow = (key: string, count: number, spread: number, size: number, life: number) => {
@@ -1910,7 +1917,8 @@ export class TrialScene extends Scene {
     const own = kind === 'mimosa' ? 'bloom' : kind === 'flames' && this.world.run.realms.includes('tobimune-2-b') ? 'black-fire' : kind === 'shatter' || kind === 'feathers' ? kind : null
     const layered = (own === 'feathers' && this.closing) || (own !== null && options.sound.playFile(own, this.clock < this.voiced ? 0.5 : 1))
     if (own === 'feathers') this.closing = false
-    if (kind === 'parry') options.sound.play('parry', 'parry')
+    if (kind === 'parry') options.sound.play('parry', step > 1 ? `parry-${step}` : 'parry')
+    else if (kind === 'swallow') options.sound.play('block', 'enten-aka-parry')
     else if (files[kind]) {
 const peerless = kind === 'rise' ? this.peerless() : undefined
       // As the blade leaves its sheath, as he takes hold of it, or as another boss is back on its feet
@@ -1980,6 +1988,17 @@ const peerless = kind === 'rise' ? this.peerless() : undefined
         blow('fishMixed', 3, 220, 0.6, 0.6)
         fx.add({ key: 'ring', x, y: up, life: 0.5, from: 0.3, to: 1.3 })
         this.jolt(8)
+        break
+      case 'swallow':
+        // It turns once around the blow and closes over it
+        fx.add({ key: 'fishRed', x: x + face * 10, y: up, life: 0.32, from: 1.25, to: 0.6, rotate: face > 0 ? -0.9 : Math.PI + 0.9, spin: face * 7, fade: 0.55, depth: 12.5 })
+        fx.add({ key: 'ring', x, y: up, life: 0.4, from: 0.95, to: 0.15, tint: 0xff6a50, fade: 0.6 })
+        fx.add({ key: 'ring', x, y: up, life: 0.5, from: 0.2, to: r / 95, delay: 0.08, tint: 0xff8f80, fade: 0.2 })
+        for (let i = 0; i < some(9); i++) {
+          const a = -Math.PI / 2 + (i / 8 - 0.5) * 2.6
+          fx.add({ key: 'drop', x, y: up, life: 0.5, from: 0.7, to: 0.3, vx: Math.cos(a) * 260, vy: Math.sin(a) * 300, gravity: 900, tint: 0xff6a50, fade: 0.5 })
+        }
+        this.jolt(6)
         break
       case 'aka':
         fx.add({ key: 'ring', x, y: up, life: 0.4, from: 0.3, to: 1 })
@@ -2116,10 +2135,18 @@ const peerless = kind === 'rise' ? this.peerless() : undefined
         this.jolt(12)
         break
       case 'parry':
-        fx.add({ key: 'mark', x, y: up, life: 0.3, from: 3, to: 0.6, rotate: 0.4, spin: 2 })
+        fx.add({ key: 'mark', x, y: up, life: 0.3, from: 2.6 + step * 0.5, to: 0.6, rotate: 0.4, spin: 2 })
+        fx.add({ key: 'mark', x, y: up, life: 0.16, from: 1.6, to: 3 + step * 0.6, rotate: 1.2, tint: 0xffe6a0, fade: 0.1 })
         fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.2, to: r / 105 })
-        this.scatter('drop', 9, x, up, 420, 0.7, 0.4, 700)
-        this.jolt(9)
+        // Sparks off the steel, more of them with every parry in a row
+        for (let i = 0; i < some(6 + step * 4); i++) {
+          const a = (i * 2.4) % (Math.PI * 2)
+          const v = 330 + ((i * 53) % 260)
+          fx.add({ key: 'streak', x, y: up, life: 0.26 + (i % 3) * 0.07, from: 0.75, to: 0.15, vx: Math.cos(a) * v, vy: Math.sin(a) * v, gravity: 500, rotate: a, tint: i % 3 ? 0xffd27a : 0xfff6dc, fade: 0.4 })
+        }
+        if (step === POISE.most) fx.add({ key: 'halo', x: this.world.player.x, y: -this.world.player.y - 46, life: 0.45, from: 0.3, to: 1.2, tint: 0xf0d35e, fade: 0.2 })
+        this.punch = Math.max(this.punch, 0.012 * step)
+        this.jolt(7 + step * 2)
         break
       case 'garden':
         // The ground opens outwards from the player

@@ -504,9 +504,11 @@ export const moveFoes = (w: World) => {
   w.rallied = w.foes.some((foe) => foe.type.rallies && alive(foe) && foe.state !== 'arrive')
   // Helpers can arrive during the loop; they start moving next tick
   for (const foe of [...w.foes]) {
+    w.by = foe.key
     if (alive(foe)) moveFoe(w, foe)
     else foe.t++
   }
+  w.by = null
   // Standing apart keeps a crowd readable
   const standing = w.foes.filter((foe) => foe.state === 'walk' && foe.perch === null && !foe.type.still && foe.status.frozen === 0 && foe.status.stunned === 0)
   for (const [i, a] of standing.entries())
@@ -622,7 +624,7 @@ export const moveShots = (w: World) => {
       shot.life = 0
       if (shot.kind === 'lantern' || shot.kind === 'drop') {
         emit(w, { type: 'burst', kind: 'cinder', x: shot.x, y: floor, face: 1, r: 56 })
-        if (Math.abs(p.x - shot.x) < 52 && p.y < floor + 44 && p.y > floor - 20) hurtPlayer(w, shot.damage, shot.x)
+        if (Math.abs(p.x - shot.x) < 52 && p.y < floor + 44 && p.y > floor - 20) hurtPlayer(w, shot.damage, shot.x, shot)
       }
     }
     if (shot.x < left - 260 || shot.x > right + 260) shot.life = 0

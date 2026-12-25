@@ -1,5 +1,5 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, card, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, living, realm, spend, tall, touches, varied, zap } from './combat.ts'
+import { addShot, addZone, afflict, bounds, card, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, living, realm, spend, tall, touches, towards, varied, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, techniqueUsed } from './passives.ts'
 import { costs, GARDEN_EVERY, gardens, MENDS, PER_HEALTH, PER_SECOND, POOL_FLOOR, stageOf, tiers } from '../rules/pool.ts'
@@ -87,7 +87,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       w.player.guard = Math.round(40 * longer(w))
-      w.player.absorbed = 0
+      w.player.fed = []
     },
     (w) => {
       const p = w.player
@@ -237,7 +237,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     imbue,
     (w) => {
       w.player.guard = Math.round(240 * longer(w))
-      w.player.absorbed = 0
+      w.player.fed = []
     },
     (w) => {
       effects.enten[2](w, 1)
@@ -524,11 +524,12 @@ const tend = (w: World) => {
 export const releaseAka = (w: World) => {
   const p = w.player
   emit(w, { type: 'burst', kind: 'aka', x: p.x, y: p.y + 45, face: p.face, r: 120 })
-  // Divine Protection keeps it until it is called on
-  if (p.absorbed <= 0) return
-  if (realm(w, 'enten', 1)) addShot(w, { kind: 'return', mine: true, x: p.x - p.face * 40, y: p.y + 50, vx: -p.face * 12, w: 46, h: 60, damage: 22 + p.absorbed * 2.2, life: 70, pierce: true })
-  addShot(w, { kind: 'return', mine: true, x: p.x + p.face * 40, y: p.y + 50, vx: p.face * 12, w: 46, h: 60, damage: 22 + p.absorbed * 2.2, life: 70, pierce: true })
-  p.absorbed = 0
+  // Divine Protection keeps it until it is called on. Otherwise a goldfish goes back to each attacker
+  for (const { by, damage } of p.fed) {
+    const at = towards(w, p.x, p.y + 50, by)
+    addShot(w, { kind: 'return', mine: true, x: p.x + at.x * 40, y: p.y + 50 + at.y * 40, vx: at.x * 13, vy: at.y * 13, w: 46, h: 60, damage: (22 + damage * 2.2) * (realm(w, 'enten', 1) ? 1.5 : 1), life: 80, pierce: true })
+  }
+  p.fed = []
 }
 
 /** Divine Protection turns the attacks it kept into strength. */

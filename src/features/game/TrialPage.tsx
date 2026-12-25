@@ -21,6 +21,7 @@ import { newSeed, Play } from './Play'
 import { Preview } from './Preview'
 import { giftText } from './rules/forged'
 import { kits } from './rules/blades'
+import { poiseText } from './rules/parry'
 import { difficulties, difficultyIds } from './rules/difficulty'
 import { loadBest, loadBestTape, loadDifficulty, loadKeys, loadRun, saveDifficulty, saveKeys } from './saves'
 import type { Slot } from './rules/realms'
@@ -270,7 +271,8 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               <li>Red ground shows where an attack will land, and it fills up until it does. Get out of it, dash through the attack, or parry with {settings.keys.parry.label}.</li>
               <li>When the whole ground turns red, climb a ledge. Green light marks where you are safe, and gold arrows point to what protects a boss.</li>
               <li>Ledges hold things worth fetching: health, gauge, or a short burst of strength. Press down to drop from one.</li>
-              <li>Parry just as an attack lands and it does nothing: attackers are stunned and arrows fly back. Too early, and you only block part of it.</li>
+              <li>Parry just as an attack lands and it does nothing: attackers are stunned, and whatever they shot flies back at them. Too early, and you only block part of it.</li>
+              <li>Parries in a row build strength. {poiseText}</li>
               <li>Every technique that stops attacks counts as a parry, and every one that carries you off counts as a dash, so cards for those work with them too. Cards about weakened enemies count drunk, zapped and blinded ones.</li>
               <li>What a technique grows or sends along the ground goes over the edge of a ledge and on below, so it is worth using from up high.</li>
               <li>{bladeNames.magatsumi} has no gauge, but a life pool. Its garden opens and closes with {settings.keys.special.label}, takes the life of everyone who falls while it is open, and evolves with its other techniques as the pool fills.</li>

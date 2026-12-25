@@ -63,6 +63,7 @@ export const createWorld = (run: Run): World => {
     slips: 0,
     extras,
     from: null,
+    by: null,
     rallied: false,
     sent: 0,
     tapped: { button: 0, at: -99 },
