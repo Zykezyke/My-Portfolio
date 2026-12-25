@@ -11,7 +11,7 @@ import { bladeNames, type Blade } from '../../src/content/sections'
 import { ROOM } from '../../src/features/game/Opening'
 import { foeLooks, playerLook } from '../../src/features/game/view/looks'
 import { flourish } from '../../src/features/game/view/moves'
-import { gathering, letGo } from '../../src/features/game/view/charge'
+import { gathering, housedAt, letGo } from '../../src/features/game/view/charge'
 import { along } from '../../src/features/game/view/tracks'
 import { INTRO, SHADOW_INTRO } from '../../src/features/game/sim/world'
 
@@ -59,9 +59,19 @@ it.each(['draw', 'flash', 'heavy'] as const)('a charged attack (%s) has a whole 
   expect(Math.abs(letGo(style, 60, 60).lean - stand.lean)).toBeLessThan(15)
 })
 
+it('the sword is home in the scabbard before the charge is full, and Koyoi never puts it away', () => {
+  for (const style of ['draw', 'flash'] as const) {
+    expect(housedAt[style]).toBeLessThan(1)
+    expect(gathering(style, housedAt[style] - 0.05, 0).sheath).toBeLessThan(1)
+    expect(gathering(style, housedAt[style], 0).sheath).toBe(1)
+  }
+  expect(housedAt.heavy).toBeGreaterThan(1)
+  expect(gathering('heavy', 1, 0).sheath ?? 0).toBe(0)
+})
+
 it.each(Object.keys(bladeNames) as Blade[])('%s: the scabbard stays on the belt, and the blade slides into it', (blade) => {
   const look = playerLook(blade)
-  const at = (k: number) => skeleton(look, { ...gathering('draw', k, 0), sheath: 0.2 + 0.8 * k })
+  const at = (k: number) => skeleton(look, gathering('draw', k, 0))
   const far = [0, 0.25, 0.5, 0.75, 1].map((k) => {
     const { saya, hip, sword } = at(k)
     expect(Math.hypot(saya!.mouth[0] - hip[0], saya!.mouth[1] - hip[1])).toBeLessThan(16)
