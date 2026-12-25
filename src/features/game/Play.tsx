@@ -3,14 +3,13 @@ import { useControls, type Keys } from './controls'
 import { TurnPhone, useUpright } from './Landscape'
 import { Passage } from './Passage'
 import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
-import type { Kit } from './rules/blades'
 import { Speaker } from '../../sound/SoundToggle'
 import { playFile, prepare, prepareLater, setAmbience, whenLoaded } from '../../sound/sound'
-import { kitWith, realmCard } from './rules/realms'
+import { kitWith, realmCard, type Slot } from './rules/realms'
 import { canWait, cardFiles, fightFiles, loopsAhead } from './sounds'
 import { statCards, statIds, techniqueCards, type Card } from './rules/cards'
 import { CARD_EVERY, SKILL_EVERY, SLASH_EVERY, slashLevel } from './rules/growth'
-import { looksOf, Sign } from './Signs'
+import { looksOf, Sign, techniqueSign } from './Signs'
 import { EVOLVES, POOL_CAP } from './rules/pool'
 import { ranks } from './rules/combo'
 import { musicFor } from './rules/levels'
@@ -53,7 +52,6 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   /** The next level, while the way there is shown. */
   const [passage, setPassage] = useState<{ run: Run; tape: Tape | null } | null>(null)
   const playing = over.name === 'none' && !failed
-  const kit = kitWith(run.blade, run.realms)
 
   const music = hud?.music ?? musicFor(run.level)
   useEffect(() => {
@@ -192,6 +190,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
         <h1 className="font-display text-6xl font-extrabold">The game didn’t load</h1>
         <p>Check your connection and try again. The rest of the site still works.</p>
         <button type="button" className="button button-primary" onClick={onLeave}>
+          <Sign id="back" />
           Back
         </button>
       </main>
@@ -336,7 +335,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
           </>
         )}
       </div>
-      <Buttons kit={kit} level={run.skills[0]} slash={slashLevel(hud?.grade ?? run.grade)} hud={hud} keys={settings.keys} touch={touch} />
+      <Buttons run={run} level={run.skills[0]} slash={slashLevel(hud?.grade ?? run.grade)} hud={hud} keys={settings.keys} touch={touch} />
 
       {upright && ['none', 'paused'].includes(over.name) ? (
         <TurnPhone onLeave={onLeave} />
@@ -391,7 +390,7 @@ function Deck({ run }: { run: Run }) {
 }
 
 /** The techniques with their cooldowns, which are also the buttons on touch screens. */
-function Buttons({ kit, level, slash, hud, keys, touch }: { kit: Kit; level: number; slash: number; hud: Hud | null; keys: Keys; touch: Touch }) {
+function Buttons({ run, level, slash, hud, keys, touch }: { run: Run; level: number; slash: number; hud: Hud | null; keys: Keys; touch: Touch }) {
   const hold = (button: number) => ({
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -443,7 +442,7 @@ function Buttons({ kit, level, slash, hud, keys, touch }: { kit: Kit; level: num
         </svg>
       </div>
       <ul className="trial-skills">
-        {kit.abilities.map((ability, i) => {
+        {kitWith(run.blade, run.realms).abilities.map((ability, i) => {
           const [key, button] = ([[keys.primary, PRIMARY], [keys.secondary, SECONDARY], [keys.special, SPECIAL]] as const)[i]!
           const ready = left[i]! <= 0
           return (
@@ -451,6 +450,7 @@ function Buttons({ kit, level, slash, hud, keys, touch }: { kit: Kit; level: num
               <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} data-realm={ability.realm} data-slot={i} data-open={(i === 2 && open) || undefined} style={{ '--full': 1 - left[i]! } as React.CSSProperties} {...hold(button)}>
                 <progress aria-hidden="true" value={1 - left[i]!} max={1} />
                 <kbd>{key.label}</kbd>
+                <Sign id={techniqueSign(run.blade, i as Slot)} />
                 <span>{ability.name}</span>
                 {level > 1 && (
                   <b>
@@ -470,6 +470,7 @@ function Buttons({ kit, level, slash, hud, keys, touch }: { kit: Kit; level: num
           <button type="button" tabIndex={-1} className="trial-skill" data-ready="true" {...hold(SLASH)}>
             <progress aria-hidden="true" value={hud?.charge ?? 0} max={1} />
             <kbd>{keys.slash.label}</kbd>
+            <Sign id="slash" />
             <span>Slash</span>
             {slash > 0 && (
               <b>
@@ -481,10 +482,10 @@ function Buttons({ kit, level, slash, hud, keys, touch }: { kit: Kit; level: num
         </li>
       </ul>
       <div className="trial-acts" aria-hidden="true">
-        <button type="button" tabIndex={-1} data-act="parry" {...hold(PARRY)}><Sign id="parry" />Parry</button>
-        <button type="button" tabIndex={-1} data-act="dash" {...hold(DASH)}><Sign id="dash" />Dash</button>
-        <button type="button" tabIndex={-1} data-act="jump" {...hold(JUMP)}><Sign id="jump" />Jump</button>
-        <button type="button" tabIndex={-1} data-act="slash" {...hold(SLASH)}><Sign id="sharp" />Slash{slash > 0 && <b>{slash}</b>}</button>
+        <button type="button" tabIndex={-1} data-act="parry" {...hold(PARRY)}><Sign id="parry" /></button>
+        <button type="button" tabIndex={-1} data-act="dash" {...hold(DASH)}><Sign id="dash" /></button>
+        <button type="button" tabIndex={-1} data-act="jump" {...hold(JUMP)}><Sign id="jump" /></button>
+        <button type="button" tabIndex={-1} data-act="slash" {...hold(SLASH)}><Sign id="slash" /></button>
       </div>
     </div>
   )

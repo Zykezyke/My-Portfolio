@@ -77,7 +77,7 @@ them the site builds and works, and has no blog link.
   uses, less than half of it, so a new kind of object may have to be added there. It and `view/start.ts` download only
   when a visitor presses start. `moves.ts` blends the fighter's poses into motion, `body.ts` carries the speed of one move into the next, and `TrialScene.ts` adds the camera and
   effects. Neither can change a fight. `controls.ts` holds the default keys and refuses to give two actions the same one, and
-  `Controls.tsx` lets players change them. `saves.ts` keeps the run, the best score and the keys in the browser.
+  `Controls.tsx` lets players change them. `icons.ts` holds the drawing of every icon on cards, techniques and buttons, and `Signs.tsx` shows them. `saves.ts` keeps the run, the best score and the keys in the browser.
 - `src/content/techniques.ts`: technique names from the series, per blade.
 - `src/components/blades/`: the swords that divide the sections. Each lies at the bottom of its own section. Colors are in `swords.css`.
 - `src/components/Screenshots.tsx`: FormFix's screenshots, a row on wide screens and a self-turning carousel on narrow ones.

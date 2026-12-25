@@ -8,8 +8,10 @@ import { boardEnabled, loadBoard, postRun, tooLong, unreachable, type Places } f
 import { markPosted, type Best } from './saves'
 import { categories, type Category } from './sim/results'
 import type { Tape } from './sim/tape'
+import { Sign, type SignId } from './Signs'
 
 const lists: Record<Category, string> = { score: 'Highest score', cleared: 'Levels cleared', beaten: 'Enemies defeated', bosses: 'Bosses defeated', combo: 'Longest combo', damage: 'Most damage' }
+const signs: Record<Category, SignId> = { score: 'score', cleared: 'realm', beaten: 'slash', bosses: 'foe', combo: 'card-unbroken', damage: 'damage' }
 
 const places = new Intl.PluralRules('en', { type: 'ordinal' })
 const endings: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
@@ -82,11 +84,12 @@ export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => voi
                 Post this run as <strong>{player.name}</strong>
               </p>
               <button type="button" className="button mt-3" disabled={sending} onClick={() => void post()}>
+                <Sign id="post" />
                 {result ? 'Try again' : 'Post to the leaderboard'}
               </button>
             </>
           ) : (
-            <NameForm claim={claim} onNamed={() => void post()} action="Post to the leaderboard" lost={gone ?? lost} />
+            <NameForm claim={claim} onNamed={() => void post()} sign={<Sign id="post" />} action="Post to the leaderboard" lost={gone ?? lost} />
           )}
           <details className="mt-3 text-sm text-muted">
             <summary>What gets stored</summary>
@@ -134,6 +137,7 @@ function Rows({ version }: { version: number }) {
         {categories.map((id) => (
           <li key={id}>
             <button type="button" className="button chip" aria-pressed={id === list} onClick={() => setList(id)}>
+              <Sign id={signs[id]} />
               {lists[id]}
             </button>
           </li>
@@ -143,6 +147,7 @@ function Rows({ version }: { version: number }) {
         <div className="mt-4 grid justify-items-start gap-4">
           <p role="alert">The leaderboard can’t be reached right now. The game works without it, and your best run stays in this browser.</p>
           <button type="button" className="button" onClick={reload}>
+            <Sign id="again" />
             Try again
           </button>
         </div>

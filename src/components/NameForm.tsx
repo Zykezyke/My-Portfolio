@@ -13,6 +13,8 @@ interface NameFormProps {
   onNamed: () => void
   /** What the button says. */
   action: string
+  /** An icon before what the button says. */
+  sign?: ReactNode
   /** A name they had, but that someone else claimed first. */
   lost?: string
   /** More buttons beside the first. */
@@ -20,7 +22,7 @@ interface NameFormProps {
 }
 
 /** Asks for the username that The Forge and the game share. */
-export function NameForm({ claim, onNamed, action, lost, children }: NameFormProps) {
+export function NameForm({ claim, onNamed, action, sign, lost, children }: NameFormProps) {
   const id = useId()
   const input = useRef<HTMLInputElement>(null)
   const [name, setName] = useState('')
@@ -73,6 +75,7 @@ export function NameForm({ claim, onNamed, action, lost, children }: NameFormPro
       </p>
       <div className="mt-6 flex flex-wrap gap-4">
         <button type="submit" className="button button-primary" aria-disabled={asking}>
+          {!asking && sign}
           {asking ? 'Checking…' : action}
         </button>
         {children}

@@ -4,8 +4,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { saveForgeResult, traits, type Traits } from '../../src/features/forge/result'
 import { defaultKeys } from '../../src/features/game/controls'
 import { CardChoice } from '../../src/features/game/Panels'
+import { drawings } from '../../src/features/game/icons'
+import { kits } from '../../src/features/game/rules/blades'
+import { statIds, techniqueCardIds } from '../../src/features/game/rules/cards'
 import { saveRun } from '../../src/features/game/saves'
 import { startRun } from '../../src/features/game/sim/world'
+import { looksOf, techniqueSign } from '../../src/features/game/Signs'
 import TrialPage from '../../src/features/game/TrialPage'
 
 afterEach(() => {
@@ -128,4 +132,18 @@ it('shows what a card changes, in numbers, and deals a place again', async () =>
   expect(again).toHaveBeenCalledWith(1)
   await userEvent.click(screen.getByRole('button', { name: /^Copy 3 of 5/ }))
   expect(take).toHaveBeenCalledWith({ type: 'technique', id: 'echo' })
+})
+
+it('gives every card and every technique an icon of its own', () => {
+  const blades = Object.keys(kits) as (keyof typeof kits)[]
+  const signs = [
+    ...techniqueCardIds.map((id) => looksOf({ type: 'technique', id }).sign),
+    ...statIds.map((id) => looksOf({ type: 'stat', id }).sign),
+    ...blades.flatMap((blade) => ([0, 1, 2] as const).map((slot) => techniqueSign(blade, slot))),
+  ]
+  const drawn = signs.map((sign) => JSON.stringify(drawings[sign]))
+  expect(drawn).not.toContain(undefined)
+  expect(new Set(drawn).size).toBe(signs.length)
+  // An Awakened technique keeps the icon of the one it changes
+  expect(looksOf({ type: 'realm', id: 'koyoi-2-b' }).sign).toBe(techniqueSign('koyoi', 2))
 })

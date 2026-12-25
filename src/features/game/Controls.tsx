@@ -1,8 +1,13 @@
 import { useEffect, useState } from 'react'
+import type { Blade } from '../../content/sections'
+import { Sign, techniqueSign, type SignId } from './Signs'
 import { actionIds, actions, defaultKeys, keyFrom, takenBy, type Action, type Keys } from './controls'
 
+const techniques = { primary: 0, secondary: 1, special: 2 } as const
+const signOf = (id: Action, blade: Blade): SignId => (id === 'primary' || id === 'secondary' || id === 'special' ? techniqueSign(blade, techniques[id]) : id)
+
 /** The keys, each of which can be changed. A key can only ever do one thing. */
-export function Controls({ keys, onKeys }: { keys: Keys; onKeys: (keys: Keys) => void }) {
+export function Controls({ blade, keys, onKeys }: { blade: Blade; keys: Keys; onKeys: (keys: Keys) => void }) {
   const [asking, setAsking] = useState<Action | null>(null)
   const [note, setNote] = useState('')
 
@@ -55,6 +60,7 @@ export function Controls({ keys, onKeys }: { keys: Keys; onKeys: (keys: Keys) =>
               >
                 {asking === id ? 'Press a key' : keys[id].label}
               </button>
+              <Sign id={signOf(id, blade)} />
               <span>
                 {action.name}
                 {'does' in action && <span className="text-muted">. {action.does}</span>}
@@ -76,6 +82,7 @@ export function Controls({ keys, onKeys }: { keys: Keys; onKeys: (keys: Keys) =>
             setNote('All keys are back to how they were.')
           }}
         >
+          <Sign id="again" />
           Reset the keys
         </button>
       )}
