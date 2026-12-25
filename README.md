@@ -18,7 +18,7 @@ Personal website of Zyke R. Victoria. The full specification is in
 
 React, TypeScript, Vite, Tailwind CSS, Vitest, React Testing Library, Playwright,
 ESLint, GitHub Actions. Phaser 3 draws the game. Supabase runs the blog and the game's leaderboard.
-Cloudflare Pages is the planned host.
+Cloudflare Pages hosts the site.
 
 ## Local setup
 
@@ -153,8 +153,8 @@ of the buttons held (`src/features/game/sim/tape.ts`). Posting a run sends the t
 score. The `trial-scores` Edge Function (`supabase/functions/trial-scores/`) plays the tape with the game's
 own code and stores the score it gets.
 
-- **Rules version:** raise `RULES` in `tape.ts` with any change that affects fights, and deploy the function together with
-  the site. A unit test fails as a reminder. Older tapes are then turned away, and scores already on the board stay.
+- **Rules version:** raise `RULES` in `tape.ts` with any change that affects fights. A unit test fails as a reminder. The release
+  updates the function before the site (see CI/CD), and runs under the last two earlier rules are still taken. Scores already on the board stay.
 - **Names** are the usernames from The Forge (see above). Someone who skipped The Forge picks one before the first run. The
   browser sends the name's key along, and `trial_post` refuses a name that isn't theirs.
 - **One row for each player**, with their best run.
@@ -225,8 +225,7 @@ The tests refuse to run against anything but a local stack.
 2. Under **Authentication > URL Configuration**, set the Site URL to the site's address and add
    `https://<site>/admin/blog/account` as a redirect URL, for password resets.
 3. Review the migrations, then apply them: `npx supabase link`, then `npx supabase db push`. Deploy the
-   functions with `npx supabase functions deploy claim-name trial-scores`, and the second again whenever `RULES` in
-   `src/features/game/sim/tape.ts` changes. Until then the function turns new runs away.
+   functions with `npx supabase functions deploy claim-name trial-scores`. After that, every release deploys them.
    For the bot check, add a Turnstile widget in Cloudflare for the site's address, in managed mode, and store its secret with
    `npx supabase secrets set TURNSTILE_SECRET_KEY=...`.
 4. **Blog owner setup:** add your user under **Authentication > Users**, then run this in the SQL editor:
@@ -236,7 +235,7 @@ The tests refuse to run against anything but a local stack.
    ```
 
 5. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_TURNSTILE_SITE_KEY` (the widget's site key) where the site
-   is built. GitHub's build sets the first two in `.github/workflows/ci.yml`. All are public by design. Never use a secret key here. The build adds the project's
+   is built, in the settings of the Cloudflare Pages project. All are public by design. Never use a secret key here. The build adds the project's
    address to the Content-Security-Policy.
 
 The site's project is `txtuahpxsrcuklkooshw`. Its first three migrations were applied through Supabase's connector, which
@@ -261,15 +260,28 @@ unit tests, build, then browser tests on desktop and mobile sizes. A separate jo
 Supabase, applies the migrations, and runs the blog's access-rule and browser tests. No migration is
 applied to a real project automatically.
 
-The deploy job is skipped until it is configured:
+### How something goes live
 
-1. Create a Cloudflare Pages project with production branch `main`.
-2. Create a Cloudflare API token with only the **Cloudflare Pages: Edit** permission.
-3. In the GitHub repository settings, add the secrets `CLOUDFLARE_API_TOKEN` and
-   `CLOUDFLARE_ACCOUNT_ID`, and the variable `CLOUDFLARE_PROJECT_NAME`.
+Nothing reaches the live site without passing those tests. Cloudflare Pages publishes the branch `live`, not `main`, and
+only the `release` job moves `live`, after a merge to `main` has passed.
 
-After that, pull requests get a preview deployment, and `main` deploys to production once
-every check passes.
+1. **Tests.** If the merge holds exactly the files its pull request was tested with, those results count and this takes
+   seconds. Otherwise everything runs again, about 15 minutes.
+2. **The server.** `trial-scores` and `claim-name` are deployed to Supabase. `trial-scores` keeps the game's last two earlier rules
+   too (`scripts/past-rules.mjs` takes them from the history), so a run started before the release can still be posted.
+3. **A check.** The job asks `trial-scores` which rules it accepts, and goes on only if the new ones are among them.
+4. **The site.** `live` moves to the tested commit, and Cloudflare builds and publishes it.
+
+If a step fails, the later ones don't run and visitors keep the site they had. Other branches get a public test copy each.
+
+Setup, once:
+
+- In Cloudflare Pages, connect the repository, with the production branch `live` and without a test copy of `main`.
+- In Supabase, make an access token for this project alone, with **Edge Functions** read and write and **Projects** read, and store it
+  as the GitHub Actions secret `SUPABASE_ACCESS_TOKEN`. Such tokens last a year at most. After that the release stops at step 2.
+
+To take back a release, roll back to an earlier deployment in Cloudflare Pages, then fix `main`. Don't push to `live` by hand.
+Database migrations are never applied by this. Apply them before merging what needs them.
 
 ## Decisions that differ from the specification
 

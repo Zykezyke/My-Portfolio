@@ -18,7 +18,8 @@
     "e2e:blog": "playwright test -c playwright.blog.config.ts",
     "db:start": "supabase start -x realtime,imgproxy,studio,postgres-meta,logflare,vector,supavisor && node scripts/local-env.mjs",
     "db:reset": "supabase db reset",
-    "db:types": "supabase gen types --local > src/lib/supabase/database.types.ts"
+    "db:types": "supabase gen types --local > src/lib/supabase/database.types.ts",
+    "functions:past": "node scripts/past-rules.mjs"
   },
   "dependencies": {
     "@fontsource-variable/sofia-sans": "^5.3.1",
