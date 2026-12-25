@@ -1,12 +1,17 @@
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
 
-/** Allows the site's own Supabase project in the Content-Security-Policy, and nothing when it has none. */
-const fillHeaders = (text: string, supabaseUrl: string | undefined) =>
-  text.replaceAll(' SUPABASE_ORIGIN', supabaseUrl ? ` ${new URL(supabaseUrl).origin}` : '')
+/** Allows the script inside index.html and the site's own Supabase project in the Content-Security-Policy, and no project when it has none. */
+const fillHeaders = (text: string, html: string, supabaseUrl: string | undefined) => {
+  const script = /<script>([^]*?)<\/script>/.exec(html)![1]!
+  return text
+    .replace('INLINE_SCRIPT', `'sha256-${createHash('sha256').update(script).digest('base64')}'`)
+    .replaceAll(' SUPABASE_ORIGIN', supabaseUrl ? ` ${new URL(supabaseUrl).origin}` : '')
+}
 
 /** Which parts Phaser's own build switches on and off. Its files are used one by one, see src/features/game/view/phaser.ts */
 const phaserParts = {
@@ -17,7 +22,7 @@ const phaserParts = {
 
 export default defineConfig(({ mode }) => {
   const url = process.env.VITEST ? undefined : loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL
-  const text = fillHeaders(readFileSync(new URL('./public/_headers', import.meta.url), 'utf8'), url)
+  const text = fillHeaders(...(['./public/_headers', './index.html'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')) as [string, string]), url)
 
   // `vite preview` serves the same headers as Cloudflare Pages, so the end-to-end
   // tests run under the real Content-Security-Policy. The first block covers every page.

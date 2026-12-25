@@ -15,6 +15,37 @@ test('loads cleanly under the production security headers', async ({ page }) => 
   expect(problems).toEqual([])
 })
 
+for (const [path, file, sign] of [
+  ['/', /\/assets\/index-[\w-]+\.js$/, 'Zyke R. Victoria'],
+  ['/', /\/assets\/index-[\w-]+\.css$/, 'Zyke R. Victoria'],
+  ['/forge', /\/assets\/ForgeApp-[\w-]+\.js$/, 'The Forge'],
+] as const) {
+  /** Keeps the file away for the first visits, however often the browser asks for it in each. */
+  const missing = async (page: Page, visits: number) => {
+    let visit = 0
+    page.on('request', (request) => request.isNavigationRequest() && visit++)
+    await page.route(file, (route) => (visit <= visits ? route.fulfill({ status: 404, contentType: 'text/html', body: 'Not found' }) : route.fallback()))
+  }
+
+  test(`${path} loads again by itself when ${file.source} is missing for a moment`, async ({ page }) => {
+    await missing(page, 1)
+    await page.goto(path)
+    await page.waitForEvent('load')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(sign)
+    await expect(page.locator('body')).toHaveCSS('margin', '0px')
+  })
+
+  test(`${path} doesn’t keep loading again when ${file.source} stays missing`, async ({ page }) => {
+    let loads = 0
+    page.on('load', () => loads++)
+    await missing(page, Infinity)
+    await page.goto(path)
+    await page.waitForTimeout(4500)
+    expect(loads).toBe(2)
+    if (path === '/forge') await expect(page.getByRole('heading', { name: 'This page didn’t load' })).toBeVisible()
+  })
+}
+
 test('has no detectable accessibility violations', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/')

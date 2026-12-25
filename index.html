@@ -9,6 +9,24 @@
     <meta property="og:title" content="Zyke R. Victoria, IT professional" />
     <meta property="og:description" content="Projects, skills and experience in security, UI/UX and application development." />
     <meta property="og:type" content="website" />
+    <script>
+      // While an update goes live, a file the page needs can be missing for a moment. Loads the page again, once a minute at most.
+      // vite.config.ts allows this script in the Content-Security-Policy.
+      let retrying = false
+      window.retryPage = () => {
+        try {
+          if (retrying) return true
+          if (Date.now() - sessionStorage.getItem('retried') < 60000) return false
+          sessionStorage.setItem('retried', Date.now())
+          setTimeout(() => location.reload(), 1000)
+          return (retrying = true)
+        } catch {
+          return false
+        }
+      }
+      const lost = (event) => event.target.matches?.('[src^="/assets/"], [href^="/assets/"]') && !document.getElementById('root')?.hasChildNodes()
+      addEventListener('error', (event) => lost(event) && window.retryPage(), true)
+    </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   </head>
   <body>
