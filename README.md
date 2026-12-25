@@ -88,6 +88,9 @@ them the site builds and works, and has no blog link.
   contents. `npm run preview` serves them too, so the browser
   tests run under the real Content-Security-Policy.
   Cloudflare Pages adds the Web Analytics script to the live site by itself, and the two `cloudflareinsights.com` addresses there let it run.
+- `public/assets/404.html`: makes Cloudflare Pages answer "not found" for a missing file under `/assets`, instead of the
+  site's own page, which browsers would then keep for a year. Files can be missing for a moment while an update goes
+  live. The script in `index.html` then loads the page again, once.
 
 ## How The Forge picks a blade
 
