@@ -103,11 +103,11 @@ These are original design interpretations of each blade's themes, not official o
 | Enten | Intro / hero | Goldfish: black, red, combined | `#DB7A7C` soft vermilion | `#C9A66B` muted gold | Single slash with a drifting fin-like trail |
 | Kuregumo | About | Storm: lightning, ice, water | `#85B4CC` mist blue | `#A99FD0` storm lavender | Slow cloud band; thin branching line on entry |
 | Tobimune | Projects | Birds: crow, owl, Suzaku | `#D9966C` ember | `#B5A48F` owl taupe | Feather-edge wipe between project items |
-| Magatsumi | Skills | Insects and arthropods | `#AC97CC` dusk violet | `#93B08C` moss | Fine web or segmented lines linking skill groups |
+| Kumeyuri | Skills, The Forge | Banquet and play | `#CC8BA6` plum rose | `#7DAEA6` silk teal | Soft ripple or sway as answers are chosen |
 | Koyoi | Experience & achievements | Flowers: lily, mimosa | `#D3BB72` mimosa | `#D4A5B0` lily blush | A few petals settling once beside milestones |
-| Kumeyuri | The Forge | Banquet and play | `#CC8BA6` plum rose | `#7DAEA6` silk teal | Soft ripple or sway as answers are chosen |
+| Magatsumi | Contact | Insects and arthropods | `#AC97CC` dusk violet | `#93B08C` moss | Fine web or segmented lines around the contact details |
 
-- **Contact** returns to Enten to close the loop.
+- **Order:** wherever the blades are listed, they follow the table above, with Magatsumi always last (owner decision, 2026-12-25).
 - **Public blog:** each post wears one blade, chosen by the owner: its palette, sword, opening and power, kept to the top of the page so the text is read on a plain background. The blog's front page wears the newest post's blade.
 - **Blog admin** uses neutrals plus one calm accent (Kuregumo mist blue), with no motifs.
 - **Game** follows the equipped blade; enemy attacks and hazards must stay distinguishable from it by shape and motion, not only color.

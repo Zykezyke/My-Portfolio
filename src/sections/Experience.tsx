@@ -5,7 +5,7 @@ import { milestones } from '../content/profile'
 export function Experience() {
   return (
     <section id="experience" data-blade="koyoi" aria-labelledby="experience-title" className="bg-ground">
-      <CutEdge after="magatsumi" flip />
+      <CutEdge after="kumeyuri" flip />
       <div className="above-powers wrap section-pad">
         <div className="flex items-center justify-between gap-8 max-md:flex-col max-md:items-start">
           <div>

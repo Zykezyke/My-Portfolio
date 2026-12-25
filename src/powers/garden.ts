@@ -150,7 +150,7 @@ export const segmentSprites = () =>
     }),
   )
 
-/** Crawls round and round the frame of the skills grid. */
+/** Crawls round and round the frame of the section's text. */
 const centipede = (ctx: Ctx, segments: HTMLCanvasElement[], frame: Box, t: number, scale: number, view: Range) => {
   const { x, y, w, h } = frame
   const around = 2 * (w + h)

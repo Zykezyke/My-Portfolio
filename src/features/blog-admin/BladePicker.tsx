@@ -1,7 +1,7 @@
 import { Sword } from '../../components/blades/Sword'
 import { bladeNames, type Blade } from '../../content/sections'
 
-const powers: Record<Blade, string> = { enten: 'Goldfish', kuregumo: 'Storm', tobimune: 'Birds and fire', magatsumi: 'Insects and flowers', koyoi: 'Lily and mimosa', kumeyuri: 'Banquet' }
+const powers: Record<Blade, string> = { enten: 'Goldfish', kuregumo: 'Storm', tobimune: 'Birds and fire', kumeyuri: 'Banquet', koyoi: 'Lily and mimosa', magatsumi: 'Insects and flowers' }
 
 /** The one blade a post wears, chosen by its hilt. */
 export function BladePicker({ blade, onChoose }: { blade: Blade; onChoose: (blade: Blade) => void }) {
