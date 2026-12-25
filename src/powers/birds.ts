@@ -2,7 +2,7 @@ import { shape, at, clamp, crescent, ease, INK, lerp, merge, mod, paint, ribbon,
 
 /* Tobimune: crow feathers and crows, the owl's watching eyes, and Suzaku's fire, known only by
    its embers. It opens under a mass of black feathers. A flaming slash cuts across them, and
-   its flames burn them away to either side. */
+   its flames burn them away one by one to either side. */
 
 const RIM = 'rgba(214,208,200,.55)'
 
@@ -108,8 +108,29 @@ const tongue = (x: number, y: number, tall: number, wide: number, t: number, see
   return ribbon(line, (k) => wide * Math.sin(Math.min(1, k * 2 + 0.5) * Math.PI * 0.5) * (1 - k) ** 0.8)
 }
 
+/** A flame that stands by itself, round at the foot. */
+const flame = (x: number, y: number, tall: number, wide: number, t: number, seed: number) => {
+  const reach = tall * (0.82 + 0.18 * Math.sin(t * 9 + seed * 1.9))
+  const line = Array.from({ length: 7 }, (_, j) => {
+    const k = (j / 6) ** 1.4
+    return [x + (Math.sin(k * 4.4 - t * 8 + seed * 1.3) * wide * 0.75 + 0.12 * tall) * k, y - reach * k] as const
+  })
+  return ribbon(line, (k) => wide * Math.sin(Math.min(1, k * 2.4 + 0.12) * Math.PI * 0.5) * (1 - k) ** 0.9)
+}
+
 /** Steps a feather goes through as it burns from its tip down to the quill. */
 const STAGES = 24
+
+/** Length a feather of the cover is drawn at. */
+const PLUME = 200
+/** One feather of the cover, where it lies in the band. */
+interface Plume {
+  x: number
+  y: number
+  size: number
+  turn: number
+  seed: number
+}
 
 /** When the flaming slash begins, and how long it takes to cross. */
 const SLASH = 0.22
@@ -149,25 +170,88 @@ export const createBirds = (): Power => {
     }))
   })
   const face = sprite(800, (ctx) => owlFace(ctx, 800))
-  const pall = document.createElement('canvas')
+
+  // The large feathers of the cover: a curved vane split in places, with every barb inked
+  const plume = trim(sprite(PLUME, (ctx) => {
+    const vane = shape('M-58 9 C-40 -8 -4 -21 38 -22 C66 -22 86 -15 96 -3 C94 6 80 13 60 17 L51 9 L47 19 C28 23 8 25 -8 25 L-14 17 L-19 25 C-36 24 -50 18 -58 9z')
+    const shaft = shape('M-99 22 C-76 13 -40 2 -4 -5 C32 -11 68 -10 95 -4')
+    ctx.lineJoin = 'round'
+    for (const [width, color] of [[9, 'rgba(214,208,200,.08)'], [5, 'rgba(214,208,200,.14)']] as const) paint(ctx, vane, undefined, color, width)
+    const sheen = ctx.createLinearGradient(0, -22, 0, 25)
+    sheen.addColorStop(0, '#17171d')
+    sheen.addColorStop(0.5, INK)
+    sheen.addColorStop(1, '#0e0e12')
+    ctx.fillStyle = sheen
+    ctx.fill(vane)
+    ctx.save()
+    ctx.clip(vane)
+    const rand = seeded(12)
+    for (let i = 0; i < 56; i++) {
+      const k = i / 55
+      const [x, y] = [lerp(-62, 90, k), lerp(9, -5, k) - 6 * Math.sin(k * Math.PI)]
+      for (const side of [-1, 1]) {
+        ctx.strokeStyle = `rgba(214,208,200,${0.1 + rand() * 0.26})`
+        ctx.lineWidth = 0.5 + rand() * 0.5
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.quadraticCurveTo(x + 12, y + side * 8, x + 32, y + side * 24)
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+    paint(ctx, vane, undefined, 'rgba(226,220,211,.85)', 1.3)
+    // Down at the root, then the shaft
+    paint(ctx, shape('M-56 6 C-62 -1 -67 -3 -74 -3 M-61 8 C-67 3 -72 2 -79 4 M-57 11 C-62 18 -66 21 -72 23 M-52 14 C-55 21 -59 25 -64 27'), undefined, 'rgba(214,208,200,.5)', 0.9)
+    paint(ctx, shaft, undefined, 'rgba(236,230,221,.9)', 1.8)
+  }), PLUME, -PLUME / 2, -28, PLUME / 2, 30)
+  /** What glows along the edge of a feather where the fire has got to. */
+  const glow = sprite(40, (ctx) => {
+    const rand = seeded(8)
+    const ragged = Array.from({ length: 11 }, (_, i) => [(rand() - 0.5) * 9, -20 + i * 4] as const)
+    for (const [width, color] of [[17, '#8f1f12'], [11, '#f2782c'], [5, '#ffc35c']] as const) {
+      const line = new Path2D()
+      for (const point of ragged) line.lineTo(...point)
+      paint(ctx, line, undefined, color, width)
+    }
+  })
+
+  /** The same, further down in the pile. */
+  const dull = trim(sprite(PLUME, (ctx) => {
+    ctx.drawImage(plume, -PLUME / 2, -PLUME / 2, PLUME, PLUME)
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.fillStyle = 'rgba(8,8,11,.5)'
+    ctx.fillRect(-PLUME / 2, -PLUME / 2, PLUME, PLUME)
+  }), PLUME, -PLUME / 2, -28, PLUME / 2, 30)
 
   /** A band packed with feathers, drawn once for each window width and repeated down the section. */
-  const BAND = 760
+  const pall = document.createElement('canvas')
+  const BAND = 940
+  /** Those of them that burn up by themselves. */
+  let loose: Plume[] = []
+  let packed = 0
   const packFeathers = (w: number) => {
-    if (pall.width === Math.round(w)) return
-    const h = BAND
-    pall.width = Math.round(w)
-    pall.height = h
+    if (packed === w) return
+    packed = w
+    // As sharp as the canvases it is drawn on
+    const sharp = clamp(window.devicePixelRatio || 1, 1, 1.25)
+    pall.width = Math.round(w * sharp)
+    pall.height = Math.round(BAND * sharp)
     const ctx = pall.getContext('2d')!
+    ctx.scale(sharp, sharp)
     ctx.fillStyle = INK
-    ctx.fillRect(0, 0, w, h)
+    ctx.fillRect(0, 0, w, BAND)
+    const rows = Math.round(BAND / clamp(w / 11, 78, 134))
+    const cell = BAND / rows
     const rand = seeded(71)
-    const count = Math.round((w * h) / 2400)
-    for (let i = 0; i < count; i++) {
-      const [x, y, size, turn, alpha] = [rand() * w, rand() * h, 90 + rand() * 110, rand() * TAU, 0.45 + rand() * 0.55]
-      // Those over one edge come in again at the other, so the bands join without a seam
-      for (const lap of y < 100 ? [0, h] : y > h - 100 ? [0, -h] : [0]) stamp(ctx, feather, x, y + lap, size, turn, alpha, 0.7)
-    }
+    loose = []
+    for (const dim of [true, false])
+      for (let i = 0; i < rows * Math.ceil(w / cell + 1); i++) {
+        const [x, y] = [(Math.floor(i / rows) + rand() - 0.5) * cell, ((i % rows) + rand()) * cell]
+        const one: Plume = { x, y, size: cell * (1.75 + rand() * 0.95), turn: rand() * TAU, seed: rand() * 90 }
+        // Those over one edge come in again at the other, so the bands join without a seam
+        for (const lap of [-BAND, 0, BAND]) if (Math.abs(y + lap - BAND / 2) < BAND / 2 + one.size / 2) stamp(ctx, dim ? dull : plume, x, y + lap, one.size, one.turn)
+        if (!dim) loose.push(one)
+      }
   }
 
   // Ahead of time, so the opening doesn't start with a stutter
@@ -179,24 +263,21 @@ export const createBirds = (): Power => {
   const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy: middle, view, start, density }: Cover) => {
     packFeathers(w)
     tileDown(ctx, pall, w, BAND, view)
-    const rand = seeded(6)
-    for (let i = 0; i < 12; i++) {
-      const y = view.top + mod(rand() * 1200 + t * (30 + rand() * 60) - view.top, 1200) - 80
-      stamp(ctx, feather, rand() * w, y, 120 + rand() * 90, Math.sin(t + i) * 0.6 + i, clamp(age * 5), 0.7)
-    }
     const tall = clamp((bottom - top) * 0.3, 130, 260)
     const cy = Math.max(middle, start(cx) + (bottom - top) * 0.36)
     const cut = (x: number) => cy + (x - cx) * RISE
     const [highest, lowest] = [cut(w), cut(0)]
+    /** How far behind its front the fire still has feathers to finish. */
+    const deep = tall * 2.3
     if (age <= IGNITES) Object.assign(blaze, { up: 0, down: 0, out: false })
     else {
       // Faster as it takes hold. It never falls behind a visitor who scrolls away, so every feather they see burns
-      const eaten = h * lerp(0.3, 1.45, clamp((age - IGNITES) / 1.4)) * (age - blaze.age)
+      const eaten = h * lerp(0.35, 1.5, clamp((age - IGNITES) / 1.3)) * (age - blaze.age)
       blaze.up = Math.max(blaze.up, highest - view.bottom - tall * 0.2) + eaten
       blaze.down = Math.max(blaze.down, view.top - lowest - tall * 0.2) + eaten
     }
     blaze.age = age
-    blaze.out = lowest - blaze.up < view.top - tall * 2.2 && highest + blaze.down > view.bottom + tall * 2.2
+    blaze.out = lowest - blaze.up < view.top - tall * 1.6 - deep && highest + blaze.down > view.bottom + tall * 1.6 + deep
     /** It eats unevenly, and starts later where the slash arrived later. */
     const uneven = (x: number, n: number) => tall * (0.3 + (0.35 * x) / w + 0.2 * Math.sin((x / w) * 9 + n) + 0.1 * Math.sin((x / w) * 23 + n))
     const above = (x: number) => cut(x) - Math.max(0, blaze.up - uneven(x, 1)) + Math.sin(x * 0.021 + t * 3) * Math.min(9, blaze.up * 0.1)
@@ -210,6 +291,49 @@ export const createBirds = (): Power => {
       ctx.globalCompositeOperation = 'destination-out'
       paint(ctx, gone, '#000')
       ctx.globalCompositeOperation = 'source-over'
+      // Except those that came loose as it reached them, and burn up by themselves
+      const licks: Path2D[][] = FIRE.map(() => [])
+      for (let lap = Math.floor(view.top / BAND) - 1; lap * BAND < view.bottom; lap++)
+        for (const { x: px, y, size, turn, seed } of loose) {
+          if (density < 1 && seed > 45) continue
+          const py = y + lap * BAND
+          // How far behind the front it has been left
+          const left = clamp(((py < cut(px) ? py - above(px) : below(px) - py) + size * 0.45) / deep)
+          if (left <= 0 || left >= 1) continue
+          // It comes out of the fire whole, and burns from there
+          const k = clamp((left - 0.3) / 0.7)
+          // The heat lifts it and turns it over as it goes
+          const fx = px + Math.sin(k * 5 + seed) * 22 * k
+          const fy = py - k ** 2 * tall * 0.4
+          if (fy < view.top - size || fy > view.bottom + size) continue
+          const angle = turn + (seed % 2 < 1 ? 0.9 : -0.9) * k
+          // Burnt from the tip down: what is left ends in a glowing edge, with flames standing on it
+          const unit = size / PLUME
+          const edge = lerp(PLUME / 2, -PLUME * 0.46, k)
+          const vane = 46 * Math.sqrt(clamp(1 - ((edge - 12) / 86) ** 2, 0.02))
+          const kept = edge / PLUME + 0.5
+          ctx.save()
+          ctx.translate(fx, fy)
+          ctx.globalAlpha = clamp((1 - k) * 6)
+          ctx.rotate(angle)
+          ctx.scale(unit, unit)
+          ctx.drawImage(plume, 0, plume.height * 0.32, plume.width * kept, plume.height * 0.36, -PLUME / 2, -PLUME * 0.18, PLUME * kept, PLUME * 0.36)
+          if (k > 0) ctx.drawImage(glow, edge - 20, 1 - vane / 2, 40, vane)
+          ctx.restore()
+          const strength = clamp(k * 6) * clamp((1 - k) * 4) * size
+          for (let i = 0; i < (density < 1 ? 1 : 3); i++) {
+            const across = [0, 9, -9][i]! * unit
+            const [ex, ey] = [fx + Math.cos(angle) * edge * unit - Math.sin(angle) * across, fy + Math.sin(angle) * edge * unit + Math.cos(angle) * across]
+            for (const [layer, paths] of licks.entries()) {
+              // The small ones beside it are drawn in fewer shades
+              if (i && layer % 2) continue
+              const part = 1 - layer * 0.23
+              paths.push(flame(ex, ey + strength * 0.05, strength * (i ? 0.34 : 0.62) * part, strength * (i ? 0.055 : 0.085) * part, t, seed + i * 3))
+            }
+          }
+        }
+      for (const [layer, paths] of licks.entries()) paint(ctx, merge(paths), FIRE[layer])
+
       const step = clamp(w / 24, 24, 56)
       const caught = clamp((age - IGNITES) / 0.25)
       for (const [side, line] of [above, below].entries()) {
@@ -262,6 +386,7 @@ export const createBirds = (): Power => {
       })
     }
 
+    const rand = seeded(6)
     // Embers fly off the cut, then ride up ahead of the fire
     for (let i = 0; i < 14 + 20 * density; i++) {
       const x = rand() * w
