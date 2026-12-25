@@ -31,7 +31,7 @@ export interface Tape {
   rules: number
   blade: Blade
   seed: number
-  /** Whether it was played with the blade The Forge gave. The server can't check that, but anyone can forge any blade. */
+  /** Whether it was played with the blade The Forge gave. Anyone can forge any blade. */
   forged: boolean
   difficulty: Difficulty
   levels: TapeLevel[]

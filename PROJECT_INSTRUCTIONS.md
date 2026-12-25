@@ -296,7 +296,7 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - Runs are listed under the username picked in The Forge. The game asks for one only if The Forge hasn't set it.
 - The leaderboard is shown on the game's page.
 - Supabase-backed, pseudonymous; never expose emails or account identifiers.
-- Validate and rate-limit submissions server-side; never trust client scores. Server checks reduce cheating but cannot fully prevent it in a browser game, so document this limitation.
+- Validate and rate-limit submissions server-side; never trust client scores.
 - Local/offline mode when the backend is unavailable.
 - No paid loot boxes, gambling mechanics, or real-money rewards.
 - Explain what leaderboard data is stored and collect no more than necessary.

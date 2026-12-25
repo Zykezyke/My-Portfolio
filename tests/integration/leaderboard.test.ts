@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { categories, resultsOf, type Category } from '../../src/features/game/sim/results'
+import { RULES, type Tape } from '../../src/features/game/sim/tape'
+import { past } from '../../supabase/functions/trial-scores/past'
 import { playTape } from '../support/bot'
 import { admin, callFunction, configured, passed, sql, visitor } from '../support/local'
 
@@ -18,6 +20,15 @@ const board = async () => (await sql('select name, category, value::int from pub
 
 const heron = { name: 'Quiet_Heron', key: '1'.repeat(32) }
 const fox = { name: 'Late_Fox', key: '2'.repeat(32) }
+
+/** A run in which the player only stands there. A tape has to stop on the tick the run ends, so this looks for it. */
+const idleTape = (rules: (typeof past)[number]): Tape => {
+  for (let ticks = 60; ticks < 6000; ticks++) {
+    const tape: Tape = { rules: rules.RULES, blade: 'enten', seed: 1, forged: false, difficulty: 'steady', levels: [{ keys: [0, ticks] }] }
+    if (rules.replay(tape)) return tape
+  }
+  throw new Error('Nobody hit the player')
+}
 
 describe('the leaderboard', () => {
   beforeEach(async () => {
@@ -62,8 +73,22 @@ describe('the leaderboard', () => {
     expect(await outcome(await post({ ...heron, tape: null }))).toEqual([400, { error: 'invalid' }])
     expect(await outcome(await post('{'))).toEqual([400, { error: 'invalid' }])
     expect(await outcome(await post('x'.repeat(1_600_000)))).toEqual([413, { error: 'too-long' }])
-    expect((await post(null, 'GET')).status).toBe(405)
+    expect((await post(null, 'PUT')).status).toBe(405)
     expect(await board()).toEqual([])
+  })
+
+  it('says which rules it accepts', async () => {
+    const response = await callFunction('trial-scores', undefined, 'GET')
+    expect(await outcome(response)).toEqual([200, { rules: [RULES, ...past.map((rules) => rules.RULES)] }])
+  })
+
+  // Empty until `npm run functions:past` has run, as it has before these tests on GitHub
+  it.skipIf(past.length === 0)('still takes runs played under the rules before', async () => {
+    for (const rules of past) {
+      const tape = idleTape(rules)
+      expect(await outcome(await post({ ...heron, tape })), `rules ${rules.RULES}`).toMatchObject([200, { results: rules.resultsOf(rules.replay(tape)!) }])
+      expect(rules.replay({ ...tape, rules: RULES })).toBeNull()
+    }
   })
 
   it('refuses a visitor who hasn’t passed the bot check', async () => {
