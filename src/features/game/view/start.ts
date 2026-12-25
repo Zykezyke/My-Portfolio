@@ -47,6 +47,8 @@ export const startTrial = async ({ parent, muted, ...options }: TrialOptions) =>
     audio: { noAudio: true },
     input: { keyboard: false, mouse: false, touch: false, gamepad: false },
     scale: { mode: Scale.NONE },
+    // Phaser would even out the time between frames, and run in slow motion for two seconds after every hitch
+    fps: { smoothStep: false },
     render: { antialias: true, powerPreference: 'high-performance' },
     scene,
   })

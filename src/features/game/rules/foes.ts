@@ -24,6 +24,7 @@ export type MoveKind =
   | 'sigil' // Marked spots around the player burst
   | 'wave' // Runs along the ground: jump over it
   | 'drum' // Several of those, both ways, to a beat
+  | 'tide' // The whole ground turns deadly: climb a ledge
   | 'web' // Leaves patches on the ground that slow the player
   | 'blink' // Vanishes and appears behind the player
   | 'call' // Brings in help
@@ -274,9 +275,10 @@ export const bosses: Record<BossId, BossType> = {
           swing: strikes(134, 15, 32),
           fan: far('shoot', 34, 24, 10, { speed: 7, count: 3 }),
           step: { kind: 'hop', windup: 4, active: 18, recover: 6, ...anywhere, damage: 0 },
+          burn: far('tide', 40, 60, 16),
         },
-        [['lob', 'lob'], ['swing', 'step', 'fan'], ['fan', 'lob']],
-        { late: [['step', 'lob', 'fan', 'lob']], seals: [{ at: 0.6, who: ['post', 'post'] }, { at: 0.25, who: ['post', 'post', 'post'] }] },
+        [['lob', 'lob'], ['swing', 'step', 'fan'], ['fan', 'lob'], ['burn', 'fan']],
+        { late: [['step', 'lob', 'fan', 'lob'], ['swing', 'swing', 'burn']], seals: [{ at: 0.6, who: ['post', 'post'] }, { at: 0.25, who: ['post', 'post', 'post'] }] },
       ),
     ],
   }),
@@ -301,9 +303,9 @@ export const bosses: Record<BossId, BossType> = {
     hp: 760, speed: 1.4, keeps: 90, size: 1.5, poise: 130, rest: 54, points: 3500, exp: 340,
     phases: [
       phase(
-        { wave: far('wave', 42, 26, 15, { speed: 6, count: 2 }), leap: leap(18, 32, 34), swing: strikes(140, 19, 38), toll: far('drum', 40, 60, 14, { speed: 6.5, count: 3 }) },
+        { wave: far('wave', 42, 26, 15, { speed: 6, count: 2 }), leap: leap(18, 32, 34), swing: strikes(140, 19, 38), toll: far('drum', 40, 60, 14, { speed: 6.5, count: 3 }), shake: far('tide', 44, 50, 17) },
         [['wave', 'leap'], ['swing', 'wave'], ['toll'], ['leap', 'leap', 'swing']],
-        { late: [['leap', 'toll']], seals: [{ at: 0.65, who: ['gong', 'gong'] }, { at: 0.3, who: ['gong', 'gong', 'gong'] }] },
+        { late: [['leap', 'toll'], ['shake', 'leap']], seals: [{ at: 0.65, who: ['gong', 'gong'] }, { at: 0.3, who: ['gong', 'gong', 'gong'] }] },
       ),
     ],
   }),
@@ -312,9 +314,9 @@ export const bosses: Record<BossId, BossType> = {
     hp: 980, speed: 1.6, keeps: 240, size: 1.55, poise: 150, rest: 46, points: 5000, exp: 420,
     phases: [
       phase(
-        { wave: far('wave', 36, 20, 16, { speed: 7, count: 1 }), rain: far('rain', 38, 26, 14, { count: 5 }), swing: strikes(154, 19, 34), spirits: far('wisp', 40, 30, 11, { speed: 4.8, count: 2 }), flood: far('wave', 32, 30, 16, { speed: 8, count: 3 }) },
-        [['wave', 'wave', 'rain'], ['swing', 'wave'], ['spirits', 'rain'], ['flood']],
-        { late: [['spirits', 'flood', 'swing']], seals: [{ at: 0.7, who: ['acolyte', 'acolyte'] }, { at: 0.35, who: ['acolyte', 'acolyte', 'acolyte'] }] },
+        { wave: far('wave', 36, 20, 16, { speed: 7, count: 1 }), rain: far('rain', 38, 26, 14, { count: 5 }), swing: strikes(154, 19, 34), spirits: far('wisp', 40, 30, 11, { speed: 4.8, count: 2 }), flood: far('wave', 32, 30, 16, { speed: 8, count: 3 }), tide: far('tide', 40, 50, 18) },
+        [['wave', 'wave', 'rain'], ['swing', 'wave'], ['spirits', 'rain'], ['flood'], ['tide', 'spirits']],
+        { late: [['spirits', 'flood', 'swing'], ['tide', 'rain', 'swing']], seals: [{ at: 0.7, who: ['acolyte', 'acolyte'] }, { at: 0.35, who: ['acolyte', 'acolyte', 'acolyte'] }] },
       ),
     ],
   }),
@@ -354,9 +356,9 @@ export const bosses: Record<BossId, BossType> = {
     hp: 1300, speed: 1.2, keeps: 100, size: 1.8, poise: 200, rest: 48, points: 6500, exp: 520,
     phases: [
       phase(
-        { swing: strikes(176, 23, 40), leap: leap(21, 34, 34), rain: far('rain', 42, 24, 16, { count: 6 }), charge: rush(22, 11.5, 40, { active: 36, recover: 44 }), wave: far('wave', 36, 30, 18, { speed: 6.5, count: 3 }) },
-        [['swing', 'rain'], ['leap', 'swing'], ['rain', 'leap'], ['wave', 'swing']],
-        { late: [['charge', 'wave'], ['leap', 'charge']], seals: [{ at: 0.7, who: ['pillar', 'pillar'] }, { at: 0.35, who: ['pillar', 'pillar'] }] },
+        { swing: strikes(176, 23, 40), leap: leap(21, 34, 34), rain: far('rain', 42, 24, 16, { count: 6 }), charge: rush(22, 11.5, 40, { active: 36, recover: 44 }), wave: far('wave', 36, 30, 18, { speed: 6.5, count: 3 }), slide: far('tide', 44, 50, 20) },
+        [['swing', 'rain'], ['leap', 'swing'], ['rain', 'leap'], ['wave', 'swing'], ['slide', 'rain']],
+        { late: [['charge', 'wave'], ['leap', 'charge'], ['slide', 'leap']], seals: [{ at: 0.7, who: ['pillar', 'pillar'] }, { at: 0.35, who: ['pillar', 'pillar'] }] },
       ),
     ],
   }),

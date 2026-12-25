@@ -35,9 +35,9 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
     realm('A far wider fire that burns for 7 seconds. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
   ],
   magatsumi: [
-    realm('Five dragonflies in a row, each piercing the whole field in a blink.', 330, 9, 30),
-    realm('The centipede coils around you for 6 seconds, bursting out again every second.', 900, 12, 26),
-    realm('The whole field becomes the garden. Everyone in it is drained, and you can drink from five at once.', 0, 16, 34),
+    realm('Five dragonflies in a row, each piercing the whole field in a blink. They hit harder with every stage of your life pool.', 330, 9, 30),
+    realm('The centipede coils around you for 6 seconds, bursting out again every second, harder with every stage of your life pool.', 900, 12, 26),
+    realm('The garden covers the whole field, and every enemy you beat gives a quarter more life.', 0, 10, 24),
   ],
   koyoi: [
     realm('Lilies follow your sword for 8 seconds. Every slash blooms, cutting everyone around it.', 780, 6, 18),
@@ -45,8 +45,8 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
     realm('The giant lily blooms bigger, lasts longer and follows you. It costs 12% of your full health.', 0, 14, 30),
   ],
   kumeyuri: [
-    realm('The banquet moves into your sword for 8 seconds. You are quicker, every slash makes enemies drunk, and drunk ones take far more from it.', 780, 8, 20),
-    realm('Everyone on the field dances to your side, then stands there dazed for 2 seconds.', 780, 8, 24),
+    realm('The banquet moves into your sword for 8 seconds. You are quicker, every slash makes enemies drunk, and drunk ones take twice as much from it.', 720, 8, 20),
+    realm('Everyone on the field dances to your side, then takes a heavy blow and stands there dazed for 2 seconds. Nobody can hurt you as they come.', 660, 8, 24),
     realm('Not one last round but three, each harder on enemies who are already drunk.', 0, 16, 36),
   ],
 }
@@ -72,13 +72,13 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
   ],
   tobimune: [
     variant('Hunting Flock', 'Black feathers cover everything while nothing can touch you. Then they scatter, and every enemy takes a massive hit.', 1500, 5, 85, 'hunting-crows'),
-    variant('Moonless Night', 'The eyes close, and for two and a half seconds nothing moves but you. Every hit does twice the damage.', 1200, 8, 20, 'moonless-night'),
+    variant('Moonless Night', 'The eyes close, and for three and a half seconds nothing moves but you. Every hit does twice the damage, and as the eyes open again, everyone is cut at once.', 1020, 8, 20, 'moonless-night'),
     variant('Black Fire', 'The phoenix burns black for 7 seconds. Any damage you take grows straight back, and you are stronger, faster and recover sooner. When it dies down, it takes a quarter of the health you have left.', 0, 10, 26, 'black-fire'),
   ],
   magatsumi: [
-    variant('Crimson Wings', 'One giant dragonfly crosses the field, then comes back. It stuns everyone it passes through, both times.', 480, 12, 28, 'crimson-wings'),
-    variant('Undermine', 'The centipede goes underground and bursts out under five enemies at a time, three times over.', 540, 12, 26, 'undermine'),
-    variant('Last One Standing', 'Everyone in the garden turns on each other while its poison works. It drains harder, but only heals you for each enemy it finishes.', 0, 16, 34, 'last-one-standing'),
+    variant('Crimson Wings', 'One giant dragonfly crosses the field, then comes back. It stuns everyone it passes through, both times, and hits harder with every stage of your life pool.', 480, 12, 28, 'crimson-wings'),
+    variant('Undermine', 'The centipede goes underground and bursts out under five enemies at a time, three times over, harder with every stage of your life pool.', 540, 12, 26, 'undermine'),
+    variant('Last One Standing', 'Everyone in the garden is drunk and turns on each other. It cuts half again as hard, and every enemy you beat gives half again as much life.', 0, 10, 24, 'last-one-standing'),
   ],
   koyoi: [
     variant('Black Lily', 'For 6 seconds every slash opens a black lily, bigger and far sharper. Each one costs 1% of your full health.', 780, 6, 18, 'black-lily'),
@@ -87,7 +87,7 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
   ],
   kumeyuri: [
     variant('Poisoned Cup', 'Everyone on the field drinks. For 8 seconds they are drunk, and drunk enemies keep losing health.', 900, 8, 24, 'poisoned-cup'),
-    variant('Masked Guest', 'You slip away among the dancers. For 4 seconds nobody can find or hurt you, and your slashes hit 80% harder.', 960, 8, 20, 'masked-guest'),
+    variant('Masked Guest', 'You slip away among the dancers. For 4 seconds nobody can find or hurt you, and your slashes hit three times as hard.', 840, 8, 20, 'masked-guest'),
     variant('Shared Cup', 'For 8 seconds everyone drinks from one cup: more than half of what you do to one enemy happens to all the others too.', 0, 16, 32, 'shared-cup'),
   ],
 }

@@ -3,8 +3,8 @@ import { expect, test, type Page } from '@playwright/test'
 
 /** A run strong enough to clear its level quickly. */
 const strongRun = (change: object = {}) => ({
-  v: 2, blade: 'kuregumo', seed: 3, rng: { state: 3 }, forged: false, level: 1, hp: 200, gauge: 100,
-  grade: 1, exp: 0, points: 0, cards: 0, skills: [1, 1, 1], trained: {}, realms: [],
+  v: 3, blade: 'kuregumo', difficulty: 'steady', seed: 3, rng: { state: 3 }, forged: false, level: 1, hp: 200, gauge: 100,
+  grade: 1, exp: 0, cards: 0, skills: [1, 1, 1], stacks: {}, latest: null, hand: null, rerolls: [], realms: [],
   stats: { vigor: 20, edge: 40, stride: 6, mend: 0, guard: 30, focus: 20 }, techniques: [], score: 0, beaten: 0, bosses: 0, damage: 0, combo: 0, bestCombo: 0, ticks: 0,
   ...change,
 })
@@ -87,7 +87,7 @@ test('the opening plays once a visit, and two quick clicks skip it', async ({ pa
   await expect(opening).toBeVisible()
   await begin(page)
   // The second click lands where the menu is about to be, and must not press anything on it
-  const picked = page.getByRole('radio', { checked: true })
+  const picked = page.locator('input[name=blade]:checked')
   const before = await picked.getAttribute('value')
   const box = { x: 0, y: 0, ...page.viewportSize()! }
   await page.mouse.dblclick(box.x + box.width / 2, box.y + box.height / 2)
@@ -127,6 +127,14 @@ test('picking a blade draws it and plays its opening, which can be skipped', asy
   await expect(transition).toBeHidden({ timeout: 1000 })
   await page.locator('.trial-rack label', { hasText: 'Inkwater' }).click()
   await expect(scabbard).toHaveCSS('opacity', '1')
+})
+
+test('the fighter shows the charged attack and each technique in turn, and its description is marked meanwhile', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('motion', 'reduced'))
+  await page.goto('/trial')
+  await begin(page)
+  const kit = page.locator('.trial-kit > div')
+  for (const i of [1, 2, 3, 4]) await expect(kit.nth(i)).toHaveAttribute('data-showing', 'true', { timeout: 20_000 })
 })
 
 test('without motion there is no opening and no transition', async ({ page }) => {
@@ -173,10 +181,10 @@ test('runs cleanly, pauses, and cleans up when the player leaves', async ({ page
   expect(problems).toEqual([])
 })
 
-test('clearing a level gives the cards and points that were earned, and the next one starts with them', async ({ page, isMobile }) => {
+test('clearing a level deals the cards that were earned, and the next one starts with them', async ({ page, isMobile }) => {
   test.slow()
   // The empty field before The Peerless One, so the way to its end is all there is to do
-  await withRun(page, strongRun({ level: 24, grade: 5, cards: 1, points: 2 }))
+  await withRun(page, strongRun({ level: 24, grade: 5, cards: 1, techniques: ['echo'], latest: 'echo' }))
   // Fewer pixels, since test machines draw WebGL without a graphics card
   await page.setViewportSize(isMobile ? { width: 640, height: 320 } : { width: 480, height: 300 })
   await start(page, /Continue: level 24/)
@@ -185,21 +193,24 @@ test('clearing a level gives the cards and points that were earned, and the next
     await page.mouse.move(pad.x + pad.width * 0.85, pad.y + pad.height / 2)
     await page.mouse.down()
   } else await page.keyboard.down('d')
-  const cards = page.getByRole('dialog', { name: 'A new card' })
+  const cards = page.getByRole('dialog', { name: 'Choose a card' })
   await expect(cards).toBeVisible({ timeout: 70_000 })
   if (isMobile) await page.mouse.up()
   else await page.keyboard.up('d')
+  await expect(cards.locator('.trial-card')).toHaveCount(5)
+  // The next copy of the ability taken last is always there
+  await expect(cards.locator('.trial-card').first()).toContainText('Echo')
+  const second = cards.getByRole('button', { name: /^Deal/ }).nth(1)
+  await second.click()
+  await second.click()
+  await expect(second).toBeDisabled()
+  const { violations } = await new AxeBuilder({ page }).include('.trial-panel').analyze()
+  expect(violations.map((v) => v.id)).toEqual([])
   await cards.locator('.trial-card').first().click()
   await expect(cards).toBeHidden()
-  const training = page.getByRole('dialog', { name: 'Train' })
-  await expect(training).toContainText('2 points')
-  await training.getByRole('button', { name: /^Train Skybreak/ }).click()
-  await expect(training).toContainText('Level 2 of 10')
-  await training.getByRole('button', { name: /start level 25/ }).click()
-  await expect(training).toBeHidden()
   await expect(page.locator('.trial-scene')).toBeVisible()
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('trial-run')!))
-  expect(saved).toMatchObject({ level: 25, cards: 0, points: 1, skills: [2, 1, 1] })
+  expect(saved).toMatchObject({ level: 25, cards: 0, skills: [2, 2, 2], stacks: { echo: 2 } })
   // It can be skipped, once a press left over from the last level can't do it by accident
   await expect(async () => {
     if (isMobile) await page.locator('.trial-scene').tap({ timeout: 500 }).catch(() => {})
@@ -226,7 +237,7 @@ test('a phone has to be turned sideways, and a tablet doesn’t', async ({ page,
   await expect(page.getByText('Turn your phone sideways')).toHaveCount(0)
   await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' }).click()
   // Every button is on the screen, large enough, and clear of the others
-  const boxes = await page.locator('.trial-acts button, .trial-skill').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON() as DOMRect))
+  const boxes = await page.locator('.trial-acts button:visible, .trial-skill:visible').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON() as DOMRect))
   expect(boxes).toHaveLength(7)
   for (const [i, a] of boxes.entries()) {
     expect(Math.min(a.width, a.height)).toBeGreaterThanOrEqual(44)

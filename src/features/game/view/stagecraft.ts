@@ -20,49 +20,51 @@ export const drawWings = (fx: Effects, x: number, y: number, open: number, size:
   fx.add({ key: 'px-body', x, y: y + 6 * size, life: 0, from: size * 0.9, alpha, fade: 1, depth: 8.3 })
 }
 
-/** Where his blade is while nobody holds it: before him, or on its way through a cut. */
-export const drawFloating = (fx: Effects, foe: Foe, x: number, y: number, clock: number, rises: number) => {
+/** Where his blade is while nobody holds it: before him, or on its way through a cut. `t` is how long it has been at what it does. */
+export const drawFloating = (fx: Effects, foe: Foe, t: number, x: number, y: number, clock: number, rises: number) => {
   const { face } = foe
   const bob = Math.sin(clock * 2.1) * 5
   const front = x + face * 50
   const high = y - 70 + bob
   const put = (key: string, bx: number, by: number, angle: number, alpha = 1, size = 0.8) => fx.add({ key, x: bx, y: by, life: 0, from: size, tall: face, alpha, fade: 1, rotate: angle, depth: 12.1 })
+  /** How it hangs in the air before him: straight down. */
+  const DOWN = Math.PI / 2
   /** Angles are for facing right, and mirrored otherwise. */
   const turned = (angle: number) => (face > 0 ? angle : Math.PI - angle)
-  const changing = foe.state === 'rise' ? clamp(foe.t / rises) : 1
+  const changing = foe.state === 'rise' ? clamp(t / rises) : 1
 
   if (foe.phase === 0 || foe.state === 'dead') {
     // Upright in its sheath, turning a little when he calls on it
     const called = foe.state === 'windup' || foe.state === 'strike' ? 0.22 * Math.sin(clock * 16) : 0
-    return put('px-sheathed', front, high, Math.PI / 2 + called, foe.state === 'dead' ? Math.max(0, 1 - foe.t / 40) : 1)
+    return put('px-sheathed', front, high, Math.PI / 2 + called, foe.state === 'dead' ? Math.max(0, 1 - t / 40) : 1)
   }
   if (foe.phase === 1 && changing < 1) {
-    // The sheath drops away as the blade comes out upwards
+    // The sheath slides off the point and drops away
     const out = smooth(clamp((changing - 0.3) / 0.5))
-    put('px-drawn', front, high - out * 26, turned(lerp(-Math.PI / 2, -0.55, clamp((changing - 0.7) / 0.3))))
-    if (out < 1 || changing < 0.95) put('px-sheathed', front - face * out * 12, high + out * 96, -Math.PI / 2, 1 - clamp((changing - 0.6) / 0.35))
+    put('px-drawn', front, high - out * 14, DOWN)
+    if (out < 1 || changing < 0.95) put('px-sheathed', front - face * out * 12, high + out * 96, DOWN, 1 - clamp((changing - 0.6) / 0.35))
     return
   }
   if (foe.phase === 2) {
     // Into his hand
     if (foe.state !== 'rise' || changing > 0.6) return
     const k = smooth(clamp((changing - 0.35) / 0.25))
-    return put('px-drawn', lerp(front, x + face * 26, k), lerp(high - 26, y - 62, k), turned(lerp(-0.55, -1.2, k)))
+    return put('px-drawn', lerp(front, x + face * 26, k), lerp(high - 14, y - 62, k), turned(lerp(DOWN, -1.2, k)))
   }
 
   const move = foe.moves[foe.move]!
-  const [wind, hit] = [foe.state === 'windup' ? clamp(foe.t / move.windup) : 1, foe.state === 'strike' ? clamp(foe.t / move.active) : 1]
-  const busy = foe.state === 'windup' || foe.state === 'strike' || (foe.state === 'recover' && foe.t < 10)
+  const [wind, hit] = [foe.state === 'windup' ? clamp(t / move.windup) : 1, foe.state === 'strike' ? clamp(t / move.active) : 1]
+  const busy = foe.state === 'windup' || foe.state === 'strike' || (foe.state === 'recover' && t < 10)
   if (busy && move.kind === 'cut') {
     // It swings round a point before him, further out than an arm would reach
     const up = foe.move % 2 === 0
     const [from, to] = up ? [0.95, -1.5] : [-2.1, 0.6]
-    const angle = foe.state === 'windup' ? lerp(-0.55, from, smooth(wind)) : lerp(from, to, smooth(hit))
+    const angle = foe.state === 'windup' ? lerp(up ? DOWN : DOWN - Math.PI * 2, from, smooth(wind)) : lerp(from, to, smooth(hit))
     const far = foe.state === 'windup' ? lerp(24, 40, wind) : 112
     return put('px-drawn', x + face * (18 + Math.cos(angle) * far), y - 58 + Math.sin(angle) * far * 0.8, turned(angle), 1, foe.state === 'windup' ? 0.8 : 1.05)
   }
   if (busy && move.kind === 'rush') return put('px-drawn', x + face * (foe.state === 'windup' ? 40 - 30 * wind : 96), y - 52, turned(0), 1, 0.95)
   // For everything else it turns about itself
-  if (busy) return put('px-drawn', front, high - 24, turned(-0.55 + clock * 13))
-  put('px-drawn', front, high - 20, turned(-0.55 + 0.08 * Math.sin(clock * 1.6)))
+  if (busy) return put('px-drawn', front, high - 24, turned(DOWN + clock * 13))
+  put('px-drawn', front, high - 14, turned(DOWN + 0.05 * Math.sin(clock * 1.6)))
 }

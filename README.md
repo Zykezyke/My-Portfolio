@@ -66,11 +66,16 @@ them the site builds and works, and has no blog link.
   `scoring.ts` the rules that turn answers into a blade, `results.ts` the result texts, and
   `result.ts` the saved result, which the game reads too.
 - `src/features/game/`: The Endless Trial. `rules/` holds everything to tune: blades, cards, enemies, bosses and
-  levels, as data. `sim/` is the fight itself, with no drawing: fixed steps of 1/60 second, driven only by the buttons
-  held and seeded random numbers, so a run always replays the same. `view/` draws it with Phaser, from pictures made in
-  code (`figure.ts` and `poses.ts` for the fighters, `art.ts` for the rest). `phaser.ts` picks the parts of Phaser the game
+  levels, as data, with the four difficulties in `difficulty.ts`. `sim/` is the fight itself, with no drawing: fixed steps of 1/60 second, driven only by the buttons
+  held and seeded random numbers, so a run always replays the same (`ground.ts` spreads what grows on the ground
+  over the edges of ledges). Magatsumi has a life pool instead of the special gauge: its numbers are in `rules/pool.ts`, its garden
+  in `view/garden.ts` and its final form in `view/ascended.ts`. Holding slash charges an attack:
+  each blade's time, strength and distance are in `rules/charge.ts`, its poses in `view/charge.ts`, and the normal attack's own levels in
+  `rules/growth.ts`. `view/` draws it with Phaser, from pictures made in
+  code (`figure.ts` and `poses.ts` for the fighters, `places.ts` for the scenery, `art.ts` for the rest). `signs.ts` draws every
+  warning: red where an attack lands, green where it is safe, gold for what protects a boss. `phaser.ts` picks the parts of Phaser the game
   uses, less than half of it, so a new kind of object may have to be added there. It and `view/start.ts` download only
-  when a visitor presses start. `moves.ts` blends the fighter's poses into motion, and `TrialScene.ts` adds the camera and
+  when a visitor presses start. `moves.ts` blends the fighter's poses into motion, `body.ts` carries the speed of one move into the next, and `TrialScene.ts` adds the camera and
   effects. Neither can change a fight. `controls.ts` holds the default keys and refuses to give two actions the same one, and
   `Controls.tsx` lets players change them. `saves.ts` keeps the run, the best score and the keys in the browser.
 - `src/content/techniques.ts`: technique names from the series, per blade.

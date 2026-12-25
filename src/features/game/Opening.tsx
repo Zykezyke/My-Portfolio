@@ -71,8 +71,8 @@ const farGates = () =>
     }, DETAIL),
   ))
 
-/** The fighter as they wait, drawn once at full size, with just enough room for the raised blade. */
-const ROOM = { w: 92, h: 162, foot: 156 }
+/** The fighter as they wait, drawn once at full size, with room for the raised blade on whichever side it points to. */
+export const ROOM = { w: 156, h: 166, foot: 160 }
 const pictureOf = (blade: Blade, detail: number) =>
   canvasOf(ROOM.w, ROOM.h, (ctx) => {
     ctx.translate(ROOM.w / 2, ROOM.foot)

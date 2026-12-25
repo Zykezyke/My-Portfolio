@@ -2,7 +2,9 @@ import type { Blade } from '../../content/sections'
 import type { Ability } from './rules/blades'
 import type { Card } from './rules/cards'
 import { isShadow, musicFor } from './rules/levels'
-import { kitWith } from './rules/realms'
+import { costs, stageOf } from './rules/pool'
+import { kitWith, type Slot } from './rules/realms'
+import { WREATH } from './sim/abilities'
 import { TICK } from './sim/world'
 import type { Run, Status, World } from './sim/types'
 
@@ -11,8 +13,20 @@ import type { Run, Status, World } from './sim/types'
 /** `enten-kuro`, `enten-kuro-tr` as a True Realm, or `enten-kuro-deep-shoal` as its variant. */
 export const techniqueFile = (blade: Blade, { sound }: Pick<Ability, 'sound'>) => `${blade}-${sound}`
 
+/** The same for the technique about to be used: Magatsumi's sound different at each stage. */
+export const castFile = ({ run, kit }: Pick<World, 'run' | 'kit'>, slot: Slot) => {
+  const file = techniqueFile(run.blade, kit.abilities[slot])
+  if (run.blade !== 'magatsumi' || kit.abilities[slot].realm) return file
+  if (slot === 2) return run.evo === 0 ? 'garden-open' : file
+  const stage = stageOf(run.evo)
+  const paid = run.evo === 3 || run.pool >= costs[slot]
+  return stage === 1 || (stage === 2 && !paid) ? file : `${file}-${stage + 1}`
+}
+/** What only Magatsumi's garden and its stages sound like. */
+const garden = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn']
+
 /** Seconds from a technique taking effect until what its sound is about: Aka giving back what it swallowed, the water reaching the player, the first eruption. */
-export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-undermine': 28 * TICK }
+export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-undermine': 28 * TICK, 'magatsumi-mukade-3': WREATH.closes * TICK }
 
 /** The techniques whose effects last, each with a quiet loop of its own. */
 export const lingers = [
@@ -26,8 +40,9 @@ const FADES = 30
 const AFAR = 0.6
 
 /** Which lingering sounds belong to this moment of the fight, and how loud each is. */
-export const lingeringIn = ({ run: { blade }, player: p, zones, foes, phase }: World): Record<string, number> => {
+export const lingeringIn = ({ run, player: p, zones, foes, phase }: World): Record<string, number> => {
   if (phase === 'won' || phase === 'over') return {}
+  const { blade } = run
   const zone = (kind: World['zones'][number]['kind']) => Math.max(0, ...zones.filter((one) => one.kind === kind).map(({ life }) => life))
   const on = (status: Status) => Math.max(0, ...foes.filter(({ hp }) => hp > 0).map((foe) => foe.status[status]))
   const heard: Record<string, number> = {}
@@ -52,7 +67,7 @@ export const lingeringIn = ({ run: { blade }, player: p, zones, foes, phase }: W
       break
     case 'magatsumi':
       add('mukade', Math.max(p.coil, p.burrow))
-      add('kodoku', zone('kodoku'))
+      add('kodoku', run.open ? FADES : 0)
       break
     case 'koyoi':
       add('yuri', Math.max(p.imbue, zone('bed')))
@@ -75,6 +90,7 @@ export const loopsAhead = (level: number) => [...new Set([musicFor(level), ...(i
 
 const common = [
   ...['slash-1', 'slash-2', 'slash-3', 'hit', 'hurt', 'dash', 'sprint', 'pogo', 'parry', 'thud', 'boss', 'defeat', 'reward', 'true-realm', 'level-up', 'train', 'combo-lost'],
+  ...['charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-thunk'],
   ...['e', 'd', 'c', 'b', 'a'].map((rank) => `rank-${rank}`),
   ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
 ]
@@ -89,5 +105,5 @@ export const fightFiles = (run: Pick<Run, 'blade' | 'realms'> & { level?: number
   ...(isShadow(run.level ?? 1) || isShadow((run.level ?? 1) + 1) ? forShadow : []),
   ...kitWith(run.blade, run.realms).abilities.map((ability) => techniqueFile(run.blade, ability)),
   ...lingers.filter((name) => name.startsWith(run.blade)),
-  ...{ enten: [], kuregumo: ['shatter'], tobimune: ['feathers', 'black-fire'], magatsumi: [], koyoi: ['bloom'], kumeyuri: [] }[run.blade],
+  ...{ enten: [], kuregumo: ['shatter', 'zap'], tobimune: ['feathers', 'black-fire'], magatsumi: garden, koyoi: ['bloom'], kumeyuri: [] }[run.blade],
 ]

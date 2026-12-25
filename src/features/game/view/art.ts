@@ -2,11 +2,15 @@ import type { Blade } from '../../../content/sections'
 import { drawPuff } from '../../../powers/bloom'
 import { crow } from '../../../powers/birds'
 import { dragonfly, lilySprite, segmentSprites } from '../../../powers/garden'
+import { gauze, plants } from './plants'
 import { at, blob, brushed, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { drawKoi } from '../../../powers/koi'
 import { boltStrokes, inkBolt } from '../../../powers/storm'
-import { drawFigure, things, type Look, type Pose } from './figure'
+import { boundsOf, drawFigure, things, type Look } from './figure'
+import type { Dressed } from './strips'
 import { palettes } from './looks'
+import type { Mood } from '../rules/levels'
+import { drawProps, gorge, harbor, hours, pines, PROPS, ruins, tones } from './places'
 
 /* Every picture the game uses, drawn once in code into canvases before play. */
 
@@ -29,39 +33,57 @@ export const mixColor = (a: string, b: string, share: number) => {
 export const toNumber = (hex: string) => parseInt(hex.slice(1), 16)
 
 /** The box each frame of a fighter is drawn in. The feet stand at (footX, footY). */
-export const FRAME = { w: 360, h: 230, footX: 170, footY: 196 } as const
-const COLUMNS = 6
+export const FRAME = { w: 370, h: 252, footX: 180, footY: 214 } as const
+/** The widest a sheet gets, in pixels. */
+const SHEET = 2048
 
 export interface Sheet {
   canvas: HTMLCanvasElement
   detail: number
   /** First frame and length of each strip. */
   strips: Record<string, { at: number; count: number }>
-  frames: { x: number; y: number; w: number; h: number }[]
+  /** Where each frame is on the canvas, and where it belongs in the box. */
+  frames: { x: number; y: number; w: number; h: number; dx: number; dy: number }[]
 }
 
-export const drawSheet = (look: Look, strips: Record<string, readonly Pose[]>, detail: number): Sheet => {
-  const poses = Object.values(strips).flat()
-  const rows = Math.ceil(poses.length / COLUMNS)
-  const canvas = canvasOf(FRAME.w * COLUMNS, FRAME.h * rows, (ctx) => {
-    for (const [i, pose] of poses.entries())
-      at(ctx, (i % COLUMNS) * FRAME.w + FRAME.footX, Math.floor(i / COLUMNS) * FRAME.h + FRAME.footY, 0, 1, () => drawFigure(ctx, look, pose))
-  }, detail)
-  let next = 0
-  return {
-    canvas,
-    detail,
-    strips: Object.fromEntries(Object.entries(strips).map(([name, list]) => [name, { at: (next += list.length) - list.length, count: list.length }])),
-    frames: poses.map((_, i) => ({ x: (i % COLUMNS) * FRAME.w * detail, y: Math.floor(i / COLUMNS) * FRAME.h * detail, w: FRAME.w * detail, h: FRAME.h * detail })),
+/** Draws every frame of a fighter, each cut to its own size so that no memory goes to empty space. */
+export const drawSheet = (look: Look, strips: Record<string, readonly Dressed[]>, detail: number): Sheet => {
+  const all = Object.values(strips).flat()
+  const frames = all.map(({ pose, cloth }) => {
+    const [left, top, right, bottom] = boundsOf(look, pose, cloth).map((v) => Math.floor(v * detail)) as [number, number, number, number]
+    return { x: 0, y: 0, w: right - left + 1, h: bottom - top + 1, dx: Math.round(FRAME.footX * detail) + left, dy: Math.round(FRAME.footY * detail) + top }
+  })
+  let [x, y, row] = [0, 0, 0]
+  // Tall ones together, so rows waste little
+  for (const frame of [...frames].sort((one, other) => other.h - one.h)) {
+    if (x + frame.w > SHEET) [x, y, row] = [0, y + row + 2, 0]
+    Object.assign(frame, { x, y })
+    x += frame.w + 2
+    row = Math.max(row, frame.h)
   }
+  const canvas = canvasOf(SHEET, y + row, (ctx) => {
+    for (const [i, { pose, cloth }] of all.entries()) {
+      const { x: left, y: top, w, h, dx, dy } = frames[i]!
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(left, top, w, h)
+      ctx.clip()
+      ctx.translate(left - dx + Math.round(FRAME.footX * detail), top - dy + Math.round(FRAME.footY * detail))
+      ctx.scale(detail, detail)
+      drawFigure(ctx, look, pose, cloth)
+      ctx.restore()
+    }
+  }, 1)
+  let next = 0
+  return { canvas, detail, frames, strips: Object.fromEntries(Object.entries(strips).map(([name, list]) => [name, { at: (next += list.length) - list.length, count: list.length }])) }
 }
 
-/** The same for something that stands still: one picture for every strip. */
-export const drawThing = (id: keyof typeof things, strips: readonly string[], detail: number): Sheet => ({
+/** The same for something that stands still: one picture. */
+export const drawThing = (id: keyof typeof things, detail: number): Sheet => ({
   canvas: canvasOf(FRAME.w, FRAME.h, (ctx) => at(ctx, FRAME.footX, FRAME.footY, 0, 1, () => things[id](ctx)), detail),
   detail,
-  strips: Object.fromEntries(strips.map((name) => [name, { at: 0, count: 1 }])),
-  frames: [{ x: 0, y: 0, w: FRAME.w * detail, h: FRAME.h * detail }],
+  strips: { idle: { at: 0, count: 1 } },
+  frames: [{ x: 0, y: 0, w: Math.ceil(FRAME.w * detail), h: Math.ceil(FRAME.h * detail), dx: 0, dy: 0 }],
 })
 
 /** A brushed crescent, thick in the middle, with a dry edge. Its tips are at top and bottom, bulging right. */
@@ -194,6 +216,7 @@ const icons: Record<string, (ctx: Ctx) => void> = {
   slowed: (ctx) => paint(ctx, new Path2D('M-7 -8 L0 -2 L7 -8 M-7 1 L0 7 L7 1'), undefined, PAPER, 3),
   burning: (ctx) => at(ctx, 0, 0, 0, 0.26, () => flame(ctx)),
   soaked: (ctx) => paint(ctx, new Path2D('M0 -10 C5 -2 8 2 7 6 C5 12 -5 12 -7 6 C-8 2 -5 -2 0 -10z'), '#8fc3ee', INK, 1.4),
+  zapped: (ctx) => paint(ctx, new Path2D('M3 -11 L-7 2 H-1 L-4 12 L8 -3 H1z'), '#8fd0f5', INK, 1.6),
   drunk: (ctx) => paint(ctx, new Path2D('M1 1 C-3 -3 5 -7 7 0 C9 9 -7 10 -9 1 C-10 -8 2 -13 9 -8'), undefined, '#ea9f45', 2.6),
   marked: (ctx) => at(ctx, 0, 0, 0, 0.14, () => eye(ctx)),
   stunned: (ctx) => paint(ctx, new Path2D('M0 -11 L3 -3 L11 -3 L5 2 L7 10 L0 5 L-7 10 L-5 2 L-11 -3 L-3 -3z'), '#f0d35e', INK, 1.6),
@@ -247,11 +270,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
     ring: sprite(260, (ctx) => ring(ctx, accent)),
     halo: sprite(260, (ctx) => ring(ctx, PAPER)),
     snare: canvasOf(320, 60, (ctx) => at(ctx, 160, 30, 0, 1, () => web(ctx, '#a59db0'))),
-    ledge: canvasOf(270, 44, (ctx) => {
-      paint(ctx, ribbon([[8, 14], [70, 11], [200, 13], [262, 12]], (k) => 9 - Math.abs(k - 0.5) * 6), '#4c4a55', INK, 3)
-      paint(ctx, new Path2D('M12 8 C80 3 190 5 258 8'), undefined, PAPER, 2)
-      paint(ctx, new Path2D('M40 20 l10 -8 M58 20 l10 -8 M196 20 l10 -8 M214 20 l10 -8'), undefined, INK, 1.4)
-    }),
+    ...drawGifts(),
     shade: sprite(100, (ctx) => {
       ctx.scale(1, 0.18)
       ctx.fillStyle = 'rgba(5,5,8,.5)'
@@ -368,6 +387,9 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
           paint(ctx, rim(110, 0.08), 'rgba(6,4,10,.7)', undefined)
         }),
       )
+      Object.assign(art, plants())
+      art.petal = sprite(40, (ctx) => paint(ctx, new Path2D('M-15 0 C-6 -10 8 -9 15 0 C8 8 -6 9 -15 0z'), '#f3f0ea', 'rgba(60,40,50,.7)', 1.4))
+      art.gauze = canvasOf(210, 90, gauze)
       art.mote = sprite(40, (ctx) => paint(ctx, new Path2D('M-16 0 C-6 -9 8 -8 15 0 C8 8 -6 9 -16 0z'), accent, INK, 2))
     },
     koyoi: () => {
@@ -393,6 +415,10 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
   return art
 }
 
+/** Pixels for each unit of a picture that drawArt makes. */
+export const detailOf = (key: string) =>
+  key.startsWith('fish') || key.startsWith('bolt') || key.startsWith('dark') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2
+
 /** Digits for damage numbers, in the site's display type. */
 export const drawDigits = () =>
   Array.from({ length: 10 }, (_, digit) =>
@@ -413,7 +439,11 @@ export const drawDigits = () =>
 
 export const LAYER = { w: 1024, h: 512 } as const
 export interface Backdrop {
-  sky: string
+  /** Darker overhead, lighter along the horizon. */
+  sky: HTMLCanvasElement
+  /** The sky's one color above its middle, where only that needs to be filled in. */
+  above: string
+  props: HTMLCanvasElement
   ground: string
   line: string
   far: HTMLCanvasElement
@@ -536,17 +566,60 @@ const scenery: ((ctx: Ctx, near: boolean, fill: string, line: string) => void)[]
       })
     }
   },
+  harbor,
+  gorge,
+  pines,
+  ruins,
 ]
-/** The backdrop of the flower field, after those that take turns. */
+/** The backdrop of the flower field, which has no turn among the others. */
 export const FIELD = 4
 
-export const drawBackdrop = (blade: Blade, scene: number): Backdrop => {
+export const drawBackdrop = (blade: Blade, scene: number, mood: Mood): Backdrop => {
   const { accent } = palettes[blade]
-  const sky = mixColor(accent, '#141519', 0.09)
-  const shade = (share: number) => mixColor(mixColor(accent, PAPER, 0.45), sky, share)
+  const hour = hours[mood]
+  // The blade's own color stays in it, under that of the place and the hour
+  const tone = mixColor(tones[scene]!, accent, 0.72)
+  const sky = mixColor(hour.sky, mixColor(tone, '#141519', 0.16), hour.share)
+  const horizon = mixColor(hour.glow, sky, hour.glows)
+  const shade = (share: number) => mixColor(mixColor(tone, PAPER, 0.5), sky, share)
   const layer = (near: boolean, fill: string, line: string) => canvasOf(LAYER.w, LAYER.h, (ctx) => scenery[scene]!(ctx, near, fill, line), 1)
-  return { sky, ground: shade(0.045), line: shade(0.55), far: layer(false, shade(0.035), shade(0.1)), near: layer(true, shade(0.075), shade(0.17)) }
+  return {
+    above: sky,
+    sky: canvasOf(8, 256, (ctx) => {
+      const light = ctx.createLinearGradient(0, 0, 0, 256)
+      light.addColorStop(0, mixColor(sky, '#08080b', 0.8))
+      light.addColorStop(0.45, sky)
+      light.addColorStop(0.84, horizon)
+      light.addColorStop(1, sky)
+      ctx.fillStyle = light
+      ctx.fillRect(0, 0, 8, 256)
+    }, 1),
+    ground: mixColor(shade(0.1), '#08080b', 0.7),
+    line: shade(0.6),
+    // Further things take on more of the light behind them
+    far: layer(false, mixColor(shade(0.1), horizon, 0.45), mixColor(shade(0.2), horizon, 0.6)),
+    near: layer(true, mixColor(shade(0.09), '#08080b', 0.8), shade(0.2)),
+    props: canvasOf(PROPS.w, PROPS.h, (ctx) => drawProps(ctx, scene, mixColor(shade(0.14), '#08080b', 0.75), shade(0.36))),
+  }
 }
+
+/** What waits on a ledge: a gourd that heals, a scroll for the gauge, and a crest that adds strength. */
+const drawGifts = (): Record<string, HTMLCanvasElement> => ({
+  'gift-heal': sprite(64, (ctx) => {
+    paint(ctx, new Path2D('M-5 -22 h10 v7 C14 -13 13 -2 7 1 C20 6 18 25 0 25 C-18 25 -20 6 -7 1 C-13 -2 -14 -13 -5 -15z'), '#7fc8a4', INK, 3)
+    paint(ctx, new Path2D('M-9 1 q9 5 18 0 M-8 12 q-1 6 5 8'), undefined, '#e9fff4', 2.6)
+    paint(ctx, new Path2D('M0 -23 q4 -7 10 -5'), undefined, INK, 3)
+  }),
+  'gift-gauge': sprite(64, (ctx) => {
+    paint(ctx, new Path2D('M-20 -13 H20 V13 H-20z'), '#f1dfb4', INK, 3)
+    for (const x of [-20, 20]) paint(ctx, new Path2D(`M${x - 5} -18 h10 v36 h-10z`), '#8b6fc4', INK, 3)
+    paint(ctx, new Path2D('M-6 7 C-15 -2 0 -14 7 -5 C11 3 0 8 -1 1'), undefined, '#6a4fa3', 3)
+  }),
+  'gift-might': sprite(64, (ctx) => {
+    paint(ctx, new Path2D('M0 -25 C15 -12 20 2 13 14 C8 24 -8 24 -13 14 C-18 5 -9 -1 -9 -10 C-3 -8 0 -15 0 -25z'), '#ec7a4f', INK, 3)
+    paint(ctx, new Path2D('M1 -7 C8 1 9 8 6 14 C2 19 -5 17 -6 11 C-6 5 0 2 1 -7z'), '#ffe0a0')
+  }),
+})
 
 /** The big brushed sun behind everything, in the blade's color. */
 export const drawSun = (blade: Blade) => {

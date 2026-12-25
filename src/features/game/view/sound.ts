@@ -87,9 +87,9 @@ export const createSound = () => {
   return {
     start,
     /** Plays `file` if there is one, and otherwise the synthesized sound. */
-    play: (name: Sound, file?: string) => {
+    play: (name: Sound, file?: string, gain?: number) => {
       if (!setIsOn(sets[name] ?? 'fight')) return
-      if (on && file && playFile(file)) return
+      if (on && file && playFile(file, 0, gain)) return
       if (!on || !audio || audio.state !== 'running') return void audio?.resume()
       // The same sound twice at once only gets louder
       if (audio.currentTime - (last.get(name) ?? -1) < 0.045) return

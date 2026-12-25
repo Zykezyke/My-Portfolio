@@ -1,39 +1,42 @@
 import type { Blade } from '../../../content/sections.ts'
-import { deriveStats, extrasOf, MAX_TECHNIQUES, noStats, offerCards, type Card } from '../rules/cards.ts'
-import { CARD_CAP, SKILL_CAP } from '../rules/growth.ts'
+import { dealAgain, deriveStats, extrasOf, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, type Card, type TechniqueCardId } from '../rules/cards.ts'
+import type { Difficulty } from '../rules/difficulty.ts'
+import { CARD_CAP, skillsAt } from '../rules/growth.ts'
 import { isBossLevel, planLevel, STAGE } from '../rules/levels.ts'
+import { POOL_START } from '../rules/pool.ts'
 import { forgedGift } from '../rules/forged.ts'
 import { foes, type FoeId } from '../rules/foes.ts'
-import { kitWith, type Slot } from '../rules/realms.ts'
+import { kitWith } from '../rules/realms.ts'
 import { roll } from '../rules/rng.ts'
 import { burnOut, sustain } from './abilities.ts'
-import { blackFire, bounds, card, clamp, comboLasts, earn, has, living, loseCombo } from './combat.ts'
+import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, has, heal, living, loseCombo } from './combat.ts'
 import { addFoe, moveFoes, moveShots } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
-import { DASH, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
+import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
 
 export const TICK = 1 / 60
 /** Ticks before the next wave may come. */
 const BREATH = 14
-const BUTTONS = [JUMP, SLASH, PRIMARY, SECONDARY, SPECIAL, DASH, PARRY, LEFT, RIGHT]
+const BUTTONS = [JUMP, SLASH, PRIMARY, SECONDARY, SPECIAL, DASH, PARRY, LEFT, RIGHT, DOWN]
 /** Ticks a boss's introduction takes, and the longer one of the Shadow. Any button but the directions cuts it short. */
 export const INTRO = 190
 export const SHADOW_INTRO = 330
 const SKIPS = JUMP | SLASH | PRIMARY | SECONDARY | SPECIAL | DASH | PARRY
 
-export const startRun = (blade: Blade, seed: number, forged = false): Run => {
+export const startRun = (blade: Blade, seed: number, forged = false, difficulty: Difficulty = 'steady'): Run => {
   const stats = { ...noStats(), ...(forged && forgedGift[blade].stats) }
   return {
-    v: 2, blade, seed, forged, rng: { state: seed | 0 }, level: 1, hp: deriveStats(stats).maxHp, gauge: 0,
-    stats, techniques: forged ? [forgedGift[blade].card] : [], trained: {}, realms: [], skills: [1, 1, 1],
-    grade: 1, exp: 0, points: 0, cards: 0, score: 0, beaten: 0, bosses: 0, damage: 0, combo: 0, bestCombo: 0, ticks: 0,
+    v: 3, blade, difficulty, seed, forged, rng: { state: seed | 0 }, level: 1, hp: deriveStats(stats, 1, {}, blade).maxHp, gauge: 0,
+    pool: blade === 'magatsumi' ? POOL_START : 0, evo: 0, open: false,
+    stats, techniques: forged ? [forgedGift[blade].card] : [], stacks: {}, latest: null, hand: null, rerolls: [], realms: [], skills: skillsAt(1),
+    grade: 1, exp: 0, cards: 0, score: 0, beaten: 0, bosses: 0, damage: 0, combo: 0, bestCombo: 0, ticks: 0,
   }
 }
 
 /** Sets up the run's current level. Changes the run as it is played. */
 export const createWorld = (run: Run): World => {
-  const extras = extrasOf(run.techniques, run.trained)
-  const stats = deriveStats(run.stats, run.grade, extras)
+  const extras = extrasOf(run.techniques, run.stacks)
+  const stats = deriveStats(run.stats, run.grade, extras, run.blade)
   run.hp = Math.min(run.hp, stats.maxHp)
   const world: World = {
     run,
@@ -50,6 +53,7 @@ export const createWorld = (run: Run): World => {
     foes: [],
     shots: [],
     zones: [],
+    gifts: [],
     events: [],
     nextKey: 1,
     held: 0,
@@ -65,7 +69,9 @@ export const createWorld = (run: Run): World => {
     tookDamage: false,
   }
   world.comboT = comboLasts(world)
-  if (has(world, 'first-breath')) world.player.gauge = Math.max(Math.min(100, card(world, 'first-breath') * 100), world.player.gauge)
+  world.gifts = world.plan.stretches.flatMap(({ gifts }, i) => gifts.map(({ x, y, kind }) => ({ key: world.nextKey++, kind, x: x + i * world.plan.wide, y, t: 0 })))
+  if (has(world, 'first-breath') && run.blade === 'magatsumi') run.pool = Math.max(run.pool, Math.round(card(world, 'first-breath') * 20_000))
+  else if (has(world, 'first-breath')) world.player.gauge = Math.max(Math.min(100, card(world, 'first-breath') * 100), world.player.gauge)
   if (world.plan.boss) {
     world.phase = 'intro'
     world.wave = 0
@@ -88,7 +94,7 @@ const sendWave = (w: World) => {
   const { rng } = w.run
   const p = w.player
   const wave = w.plan.stretches[w.stretch]!.waves[w.wave]!
-  const free = w.plan.stretches[w.stretch]!.ledges.map((ledge) => ({ ...ledge, x: ledge.x + left })).filter(({ x, y }) => y < 130 && Math.abs(x - p.x) > 220 && Math.abs(x - p.x) < 620)
+  const free = w.plan.stretches[w.stretch]!.ledges.map((ledge) => ({ ...ledge, x: ledge.x + left })).filter(({ x, y }) => y < 230 && Math.abs(x - p.x) > 200 && Math.abs(x - p.x) < 640)
   w.sent = wave.length
   /** The wanted side, or the other one where the field ends. */
   const beside = (way: number, far: number) => {
@@ -99,7 +105,7 @@ const sendWave = (w: World) => {
     // Most come from ahead, and some from behind once there are enough to spare
     const way = i % 3 === 2 ? -1 : 1
     if (ranged.includes(id)) {
-      const ledge = id === 'bow' ? free.shift() : undefined
+      const ledge = id !== 'banner' ? free.shift() : undefined
       if (ledge) addFoe(w, id, ledge.x, traits, ledge.y)
       else addFoe(w, id, beside(way, 330 + roll(rng) * 90), traits)
     } else addFoe(w, id, beside(way, STAGE / 2 + (foes[id].name ? -160 : 10 + i * 34)), traits)
@@ -162,6 +168,25 @@ const direct = (w: World) => {
   }
 }
 
+/** Ticks before a boss's arena has another gift. */
+const GIFT_REST = 1300
+
+/** Hands over what the player touches, up on the ledges. */
+const findGifts = (w: World) => {
+  const p = w.player
+  for (const gift of w.gifts) {
+    // It waits out its rest unseen
+    if (gift.t < 0) gift.t++
+    if (gift.t < 0 || p.state === 'dead' || Math.abs(p.x - gift.x) > 34 || Math.abs(p.y - gift.y) > 50) continue
+    if (gift.kind === 'heal') heal(w, w.stats.maxHp * 0.16)
+    else if (gift.kind === 'gauge') charge(w, 40)
+    else p.zeal = Math.max(p.zeal, 600)
+    emit(w, { type: 'burst', kind: 'gift', x: gift.x, y: gift.y + 40, face: 1, r: ['heal', 'gauge', 'might'].indexOf(gift.kind) })
+    gift.t = w.plan.boss ? -GIFT_REST : -Infinity
+  }
+  w.gifts = w.gifts.filter(({ t }) => t !== -Infinity)
+}
+
 /** One tick. `held` is the buttons held down now. */
 export const step = (w: World, held: number) => {
   w.events = []
@@ -187,46 +212,54 @@ export const step = (w: World, held: number) => {
   sustain(w)
   moveFoes(w)
   moveShots(w)
+  findGifts(w)
   direct(w)
 }
+
+/** The cards on offer. They stay the same until one is taken, whatever is asked in between. */
+export const offer = (run: Run) => {
+  if (!run.hand) {
+    run.hand = offerCards(run.rng, run, isBossLevel(run.level))
+    run.rerolls = Array.from({ length: HAND }, () => 0)
+  }
+  return run.hand
+}
+
+/** Deals one of the places again. False if that isn't possible any more. */
+export const reroll = (run: Run, at: number) => {
+  if (!run.hand?.[at] || run.rerolls[at]! >= REROLLS) return false
+  run.rerolls[at]!++
+  run.hand[at] = dealAgain(run.rng, run, isBossLevel(run.level), run.hand, at)
+  return true
+}
+
+/** How many copies of an ability card the run holds. */
+export const copiesOf = (run: Run, id: TechniqueCardId) => (run.techniques.includes(id) ? (run.stacks[id] ?? 1) : 0)
+/** Whether this one needs another to make room for it. */
+export const needsRoom = (run: Run, card: Card | null) => card?.type === 'technique' && !run.techniques.includes(card.id) && run.techniques.length >= MAX_TECHNIQUES
 
 /** Takes one of the cards that were dealt, or none. */
 export const takeCard = (run: Run, card: Card | null, replace?: number) => {
   run.cards = Math.max(0, run.cards - 1)
+  run.hand = null
   if (card?.type === 'stat') {
-    const before = deriveStats(run.stats, run.grade).maxHp
+    const before = deriveStats(run.stats, run.grade, {}, run.blade).maxHp
     run.stats[card.id]++
-    run.hp += deriveStats(run.stats, run.grade).maxHp - before
+    run.hp += deriveStats(run.stats, run.grade, {}, run.blade).maxHp - before
   }
   if (card?.type === 'technique') {
-    if (run.techniques.length < MAX_TECHNIQUES) run.techniques.push(card.id)
+    if (run.techniques.includes(card.id)) run.stacks[card.id] = Math.min(CARD_CAP, copiesOf(run, card.id) + 1)
+    else if (run.techniques.length < MAX_TECHNIQUES) run.techniques.push(card.id)
     else if (replace !== undefined && replace < run.techniques.length) {
-      // What it was trained with isn't lost
-      const old = run.techniques[replace]!
-      run.points += (run.trained[old] ?? 1) - 1
-      delete run.trained[old]
+      delete run.stacks[run.techniques[replace]!]
       run.techniques[replace] = card.id
-    }
+    } else return
+    run.latest = card.id
   }
   if (card?.type === 'realm') run.realms.push(card.id)
-}
-
-/** Places to train: the blade's three techniques, then the ability cards held. */
-export const levelOf = (run: Run, at: number) => (at < 3 ? run.skills[at as Slot] : (run.trained[run.techniques[at - 3]!] ?? 1))
-export const canTrain = (run: Run, at: number) => run.points > 0 && at >= 0 && at < 3 + run.techniques.length && levelOf(run, at) < (at < 3 ? SKILL_CAP : CARD_CAP)
-
-/** Spends a point on one of them. False if that isn't possible. */
-export const train = (run: Run, at: number) => {
-  if (!canTrain(run, at)) return false
-  run.points--
-  if (at < 3) run.skills[at as Slot]++
-  else run.trained[run.techniques[at - 3]!] = levelOf(run, at) + 1
-  return true
 }
 
 /** Moves on to the next level. */
 export const nextLevel = (run: Run) => {
   run.level++
 }
-
-export const offer = (run: Run) => offerCards(run.rng, run, isBossLevel(run.level))

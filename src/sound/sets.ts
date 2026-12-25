@@ -27,5 +27,6 @@ export const setOf = (name: string): SoundSet => {
   if (name === 'tap' || name === 'unsheathe') return 'small'
   if (/^(card-|reward$|true-realm$|defeat$|level-up$|train$)/.test(name)) return 'cards'
   if (name.split('-')[0]! in bladeNames || ['shatter', 'feathers', 'black-fire', 'bloom'].includes(name)) return 'techniques'
+  if (name.startsWith('garden-')) return 'techniques'
   return 'fight'
 }

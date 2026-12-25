@@ -59,6 +59,10 @@ export const moments: Partial<Record<string, number>> = {
   'magatsumi-tonbo-tr': 0.14,
   'magatsumi-tonbo-crimson-wings': 0.25,
   'magatsumi-mukade': 0.01,
+  'magatsumi-mukade-1': 0.17,
+  'magatsumi-mukade-3': 0.8,
+  'garden-open': 0.4,
+  'garden-evolve': 0.1,
   'magatsumi-mukade-tr': 0.01,
   'magatsumi-mukade-undermine': 0.48,
   'magatsumi-kodoku': 0.19,
@@ -82,6 +86,12 @@ export const moments: Partial<Record<string, number>> = {
   'kumeyuri-last-call-tr': 0.03,
   'kumeyuri-last-call-shared-cup': 0.07,
   // The Endless Trial's enemies and bosses
+  // These climb until the charge is full
+  'charge-gather': 3.5,
+  'charge-gather-quick': 1.5,
+  'charge-gather-snap': 0.7,
+  'charge-draw': 0.11,
+  'charge-flash': 0.1,
   'foe-swing': 0.07,
   'foe-shoot': 0.06,
   'foe-rush': 0.11,
