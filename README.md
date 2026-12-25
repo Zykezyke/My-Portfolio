@@ -71,7 +71,8 @@ them the site builds and works, and has no blog link.
   over the edges of ledges). Magatsumi has a life pool instead of the special gauge: its numbers are in `rules/pool.ts`, its garden
   in `view/garden.ts` and its final form in `view/ascended.ts`. Holding slash charges an attack:
   each blade's time, strength and distance are in `rules/charge.ts`, its poses in `view/charge.ts`, and the normal attack's own levels in
-  `rules/growth.ts`. `view/` draws it with Phaser, from pictures made in
+  `rules/growth.ts`. The optional tutorial's lessons, crowd and easier boss are in `rules/lessons.ts`; `sim/coach.ts` runs
+  them on the same fight, and `Tutorial.tsx` is its page. It saves nothing. `view/` draws it with Phaser, from pictures made in
   code (`figure.ts` and `poses.ts` for the fighters, `places.ts` for the scenery, `art.ts` for the rest). `signs.ts` draws every
   warning: red where an attack lands, green where it is safe, gold for what protects a boss. `phaser.ts` picks the parts of Phaser the game
   uses, less than half of it, so a new kind of object may have to be added there. It and `view/start.ts` download only

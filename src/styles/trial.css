@@ -1588,6 +1588,180 @@
   }
 }
 
+/* The tutorial: what to do now, over the fight */
+.trial-learn {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  p {
+    flex: 1 1 13rem;
+    font-size: 0.95rem;
+    line-height: 1.35;
+    text-shadow: 0 0 0.6em var(--ground), 0 0 0.3em var(--ground);
+  }
+}
+.trial-lesson {
+  position: absolute;
+  top: 5rem;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  width: max-content;
+  max-width: min(33rem, 94%);
+  padding: 0.55rem 1.1rem 0.7rem;
+  border-radius: 8px;
+  background: rgb(8 8 11 / 0.78);
+  text-align: center;
+  font-size: 1.05rem;
+  line-height: 1.45;
+  text-wrap: balance;
+  pointer-events: none;
+  /* Under the bar of the boss */
+  &[data-part='boss'] {
+    top: 8.75rem;
+    .trial-lesson-title {
+      display: none;
+    }
+  }
+}
+.trial-lesson-title {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+/* Time stands still: larger, and the only thing in the light */
+.trial-still {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 70%, transparent 18%, rgb(8 8 11 / 0.62) 72%);
+  pointer-events: none;
+}
+.trial-lesson[data-stage='ask'] {
+  top: 17%;
+  padding: 1rem 1.6rem 1.25rem;
+  border-top: 5px solid var(--accent);
+  background: var(--ground);
+  font-size: 1.3rem;
+  .trial-lesson-title {
+    margin-bottom: 0.3rem;
+    font-size: clamp(2.5rem, 5vw, 4rem);
+    line-height: 1;
+  }
+}
+.trial-press {
+  white-space: nowrap;
+  kbd {
+    padding: 0.05em 0.5em 0.1em;
+    border: 2px solid var(--accent);
+    border-bottom-width: 4px;
+    border-radius: 6px;
+    background: var(--canvas);
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    font-weight: 700;
+  }
+  .trial-sign {
+    display: inline-block;
+    width: 1.5em;
+    height: 1.5em;
+    vertical-align: middle;
+  }
+}
+.trial-counts {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  i {
+    width: 0.85rem;
+    height: 0.85rem;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    &[data-on] {
+      background: var(--accent);
+    }
+  }
+  strong {
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 900;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.trial-controls [data-locked] {
+  opacity: 0.3;
+}
+.trial-controls [data-press] {
+  outline: 3px solid var(--text);
+  outline-offset: 3px;
+}
+.trial-pad [data-press] path:first-child {
+  stroke: var(--text);
+  stroke-width: 5;
+}
+.trial-pad [data-press] {
+  outline: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='none']) {
+    .trial-lesson[data-stage='ask'] {
+      animation: trial-asks 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+    .trial-lesson[data-stage='ask'] .trial-press,
+    .trial-controls [data-press] {
+      animation: trial-calls 800ms ease-in-out infinite alternate;
+    }
+    .trial-lesson[data-stage='ask'] .trial-press {
+      display: inline-block;
+    }
+    .trial-counts [data-on] {
+      animation: trial-count 200ms ease-out;
+    }
+  }
+}
+@keyframes trial-asks {
+  from {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+@keyframes trial-calls {
+  to {
+    filter: brightness(1.5);
+  }
+}
+/* On a phone the title and the text share the little room there is between the thumbs */
+@media (max-height: 30rem) {
+  .trial-lesson {
+    top: 4.1rem;
+    max-width: min(26rem, 46%);
+    padding: 0.35rem 0.8rem 0.5rem;
+    gap: 0.3rem;
+    font-size: 0.95rem;
+    line-height: 1.35;
+    &[data-part='boss'] {
+      top: 5.6rem;
+    }
+    /* Clear of the health and the gauge */
+    &[data-stage='ask'] {
+      top: 4.1rem;
+      padding: 0.6rem 1rem 0.75rem;
+      font-size: 1.1rem;
+      .trial-lesson-title {
+        font-size: 2rem;
+      }
+    }
+  }
+  .trial-lesson-title {
+    font-size: 1.3rem;
+  }
+}
+
 /* Dialogs */
 @media (hover: none) and (pointer: coarse) {
   .trial-panel .trial-keys {

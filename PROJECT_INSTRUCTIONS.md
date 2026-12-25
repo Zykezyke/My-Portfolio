@@ -279,6 +279,13 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - Scale difficulty through mechanics and encounter variety, not only HP.
 - Keep effects stylized and non-graphic; offer effect/motion settings where practical.
 
+### Tutorial
+
+- Optional, from the menu, and always played with Inkwater, whichever blade is picked.
+- Each lesson shows something, stops time and asks for a button. The player then does it five times before the next one.
+- During the lessons nothing hurts and cooldowns are very short. Neither is true at the end: a large crowd, then an easier version of a boss.
+- It saves nothing: a run in progress, the best score and the leaderboard stay as they are.
+
 ### Forged blade
 
 - The blade a visitor forged in The Forge starts the game with bonus stats and a free ability card when they choose it.

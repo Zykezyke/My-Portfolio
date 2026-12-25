@@ -2,7 +2,7 @@ import type { Blade } from '../../../content/sections.ts'
 import { dealAgain, deriveStats, extrasOf, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, type Card, type TechniqueCardId } from '../rules/cards.ts'
 import type { Difficulty } from '../rules/difficulty.ts'
 import { CARD_CAP, skillsAt } from '../rules/growth.ts'
-import { exitOf, isBossLevel, planLevel, STAGE } from '../rules/levels.ts'
+import { exitOf, isBossLevel, planLevel, STAGE, type LevelPlan } from '../rules/levels.ts'
 import { POOL_START } from '../rules/pool.ts'
 import { forgedGift } from '../rules/forged.ts'
 import { foes, type FoeId } from '../rules/foes.ts'
@@ -40,8 +40,8 @@ export const startRun = (blade: Blade, seed: number, forged = false, difficulty:
   }
 }
 
-/** Sets up the run's current level. Changes the run as it is played. */
-export const createWorld = (run: Run): World => {
+/** Sets up the run's current level, or the place given instead, as the tutorial does. Changes the run as it is played. */
+export const createWorld = (run: Run, plan: LevelPlan = planLevel(run.rng, run.level)): World => {
   const extras = extrasOf(run.techniques, run.stacks)
   const stats = deriveStats(run.stats, run.grade, extras, run.blade)
   run.hp = Math.min(run.hp, stats.maxHp)
@@ -49,7 +49,7 @@ export const createWorld = (run: Run): World => {
     run,
     kit: kitWith(run.blade, run.realms),
     stats,
-    plan: planLevel(run.rng, run.level),
+    plan,
     phase: 'fight',
     phaseT: 0,
     tick: 0,

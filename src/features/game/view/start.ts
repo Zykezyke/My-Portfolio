@@ -1,4 +1,5 @@
 import type { Motion } from '../../../powers/motion'
+import type { Coach } from '../sim/coach'
 import type { Run } from '../sim/types'
 import { AUTO, Game, Scale } from './phaser'
 import { createSound } from './sound'
@@ -9,6 +10,7 @@ export type { Hud }
 export interface TrialOptions {
   parent: HTMLElement
   run: Run
+  coach?: Coach
   motion: Motion
   muted: boolean
   held: () => number

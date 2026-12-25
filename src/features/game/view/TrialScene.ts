@@ -3,6 +3,7 @@ import type { Motion } from '../../../powers/motion'
 import { alive, breathing, card, clamp, comboLasts, entering, floorAt, footing, gateOpen, isSealed, parryLasts, realm, tall, varied } from '../sim/combat'
 import { caught, covered, crawl } from '../sim/ground'
 import { haste, risesFor } from '../sim/foes'
+import type { Coach } from '../sim/coach'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
 import { BED, BURROWS, GATHER } from '../sim/abilities'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
@@ -13,7 +14,7 @@ import { POISE } from '../rules/parry'
 import { DRAW, hastened, HEAVY } from '../sim/player'
 import { castTimes } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
-import { exitOf, musicFor, STAGE, YARD, type LevelPlan } from '../rules/levels'
+import { exitOf, isBossLevel, musicFor, STAGE, YARD, type LevelPlan } from '../rules/levels'
 import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
 import { hours, ledgeLook, PROPS } from './places'
 import { drawGate, drawGateLight, GATE_LIGHT, lightGate } from './gate'
@@ -32,7 +33,7 @@ import { arrival } from './arrivals'
 import { bossAct } from './bossMoves'
 import { createGarden, drawWreath } from './garden'
 import { actOf } from './foeMoves'
-import { actingOf, actPose, FALL, settling, type Act } from './acting'
+import { actingOf, actPose, FALL, settling, steady, type Act, type Stance } from './acting'
 import { createBody } from './body'
 import type { Pose } from './figure'
 import { stand } from './poses'
@@ -83,6 +84,8 @@ export interface Hud {
 
 export interface SceneOptions {
   run: Run
+  /** Plays the fight in place of the usual rules: the tutorial. */
+  coach?: Coach
   motion: Motion
   sound: SoundKit
   held: () => number
@@ -210,7 +213,7 @@ export class TrialScene extends Scene {
   private above!: GameObjects.Graphics
   private air!: GameObjects.Graphics
   /** How far each enemy is knocked back by the last hit, how long it flashes, and the health its bar still shows. */
-  private felt = new Map<number, { jar: number; flash: number; bar: number; sum: number; told: number }>()
+  private felt = new Map<number, { jar: number; flash: number; bar: number; sum: number; told: number; stance: Stance }>()
   private stepped = 0
   private icons: GameObjects.Image[] = []
   private lines!: GameObjects.Graphics
@@ -325,7 +328,7 @@ export class TrialScene extends Scene {
   /** Starts the run's current level. */
   play(run: Run) {
     this.options.run = run
-    this.world = createWorld(run)
+    this.world = this.options.coach?.open(run) ?? createWorld(run)
     const { plan } = this.world
     for (const map of [this.foeImages, this.shotImages]) {
       for (const image of map.values()) image.destroy()
@@ -520,7 +523,8 @@ export class TrialScene extends Scene {
       for (const foe of w.foes) this.timed.set(foe.key, { state: `${foe.state}${foe.move}`, t: foe.t })
       const held = options.held()
       if (w.phase !== 'over' && w.phase !== 'won') options.onTick(held)
-      step(w, held)
+      if (options.coach) options.coach.step(w, held)
+      else step(w, held)
       const last = this.timed.get(0)!
       if (last.state !== this.doing(w.player) || w.player.t < last.t) {
         this.round++
@@ -621,7 +625,7 @@ export class TrialScene extends Scene {
       lost: this.lost,
       boss: boss ? { name: boss.type.name ?? '', share: clamp(boss.hp / boss.maxHp, 0, 1), sealed: isSealed(world, boss), big: boss.boss } : null,
       intro: phase === 'intro' && known ? { name: known.name, title: known.title, special: known.tier === 'special', shown: world.phaseT > (known.tier === 'special' ? 168 : 96) } : null,
-      music: plan.boss === 'shadow' && boss && boss.phase > 0 ? `shadow-loop-${boss.phase + 1}` : musicFor(run.level),
+      music: plan.boss === 'shadow' && boss && boss.phase > 0 ? `shadow-loop-${boss.phase + 1}` : plan.boss && !isBossLevel(run.level) ? 'boss-loop' : musicFor(run.level),
       phase,
       realm: this.clock < this.called.until ? this.called.name : null,
     })
@@ -768,7 +772,7 @@ export class TrialScene extends Scene {
   /** The sound of gathering, which is at its height just as the charge is full. */
   private gather() {
     const { player: p, run } = this.world
-    const left = ((chargeOf(run.blade, slashLevel(run.grade), run.evo).ticks - p.charge) * TICK) / (hastened(this.world) ? 2 : 1)
+    const left = ((chargeOf(run.blade, slashLevel(run.grade), run.evo).ticks - p.charge) * TICK) / (hastened(this.world) ? 2 : (this.options.coach?.gathers() ?? 1))
     this.hush()
     this.gathered = p.charge
     this.gathers = left > 1.6 ? 'charge-gather' : left > 0.75 ? 'charge-gather-quick' : 'charge-gather-snap'
@@ -1009,7 +1013,11 @@ export class TrialScene extends Scene {
       }
       const stood = this.spot(foe.key, foe.x, foe.y)
       const coming = foe.state === 'intro' ? this.coming(foe) : null
-      const [x, y] = [stood.x + (coming?.dx ?? 0), stood.y - (coming?.dy ?? 0)]
+      const felt = this.feel(foe)
+      const { stance } = felt
+      // Not while a blow holds everyone still
+      if (this.world.hold === 0) steady(stance, stood.x, foe.state === 'walk', dt)
+      const [x, y] = [stance.x + (coming?.dx ?? 0), stood.y - (coming?.dy ?? 0)]
       const { size } = foe.type
       const scale = size / (foe.boss ? BOSS_FINE : this.sheets.get(foe.id)!.detail)
       const waiting = foe.state === 'windup'
@@ -1017,14 +1025,13 @@ export class TrialScene extends Scene {
       // Trembles as it is about to strike
       const windup = move.windup * haste(this.world, foe)
       const near = waiting && foe.t > windup - 12
-      const felt = this.feel(foe)
       felt.flash = Math.max(0, felt.flash - dt)
       felt.jar *= Math.exp(-dt * 15)
       felt.bar += (foe.hp - felt.bar) * (foe.hp > felt.bar ? 1 : 1 - Math.exp(-dt * 5))
       const tremble = near && this.options.motion === 'full' ? Math.sin(this.clock * 90) * 1.6 : 0
       // Structures come up out of the ground
       const grown = foe.type.still && foe.state === 'arrive' ? clamp(foe.t / 16, 0.05, 1) : 1
-      const act = actingOf(foe, { t: this.since(foe.key, `${foe.state}${foe.move}`, foe.t), windup, rises: risesFor(foe), x, clock: foe.status.frozen > 0 || this.options.motion === 'none' ? 0 : this.clock, runs: runs(foe) })
+      const act = actingOf(foe, { t: this.since(foe.key, `${foe.state}${foe.move}`, foe.t), windup, rises: risesFor(foe), x, clock: foe.status.frozen > 0 || this.options.motion === 'none' ? 0 : this.clock, runs: runs(foe), walks: stance.walks })
       if (foe.boss) this.poseBoss(foe, act, x, y, dt)
       else image.setTexture(`who-${foe.id}`, this.foeFrame(foe, act))
       image
@@ -1046,7 +1053,8 @@ export class TrialScene extends Scene {
 
       const top = y - tall(foe) - 18
       if (waiting) {
-        telegraph(this.world, this.below, this.above, foe, x, y, top)
+        // Exactly where it lands
+        telegraph(this.world, this.below, this.above, foe, stood.x, y, top)
         this.fx.add({ key: 'mark', x, y: top - 24, life: 0, from: (foe.boss ? 0.62 : 0.4) * (near ? 1.35 : 1), fade: 1, rotate: near ? 0.785 : 0, depth: 14.7, tint: near ? 0xffffff : 0xffb08c })
       }
       if (foe.status.frozen > 0) this.icon(icon++, 'ice', x, y - 45 * size, size)
@@ -1651,7 +1659,7 @@ export class TrialScene extends Scene {
 
   private feel(foe: Foe) {
     let felt = this.felt.get(foe.key)
-    if (!felt) this.felt.set(foe.key, (felt = { jar: 0, flash: 0, bar: foe.hp, sum: 0, told: -1 }))
+    if (!felt) this.felt.set(foe.key, (felt = { jar: 0, flash: 0, bar: foe.hp, sum: 0, told: -1, stance: { x: foe.x, speed: 0, walks: false } }))
     return felt
   }
 

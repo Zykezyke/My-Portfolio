@@ -20,6 +20,32 @@ const PACE = { walks: 120, runs: 186 }
 const HURT = 20
 export const FALL = 30
 
+/** Where an enemy is drawn, how fast that moves (units a second), and whether its legs do. */
+export interface Stance {
+  x: number
+  speed: number
+  walks: boolean
+}
+/** Units it may be off its place while it walks. */
+const SLACK = 5
+
+/**
+ * In a tight group everyone keeps stepping up and being pushed back, by a few units many times a second.
+ * So a walking enemy is only drawn elsewhere once it has really gone somewhere, and is exactly in place for all else.
+ */
+export const steady = (stance: Stance, x: number, walking: boolean, dt: number) => {
+  if (dt <= 0) return
+  const was = stance.x
+  const off = was - x
+  // Too far to be anything but a leap to another place
+  if (Math.abs(off) > 60) Object.assign(stance, { x, speed: 0 })
+  else {
+    stance.x = x + (walking ? clamp(off, -SLACK, SLACK) : clamp(off, -SLACK, SLACK) * Math.exp(-dt * 18))
+    stance.speed += ((stance.x - was) / dt - stance.speed) * (1 - Math.exp(-dt * 14))
+  }
+  stance.walks = Math.abs(stance.speed) > (stance.walks ? 14 : 30)
+}
+
 interface Now {
   /** Ticks in its state, with the part of the next one that has passed. */
   t: number
@@ -29,11 +55,12 @@ interface Now {
   x: number
   clock: number
   runs: boolean
+  walks: boolean
 }
 
 const round = (v: number) => ((v % 1) + 1) % 1
 
-export const actingOf = (foe: Foe, { t, windup, rises, x, clock, runs }: Now): Act => {
+export const actingOf = (foe: Foe, { t, windup, rises, x, clock, runs, walks }: Now): Act => {
   const move = foe.moves[foe.move]
   const waits: Act = { part: 'idle', k: round(clock / restsFor(foe.id) + foe.key * 0.37) }
   const pace = (at: number) => round((at * foe.face) / (runs ? PACE.runs : PACE.walks) / foe.type.size)
@@ -52,7 +79,7 @@ export const actingOf = (foe: Foe, { t, windup, rises, x, clock, runs }: Now): A
     case 'dead':
       return { part: 'down', k: clamp(t / FALL) }
     default:
-      return Math.abs(foe.vx) > 0.2 ? { part: 'walk', k: pace(x) } : waits
+      return walks ? { part: 'walk', k: pace(x) } : waits
   }
 }
 
