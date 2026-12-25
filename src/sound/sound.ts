@@ -1,6 +1,6 @@
 import type { createAmbience, Surroundings } from './ambience'
 import type { Cue, Studio } from './studio'
-import { setOf, type SoundSet } from './sets'
+import { isLoop, setOf, type SoundSet } from './sets'
 
 /*
  * Sound for the whole site. It is on until the visitor turns it off, and that choice is kept. Browsers
@@ -14,6 +14,7 @@ import { setOf, type SoundSet } from './sets'
  *   playFile('card-riposte') a file only. False if it can't be heard right now
  *   prepare(['hammer-1'])    files that are about to be needed
  *   prepareLater(['a-loop']) files that can wait until sound is heard
+ *   whenLoaded(['enten'])    resolves once these can play at once, or won't be heard at all
  *   linger({ name: 1 })      loops that go with effects that last, and how loud each is
  *   setAmbience('koyoi')     what is heard quietly behind the page, or null for nothing
  *   ownSwitch('name', true)  a switch for this page alone, as the game has
@@ -53,8 +54,8 @@ let allowed = false
 const listeners = new Set<() => void>()
 const tell = () => listeners.forEach((listen) => listen())
 
-/** A visitor who saves data, or is on a slow connection. */
-const network = (): { saveData?: boolean; effectiveType?: string } => (navigator as Navigator & { connection?: object }).connection ?? {}
+/** A visitor who saves data. */
+const network = (): { saveData?: boolean } => (navigator as Navigator & { connection?: object }).connection ?? {}
 
 /** Files to load, in this order, and those that can wait until there is something to hear. */
 const queue = ['unsheathe', 'tap']
@@ -72,7 +73,7 @@ const fill = () => {
     if (!name) return
     loading++
     // Loops take a lot of memory once decoded, so only the one that plays is
-    void (/-loop(-\d+)?$/.test(name) ? studio.fetchAhead(name) : studio.load(name)).finally(() => {
+    void (isLoop(name) ? studio.fetchAhead(name) : studio.load(name)).finally(() => {
       loading--
       fill()
     })
@@ -330,11 +331,21 @@ export const prepareLater = (names: readonly string[]) => {
   fill()
 }
 
+/** Resolves once these files are ready to be heard, whether or not the browser allows sound yet. At once if they won't be. */
+export const whenLoaded = async (names: readonly string[]) => {
+  const wanted = names.filter((name) => setIsOn(setOf(name)))
+  if (!on || !wanted.length || typeof AudioContext === 'undefined' || (network().saveData && context?.state !== 'running')) return
+  // Ahead of everything that isn't waited for
+  queue.unshift(...wanted)
+  await open()
+  await Promise.all(wanted.map((name) => ready?.studio.load(name)))
+}
+
 /** Sets which blade's surroundings are heard behind the page. `music` is a file to play in their place, if there is one. */
 export const setAmbience = (blade: Surroundings | null, music?: string) => {
   if (ambience[0] === blade && ambience[1] === music) return
   ambience = [blade, music]
-  // By far the largest files. On a slow connection they would hold everything else up
-  if (blade) (/2g|3g/.test(network().effectiveType ?? '') ? prepareLater : prepare)([music ?? `${blade}-loop`])
+  // By far the largest files, and never heard before the browser allows sound
+  if (blade) prepareLater([music ?? `${blade}-loop`])
   refresh()
 }

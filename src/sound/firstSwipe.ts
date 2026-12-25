@@ -21,9 +21,8 @@ export const startSoundWithSwipe = () => {
 
   const down = (event: PointerEvent) => {
     rest()
-    // More than one finger is not a swipe, and one on the first screen only begins the opening
-    const begins = event.target instanceof Element && event.target.closest('.begin')
-    const ours = event.pointerType === 'touch' && event.isPrimary && !begins && html.hasAttribute('data-first-swipe')
+    // More than one finger is not a swipe
+    const ours = event.pointerType === 'touch' && event.isPrimary && html.hasAttribute('data-first-swipe')
     finger = ours ? { id: event.pointerId, y: event.clientY, moved: false, trail: [{ y: event.clientY, when: event.timeStamp }] } : null
   }
   const move = (event: PointerEvent) => {

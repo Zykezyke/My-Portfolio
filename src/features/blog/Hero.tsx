@@ -10,9 +10,10 @@ const anchors: Partial<Record<Blade, string>> = { tobimune: 'owl', magatsumi: 'b
 
 /**
  * The top of a blog page: the blade's opening and living power behind `children`, then its
- * sword along the cut. The power stays up here, so the text below is read in peace.
+ * sword along the cut. The power stays up here, so the text below is read in peace. The opening
+ * holds off while the page is `waiting` for its content.
  */
-export function Hero({ blade, children, below }: { blade: Blade; children: ReactNode; below: ReactNode }) {
+export function Hero({ blade, children, below, waiting }: { blade: Blade; children: ReactNode; below: ReactNode; waiting?: boolean }) {
   const places = useMemo((): readonly Place[] => [{ id: 'hero', blade }], [blade])
   useEffect(() => {
     document.documentElement.dataset.blade = blade
@@ -33,7 +34,7 @@ export function Hero({ blade, children, below }: { blade: Blade; children: React
         <CutEdge after={blade} label={bladeNames[blade]} />
         <div className="above-powers wrap pb-20">{below}</div>
       </section>
-      <Powers key={blade} places={places} end="#below-hero" />
+      <Powers key={blade} places={places} end="#below-hero" waiting={waiting} />
     </>
   )
 }

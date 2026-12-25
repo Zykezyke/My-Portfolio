@@ -422,38 +422,51 @@ test('what a page needs first is loaded before anyone clicks', async ({ page }) 
   const asked: string[] = []
   page.on('requestfinished', (request) => /\.mp3$/.test(request.url()) && asked.push(request.url().replace(/.*\/(.+)-[\w-]{8}\.mp3$/, '$1')))
   await page.goto('/')
-  await expect.poll(() => asked).toEqual(expect.arrayContaining(['unsheathe', 'tap', 'enten', 'kuregumo', 'enten-loop']))
-  // The other sections' loops wait until someone is listening, and openings further down until they are next
-  expect(asked.filter((name) => name.endsWith('-loop'))).toEqual(['enten-loop'])
+  await expect.poll(() => asked).toEqual(expect.arrayContaining(['unsheathe', 'tap', 'enten', 'kuregumo']))
+  // The loops wait until someone is listening, and openings further down until they are next
+  await page.waitForLoadState('networkidle')
+  expect(asked.filter((name) => name.endsWith('-loop'))).toEqual([])
   expect(asked).not.toContain('kumeyuri')
+  await page.mouse.click(5, 300)
+  await expect.poll(() => asked).toContain('enten-loop')
 })
 
-test('the first opening waits for a press while sound does, but not for long', async ({ page, isMobile }) => {
+test('the first opening waits for its sound to load, but never for a press, and not for long', async ({ page }) => {
   await choose(page, 'full')
+  let arrive = () => {}
+  const arrived = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route(/\/enten-[\w-]{8}\.mp3$/, async (route) => {
+    await arrived
+    await route.continue().catch(() => {})
+  })
   await page.goto('/')
-  const begin = page.getByRole('button', { name: 'Press anywhere to begin' })
   const opening = page.locator('html[data-skippable]')
-  await expect(begin).toBeVisible()
+  await expect(page.locator('.loading-bar')).toBeVisible()
+  await page.waitForTimeout(1500)
   await expect(opening).not.toBeAttached()
-  if (isMobile) await page.touchscreen.tap(200, 400)
-  else await page.mouse.click(200, 400)
-  await expect(page.getByRole('button', { name: 'Sound: on' })).toBeVisible()
-  await expect(begin).toBeHidden()
-  await expect(opening).toBeAttached()
-
-  // Nobody has to press anything to see the page
-  await page.reload()
-  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 12_000 })
-  await expect(begin).toBeHidden()
+  await expect(page.locator('[data-covers="intro"]')).toBeVisible()
+  arrive()
+  await expect(opening).toBeAttached({ timeout: 3000 })
+  await expect(page.locator('.loading-bar')).toHaveCount(0)
 })
 
-test('nothing waits for a visitor who has turned sound off', async ({ page }) => {
+test('a sound that never arrives keeps nobody out', async ({ page }) => {
   await choose(page, 'full')
+  await page.route(/\/enten-[\w-]{8}\.mp3$/, () => {})
+  await page.goto('/')
+  await expect(page.locator('html[data-skippable]')).toBeAttached({ timeout: 9000 })
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 9000 })
+})
+
+test('no sound is loaded for a visitor who has turned it off', async ({ page }) => {
+  await choose(page, 'full')
+  const sounds: string[] = []
+  page.on('request', (request) => /\.mp3$/.test(request.url()) && sounds.push(request.url()))
   await page.addInitScript(() => localStorage.setItem('sound', 'off'))
   await page.goto('/')
   await expect(page.locator('html[data-skippable]')).toBeAttached()
-  await expect(page.getByRole('button', { name: 'Press anywhere to begin' })).toBeHidden()
   await expect(page.locator('html')).not.toHaveAttribute('data-first-swipe')
+  expect(sounds).toEqual([])
 })
 
 test('the first swipe on a phone scrolls the page and starts sound', async ({ page, isMobile }) => {

@@ -1,13 +1,16 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useLoad } from '../../hooks/useLoad'
 import { listLabels, listPosts, PAGE_SIZE, type LabelKind, type PostSummary } from './api'
 import { longDate } from './dates'
 import { Hero } from './Hero'
-import { Loading, LoadFailed } from './Notice'
+import { LoadFailed } from './Notice'
 import { SheathedSword } from '../../components/blades/SheathedSword'
 import { prepare } from '../../sound/sound'
 import { usePageTitle } from './Shell'
+
+/** Milliseconds the opening waits for the newest post, whose blade it belongs to. */
+const WAITS = 4000
 
 const labelKinds = ['category', 'section', 'tag'] as const
 
@@ -63,9 +66,15 @@ export function BlogIndex() {
   })
   const list = useLoad(`${kind} ${slug} ${pages}`, () => listPosts(pages, filter))
 
+  const [late, setLate] = useState(false)
+  useEffect(() => {
+    if (lead.data) return
+    const timer = window.setTimeout(() => setLate(true), WAITS)
+    return () => window.clearTimeout(timer)
+  }, [lead.data])
+
   if (lead.failed) return <LoadFailed what="The blog" onRetry={lead.reload} />
-  if (!lead.data) return <Loading what="the blog" />
-  const { newest, labels } = lead.data
+  const { newest, labels = { categories: [], sections: [] } } = lead.data ?? {}
 
   const showAll = (next: Record<string, string>) => setParams(next, { preventScrollReset: true, replace: true })
   const chips = [
@@ -76,9 +85,11 @@ export function BlogIndex() {
 
   return (
     <Hero
-      blade={newest?.blade ?? 'enten'}
+      // One that has opened keeps its blade
+      blade={(!late && newest?.blade) || 'enten'}
+      waiting={lead.loading && !late}
       below={
-        newest && (
+        (newest || lead.loading) && (
           <div className="pt-6">
             <h2 className="text-6xl leading-none">Every post</h2>
             {(chips.length > 1 || filter) && (
@@ -149,6 +160,10 @@ export function BlogIndex() {
             Read it
           </Link>
         </article>
+      ) : lead.loading ? (
+        <p role="status" className="quiet mt-8 min-h-72 text-xl text-muted">
+          Loading the newest post…
+        </p>
       ) : (
         <p className="quiet mt-8 max-w-[34ch] text-2xl">Nothing is published yet. The first post will appear here.</p>
       )}

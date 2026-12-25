@@ -28,10 +28,11 @@ import type { Run } from './sim/types'
 import { startRun } from './sim/world'
 import { CARD_CAP, CARD_EVERY, SKILL_EVERY, SLASH_CAP, SLASH_EVERY } from './rules/growth'
 import { chargeLine } from './rules/charge'
-import { fightFiles, loopsAhead } from './sounds'
+import { canWait, fightFiles, loopsAhead } from './sounds'
 
 /** Fetches what only a fight needs, for someone about to start one. */
-const aboutToStart = () => {
+const aboutToStart = (blade: Blade) => {
+  prepare(fightFiles({ blade, realms: [] }).filter((name) => !canWait(name)))
   prepareLater(loopsAhead(1).slice(0, 1))
   void import('./view/start').catch(() => {
     // Play.tsx tries again, and says so if it still fails
@@ -39,6 +40,8 @@ const aboutToStart = () => {
 }
 
 const blades = Object.keys(bladeNames) as Blade[]
+/** The same for someone about to pick a blade, whose opening is then heard. */
+const aboutToPick = () => prepare(blades)
 
 // The game is heard or not whatever the rest of the site does
 ownSwitch('trial-sound', true)
@@ -67,15 +70,14 @@ export default function TrialPage() {
     document.documentElement.dataset.blade = run?.blade ?? blade
     // The fight sets its own
     if (!run) setAmbience(blade)
-    // Already while choosing, so the first fight has its sounds from the start
     const files = fightFiles(run ?? { blade, realms: [] })
-    const long = (name: string) => /-(loop(-\d+)?|linger)$/.test(name)
-    prepare(files.filter((name) => !long(name)))
-    // The music and the lingering sounds are most of the download, and only a fight plays them
-    if (run) prepareLater(files.filter(long))
+    // While choosing, as soon as something can be heard. The fight itself waits for them, see Play.tsx
+    prepareLater(files.filter((name) => !canWait(name)))
+    // Only a fight plays these
+    if (run) prepareLater(files.filter(canWait))
   }, [run, blade])
   // Every blade that can be picked has its opening
-  useEffect(() => prepare(blades), [])
+  useEffect(() => prepareLater(blades), [])
   useEffect(() => () => setAmbience(null), [])
 
   const settings: Settings = {
@@ -168,7 +170,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               </h1>
               <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how long you last. Bosses wait along the way, and something worse on level 25.</p>
             </div>
-            <fieldset className="trial-rack">
+            <fieldset className="trial-rack" onPointerEnter={aboutToPick} onFocus={aboutToPick}>
               <legend className="sr-only">Choose your blade</legend>
               {blades.map((id) => (
                 <label key={id} data-blade={id} data-forged={id === forged || undefined}>
@@ -200,7 +202,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
                 {difficulties[difficulty].does} Score ×{difficulties[difficulty].score}.
               </p>
             </fieldset>
-            <div className="trial-start" onPointerEnter={aboutToStart} onFocus={aboutToStart}>
+            <div className="trial-start" onPointerEnter={() => aboutToStart(blade)} onFocus={() => aboutToStart(blade)}>
               {player ? (
                 <>
                   <button type="button" className="button button-primary" onClick={start}>

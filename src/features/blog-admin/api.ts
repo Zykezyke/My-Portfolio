@@ -5,6 +5,7 @@ import type { Database } from '../../lib/supabase/database.types'
 import { extensionOf, type MediaKind } from '../../lib/validation/media'
 import { MEDIA, signMedia, signWith, type Media } from '../blog/api'
 import { mediaIdsIn } from '../blog/mediaRefs'
+import { shrink } from './shrink'
 
 /* What the owner can load and change. The database checks who is asking on every call. */
 
@@ -207,8 +208,9 @@ const measure = async (file: Blob, kind: MediaKind): Promise<{ width?: number; h
 }
 
 export const uploadMedia = async (file: File, checked: { kind: MediaKind; mime: string }, onProgress: (share: number) => void) => {
-  const size = await measure(file, checked.kind)
-  const path = await sendFile(file, checked.kind, checked.mime, onProgress)
+  const stored = checked.kind === 'image' ? await shrink(file, checked.mime) : { file, mime: checked.mime }
+  const size = await measure(stored.file, checked.kind)
+  const path = await sendFile(stored.file, checked.kind, stored.mime, onProgress)
   const { data, error } = await supabase.from('media').insert({ kind: checked.kind, path, filename: file.name.slice(0, 255), ...size }).select('id').single()
   if (error) {
     await removeFile(`blog-${checked.kind}`, path).catch(console.error)
@@ -219,8 +221,9 @@ export const uploadMedia = async (file: File, checked: { kind: MediaKind; mime: 
 
 /** Swaps the file behind a library entry. Posts that use it show the new one. */
 export const replaceMedia = async (item: LibraryItem, file: File, mime: string, onProgress: (share: number) => void) => {
-  const size = await measure(file, item.kind)
-  const path = await sendFile(file, item.kind, mime, onProgress)
+  const stored = item.kind === 'image' ? await shrink(file, mime) : { file, mime }
+  const size = await measure(stored.file, item.kind)
+  const path = await sendFile(stored.file, item.kind, stored.mime, onProgress)
   const { error } = await supabase.from('media').update({ path, filename: file.name.slice(0, 255), width: null, height: null, ...size }).eq('id', item.id).select('id').single()
   if (error) {
     await removeFile(item.bucket, path).catch(console.error)

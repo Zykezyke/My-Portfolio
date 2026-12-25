@@ -74,6 +74,43 @@ test('files play once loaded, and never twice at the same moment', async () => {
   vi.unstubAllGlobals()
 })
 
+test('of the loops that have stopped, only the latest is kept', async () => {
+  const { createRecordings } = await import('../../src/sound/recordings')
+  const node = { connect: (to: unknown) => to, gain: { value: 1 } }
+  const decodeAudioData = vi.fn(async () => ({ duration: 30.5 }))
+  const ctx = { currentTime: 0, createGain: () => node, createBufferSource: () => ({ ...node, start: () => {}, stop: () => {} }), decodeAudioData }
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(new ArrayBuffer(8))))
+  const names = ['a-loop', 'b-loop-2', 'c-loop', 'd-linger']
+  const { load, loop } = createRecordings(ctx as unknown as AudioContext, node as unknown as AudioNode, Object.fromEntries(names.map((name) => [name, `/${name}.mp3`])))
+  const into = node as unknown as AudioNode
+  const hear = async (name: string) => {
+    const stop = loop(name, into)!
+    await load(name)
+    return stop
+  }
+  const [a, again] = [await hear('a-loop'), await hear('a-loop')]
+  a()
+  // Stopping twice counts once
+  a()
+  for (const name of names.slice(1)) (await hear(name))()
+  expect(decodeAudioData).toHaveBeenCalledTimes(4)
+  // Still playing, the latest to stop, and one that isn't music
+  for (const name of ['a-loop', 'c-loop', 'd-linger']) await load(name)
+  expect(decodeAudioData).toHaveBeenCalledTimes(4)
+  await load('b-loop-2')
+  expect(decodeAudioData).toHaveBeenCalledTimes(5)
+  again()
+  vi.unstubAllGlobals()
+})
+
+test('nothing is waited for that will not be heard', async () => {
+  const { setSound, whenLoaded } = await load()
+  // No sound in this browser
+  await whenLoaded(['enten'])
+  await setSound(false)
+  await whenLoaded(['enten'])
+})
+
 test('loops repeat over whole seconds', async () => {
   const { loopOf } = await import('../../src/sound/recordings')
   expect(loopOf(30.55)).toEqual([0.1, 30.1])

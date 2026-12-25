@@ -228,7 +228,7 @@ export function MediaGrid({ only, onPick }: { only?: MediaKind; onPick?: (item: 
         )}
       </div>
       <p id={hint} className="hint mt-2">
-        {allowed.map((k) => `${kindNames[k]}: ${limits[k].label}`).join('. ')}.
+        {allowed.map((k) => `${kindNames[k]}: ${limits[k].label}`).join('. ')}. {allowed.includes('image') && 'Large pictures are made smaller as you upload them.'}
       </p>
 
       {uploads.length > 0 && (

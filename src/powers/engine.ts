@@ -532,6 +532,9 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   stage.forEach(({ el }) => settle.observe(el))
 
   resize()
+  // In place before the first paint, so that they are never seen moving there
+  layout = measure()
+  layCovers()
   play()
   // Prepare the other sections one at a time, so scrolling to them doesn't stutter
   const warming = stage.map((item, i) =>
