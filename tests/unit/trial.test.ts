@@ -523,10 +523,10 @@ describe('the fight', () => {
         hurtPlayer(w, 60, 0)
         return { might: w.player.might, dealt, lost: w.stats.maxHp - run.hp, w }
       }
-      expect(boosted(1)).toMatchObject({ might: 2, dealt: 26, lost: 20 })
-      expect(boosted(3)).toMatchObject({ might: 4, dealt: 53, lost: 10 })
+      expect(boosted(1)).toMatchObject({ might: 2, dealt: 28, lost: 19 })
+      expect(boosted(3)).toMatchObject({ might: 4, dealt: 57, lost: 9 })
       const { might, dealt, w } = boosted(30)
-      expect([might, dealt]).toEqual([10, 132])
+      expect([might, dealt]).toEqual([10, 142])
       wait(w, 500)
       expect([w.player.boost, w.player.might]).toEqual([0, 1])
       // Nothing swallowed, nothing gained
@@ -1033,7 +1033,7 @@ describe('how much a blade withstands', () => {
     run.hp -= 30
     takeCard(run, { type: 'realm', id: 'enten-0' })
     const { stats } = createWorld(run)
-    expect(stats.maxHp).toBe(196)
+    expect(stats.maxHp).toBe(213)
     expect(run.hp).toBe(stats.maxHp - 30)
   })
 

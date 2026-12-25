@@ -42,7 +42,7 @@ export const kits: Record<Blade, Kit> = {
   enten: {
     style: 'Balanced',
     passive: { name: 'Goldfish Wake', does: 'After any technique, your next two slashes each send a small black goldfish flying on.' },
-    damage: 1.32,
+    damage: 1.42,
     reach: 1,
     speed: 1,
     abilities: [
@@ -66,7 +66,7 @@ export const kits: Record<Blade, Kit> = {
   tobimune: {
     style: 'Fast and slippery',
     passive: { name: 'Tailwind', does: 'For a second after a dash, your slashes hit 40% harder.' },
-    damage: .93,
+    damage: 1.02,
     reach: 0.95,
     speed: 1.1,
     abilities: [
@@ -92,7 +92,7 @@ export const kits: Record<Blade, Kit> = {
     style: 'Short, but strong',
     passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
     // Its blade is short: it reaches half as far as the others, and makes up for that up close
-    damage: 1,
+    damage: 0.92,
     reach: 0.5,
     speed: 1.18,
     abilities: [
@@ -104,7 +104,7 @@ export const kits: Record<Blade, Kit> = {
   kumeyuri: {
     style: 'Turn them on each other',
     passive: { name: 'One More Cup', does: 'Drunk enemies take 20% more damage and hit you half as hard. When one falls, the two nearest get drunk.' },
-    damage: 1.12,
+    damage: 1.2,
     reach: 1,
     speed: 1,
     abilities: [

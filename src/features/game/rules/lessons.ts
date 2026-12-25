@@ -66,8 +66,8 @@ export const crowds: readonly Spawn[][] = [
 ]
 export const crowdSize = crowds.flat().length
 
-/** What is left of the boss: shares of its usual health and strength, and how often it calls for protection. */
-export const TAMED = { hp: 0.75, strength: 0.75, seals: 1 } as const
+/** What the boss has of its usual health and strength, and how often it calls for protection. Its strength makes up for how tough Enten is. */
+export const TAMED = { hp: 0.75, strength: 1.1, seals: 1 } as const
 
 export const lessonPlan: LevelPlan = { level: 1, kind: 'normal', boss: null, scene: 0, mood: 'day', wide: 1560, stretches: [{ waves: [], ledges: [], gifts: [] }] }
 export const bossPlan: LevelPlan = {
