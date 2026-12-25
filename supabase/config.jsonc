@@ -459,7 +459,9 @@
   "functions": {
     // Open to everyone. They check and limit what they are sent themselves.
     "trial-scores": { "verify_jwt": false },
-    "claim-name": { "verify_jwt": false }
+    "claim-name": { "verify_jwt": false },
+    // Has a key of its own
+    "backup": { "verify_jwt": false }
   },
 
   "edge_runtime": {
@@ -475,7 +477,9 @@
 
     "secrets": {
       // Cloudflare's secret for tests, which accepts its test key's token. Never set this one on a live project.
-      "TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA"
+      "TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA",
+      // Of the key "backup-key-for-tests"
+      "BACKUP_KEY_HASH": "579288883623f9ce44c8bcb6ae84af72068d2c497c095f7ef7d0ef86f9ba16d5"
     }
   },
 

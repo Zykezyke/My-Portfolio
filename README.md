@@ -237,7 +237,7 @@ The tests refuse to run against anything but a local stack.
 2. Under **Authentication > URL Configuration**, set the Site URL to the site's address and add
    `https://<site>/admin/blog/account` as a redirect URL, for password resets.
 3. Review the migrations, then apply them: `npx supabase link`, then `npx supabase db push`. Deploy the
-   functions with `npx supabase functions deploy claim-name trial-scores`. After that, every release deploys them.
+   functions with `npx supabase functions deploy claim-name trial-scores backup`. After that, every release deploys them.
    For the bot check, add a Turnstile widget in Cloudflare for the site's address, in managed mode, and store its secret with
    `npx supabase secrets set TURNSTILE_SECRET_KEY=...`.
 4. **Blog owner setup:** add your user under **Authentication > Users**, then run this in the SQL editor:
@@ -265,6 +265,38 @@ recorded them under other version numbers than their files have. Before the firs
 - A page's opening waits until its fonts, first pictures, artwork and short sounds have loaded, for up to 6 seconds
   (`src/powers/ready.ts`). Browsers allow no sound before a visitor's first tap, click or key, so its sound joins in then.
 
+## Backups
+
+Supabase's free plan keeps no backups, so a Cloudflare Worker, `portfolio-backup` (`workers/backup/`), makes one every day at
+3:10 AM Manila time, in private key-value storage on the owner's Cloudflare account, where only that account can open it. It costs nothing: past
+the free plan's limits (1 GB in all) a backup fails instead of being billed.
+
+- **In it:** posts with their unpublished edits, categories, tags, the media library with its files, usernames with the hashes of
+  their keys, and the leaderboard. A new table in `public` or `private` is included by itself.
+- **Not in it:** the owner's login and remembered devices, rate limits, and settings made in Supabase, Cloudflare or GitHub.
+- **Kept:** every day for 30 days, and the first of each month for a year. A file deleted from the blog is kept for another year. If
+  backups stop, the old ones stay.
+- **How it reads:** the `backup` Edge Function (`supabase/functions/backup/`) can only read, and only answers the Worker's key. The key
+  was made at random inside Cloudflare, and the function holds just its hash. To replace it, set a new one with
+  `npx wrangler secret put BACKUP_KEY -c workers/backup/wrangler.jsonc` and put its SHA-256 in the function as `KEY_HASH`.
+- **Alarm:** `.github/workflows/backup-check.yml` asks https://zrvictoria.com/backup-status every day when the last complete backup was made,
+  and fails if that was over two days ago. GitHub then emails the owner. GitHub also turns such daily checks off after 60 days
+  without a commit, and says so by email: turn it on again under Actions.
+
+A release deploys the function but not the Worker. After changing the Worker: `npx wrangler deploy -c workers/backup/wrangler.jsonc`.
+
+### Putting a backup back
+
+```sh
+npx wrangler login
+node scripts/backup.mjs get 2026-12-26 backup     # downloads that day into the folder backup/
+SUPABASE_URL=... SUPABASE_SECRET_KEY=... SUPABASE_DB_URL=... node scripts/backup.mjs restore backup
+```
+
+Restoring adds back what is missing and never changes or deletes what is there. To return a post to an older version, delete the
+post first. For a new project, first follow "Connecting a real project" up to the blog owner. The posts then go to that owner.
+Never commit a downloaded backup: this repository is public, and a backup holds drafts.
+
 ## CI/CD
 
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`: lint, type check,
@@ -279,7 +311,7 @@ only the `release` job moves `live`, after a merge to `main` has passed.
 
 1. **Tests.** If the merge holds exactly the files its pull request was tested with, those results count and this takes
    seconds. Otherwise everything runs again, about 15 minutes.
-2. **The server.** `trial-scores` and `claim-name` are deployed to Supabase. `trial-scores` keeps the game's last two earlier rules
+2. **The server.** `trial-scores`, `claim-name` and `backup` are deployed to Supabase. `trial-scores` keeps the game's last two earlier rules
    too (`scripts/past-rules.mjs` takes them from the history), so a run started before the release can still be posted.
 3. **A check.** The job asks `trial-scores` which rules it accepts, and goes on only if the new ones are among them.
 4. **The site.** `live` moves to the tested commit, and Cloudflare builds and publishes it.
