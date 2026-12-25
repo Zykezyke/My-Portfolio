@@ -37,9 +37,9 @@ test('never scrolls sideways, down to 320px', async ({ page }) => {
 test('navigation moves to a section, marks it active and changes the palette', async ({ page, isMobile }) => {
   await page.goto('/')
   for (const [name, blade] of [
-    ['Skills', 'magatsumi'],
+    ['Skills', 'kumeyuri'],
     ['About', 'kuregumo'],
-    ['Contact', 'kumeyuri'],
+    ['Contact', 'magatsumi'],
   ] as const) {
     if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
     const link = page.getByRole('navigation').getByRole('link', { name })
@@ -110,11 +110,11 @@ test('each opening covers its section, then clears completely', async ({ page })
     await expect.poll(() => covered(page, id), { message: `${id} is covered`, intervals: [30] }).toBeGreaterThan(0.6)
     await expect.poll(() => covered(page, id), { message: `${id} is clear`, timeout: 10_000 }).toBe(0)
   }
-  // Contact's opening swaps its text for a blurred copy, and must give the real text back
+  // Skills' opening swaps its text for a blurred copy, and must give the real text back
   await expect(page.locator('[data-tipsy]')).toHaveCSS('opacity', '1')
 })
 
-test("Contact's blurred text shows only what the page shows", async ({ page }) => {
+test("Skills' blurred text shows only what the page shows", async ({ page }) => {
   await choose(page, 'full')
   await page.addInitScript(() => {
     const drawn = new Set<string>()
@@ -127,9 +127,9 @@ test("Contact's blurred text shows only what the page shows", async ({ page }) =
   })
   await page.goto('/')
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
-  await page.evaluate(() => document.getElementById('contact')!.scrollIntoView({ behavior: 'instant' }))
+  await page.evaluate(() => document.getElementById('skills')!.scrollIntoView({ behavior: 'instant' }))
   const drawn = () => page.evaluate(() => [...(window as unknown as { drawn: Set<string> }).drawn])
-  await expect.poll(drawn, { timeout: 10_000 }).toContain('GitHub')
+  await expect.poll(drawn, { timeout: 10_000 }).toContain('React')
   expect((await drawn()).join(' ')).not.toMatch(/opens|tab\)/)
 })
 
@@ -426,7 +426,7 @@ test('what a page needs first is loaded before anyone clicks', async ({ page }) 
   // The loops wait until someone is listening, and openings further down until they are next
   await page.waitForLoadState('networkidle')
   expect(asked.filter((name) => name.endsWith('-loop'))).toEqual([])
-  expect(asked).not.toContain('kumeyuri')
+  expect(asked).not.toContain('magatsumi')
   await page.mouse.click(5, 300)
   await expect.poll(() => asked).toContain('enten-loop')
 })

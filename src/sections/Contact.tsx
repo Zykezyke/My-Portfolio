@@ -4,11 +4,10 @@ import { disclaimer, profile } from '../content/profile'
 
 export function Contact() {
   return (
-    <section id="contact" data-blade="kumeyuri" aria-labelledby="contact-title" className="bg-ground">
+    <section id="contact" data-blade="magatsumi" aria-labelledby="contact-title" className="bg-ground">
       <CutEdge after="koyoi" />
-      <div className="above-powers wrap section-pad grid min-h-[52rem] items-center gap-8 lg:grid-cols-[auto_1fr]">
-        {/* banquet.ts swaps this for a blurred, swaying copy while the opening plays */}
-        <div className="quiet mt-24" data-tipsy="">
+      <div className="above-powers wrap section-pad grid min-h-[60rem] items-center gap-x-8 gap-y-20 pb-72 lg:grid-cols-[auto_1fr]">
+        <div data-power-anchor="grid" className="quiet mt-24">
         <h2 id="contact-title">Contact</h2>
         <p className="mt-8 max-w-[44ch] text-xl">
           You can reach me by email. I’m based in {profile.location}.
@@ -25,7 +24,7 @@ export function Contact() {
           </ExternalLink>
         </p>
         </div>
-        <div data-power-anchor="stage" className="h-[34rem] max-lg:h-96" />
+        <div data-power-anchor="butterfly" className="size-52 justify-self-center lg:mt-24 lg:size-72" />
       </div>
     </section>
   )
@@ -42,7 +41,7 @@ export function Disclaimer() {
 export function Footer() {
   return (
     <footer className="overflow-x-clip">
-      <CutEdge after="kumeyuri" flip />
+      <CutEdge after="magatsumi" flip />
       <Disclaimer />
     </footer>
   )

@@ -265,7 +265,8 @@ every check passes.
   isn't enough does it step down a mode.
 - **The openings have no skip button.** Two quick clicks or taps on empty space skip one. Each plays once per visit, over its section, for 2 to 3 seconds; the "none"
   motion mode has no openings at all.
-- **Contact uses Kumeyuri**, not Enten, so all six blades appear on the page.
+- **Skills uses Kumeyuri and Contact uses Magatsumi**, at the owner's request: Magatsumi is always the last blade, on every
+  page. `bladeNames` in `src/content/sections.ts` holds the order the pages list them in.
 - **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the
   cut its sword makes is visible. This is darker than the tint the specification allows for panels.
 - **The CI/CD showcase section is not built yet.** It must describe a real deployment and link
