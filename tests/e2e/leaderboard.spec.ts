@@ -23,7 +23,12 @@ const lose = async (page: Page, name: string) => {
   await page.getByLabel('Pick a username').fill(name)
   await page.getByRole('button', { name: /Start with/ }).click()
   await expect(page.getByRole('progressbar', { name: 'Health', exact: true })).toBeVisible({ timeout: 20_000 })
-  for (const key of ['d', 'j', 'j', 'k', 'a', 'j', ' ', 'j', 'l', 'd', 'j']) await page.keyboard.press(key, { delay: 90 })
+  for (const key of ['a', ' ', 'd']) await page.keyboard.press(key, { delay: 90 })
+  // Facing right, as the first of them come from there. One hit that scores is enough. Beating everyone in sight opens the way on, and then nobody comes to end the run
+  await expect(async () => {
+    await page.keyboard.press('j', { delay: 90 })
+    await expect(page.locator('.trial-score')).toHaveText(/[1-9]/, { timeout: 100 })
+  }).toPass({ timeout: 30_000, intervals: [100] })
   await expect(page.getByRole('button', { name: 'Post to the leaderboard' })).toBeVisible({ timeout: 90_000 })
   await page.setViewportSize(size)
 }
