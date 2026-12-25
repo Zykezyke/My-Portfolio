@@ -6,7 +6,7 @@ import { costs, stageOf } from './rules/pool'
 import { kitWith, type Slot } from './rules/realms'
 import { WREATH } from './sim/abilities'
 import { TICK } from './sim/world'
-import type { Run, Status, World } from './sim/types'
+import type { Burst, Run, Status, World } from './sim/types'
 
 /* Which sound file belongs to what in the game. Names follow the owner's sound guide. */
 
@@ -27,6 +27,23 @@ const garden = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 
 
 /** Seconds from a technique taking effect until what its sound is about: Aka giving back what it swallowed, the water reaching the player, the first eruption. */
 export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-undermine': 28 * TICK, 'magatsumi-mukade-3': WREATH.closes * TICK }
+
+/** What is heard when something takes effect by itself, and how loud: something picked up, a card at work, or a technique that goes on after its own sound. */
+const effects: Partial<Record<Burst, readonly [file: string, gain?: number]>> = {
+  land: ['thud'], plunge: ['thud'], tide: ['tide'], steam: ['steam'], thorn: ['thorn'], cinder: ['cinder'],
+  shoal: ['enten-shoal', 0.5], boost: ['enten-unleash'], bolt: ['kuregumo-bolt'], crow: ['tobimune-crow'], flames: ['tobimune-rebirth'], ashes: ['tobimune-ashes'],
+  mukade: ['magatsumi-lash'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], call: ['kumeyuri-round'],
+  // Only Echo and its like bring the haze up again
+  haze: ['kumeyuri-en', 0.5],
+}
+const gifts = ['gift-heal', 'gift-gauge', 'gift-might'] as const
+/** Null for what makes no sound, or is already part of its technique's. */
+export const effectOf = (kind: Burst, r: number, kit: World['kit']): readonly [file: string, gain?: number] | null => {
+  if (kind === 'gift') return [gifts[r] ?? gifts[0]]
+  // Unless it is Awakened, the goldfish gives back what it swallowed within its own sound
+  if (kind === 'aka') return kit.abilities[1].realm ? ['enten-return'] : null
+  return effects[kind] ?? null
+}
 
 /** The techniques whose effects last, each with a quiet loop of its own. */
 export const lingers = [
@@ -83,7 +100,7 @@ export const lingeringIn = ({ run, player: p, zones, foes, phase }: World): Reco
 }
 
 /** What is heard when a card is taken. The later ones are for cards that have no sound of their own. */
-export const cardFiles = (card: Card) => (card.type === 'realm' ? ['true-realm'] : card.type === 'technique' ? [`card-${card.id}`, 'reward'] : ['reward'])
+export const cardFiles = (card: Card) => (card.type === 'realm' ? ['true-realm'] : [`card-${card.id}`, 'reward'])
 
 /** The music of this level and the next. The largest files, so never more than are about to be heard. */
 export const loopsAhead = (level: number) => [...new Set([musicFor(level), ...(isShadow(level) ? ['shadow-loop-2', 'shadow-loop-3'] : []), musicFor(level + 1)])]
@@ -92,9 +109,10 @@ const common = [
   ...['slash-1', 'slash-2', 'slash-3', 'hit', 'hurt', 'dash', 'sprint', 'pogo', 'parry', 'parry-2', 'parry-3', 'thud', 'boss', 'defeat', 'reward', 'true-realm', 'level-up', 'train', 'combo-lost'],
   ...['charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-flesh', 'charge-flesh-2', 'charge-flesh-3'],
   ...['e', 'd', 'c', 'b', 'a'].map((rank) => `rank-${rank}`),
+  ...['jump', 'ward', 'block', 'warn', 'beaten', 'clear', ...gifts, 'steam', 'thorn', 'cinder'],
   ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
 ]
-const forBosses = ['boss-intro', 'seal-up', 'seal-break', 'boss-rise']
+const forBosses = ['beaten-boss', 'tide', 'boss-intro', 'seal-up', 'seal-break', 'boss-rise']
 const forShadow = ['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest'].map((name) => `shadow-${name}`)
 
 /** Whether a fight can start without it: the music and the lingering sounds are most of the download. */
@@ -108,5 +126,5 @@ export const fightFiles = (run: Pick<Run, 'blade' | 'realms'> & { level?: number
   ...(isShadow(run.level ?? 1) || isShadow((run.level ?? 1) + 1) ? forShadow : []),
   ...kitWith(run.blade, run.realms).abilities.map((ability) => techniqueFile(run.blade, ability)),
   ...lingers.filter((name) => name.startsWith(run.blade)),
-  ...{ enten: ['enten-aka-parry'], kuregumo: ['shatter', 'zap'], tobimune: ['feathers', 'black-fire'], magatsumi: garden, koyoi: ['bloom'], kumeyuri: [] }[run.blade],
+  ...{ enten: ['enten-aka-parry', 'enten-shoal', 'enten-return', 'enten-unleash'], kuregumo: ['shatter', 'zap', 'kuregumo-bolt'], tobimune: ['feathers', 'black-fire', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes'], magatsumi: [...garden, 'magatsumi-lash', 'magatsumi-erupt'], koyoi: ['bloom', 'koyoi-lily'], kumeyuri: ['kumeyuri-round'] }[run.blade],
 ]
