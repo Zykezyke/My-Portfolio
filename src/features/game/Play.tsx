@@ -9,7 +9,7 @@ import { playFile, prepare, prepareLater, setAmbience } from '../../sound/sound'
 import { kitWith, realmCard } from './rules/realms'
 import { cardFiles, fightFiles, loopsAhead } from './sounds'
 import { statCards, statIds, techniqueCards, type Card } from './rules/cards'
-import { CARD_EVERY, SKILL_EVERY } from './rules/growth'
+import { CARD_EVERY, SKILL_EVERY, SLASH_EVERY, slashLevel } from './rules/growth'
 import { looksOf, Sign } from './Signs'
 import { EVOLVES, POOL_CAP } from './rules/pool'
 import { ranks } from './rules/combo'
@@ -280,6 +280,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
             {hud.grown > 0 && (
               <p key={`grown ${hud.grown}`} className="trial-grown">
                 Level up
+                {hud.grade % SLASH_EVERY === 0 && slashLevel(hud.grade) > slashLevel(hud.grade - 1) && <span>Normal attack stronger</span>}
                 {(hud.grade - 1) % SKILL_EVERY === 0 && <span>Techniques stronger</span>}
                 {hud.grade % CARD_EVERY === 0 && <span>A card is waiting</span>}
               </p>
@@ -316,7 +317,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
           </>
         )}
       </div>
-      <Buttons kit={kit} level={run.skills[0]} hud={hud} keys={settings.keys} touch={touch} />
+      <Buttons kit={kit} level={run.skills[0]} slash={slashLevel(hud?.grade ?? run.grade)} hud={hud} keys={settings.keys} touch={touch} />
 
       {upright && ['none', 'paused'].includes(over.name) ? (
         <TurnPhone onLeave={onLeave} />
@@ -371,7 +372,7 @@ function Deck({ run }: { run: Run }) {
 }
 
 /** The techniques with their cooldowns, which are also the buttons on touch screens. */
-function Buttons({ kit, level, hud, keys, touch }: { kit: Kit; level: number; hud: Hud | null; keys: Keys; touch: Touch }) {
+function Buttons({ kit, level, slash, hud, keys, touch }: { kit: Kit; level: number; slash: number; hud: Hud | null; keys: Keys; touch: Touch }) {
   const hold = (button: number) => ({
     onPointerDown: (event: React.PointerEvent<HTMLElement>) => {
       event.currentTarget.setPointerCapture(event.pointerId)
@@ -445,12 +446,26 @@ function Buttons({ kit, level, hud, keys, touch }: { kit: Kit; level: number; hu
             </li>
           )
         })}
+        {/* On touch screens it is the largest of the round ones instead */}
+        <li className="trial-plain">
+          <button type="button" tabIndex={-1} className="trial-skill" data-ready="true" {...hold(SLASH)}>
+            <progress aria-hidden="true" value={hud?.charge ?? 0} max={1} />
+            <kbd>{keys.slash.label}</kbd>
+            <span>Slash</span>
+            {slash > 0 && (
+              <b>
+                <span className="sr-only">level </span>
+                {slash}
+              </b>
+            )}
+          </button>
+        </li>
       </ul>
       <div className="trial-acts" aria-hidden="true">
         <button type="button" tabIndex={-1} data-act="parry" {...hold(PARRY)}><Sign id="parry" />Parry</button>
         <button type="button" tabIndex={-1} data-act="dash" {...hold(DASH)}><Sign id="dash" />Dash</button>
         <button type="button" tabIndex={-1} data-act="jump" {...hold(JUMP)}><Sign id="jump" />Jump</button>
-        <button type="button" tabIndex={-1} data-act="slash" {...hold(SLASH)}><Sign id="sharp" />Slash</button>
+        <button type="button" tabIndex={-1} data-act="slash" {...hold(SLASH)}><Sign id="sharp" />Slash{slash > 0 && <b>{slash}</b>}</button>
       </div>
     </div>
   )

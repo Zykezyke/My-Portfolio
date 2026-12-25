@@ -129,12 +129,12 @@ test('picking a blade draws it and plays its opening, which can be skipped', asy
   await expect(scabbard).toHaveCSS('opacity', '1')
 })
 
-test('the fighter shows each technique in turn, and its description is marked meanwhile', async ({ page }) => {
+test('the fighter shows the charged attack and each technique in turn, and its description is marked meanwhile', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('motion', 'reduced'))
   await page.goto('/trial')
   await begin(page)
   const kit = page.locator('.trial-kit > div')
-  for (const i of [1, 2, 3]) await expect(kit.nth(i)).toHaveAttribute('data-showing', 'true', { timeout: 20_000 })
+  for (const i of [1, 2, 3, 4]) await expect(kit.nth(i)).toHaveAttribute('data-showing', 'true', { timeout: 20_000 })
 })
 
 test('without motion there is no opening and no transition', async ({ page }) => {
@@ -237,7 +237,7 @@ test('a phone has to be turned sideways, and a tablet doesn’t', async ({ page,
   await expect(page.getByText('Turn your phone sideways')).toHaveCount(0)
   await page.getByRole('dialog', { name: 'Paused' }).getByRole('button', { name: 'Resume' }).click()
   // Every button is on the screen, large enough, and clear of the others
-  const boxes = await page.locator('.trial-acts button, .trial-skill').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON() as DOMRect))
+  const boxes = await page.locator('.trial-acts button:visible, .trial-skill:visible').evaluateAll((all) => all.map((one) => one.getBoundingClientRect().toJSON() as DOMRect))
   expect(boxes).toHaveLength(7)
   for (const [i, a] of boxes.entries()) {
     expect(Math.min(a.width, a.height)).toBeGreaterThanOrEqual(44)

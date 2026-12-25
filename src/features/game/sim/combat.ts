@@ -89,7 +89,7 @@ export const ascended = ({ run }: Pick<World, 'run'>) => run.blade === 'magatsum
 
 export const afflict = (foe: Foe, status: Status, ticks: number) => {
   // Bosses shake things off sooner
-  const kept = foe.boss && status !== 'marked' && status !== 'soaked' ? ticks * 0.3 : ticks
+  const kept = foe.boss && status !== 'marked' && status !== 'soaked' ? ticks * (status === 'drunk' ? 0.6 : 0.3) : ticks
   foe.status[status] = Math.max(foe.status[status], Math.round(kept))
 }
 
@@ -296,8 +296,8 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (has(w, 'back-cut') && (p.x - foe.x) * foe.face < 0) power *= 1 + card(w, 'back-cut')
       if (has(w, 'riposte') && p.riposte > 0) power *= 1 + card(w, 'riposte')
       if (imbued(w, 'kuregumo')) power *= varied(w, 'kuregumo', 0) ? 1.7 : 1.25
-      if (p.mask > 0) power *= 1.8
-      if (imbued(w, 'kumeyuri') && foe.status.drunk > 0) power *= 1.5
+      if (p.mask > 0) power *= 3
+      if (imbued(w, 'kumeyuri') && foe.status.drunk > 0) power *= 2
     }
   }
   if (foe.status.marked > 0) power *= p.hush > 0 ? 1.7 : 1.35
@@ -438,6 +438,9 @@ const stopped = (w: World) => {
   counter(w)
 }
 
+/** Share of a charged attack that is left after a hit. */
+const CHARGE_KEPT = 2 / 3
+
 /** Hits the player, unless something stops it. Returns whether it was dealt with at all. */
 export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | Shot) => {
   const p = w.player
@@ -473,7 +476,9 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     }
   }
   const sheltered = w.zones.some((zone) => zone.kind === 'lily' && caught(covered(w, zone), zone, p))
-  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
+  // One More Cup: Kumeyuri's drunk enemies can't put much behind a blow
+  const woozy = w.run.blade === 'kumeyuri' && by && 'status' in by && by.status.drunk > 0
+  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (woozy ? 0.65 : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
   if (blackFire(w)) {
     // It hurts, but it all grows back
     const lost = Math.max(0, Math.min(amount, w.run.hp - 1))
@@ -507,13 +512,17 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   slip(w)
   charge(w, 5, true)
   p.safe = safe
-  p.state = w.run.hp > 0 ? 'hurt' : 'dead'
-  p.t = 0
   p.echo = 0
   p.sprint = 0
-  p.vx = (p.x < fromX ? -1 : 1) * 5
-  p.vy = 5
-  if (p.y === 0) p.y = 0.1
+  // Whoever is gathering strength stands through it, but loses some
+  if (w.run.hp > 0 && p.state === 'charge') p.charge = Math.floor(p.charge * CHARGE_KEPT)
+  else {
+    p.state = w.run.hp > 0 ? 'hurt' : 'dead'
+    p.t = 0
+    p.vx = (p.x < fromX ? -1 : 1) * 5
+    p.vy = 5
+    if (p.y === 0) p.y = 0.1
+  }
   w.hold = Math.max(w.hold, 5)
   emit(w, { type: 'hurt', x: p.x, y: p.y + 50, amount })
   if (w.run.hp > 0) shock(w)

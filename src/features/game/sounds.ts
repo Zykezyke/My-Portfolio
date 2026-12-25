@@ -90,6 +90,7 @@ export const loopsAhead = (level: number) => [...new Set([musicFor(level), ...(i
 
 const common = [
   ...['slash-1', 'slash-2', 'slash-3', 'hit', 'hurt', 'dash', 'sprint', 'pogo', 'parry', 'thud', 'boss', 'defeat', 'reward', 'true-realm', 'level-up', 'train', 'combo-lost'],
+  ...['charge-gather', 'charge-gather-quick', 'charge-full', 'charge-draw', 'charge-flash'],
   ...['e', 'd', 'c', 'b', 'a'].map((rank) => `rank-${rank}`),
   ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
 ]

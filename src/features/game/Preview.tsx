@@ -8,7 +8,7 @@ import { createShow } from './view/show'
 import { layoutOf, vistaOf } from './view/vista'
 
 /** The chosen blade's fighter and scenery. Picking another blade plays that blade's own opening in between. */
-export function Preview({ blade, motion, arriving, onShowing }: { blade: Blade; motion: Motion; arriving: boolean; onShowing: (slot: Slot | null) => void }) {
+export function Preview({ blade, motion, arriving, onShowing }: { blade: Blade; motion: Motion; arriving: boolean; onShowing: (slot: Slot | 'charge' | null) => void }) {
   const [shown, setShown] = useState({ blade, wait: 0 })
   const scenery = useRef<HTMLCanvasElement>(null)
   const swap = useCallback((next: Blade, wait: number) => setShown({ blade: next, wait }), [])
@@ -27,7 +27,7 @@ interface FighterProps {
   motion: Motion
   held: boolean
   /** Told which technique is being shown, so that its description can be marked. */
-  onShowing: (slot: Slot | null) => void
+  onShowing: (slot: Slot | 'charge' | null) => void
 }
 /** Stands in the game's own scenery and shows what the blade can do, `wait` seconds after it changes, or once
     the fighter is no longer `held`. */
@@ -65,7 +65,7 @@ function Fighter({ canvasRef: ref, blade, wait, motion, held, onShowing }: Fight
 
     const starts = performance.now() + wait * 1000
     let last: number | null = null
-    let told: Slot | null = null
+    let told: Slot | 'charge' | null = null
     const paint = (dt: number) => {
       if (!canvas.width) return
       scenery ??= backdrop()

@@ -7,7 +7,9 @@ import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '.
 import { BED, GATHER } from '../sim/abilities'
 import { createWorld, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, type BossId, type FoeId, type MoveKind } from '../rules/foes'
-import { needed } from '../rules/growth'
+import { chargeOf, LEAST } from '../rules/charge'
+import { needed, slashLevel } from '../rules/growth'
+import { DRAW } from '../sim/player'
 import { rankOf, timesOf } from '../rules/combo'
 import { musicFor, STAGE, type LevelPlan } from '../rules/levels'
 import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
@@ -21,7 +23,8 @@ import { drawFigure, edgeOf, things, type Look, type Pair } from './figure'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { drawFloating, drawWings } from './stagecraft'
-import { createMover, sweepOf } from './moves'
+import { cutSweep, cutTrack } from './charge'
+import { createMover, full, sweepOf } from './moves'
 import { arrival } from './arrivals'
 import { bossAct } from './bossMoves'
 import { createGarden, drawWreath } from './garden'
@@ -42,6 +45,8 @@ export interface Hud {
   hp: number
   maxHp: number
   gauge: number
+  /** How much of a charged attack is gathered, 0 to 1. */
+  charge: number
   /** Magatsumi's life pool, how far it has evolved, and whether the garden is open. Null for every other blade. */
   life: { pool: number; evo: number; open: boolean } | null
   /** Share of each cooldown left, 0 when ready. */
@@ -199,6 +204,9 @@ export class TrialScene extends Scene {
   private cameraX = 0
   private shake = 0
   private hudAt = 0
+  /** When the next bit of air is drawn into a charge, and the sound that is playing for it. */
+  private gatherAt = 0
+  private gathers = ''
   private told: World['phase'] | null = null
   private slow = 0
   private clock = 0
@@ -538,6 +546,7 @@ export class TrialScene extends Scene {
       hp: Math.ceil(run.hp),
       maxHp: stats.maxHp,
       gauge: Math.floor(player.gauge),
+      charge: player.state === 'charge' ? Math.round(full({ p: player, run }) * 20) / 20 : 0,
       life: run.blade === 'magatsumi' ? { pool: run.pool, evo: run.evo, open: run.open } : null,
       cooldowns: [left(0), left(1)],
       score: run.score,
@@ -571,7 +580,8 @@ export class TrialScene extends Scene {
   }
 
   private doing({ state, step: which }: Player) {
-    return `${state}${which}`
+    // A drawn cut counts its way in `step`
+    return state === 'draw' ? state : `${state}${which}`
   }
   /** Ticks at what they are doing, even at any frame rate. It stands still while a blow lands. */
   private since(key: number, state: string, t: number) {
@@ -618,7 +628,7 @@ export class TrialScene extends Scene {
     const { player: p } = this.world
     const { motion } = this.options
     const { x, y } = this.spot(0, p.x, p.y)
-    const blink = p.safe > 0 && p.state !== 'dash' && p.state !== 'cast' && Math.floor(this.clock * 14) % 2 === 0
+    const blink = p.safe > 0 && p.state !== 'dash' && p.state !== 'cast' && p.state !== 'draw' && Math.floor(this.clock * 14) % 2 === 0
     this.stood = { x, y }
     this.pose(p, dt)
 
@@ -634,7 +644,7 @@ export class TrialScene extends Scene {
     if (motion === 'none') [this.spring, this.turned] = [0, p.face]
     const wide = Math.abs(this.turned) < 0.25 ? 0.25 * p.face : this.turned
     this.player.setPosition(x, y).setScale((wide * (1 - this.spring * 0.8)) / this.fine, (1 + this.spring) / this.fine).setAlpha(p.mask > 0 ? 0.4 : blink && motion !== 'none' ? 0.55 : 1)
-    const fast = p.state === 'dash' || p.state === 'plunge' || (p.state === 'slash' && p.step === 2 && p.t < 14) || (p.sprint !== 0 && p.state === 'free') || (p.state === 'slide' && p.t < 18)
+    const fast = p.state === 'dash' || (p.state === 'draw' && p.travel > 0) || p.state === 'plunge' || (p.state === 'slash' && p.step === 2 && p.t < 14) || (p.sprint !== 0 && p.state === 'free') || (p.state === 'slide' && p.t < 18)
     if (fast && motion !== 'none' && this.clock > this.echoAt) {
       this.echoAt = this.clock + 0.04
       this.trail(x, y, p.face, motion === 'full' ? 0.5 : 0.28)
@@ -654,8 +664,75 @@ export class TrialScene extends Scene {
         const a = this.clock * 2.2 + (i / 4) * Math.PI * 2
         this.fx.add({ key: 'puff', x: x + Math.cos(a) * 34, y: y - 46 + Math.sin(a * 1.4) * 34, life: 0, from: 0.16, fade: 1, depth: Math.sin(a) > 0 ? 12 : 10 })
       }
+    if (p.state === 'charge') this.drawCharge(p, x, y)
+    else this.hush()
     if (p.flames > 0) this.drawPhoenix(p, x, y)
     if (p.state === 'dash' && this.density > 0 && p.t % 3 === 1) this.fx.add({ key: 'dust', x: x - p.face * 20, y: y - 20, life: 0.35, from: 0.12, to: 0.4, alpha: 0.4, fade: 0, depth: 9 })
+  }
+
+  /** Strength gathering in the sheathed sword: the air is drawn in, the ground answers, and once it is full, it shows. */
+  private drawCharge(p: Player, x: number, y: number) {
+    const { accent, second } = palettes[this.world.run.blade]
+    const [main, other] = [toNumber(accent), toNumber(second)]
+    const k = full({ p, run: this.world.run })
+    const still = this.options.motion === 'none'
+    // How full it is, under the feet
+    const [wide, low] = [58, y + 9]
+    this.above.fillStyle(0x08080b, 0.75).fillRect(x - wide / 2 - 1.5, low - 1.5, wide + 3, 6)
+    this.above.fillStyle(k === 1 ? 0xfbf6ec : main, 1).fillRect(x - wide / 2, low, wide * k, 3)
+    if (p.charge < LEAST) return
+    const pulse = still ? 0 : Math.sin(this.clock * (k === 1 ? 22 : 9)) * 0.04
+    this.fx.add({ key: 'halo', x, y: y + 2, life: 0, from: 0.2 + k * 0.34 + pulse, tall: 0.24, alpha: 0.3 + k * 0.5, fade: 1, rotate: still ? 0 : this.clock * (1 + k * 4), tint: main, depth: 5.5 })
+    if (k === 1) this.fx.add({ key: 'mark', x: x + p.face * 20, y: y - 46, life: 0, from: 0.42 + pulse * 2, fade: 1, rotate: still ? 0 : this.clock * 3, depth: 12.6 })
+    if (still || this.clock < this.gatherAt) return
+    this.gatherAt = this.clock + 0.075 - k * 0.04
+    const a = Math.random() * Math.PI * 2
+    const far = 60 + Math.random() * 60
+    const life = 0.32
+    this.fx.add({ key: Math.random() < 0.4 ? 'mark' : 'streak', x: x + Math.cos(a) * far, y: y - 44 + Math.sin(a) * far * 0.8, life, from: 0.34 + k * 0.4, to: 0.1, vx: (-Math.cos(a) * far * 0.9) / life, vy: (-Math.sin(a) * far * 0.72) / life, rotate: a, tint: Math.random() < 0.5 ? main : other, fade: 0.7, depth: 12 })
+    if (k > 0.5 && this.density > 0 && Math.random() < 0.35) this.fx.add({ key: 'rock', x: x + (Math.random() - 0.5) * 90, y: y - 2, life: 0.55, from: 0.1, to: 0.05, vy: -60 - 60 * k, spin: 4, fade: 0.4, depth: 9 })
+  }
+  /** The sound of gathering stops with it. */
+  private hush() {
+    if (!this.gathers) return
+    this.options.sound.silence(this.gathers)
+    this.gathers = ''
+  }
+
+  /** The cut that lets it all go. */
+  private drawnCut({ style, x, y, face, force, far }: Extract<GameEvent, { type: 'draw' }>) {
+    const { fx, round } = this
+    const { motion, sound } = this.options
+    const { blade } = this.world.run
+    const { player } = this.world
+    const [main, second] = [toNumber(palettes[blade].accent), toNumber(palettes[blade].second)]
+    const up = -y - 48
+    const flash = style === 'flash'
+    const waits = DRAW.off * TICK
+    this.hush()
+    sound.playFile(flash ? 'charge-flash' : 'charge-draw', 0.65 + force * 0.35, waits)
+    // One straight line through everyone on the way, thin and long
+    const lasts = flash ? 0.34 : 0.26 + force * 0.1
+    for (const [i, thin] of (flash ? [0.75, 0.3] : [0.5]).entries()) fx.add({ key: 'streak', x: x + (face * far) / 2, y: up + 4, life: lasts + i * 0.12, delay: waits + 0.02, from: 1, wide: (far + 90) / 72, tall: thin * (1 + force), fade: 0.35, tint: i ? undefined : flash ? main : undefined, depth: 12.95 })
+    if (!flash) {
+      const plain = sample(this.look, cutTrack, cutSweep.from, cutSweep.to, 1.1 + force * 0.3)
+        // The ground cuts it off
+        .map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
+      this.smears.add({ edges: plain, sweep: (cutSweep.to - cutSweep.from) * TICK, linger: 0.26 + force * 0.12, face, at: () => (this.round === round || player.state === 'draw' ? this.stood : null), shown: () => (player.state === 'draw' ? (this.since(0, 'draw', player.t) - cutSweep.from) * TICK : null), color: main, core: 0xfbf6ec, deep: 0.98 })
+    }
+    if (this.density > 0) for (let i = 0; i < 3; i++) fx.add({ key: 'dust', x: x - face * (10 + i * 16), y: -y - 6, life: 0.45, delay: waits, from: 0.12, to: 0.4 + force * 0.2, tall: 0.6, alpha: 0.55, vx: -face * (120 + i * 50), fade: 0, depth: 9 })
+    // The air breaks, once where it began and again where it ends
+    if (flash) {
+      for (let i = 0; i < 3; i++) fx.add({ key: 'halo', x: x + face * (24 + far * 0.3 * i), y: up, life: 0.3 + i * 0.05, delay: waits + i * 0.025, from: 0.12, to: 0.5 + force * 0.45 - i * 0.1, wide: 0.3, tint: i === 1 ? main : undefined, fade: 0.2, depth: 12 })
+      fx.add({ key: 'ring', x: x + face * far, y: up, life: 0.42, delay: waits + 0.06, from: 0.2, to: 0.8 + force * 0.8, fade: 0.2 })
+      if (motion !== 'none') for (let i = 0; i < 5; i++) this.trail(x + face * far * (i / 5), -y, face, 0.55 - i * 0.06)
+      if (motion === 'full' && force === 1) this.flash.setAlpha(0.22)
+      this.punch = Math.max(this.punch, 0.02 + force * 0.03)
+    }
+    const { key, size, life, gravity, spin, tinted } = sheds[blade]
+    const count = Math.round((6 + force * 12) * this.density)
+    for (let i = 0; i < count; i++) fx.add({ key, x: x + face * far * ((i + 0.5) / count), y: up + (((i * 37) % 11) - 5) * 7, delay: waits + (flash ? 0.05 : (i / count) * 0.3), life: life * (0.8 + (i % 4) * 0.2), from: size * (0.7 + (i % 3) * 0.3), to: size * 0.2, vx: face * (90 + ((i * 53) % 90)), vy: -70 + ((i * 29) % 90), gravity, rotate: i * 2.1, spin: spin * (i % 2 ? 1 : -1), tint: tinted ? (i % 2 ? main : second) : undefined, fade: 0.35, depth: 12.9 })
+    this.jolt(6 + force * (flash ? 14 : 8))
   }
 
   /** Suzaku: a phoenix of flame behind the player, its wings as wide as its fire reaches. */
@@ -1555,6 +1632,20 @@ export class TrialScene extends Scene {
         sound.play('slash', `slash-${[1, 3, 2, 1][which]}`)
         break
       }
+      case 'charge': {
+        this.gathers = chargeOf(this.world.run.blade, slashLevel(this.world.run.grade), this.world.run.evo).ticks < 130 ? 'charge-gather-quick' : 'charge-gather'
+        sound.playFile(this.gathers)
+        break
+      }
+      case 'charged':
+        fx.add({ key: 'halo', x: event.x, y: -event.y - 46, life: 0.32, from: 0.55, to: 0.1, fade: 0.6 })
+        fx.add({ key: 'mark', x: event.x + this.world.player.face * 20, y: -event.y - 46, life: 0.24, from: 1.3, to: 0.4, rotate: 0.4, spin: 3 })
+        this.jolt(3)
+        sound.playFile('charge-full')
+        break
+      case 'draw':
+        this.drawnCut(event)
+        break
       case 'hit':
         if (!this.landed(event)) break
         if (event.strong) {

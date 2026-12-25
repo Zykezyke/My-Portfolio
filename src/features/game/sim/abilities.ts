@@ -8,6 +8,9 @@ import { DOWN, UP, type Facing, type Foe, type Shot, type Stage, type World } fr
 
 /* What happens when a technique takes effect. `power` is below 1 for repeats of the Echo card. */
 
+/** Share of Plumeshift's wait that a hit takes off. */
+const SWOOPED = 0.45
+
 type Effect = (w: World, power: number) => void
 
 /** Yuri's bed of lilies: how wide it starts and ends on each side, in ticks how long it lasts and creeps, and how often it cuts. */
@@ -119,7 +122,8 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       const { x, face } = w.player
-      addShot(w, { kind: 'flood', mine: true, x: x - face * 160, y: footing(w) + 80, vx: face * 12, w: 60, h: 110, damage: 34, life: 90, pierce: true })
+      // One each way, and whoever stands between them is in one or the other
+      for (const way of [face, -face]) addShot(w, { kind: 'flood', mine: true, x: x + way * 50, y: footing(w) + 80, vx: way * 12, w: 60, h: 110, damage: 34, life: 90, pierce: true })
     },
   ],
   tobimune: [
@@ -140,7 +144,9 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
         dashed(w, from)
         emit(w, { type: 'burst', kind: 'crow', x: p.x, y: p.y + 45, face: p.face, r: 80 })
       }
-      for (const foe of living(w)) if (touches(foe, p.x + p.face * 50, p.y + 45, 74, 70)) hurtFoe(w, foe, { damage: 22 * power, push: p.face * 6, lift: 4 })
+      let hit = false
+      for (const foe of living(w)) if (touches(foe, p.x + p.face * 50, p.y + 45, 74, 70)) hit = hurtFoe(w, foe, { damage: 22 * power, push: p.face * 6, lift: 4 }) || hit
+      if (hit && power === 1) p.cooldowns[0] *= 1 - SWOOPED
     },
     (w) => {
       emit(w, { type: 'burst', kind: 'eyes', x: w.player.x, y: 0, face: 1, r: 0 })
@@ -200,22 +206,24 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       emit(w, { type: 'burst', kind: 'haze', x: p.x + p.face * 130, y: p.y + 50, face: p.face, r: 130 })
       for (const foe of living(w))
         if (touches(foe, p.x + p.face * 125, p.y + 50, 130, 80)) {
-          hurtFoe(w, foe, { damage: 21 * power, push: p.face * 3 })
+          hurtFoe(w, foe, { damage: 30 * power, push: p.face * 3 })
           afflict(foe, 'drunk', 300)
         }
     },
     (w) => {
       const p = w.player
       const spot = p.x + p.face * 90
+      // Nobody strikes while the music calls them
+      p.safe = Math.max(p.safe, 45)
       emit(w, { type: 'burst', kind: 'dance', x: spot, y: p.y + 40, face: p.face, r: 440 })
       for (const foe of living(w)) {
         if (Math.abs(foe.x - spot) > 440) continue
         // Pushed just hard enough to end up at the spot
-        hurtFoe(w, foe, { damage: 14, push: clamp((spot - foe.x) * 0.11, -40, 40) * (foe.boss ? 0.4 : 1), lift: 5 })
+        hurtFoe(w, foe, { damage: 26, push: clamp((spot - foe.x) * 0.11, -40, 40) * (foe.boss ? 0.4 : 1), lift: 5 })
         afflict(foe, 'drunk', 180)
       }
     },
-    (w) => round(w, 40, 62),
+    (w) => round(w, 62, 96),
   ],
 }
 
@@ -305,17 +313,21 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
       for (const foe of living(w)) {
         if (foe.state === 'arrive') continue
         // Those too far away for the usual pull
-        if (Math.abs(foe.x - spot) > 440) hurtFoe(w, foe, { damage: 14, push: clamp((spot - foe.x) * 0.11, -240, 240), lift: 5 })
+        if (Math.abs(foe.x - spot) > 440) hurtFoe(w, foe, { damage: 26, push: clamp((spot - foe.x) * 0.11, -240, 240), lift: 5 })
         afflict(foe, 'drunk', 300)
       }
       w.player.dance = 24
     },
     (w) => {
       w.player.rounds = 80
-      round(w, 30, 48)
+      round(w, 42, 66)
     },
   ],
 }
+
+/** Moonless Night: how long it lasts, and what falls on everyone as the eyes open again. */
+export const NIGHT = 210
+const DAWN = 45
 
 /** Ticks the feathers take to cover everything. */
 export const GATHER = 75
@@ -367,7 +379,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       w.player.crows = GATHER
     },
     (w) => {
-      w.player.night = 150
+      w.player.night = NIGHT
       emit(w, { type: 'burst', kind: 'night', x: w.player.x, y: 0, face: 1, r: 0 })
     },
     (w) => {
@@ -413,7 +425,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       w.player.venom = 480
       emit(w, { type: 'burst', kind: 'haze', x: w.player.x, y: w.player.y + 50, face: w.player.face, r: 500 })
       for (const foe of living(w)) {
-        hurtFoe(w, foe, { damage: 18 })
+        hurtFoe(w, foe, { damage: 28 })
         afflict(foe, 'drunk', 480)
       }
     },
@@ -422,7 +434,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       emit(w, { type: 'burst', kind: 'dance', x: w.player.x, y: w.player.y + 40, face: w.player.face, r: 200 })
     },
     (w) => {
-      round(w, 40, 62)
+      round(w, 62, 96)
       w.player.share = 480
     },
   ],
@@ -586,6 +598,8 @@ export const sustain = (w: World) => {
     p.night--
     // Not through `afflict`, since bosses don't shake this one off
     for (const foe of living(w)) foe.status.stunned = Math.max(foe.status.stunned, 2)
+    w.from = 1
+    if (p.night === 0) for (const foe of living(w)) hurtFoe(w, foe, { damage: DAWN, push: away(w, foe) * 4, lift: 4 })
   }
   w.from = 1
   if (p.burrow > 0 && --p.burrow % 28 === 0)
@@ -594,12 +608,16 @@ export const sustain = (w: World) => {
       hurtFoe(w, foe, { damage: 25 * tiers[p.tier], lift: 9 })
     }
   w.from = 0
-  if (p.venom > 0 && --p.venom % 30 === 0) for (const foe of living(w)) if (foe.status.drunk > 0) hurtFoe(w, foe, { damage: 11, quiet: true })
+  if (p.venom > 0 && --p.venom % 30 === 0) for (const foe of living(w)) if (foe.status.drunk > 0) hurtFoe(w, foe, { damage: 14, quiet: true })
   w.from = 1
   // Dazed once they have all stumbled over
-  if (p.dance > 0 && --p.dance === 0) for (const foe of living(w)) afflict(foe, 'stunned', 120)
+  if (p.dance > 0 && --p.dance === 0)
+    for (const foe of living(w)) {
+      hurtFoe(w, foe, { damage: 60, lift: 4 })
+      afflict(foe, 'stunned', 120)
+    }
   w.from = 2
-  if (p.rounds > 0 && --p.rounds % 40 === 0) round(w, 30, 48)
+  if (p.rounds > 0 && --p.rounds % 40 === 0) round(w, 42, 66)
   if (p.flames > 0) {
     const black = varied(w, 'tobimune', 2)
     const reach = black ? 220 : realm(w, 'tobimune', 2) ? 200 : 130

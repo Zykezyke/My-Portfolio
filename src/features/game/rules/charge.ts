@@ -1,0 +1,62 @@
+import type { Blade } from '../../../content/sections.ts'
+import { SLASH_CAP } from './growth.ts'
+import type { Evo } from './pool.ts'
+
+/* The charged attack: holding the slash button puts the sword away and gathers strength, and letting
+   go spends it all on one cut that carries the player along. The longer the hold, the harder and further. */
+
+/** `draw` starts from the hip. `flash` holds the sheathed sword out in front, and is over before anyone has seen it. */
+export type DrawStyle = 'draw' | 'flash'
+
+export interface Charge {
+  style: DrawStyle
+  /** Ticks to hold until it is full. */
+  ticks: number
+  /** How many times a normal attack it does when full. The least it does is one. */
+  power: number
+  /** How far it carries the player, barely charged and in full. */
+  near: number
+  far: number
+  /** Units a tick on the way. A dash does 15. */
+  speed: number
+}
+
+/** The damage of the normal attack that the charged one is measured by: the last cut of a combo. */
+export const STRIKE = 20
+/** Ticks of holding below which letting go does nothing, so a slow tap isn't one. */
+export const LEAST = 10
+/** The level of Enten's normal attack from which it draws like lightning, too. */
+export const FLASH_FROM = 6
+
+const draw = { style: 'draw', ticks: 210, power: 3, near: 110, far: 340, speed: 12 } as const
+const flash = { style: 'flash', ticks: 90, power: 3.5, near: 200, far: 560, speed: 190 } as const
+/** Magatsumi's, faster with every evolution of its garden. */
+const THORN_SPEEDS = [16, 20, 26, 36] as const
+
+/** The charged attack of a blade, at a level of its normal attack. */
+export const chargeOf = (blade: Blade, level: number, evo: Evo = 0): Charge => {
+  const own: Charge =
+    blade === 'tobimune' || blade === 'kumeyuri' || (blade === 'enten' && level >= FLASH_FROM)
+      ? flash
+      : blade === 'magatsumi'
+        ? { ...draw, ticks: 90, power: 3.25, far: 400, speed: THORN_SPEEDS[evo] }
+        : draw
+  const grown = Math.min(SLASH_CAP, level)
+  return { ...own, ticks: Math.round(own.ticks * CHARGE_TIME[grown]!), power: own.power * (1 + 0.1 * grown) }
+}
+
+/** A tenth less time with each level. Written out, since every machine has to agree on it. */
+const CHARGE_TIME = [1, 0.9, 0.81, 0.729, 0.656, 0.59, 0.531, 0.478, 0.43, 0.387] as const
+
+const seconds = (ticks: number) => `${Math.round(ticks / 6) / 10}`
+/** The same in one line, for the menu. */
+export const chargeLine = (blade: Blade) => {
+  const { style, ticks, power } = chargeOf(blade, 0)
+  return `Hold, then let go to ${style === 'flash' ? 'cut across the field in a flash' : 'dash with one cut'}. Up to ${Math.round(power * 100)}% damage after ${seconds(ticks)} seconds.`
+}
+/** What holding the button does, for the player. */
+export const chargeText = (blade: Blade, level: number, evo: Evo = 0) => {
+  const { style, ticks, power } = chargeOf(blade, level, evo)
+  const what = style === 'flash' ? 'Hold it to hold the sheathed sword out in front, and let go to pass through everyone in an instant.' : 'Hold it to sheathe the sword and gather strength, and let go to dash forward with one cut.'
+  return `${what} Full after ${seconds(ticks)} seconds, for ${Math.round(power * 100)}% damage.${blade === 'enten' && level < FLASH_FROM ? ` From level ${FLASH_FROM} it takes less than a second and goes much further.` : ''}${blade === 'magatsumi' ? ' It gets faster every time your garden evolves.' : ''}`
+}

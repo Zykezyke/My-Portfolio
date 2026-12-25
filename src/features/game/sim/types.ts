@@ -1,6 +1,7 @@
 import type { Blade } from '../../../content/sections.ts'
 import type { Kit } from '../rules/blades.ts'
 import type { Card, CardStacks, ExtraId, StatCounts, Stats, TechniqueCardId } from '../rules/cards.ts'
+import type { DrawStyle } from '../rules/charge.ts'
 import type { Difficulty } from '../rules/difficulty.ts'
 import type { BossId, FoeId, FoeType, Move, Trait } from '../rules/foes.ts'
 import type { LevelPlan } from '../rules/levels.ts'
@@ -43,7 +44,7 @@ export interface Body {
 /** How far one of Magatsumi's techniques has evolved. */
 export type Stage = 0 | 1 | 2
 
-export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'block' | 'hurt' | 'dead'
+export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'charge' | 'draw' | 'block' | 'hurt' | 'dead'
 
 export interface Player extends Body {
   gauge: number
@@ -133,6 +134,14 @@ export interface Player extends Body {
   reborn: boolean
   /** Ticks until something other than the parry button can count as a parry again. */
   countered: number
+  /** Hundredths of a tick saved up by slashes that aren't exactly as fast as time passes. */
+  beat: number
+  /** The charged attack: ticks gathered, how much of it was full when it was let go, the way left to go, and where it set out. */
+  charge: number
+  force: number
+  travel: number
+  outX: number
+  outY: number
   /** Whether the fire can still bring the player back. */
   ashes: boolean
 }
@@ -245,7 +254,9 @@ export type GameEvent =
   /** `way` is the side it was pushed to, or 0. */
   | { type: 'hit'; x: number; y: number; amount: number; strong: boolean; key: number; way: number; slash: boolean }
   | { type: 'hurt'; x: number; y: number; amount: number }
-  | { type: 'ward' | 'clang' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'strike' | 'heal' | 'jump' | 'dash' | 'sprint' | 'launch' | 'slide' | 'leap'; x: number; y: number; key?: number; big?: boolean }
+  | { type: 'ward' | 'clang' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'strike' | 'heal' | 'jump' | 'dash' | 'sprint' | 'launch' | 'slide' | 'leap' | 'charge' | 'charged'; x: number; y: number; key?: number; big?: boolean }
+  /** The charged attack is let go. `force` is how full it was, 0 to 1, and `far` how far it goes. */
+  | { type: 'draw'; style: DrawStyle; x: number; y: number; face: Facing; force: number; far: number }
   /** The player reached this level of their own. */
   | { type: 'grown'; grade: number; x: number; y: number }
   /** The combo reached a new rank, or was lost. */

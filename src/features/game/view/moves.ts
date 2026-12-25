@@ -1,10 +1,13 @@
 import type { Kit } from '../rules/blades'
 import type { Slot } from '../rules/realms'
 import { aimedSlashes, slashes } from '../sim/player'
+import { chargeOf } from '../rules/charge'
+import { slashLevel } from '../rules/growth'
 import type { Aim, Player, Run } from '../sim/types'
 import { castTrack } from './casts'
 import { ascendedSweeps, hovering } from './ascended'
 import { createBody } from './body'
+import { afloat, gathering, letGo } from './charge'
 import { blend, type Cloth, type Look, type Pose } from './figure'
 import { beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, fall, float, hurt, kneel, lowCut, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, stand, stride, tuck, upCut, wheel, whirl } from './poses'
 import { along, type Track } from './tracks'
@@ -82,6 +85,8 @@ interface Going {
   steps: number
   /** 1 right after a fight move, 0 a while later. */
   armed: number
+  /** How much of a charged attack has been gathered, evenly. */
+  gathered: number
 }
 
 /** How the sword is carried on the run between two blows: low and ahead, ready for the next one. */
@@ -118,6 +123,12 @@ const aloft = (p: Player) => p.y > 0 && Math.abs(p.vy) > 0.01
 const aim = (moment: Moment, going: Going): Pose => {
   const { p, run, kit, t, turn, clock, tense } = moment
   const { since, rolled } = going
+  if (p.state === 'charge' || p.state === 'draw') {
+    const { style } = chargeOf(run.blade, slashLevel(run.grade), run.evo)
+    const pose = p.state === 'charge' ? gathering(style, going.gathered, clock) : letGo(style, t, p.travel > 0 || p.t < p.step ? -1 : t - p.step)
+    if (run.evo === 3) return afloat(pose, 58 + Math.sin(clock * 2.3) * 3)
+    return aloft(p) ? afloat(pose, 48) : p.state === 'charge' ? carried(pose, p, going) : pose
+  }
   if (run.evo === 3) return hovering(moment, rolled)
   switch (p.state) {
     case 'free': {
@@ -159,12 +170,16 @@ const aim = (moment: Moment, going: Going): Pose => {
     case 'block':
       return carried(along(p.step === 1 ? blockTrack : [[0, block.hold]], t), p, going)
     case 'hurt':
+    default:
       return along(hurtTrack, t)
   }
 }
 
 /** Seconds over which whatever was going on before fades into each state. */
-const settles: Partial<Record<Player['state'], number>> = { free: 0.26, slash: 0.1, air: 0.11, up: 0.09, sweep: 0.11, plunge: 0.11, dash: 0.1, block: 0.11, hurt: 0.06, dead: 0.1, cast: 0.15, crouch: 0.18, slide: 0.12 }
+const settles: Partial<Record<Player['state'], number>> = { free: 0.26, slash: 0.1, air: 0.11, up: 0.09, sweep: 0.11, plunge: 0.11, dash: 0.1, block: 0.11, hurt: 0.06, dead: 0.1, cast: 0.15, crouch: 0.18, slide: 0.12, charge: 0.24, draw: 0.01 }
+
+/** How much of a charged attack there is, 0 to 1. */
+export const full = ({ p, run }: Pick<Moment, 'p' | 'run'>) => Math.min(1, p.charge / chargeOf(run.blade, slashLevel(run.grade), run.evo).ticks)
 
 /** How quickly the pace of a slash is taken up. */
 const PACED = 16
@@ -191,6 +206,7 @@ export const createMover = (look: Look) => {
   let real = 0
   let steps = 0
   let armed = 0
+  let gathered = 0
   /** Haste makes ticks pass in ones and twos. The body goes at their even pace. */
   const paced = ({ p, t, round: now }: Moment, dt: number) => {
     const swinging = p.state === 'slash' || p.state === 'air' || p.state === 'up' || p.state === 'sweep'
@@ -207,7 +223,7 @@ export const createMover = (look: Look) => {
   }
   return (moment: Moment, dt: number, smooth: boolean): { pose: Pose; cloth?: Cloth } => {
     const { p } = moment
-    if (!smooth) return { pose: aim(moment, { since: 0, rolled: 1, steps: 0, armed: 0 }) }
+    if (!smooth) return { pose: aim(moment, { since: 0, rolled: 1, steps: 0, armed: 0, gathered: full(moment) }) }
     const up = aloft(p)
     if (p.face !== face) body.mirror()
     face = p.face
@@ -226,10 +242,12 @@ export const createMover = (look: Look) => {
     steps = (((steps + ((p.vx * p.face * 60 * dt) / STRIDE) * 8 * (quick > 4.5 ? 4.5 / (quick * 0.55 + 2.025) : 1)) % 8) + 8) % 8
     armed = ['free', 'dash', 'slide', 'crouch'].includes(p.state) ? Math.max(0, armed - dt / 1.5) : 1
     const t = paced(moment, dt)
+    // A hit knocks some of it loose again, but not in one frame
+    gathered = p.state !== 'charge' ? 0 : full(moment) === 1 && gathered > 0.96 ? 1 : gathered + (full(moment) - gathered) * (1 - Math.exp(-dt * 16))
     // The faster the blows, the sooner each has to have taken over from the last
     const hurried = Math.max(0.6, Math.min(1, 60 / pace))
     const busy = p.state === 'free' && !up && quick > 1
-    let pose = body.follow(aim({ ...moment, t }, { since, rolled, steps, armed: Math.min(1, armed * 2) }), `${moment.round}${up}${p.sprint}${moment.tense}${rolled < 1}`, (settles[p.state] ?? 0.12) * (p.state === 'free' && up ? 0.7 : 1) * hurried, dt, busy ? 1.7 : 1.15)
+    let pose = body.follow(aim({ ...moment, t }, { since, rolled, steps, armed: Math.min(1, armed * 2), gathered }), `${moment.round}${up}${p.sprint}${moment.tense}${rolled < 1}`, (settles[p.state] ?? 0.12) * (p.state === 'free' && up ? 0.7 : 1) * hurried, dt, busy ? 1.7 : 1.15)
     // Leans into speeding up and away from slowing down
     push += ((dt > 0 ? (p.vx - speed) * p.face : 0) - push) * (1 - Math.exp(-dt * 9))
     speed = p.vx

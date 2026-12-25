@@ -42,7 +42,7 @@ export const kits: Record<Blade, Kit> = {
   enten: {
     style: 'Balanced',
     passive: { name: 'Goldfish Wake', does: 'After any technique, your next two slashes each send a small black goldfish flying on.' },
-    damage: 1,
+    damage: 1.25,
     reach: 1,
     speed: 1,
     abilities: [
@@ -54,23 +54,23 @@ export const kits: Record<Blade, Kit> = {
   kuregumo: {
     style: 'Control the field',
     passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer.' },
-    damage: 0.95,
+    damage: 1.12,
     reach: 1,
     speed: 1,
     abilities: [
       { name: kuregumo.mei, sound: 'mei', does: 'Lightning strikes the three nearest enemies ahead and jumps between soaked ones. It leaves them zapped: hurt again and again, and halted each time.', cooldown: 190, windup: 12, lasts: 26 },
       { name: kuregumo.yui, sound: 'yui', does: 'Ice runs along the ground and freezes what it reaches. Soaked enemies stay frozen longer.', cooldown: 330, windup: 10, lasts: 26 },
-      { name: kuregumo.kou, sound: 'kou', does: 'A wall of water sweeps the field and soaks everyone it hits.', cooldown: 0, windup: 14, lasts: 34 },
+      { name: kuregumo.kou, sound: 'kou', does: 'Two walls of water rush out, one each way, and soak everyone they hit.', cooldown: 0, windup: 14, lasts: 34 },
     ],
   },
   tobimune: {
     style: 'Fast and slippery',
     passive: { name: 'Tailwind', does: 'For a second after a dash, your slashes hit 40% harder.' },
-    damage: 0.92,
+    damage: .93,
     reach: 0.95,
     speed: 1.1,
     abilities: [
-      { name: tobimune.karasu, sound: 'karasu', does: 'Trade places with a feather behind the nearest enemy, and cut on arrival.', cooldown: 170, windup: 5, lasts: 18 },
+      { name: tobimune.karasu, sound: 'karasu', does: 'Trade places with a feather behind the nearest enemy, and cut on arrival. If it lands, it comes back almost twice as soon.', cooldown: 170, windup: 5, lasts: 18 },
       { name: tobimune.fukuro, sound: 'fukuro', does: 'Owl eyes open in the sky. Enemies slow down and take more damage.', cooldown: 540, windup: 8, lasts: 20 },
       { name: tobimune.suzaku, sound: 'suzaku', does: 'Flames circle you, burning enemies and healing you.', cooldown: 0, windup: 10, lasts: 26 },
     ],
@@ -92,7 +92,7 @@ export const kits: Record<Blade, Kit> = {
     style: 'Short, but strong',
     passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
     // Its blade is short: it reaches half as far as the others, and makes up for that up close
-    damage: 1.25,
+    damage: 1.18,
     reach: 0.5,
     speed: 1.18,
     abilities: [
@@ -103,13 +103,13 @@ export const kits: Record<Blade, Kit> = {
   },
   kumeyuri: {
     style: 'Turn them on each other',
-    passive: { name: 'One More Cup', does: 'Drunk enemies take 15% more damage. When one falls, the two nearest get drunk.' },
-    damage: 1,
+    passive: { name: 'One More Cup', does: 'Drunk enemies take 20% more damage and hit you a third softer. When one falls, the two nearest get drunk.' },
+    damage: 1.25,
     reach: 1,
     speed: 1,
     abilities: [
       { name: kumeyuri.en, sound: 'en', does: 'A banquet haze rolls out. Enemies in it get drunk: they strike out at random, and hit each other.', cooldown: 220, windup: 8, lasts: 24 },
-      { name: kumeyuri.yu, sound: 'yu', does: 'Everyone nearby is called to dance, stumbling into one spot in front of you.', cooldown: 360, windup: 8, lasts: 24 },
+      { name: kumeyuri.yu, sound: 'yu', does: 'Everyone nearby is called to dance, stumbling into one spot in front of you. Nobody can hurt you as they come.', cooldown: 330, windup: 8, lasts: 24 },
       { name: 'Last Call', sound: 'last-call', does: 'The whole field gets one last round. It hits drunk enemies hardest.', cooldown: 0, windup: 16, lasts: 36 },
     ],
   },

@@ -51,7 +51,7 @@ export const strength = (w: World, foe: Foe, slash: boolean) => {
     case 'koyoi':
       return 1 + 0.3 * (1 - w.run.hp / w.stats.maxHp)
     case 'kumeyuri':
-      return foe.status.drunk > 0 ? 1.15 : 1
+      return foe.status.drunk > 0 ? 1.2 : 1
     default:
       return 1
   }

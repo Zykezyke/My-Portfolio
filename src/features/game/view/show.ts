@@ -5,7 +5,9 @@ import type { Slot } from '../rules/realms'
 import { slashes } from '../sim/player'
 import { detailOf, drawArt } from './art'
 import { createBody } from './body'
+import { chargeOf } from '../rules/charge'
 import { castTrack } from './casts'
+import { cutSweep, cutTrack, gathering, letGo } from './charge'
 import type { Effect } from './effects'
 import { blend, drawFigure, type Pose } from './figure'
 import { palettes, playerLook } from './looks'
@@ -29,6 +31,8 @@ const lengths: Record<Blade, readonly [number, number, number]> = {
   koyoi: [2.5, 2.3, 2.7],
   kumeyuri: [2, 2.3, 2],
 }
+/** Seconds of gathering strength before the charged attack. */
+const GATHERS = 1.3
 /** Seconds of rest between two acts. */
 const REST = 0.9
 /** In front of the fighter, or behind. */
@@ -365,7 +369,7 @@ const createPen = () => {
 }
 
 interface Act {
-  slot: Slot | null
+  slot: Slot | 'charge' | null
   lasts: number
 }
 
@@ -380,7 +384,7 @@ export const createShow = (blade: Blade, density: number) => {
   let live: { e: Effect; age: number }[] = []
   let now: Effect[] = []
 
-  const acts: Act[] = [{ slot: null, lasts: 1.05 }, ...([0, 1, 2] as const).map((slot) => ({ slot, lasts: abilities[slot].windup * TICK + lengths[blade][slot] }))]
+  const acts: Act[] = [{ slot: null, lasts: 1.05 }, { slot: 'charge', lasts: GATHERS + 1 }, ...([0, 1, 2] as const).map((slot) => ({ slot, lasts: abilities[slot].windup * TICK + lengths[blade][slot] }))]
   let [act, t, last] = [0, 0, 0]
   let clock = 0
 
@@ -456,7 +460,26 @@ export const createShow = (blade: Blade, density: number) => {
       let pose = rest
       let name = 'rest'
       now = []
-      if (doing.slot === null) {
+      if (doing.slot === 'charge') {
+        const { style } = chargeOf(blade, 0)
+        const after = (t - GATHERS) / TICK
+        const [main, light] = [parseInt(palettes[blade].accent.slice(1), 16), 0xfbf6ec]
+        const k = Math.min(1, t / (GATHERS - 0.25))
+        if (after < 0) {
+          ;[pose, name] = [gathering(style, k, clock), 'gather']
+          now.push({ key: 'halo', x: 0, y: 2, life: 0, from: 0.2 + k * 0.32, tall: 0.24, alpha: 0.3 + k * 0.5, fade: 1, rotate: clock * (1 + k * 4), tint: main, depth: 5 })
+          if (Math.floor(t * 22 * density) !== Math.floor(last * 22 * density)) {
+            const i = Math.floor(t * 60)
+            const a = stray(i, 37) * Math.PI * 2
+            live.push({ e: { key: 'streak', x: Math.cos(a) * 100, y: -44 + Math.sin(a) * 76, life: 0.32, from: 0.5, to: 0.1, vx: -Math.cos(a) * 290, vy: -Math.sin(a) * 220, rotate: a, tint: i % 2 ? main : undefined, fade: 0.7 }, age: 0 })
+          }
+        } else if (after < 44) [pose, name] = [letGo(style, after, after < 12 ? -1 : after - 20), 'let go']
+        if (last < GATHERS && t >= GATHERS) {
+          live.push({ e: { key: 'streak', x: 60, y: -46, life: 0.4, from: 1, wide: 4.6, tall: 0.9, fade: 0.35, tint: main }, age: -0.04 })
+          if (style === 'flash') for (const i of [0, 1, 2]) live.push({ e: { key: 'halo', x: -30 + i * 70, y: -48, life: 0.36, from: 0.12, to: 0.7 - i * 0.12, wide: 0.3, tint: i === 1 ? main : undefined, fade: 0.2 }, age: -0.04 - i * 0.03 })
+          else smears.add({ edges: sample(look, cutTrack, cutSweep.from, cutSweep.to, 1.2).map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) })), sweep: (cutSweep.to - cutSweep.from) * TICK, linger: 0.32, face: 1, at: () => ({ x: 0, y: 0 }), shown: () => (name === 'let go' ? t - GATHERS - cutSweep.from * TICK : null), color: main, core: light, deep: 0.98 })
+        }
+      } else if (doing.slot === null) {
         if (t < doing.lasts) [pose, name] = [flourish(t / TICK), 'slash']
         swing()
       } else {
@@ -483,7 +506,7 @@ export const createShow = (blade: Blade, density: number) => {
       ctx.fill()
       for (const { e, age } of all) if ((e.depth ?? FRONT) < 10) paintOne(ctx, e, age)
       far.draw(ctx)
-      const shown = body.follow(pose, name + act, name === 'rest' ? 0.35 : 0.12, dt)
+      const shown = body.follow(pose, name + act, name === 'rest' ? 0.35 : name === 'let go' ? 0.01 : 0.12, dt)
       const cloth = body.dress(shown, dt, [0, 0])
       if (seen) {
         ctx.save()

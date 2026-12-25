@@ -330,14 +330,18 @@
     grid-column: 2;
     grid-row: 1 / -1;
     align-self: end;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1rem 1.5rem;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 0.6rem 1.5rem;
     padding-top: 1rem;
     dd {
-      font-size: 1rem;
+      font-size: 0.9375rem;
+      line-height: 1.35;
     }
-    .trial-passive {
-      grid-column: 1 / -1;
+    > div {
+      grid-column: span 2;
+    }
+    > .trial-passive {
+      grid-column: span 4;
       dd {
         max-width: none;
       }
@@ -1226,7 +1230,16 @@
     }
   }
 }
+.trial-plain {
+  order: -1;
+  .trial-skill {
+    min-width: 0;
+  }
+}
 @media (hover: none) and (pointer: coarse) {
+  .trial-plain {
+    display: none;
+  }
   .trial-controls {
     --k: 1;
     align-items: end;
@@ -1328,6 +1341,12 @@
     --y: 0rem;
     --tone: #f0907c;
     font-size: 1.1rem;
+    b {
+      color: var(--tone);
+      font-family: var(--font-display);
+      font-size: 0.95rem;
+      line-height: 1;
+    }
     .trial-sign {
       width: 2.1rem;
       height: 2.1rem;

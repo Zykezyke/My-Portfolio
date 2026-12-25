@@ -5,8 +5,8 @@ import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIA
 import { createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
 import { record, startTape, turnTape, type Deed } from '../../src/features/game/sim/tape'
 
-/** Plays plainly: walks up, slashes, uses techniques when ready, and dodges some attacks. `skill` is 0 to 1. */
-export const botInput = (w: World, skill: number) => {
+/** Plays plainly: walks up, slashes, uses techniques when ready, and dodges some attacks. `skill` is 0 to 1, and `charges` has it use charged attacks as well. */
+export const botInput = (w: World, skill: number, charges = false) => {
   const p = w.player
   // Taps have to be let go again before they count as a new press
   const tap = w.tick % 6 < 3
@@ -45,6 +45,9 @@ export const botInput = (w: World, skill: number) => {
   // Over a shield, and up at whoever is above
   if (foe.shield > 0 && Math.abs(d) < 130 && (p.y > 0 || alert(foe.key))) held |= DOWN | (w.tick % 40 < 14 ? JUMP : 0)
   else if (foe.y > p.y + 80 && Math.abs(d) < 60) held |= UP
+  // Out of reach, a charged attack closes the distance, some of the time
+  const drawn = p.state === 'charge' ? p.charge < 75 : Math.floor(w.tick / 240) % 8 === 1
+  if (charges && !danger && foe.y < 60 && drawn && Math.abs(d) < 420) return held | SLASH
   if (tap && Math.abs(d) < 105 * near) held |= SLASH
   if (tap && Math.abs(d) < 300) {
     if (w.run.blade === 'magatsumi' ? !w.run.open && w.run.pool > 3000 && p.gardenRest === 0 : p.gauge >= 100) held |= SPECIAL
@@ -77,7 +80,7 @@ export const playTape = (blade: Blade, seed: number, skill = 0.6, forged = false
   for (;;) {
     const w = createWorld(run)
     while (w.phase !== 'won' && w.phase !== 'over') {
-      const held = botInput(w, skill)
+      const held = botInput(w, skill, true)
       record(tape, held)
       step(w, held)
     }

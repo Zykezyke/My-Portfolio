@@ -11,6 +11,7 @@ import { bladeNames, type Blade } from '../../src/content/sections'
 import { ROOM } from '../../src/features/game/Opening'
 import { foeLooks, playerLook } from '../../src/features/game/view/looks'
 import { flourish } from '../../src/features/game/view/moves'
+import { gathering, letGo } from '../../src/features/game/view/charge'
 import { along } from '../../src/features/game/view/tracks'
 import { INTRO, SHADOW_INTRO } from '../../src/features/game/sim/world'
 
@@ -49,6 +50,13 @@ it.each(Object.keys(bladeNames) as Blade[])('%s fits whole into the picture of t
   expect(Math.abs(tip[0])).toBeLessThan(ROOM.w / 2 - 2)
   expect(-tip[1]).toBeLessThan(ROOM.foot - 2)
   expect(tip[1]).toBeLessThan(ROOM.h - ROOM.foot)
+})
+
+it.each(['draw', 'flash'] as const)('a charged attack (%s) has a whole pose from the first moment to the last', (style) => {
+  for (let k = 0; k <= 1; k += 0.05) expect(sound(gathering(style, k, k * 3))).toBe(true)
+  for (let t = 0; t < 40; t++) for (const after of [-1, 0, t]) expect(sound(letGo(style, t, after)), `tick ${t}`).toBe(true)
+  // It rises back up into standing on guard
+  expect(Math.abs(letGo(style, 60, 60).lean - stand.lean)).toBeLessThan(15)
 })
 
 describe('one move into the next', () => {

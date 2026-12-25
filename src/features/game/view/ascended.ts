@@ -142,6 +142,10 @@ export const hovering = ({ p: player, kit, t, turn, clock }: Moment, rolled: num
       return along(hurtTrack, t)
     case 'dead':
       return along(deadTrack, t)
+    // moves.ts has these for everyone
+    case 'charge':
+    case 'draw':
+      return afloat(idle)
     case 'cast': {
       const { windup, lasts } = kit.abilities[player.step as 0 | 1 | 2]
       return afloat(along(castTrack(player.step, windup, lasts), t))

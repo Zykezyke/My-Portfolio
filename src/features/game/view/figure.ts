@@ -1,6 +1,6 @@
 import type { Blade } from '../../../content/sections'
 import { at, fuse, INK, lerp, paint, PAPER, place, ribbon, type Ctx } from '../../../powers/kit'
-import { drawPlain, drawSword, swordLength } from './swords'
+import { drawPlain, drawSheath, drawSword, swordLength } from './swords'
 
 /* Every fighter is one jointed figure in ink, dressed differently. It faces right, stands on
    the origin and is about 90 tall. Angles are in degrees from straight down, forward positive. */
@@ -36,6 +36,8 @@ export interface Pose {
   both: number
   /** The head's own nod, down positive. */
   nod: number
+  /** How much of the player's blade is in its scabbard, 0 to 1. */
+  sheath: number
 }
 
 export type Headgear = 'tied' | 'straw' | 'hood' | 'helm' | 'mask' | 'monk' | 'horns' | 'long'
@@ -82,11 +84,15 @@ const lengths: Record<Weapon, number> = { katana: 68, twin: 52, short: 40, spear
 const lengthOf = ({ sword, weapon }: Look) => (sword ? swordLength(sword) : lengths[weapon])
 
 /** `size` is how much of its length shows, for one that points partly towards the viewer. */
-const drawWeapon = (ctx: Ctx, look: Look, hand: Point, angle: number, size: number) => {
+const drawWeapon = (ctx: Ctx, look: Look, hand: Point, angle: number, size: number, sheath = 0) => {
   // Along +x from the hand
   at(ctx, hand[0], hand[1], (90 - angle) * rad, 1, () => {
     ctx.scale(size, 1)
-    if (look.sword) return drawSword(ctx, look.sword)
+    if (look.sword) {
+      drawSword(ctx, look.sword)
+      if (sheath > 0.02) drawSheath(ctx, look.sword, Math.min(1, sheath))
+      return
+    }
     const { steel, metal } = look
     const wood = '#6d4a2c'
     switch (look.weapon) {
@@ -551,7 +557,7 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
   const away = turnX < -0.1
   const weapon = () => {
     const [dx, dy] = [joints.tip[0] - sword.hand[0], joints.tip[1] - sword.hand[1]]
-    drawWeapon(ctx, look, sword.hand, Math.atan2(dx, dy) / rad, Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look)))
+    drawWeapon(ctx, look, sword.hand, Math.atan2(dx, dy) / rad, Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look)), pose.sheath)
     fuse(ctx, [sword.sleeve], look.robe, INK, 1.4)
     paint(ctx, disc(sword.hand, 3.8), look.skin, INK, 1.2)
   }
@@ -610,7 +616,7 @@ const drawHair = (ctx: Ctx, look: Look, { points }: Chain) => {
 }
 
 const pairs = ['front', 'back', 'arm', 'off'] as const
-const numbers = ['hip', 'shift', 'lean', 'blade', 'wind', 'turn', 'spin', 'flip', 'air', 'lift', 'both', 'nod'] as const
+const numbers = ['hip', 'shift', 'lean', 'blade', 'wind', 'turn', 'spin', 'flip', 'air', 'lift', 'both', 'nod', 'sheath'] as const
 /** Every number of two poses put together, one by one. */
 export const combine = (a: Pose, b: Pose, how: (a: number, b: number, angle: boolean, key: keyof Pose) => number): Pose => {
   const pose = {} as { -readonly [K in keyof Pose]: Pose[K] }

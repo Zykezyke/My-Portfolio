@@ -26,7 +26,8 @@ import { loadBest, loadBestTape, loadDifficulty, loadKeys, loadRun, saveDifficul
 import type { Slot } from './rules/realms'
 import type { Run } from './sim/types'
 import { startRun } from './sim/world'
-import { CARD_CAP, CARD_EVERY, SKILL_EVERY } from './rules/growth'
+import { CARD_CAP, CARD_EVERY, SKILL_EVERY, SLASH_CAP, SLASH_EVERY } from './rules/growth'
+import { chargeLine } from './rules/charge'
 import { fightFiles, loopsAhead } from './sounds'
 
 /** Fetches what only a fight needs, for someone about to start one. */
@@ -128,7 +129,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
   const [posts, setPosts] = useState(0)
   const [forged] = useState(() => loadForgeResult()?.blade)
   const [difficulty, setDifficulty] = useState(loadDifficulty)
-  const [showing, setShowing] = useState<Slot | null>(null)
+  const [showing, setShowing] = useState<Slot | 'charge' | null>(null)
   const kit = kits[blade]
   const { player, lost, claim } = usePlayer()
   const pick = (next: Blade) => {
@@ -222,6 +223,12 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
                 </dt>
                 <dd>{kit.passive.does}</dd>
               </div>
+              <div data-showing={showing === 'charge' || undefined}>
+                <dt>
+                  <kbd>{settings.keys.slash.label}</kbd> Normal attack
+                </dt>
+                <dd>{chargeLine(blade)}</dd>
+              </div>
               {kit.abilities.map((ability, i) => (
                 <div key={ability.name} data-showing={showing === i || undefined}>
                   <dt>
@@ -253,6 +260,8 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               <li>What a technique grows or sends along the ground goes over the edge of a ledge and on below, so it is worth using from up high.</li>
               <li>{bladeNames.magatsumi} has no gauge, but a life pool. Its garden opens and closes with {settings.keys.special.label}, takes the life of everyone who falls while it is open, and evolves with its other techniques as the pool fills.</li>
               <li>Up with a slash leaps up cutting. Down in the air slams into the ground. Down on the ground crouches, and a dash from there is a slide.</li>
+              <li>Hold {settings.keys.slash.label} after a slash to charge your next one. The longer you hold, the harder it hits and the further it carries you, and nothing can hurt you on the way. You can walk and jump while you charge. A hit costs you a third of it, and a dash, a parry or a technique ends it.</li>
+              <li>Your normal attack starts out weak. It gets faster and stronger on every {SLASH_EVERY}nd level of your own, up to level {SLASH_CAP}, and its charged attack grows twice as much.</li>
               <li>Shields stop slashes from the front. Get behind them, over them, or keep hitting until they break. Take down flag bearers early: everyone near them is stronger.</li>
               <li>Beaten enemies give experience, and each level you gain makes you stronger. Your blade’s techniques go up by themselves, on every {SKILL_EVERY}th level of your own.</li>
               <li>You choose one of five cards on every {CARD_EVERY}th level of your own, and can deal each place again twice. Copies of an ability stack up to {CARD_CAP}, and its next copy always comes up right after you take one. You can hold five different abilities.</li>

@@ -8,7 +8,7 @@ export const actions = {
   up: { name: 'Up', does: 'With a slash, you leap up cutting', button: UP },
   down: { name: 'Down', does: 'Crouch, drop from a ledge, or slam down from the air. Slide with a dash, or while running', button: DOWN },
   jump: { name: 'Jump', does: 'Hold to go higher, press again in the air to jump twice', button: JUMP },
-  slash: { name: 'Slash', does: 'You keep moving while you cut', button: SLASH },
+  slash: { name: 'Slash', does: 'You keep moving while you cut. Hold for a charged attack, and let go to strike', button: SLASH },
   parry: { name: 'Parry', does: 'Press just as an attack lands. Hold to block', button: PARRY },
   dash: { name: 'Dash', does: 'Nothing can hit you while you dash', button: DASH },
   primary: { name: 'First technique', button: PRIMARY },

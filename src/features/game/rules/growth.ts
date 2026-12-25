@@ -23,13 +23,20 @@ export const skillsAt = (grade: number): [number, number, number] => {
   return [level, level, level]
 }
 
+/** Levels of the normal attack above its first form, and how many of the player's own each takes. */
+export const SLASH_CAP = 9
+export const SLASH_EVERY = 2
+export const slashLevel = (grade: number) => Math.min(SLASH_CAP, Math.floor(grade / SLASH_EVERY))
+/** What normal attacks do and how fast they are, in hundredths. They start out weak, and are as they were meant from level 3 on. */
+export const slashGrowth = (level: number) => 85 + 5 * level
+
 /** Experience from one level to the next. Each level asks a little more than the last. */
 export const needed = (grade: number) => 50 + 24 * (grade - 1)
 
 /** What a run starts with, and what each level of the player's own adds to it. */
-const usual = { health: 100, healthier: 0.028, stronger: 0.024 } as const
-/** Magatsumi's life pool makes up for a weaker start and slower growth. */
-const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number }>> = { magatsumi: { health: 80, healthier: 0.018, stronger: 0.014 } }
+const usual = { health: 115, healthier: 0.028, stronger: 0.024 } as const
+/** Magatsumi's life pool makes up for a weaker start and slower growth. Koyoi has to stand closer than anyone, and Kumeyuri to the crowds it calls. */
+const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number }>> = { magatsumi: { health: 80, healthier: 0.018, stronger: 0.014 }, koyoi: { ...usual, health: 155 }, kumeyuri: { ...usual, health: 130 } }
 
 /** The full health to begin with, and what a level of the player's own multiplies their health and damage by. */
 export const growth = (grade: number, blade?: Blade) => {

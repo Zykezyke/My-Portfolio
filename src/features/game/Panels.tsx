@@ -10,7 +10,8 @@ import { bladeNames } from '../../content/sections'
 import { kits } from './rules/blades'
 import { realmCard } from './rules/realms'
 import { difficulties } from './rules/difficulty'
-import { CARD_CAP, CARD_EVERY, CARD_EXTRAS, extras, SKILL_CAP, SKILL_EVERY } from './rules/growth'
+import { CARD_CAP, CARD_EVERY, CARD_EXTRAS, extras, SKILL_CAP, SKILL_EVERY, SLASH_CAP, SLASH_EVERY, slashLevel } from './rules/growth'
+import { chargeText } from './rules/charge'
 import { cardText, deriveStats, MAX_TECHNIQUES, REROLLS, statCards, statIds, techniqueCards, type Card, type StatId, type TechniqueCardId } from './rules/cards'
 import { kitWith, type Slot } from './rules/realms'
 import { copiesOf } from './sim/world'
@@ -221,6 +222,7 @@ export function SettingsRow({ choice, fitting, onChoice, muted, onMuted }: Omit<
 
 export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings: Settings; onResume: () => void; onQuit: () => void }) {
   const stats = statIds.filter((id) => run.stats[id] > 0)
+  const slash = slashLevel(run.grade)
   return (
     <Panel title="Paused" onEscape={onResume} look="wide">
       <div className="mt-5 flex flex-wrap gap-3">
@@ -240,8 +242,14 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
             <strong className="text-accent">{kits[run.blade].passive.name}.</strong> <span className="text-muted">{kits[run.blade].passive.does}</span>
           </p>
           <h3 className="text-2xl">Your techniques</h3>
-          <p className="mt-1 text-muted">They all go up together, on every {SKILL_EVERY}th level of your own.</p>
+          <p className="mt-1 text-muted">The three techniques go up together, on every {SKILL_EVERY}th level of your own. The normal attack goes up on every {SLASH_EVERY}nd, and is at its usual strength from level 3.</p>
           <ul className="mt-2 mb-5 grid gap-1">
+            <li>
+              <strong>Normal attack</strong>{' '}
+              <span className="text-muted">
+                {slash === 0 ? 'first form' : `level ${slash} of ${SLASH_CAP}`}. {chargeText(run.blade, slash, run.evo)}
+              </span>
+            </li>
             {kitWith(run.blade, run.realms).abilities.map((ability, i) => (
               <li key={ability.name}>
                 <strong>{ability.name}</strong> <span className="text-muted">level {run.skills[i as Slot]} of {SKILL_CAP}</span>
