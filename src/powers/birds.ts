@@ -111,6 +111,8 @@ const tongue = (x: number, y: number, tall: number, wide: number, t: number, see
 /** Steps a feather goes through as it burns from its tip down to the quill. */
 const STAGES = 24
 
+/** Length a feather of the cover is drawn at. */
+const PLUME = 200
 /** When the flaming slash begins, and how long it takes to cross. */
 const SLASH = 0.22
 const CROSSES = 0.16
@@ -149,25 +151,73 @@ export const createBirds = (): Power => {
     }))
   })
   const face = sprite(800, (ctx) => owlFace(ctx, 800))
-  const pall = document.createElement('canvas')
+
+  // The large feathers of the cover: a curved vane split in places, with every barb inked
+  const plume = trim(sprite(PLUME, (ctx) => {
+    const vane = shape('M-58 9 C-40 -8 -4 -21 38 -22 C66 -22 86 -15 96 -3 C94 6 80 13 60 17 L51 9 L47 19 C28 23 8 25 -8 25 L-14 17 L-19 25 C-36 24 -50 18 -58 9z')
+    const shaft = shape('M-99 22 C-76 13 -40 2 -4 -5 C32 -11 68 -10 95 -4')
+    ctx.lineJoin = 'round'
+    for (const [width, color] of [[9, 'rgba(214,208,200,.08)'], [5, 'rgba(214,208,200,.14)']] as const) paint(ctx, vane, undefined, color, width)
+    const sheen = ctx.createLinearGradient(0, -22, 0, 25)
+    sheen.addColorStop(0, '#17171d')
+    sheen.addColorStop(0.5, INK)
+    sheen.addColorStop(1, '#0e0e12')
+    ctx.fillStyle = sheen
+    ctx.fill(vane)
+    ctx.save()
+    ctx.clip(vane)
+    const rand = seeded(12)
+    for (let i = 0; i < 56; i++) {
+      const k = i / 55
+      const [x, y] = [lerp(-62, 90, k), lerp(9, -5, k) - 6 * Math.sin(k * Math.PI)]
+      for (const side of [-1, 1]) {
+        ctx.strokeStyle = `rgba(214,208,200,${0.1 + rand() * 0.26})`
+        ctx.lineWidth = 0.5 + rand() * 0.5
+        ctx.beginPath()
+        ctx.moveTo(x, y)
+        ctx.quadraticCurveTo(x + 12, y + side * 8, x + 32, y + side * 24)
+        ctx.stroke()
+      }
+    }
+    ctx.restore()
+    paint(ctx, vane, undefined, 'rgba(226,220,211,.85)', 1.3)
+    // Down at the root, then the shaft
+    paint(ctx, shape('M-56 6 C-62 -1 -67 -3 -74 -3 M-61 8 C-67 3 -72 2 -79 4 M-57 11 C-62 18 -66 21 -72 23 M-52 14 C-55 21 -59 25 -64 27'), undefined, 'rgba(214,208,200,.5)', 0.9)
+    paint(ctx, shaft, undefined, 'rgba(236,230,221,.9)', 1.8)
+  }), PLUME, -PLUME / 2, -28, PLUME / 2, 30)
+  /** The same, further down in the pile. */
+  const dull = trim(sprite(PLUME, (ctx) => {
+    ctx.drawImage(plume, -PLUME / 2, -PLUME / 2, PLUME, PLUME)
+    ctx.globalCompositeOperation = 'source-atop'
+    ctx.fillStyle = 'rgba(8,8,11,.5)'
+    ctx.fillRect(-PLUME / 2, -PLUME / 2, PLUME, PLUME)
+  }), PLUME, -PLUME / 2, -28, PLUME / 2, 30)
 
   /** A band packed with feathers, drawn once for each window width and repeated down the section. */
-  const BAND = 760
+  const pall = document.createElement('canvas')
+  const BAND = 940
+  let packed = 0
   const packFeathers = (w: number) => {
-    if (pall.width === Math.round(w)) return
-    const h = BAND
-    pall.width = Math.round(w)
-    pall.height = h
+    if (packed === w) return
+    packed = w
+    // As sharp as the canvases it is drawn on
+    const sharp = clamp(window.devicePixelRatio || 1, 1, 1.25)
+    pall.width = Math.round(w * sharp)
+    pall.height = Math.round(BAND * sharp)
     const ctx = pall.getContext('2d')!
+    ctx.scale(sharp, sharp)
     ctx.fillStyle = INK
-    ctx.fillRect(0, 0, w, h)
+    ctx.fillRect(0, 0, w, BAND)
+    const rows = Math.round(BAND / clamp(w / 11, 78, 134))
+    const cell = BAND / rows
     const rand = seeded(71)
-    const count = Math.round((w * h) / 2400)
-    for (let i = 0; i < count; i++) {
-      const [x, y, size, turn, alpha] = [rand() * w, rand() * h, 90 + rand() * 110, rand() * TAU, 0.45 + rand() * 0.55]
-      // Those over one edge come in again at the other, so the bands join without a seam
-      for (const lap of y < 100 ? [0, h] : y > h - 100 ? [0, -h] : [0]) stamp(ctx, feather, x, y + lap, size, turn, alpha, 0.7)
-    }
+    for (const dim of [true, false])
+      for (let i = 0; i < rows * Math.ceil(w / cell + 1); i++) {
+        const [x, y] = [(Math.floor(i / rows) + rand() - 0.5) * cell, ((i % rows) + rand()) * cell]
+        const [size, turn] = [cell * (1.75 + rand() * 0.95), rand() * TAU]
+        // Those over one edge come in again at the other, so the bands join without a seam
+        for (const lap of [-BAND, 0, BAND]) if (Math.abs(y + lap - BAND / 2) < BAND / 2 + size / 2) stamp(ctx, dim ? dull : plume, x, y + lap, size, turn)
+      }
   }
 
   // Ahead of time, so the opening doesn't start with a stutter
@@ -179,11 +229,6 @@ export const createBirds = (): Power => {
   const opening = ({ ctx, t, age, w, h, top, bottom, cx, cy: middle, view, start, density }: Cover) => {
     packFeathers(w)
     tileDown(ctx, pall, w, BAND, view)
-    const rand = seeded(6)
-    for (let i = 0; i < 12; i++) {
-      const y = view.top + mod(rand() * 1200 + t * (30 + rand() * 60) - view.top, 1200) - 80
-      stamp(ctx, feather, rand() * w, y, 120 + rand() * 90, Math.sin(t + i) * 0.6 + i, clamp(age * 5), 0.7)
-    }
     const tall = clamp((bottom - top) * 0.3, 130, 260)
     const cy = Math.max(middle, start(cx) + (bottom - top) * 0.36)
     const cut = (x: number) => cy + (x - cx) * RISE
@@ -191,22 +236,24 @@ export const createBirds = (): Power => {
     if (age <= IGNITES) Object.assign(blaze, { up: 0, down: 0, out: false })
     else {
       // Faster as it takes hold. It never falls behind a visitor who scrolls away, so every feather they see burns
-      const eaten = h * lerp(0.3, 1.45, clamp((age - IGNITES) / 1.4)) * (age - blaze.age)
+      const eaten = h * lerp(0.35, 1.5, clamp((age - IGNITES) / 1.3)) * (age - blaze.age)
       blaze.up = Math.max(blaze.up, highest - view.bottom - tall * 0.2) + eaten
       blaze.down = Math.max(blaze.down, view.top - lowest - tall * 0.2) + eaten
     }
     blaze.age = age
     blaze.out = lowest - blaze.up < view.top - tall * 2.2 && highest + blaze.down > view.bottom + tall * 2.2
+    // On a narrow screen the same waves would be too steep
+    const wide = Math.max(w, 900)
     /** It eats unevenly, and starts later where the slash arrived later. */
-    const uneven = (x: number, n: number) => tall * (0.3 + (0.35 * x) / w + 0.2 * Math.sin((x / w) * 9 + n) + 0.1 * Math.sin((x / w) * 23 + n))
+    const uneven = (x: number, n: number) => tall * (0.3 + (0.35 * x) / w + 0.2 * Math.sin((x / wide) * 9 + n) + 0.1 * Math.sin((x / wide) * 23 + n))
     const above = (x: number) => cut(x) - Math.max(0, blaze.up - uneven(x, 1)) + Math.sin(x * 0.021 + t * 3) * Math.min(9, blaze.up * 0.1)
     const below = (x: number) => cut(x) + Math.max(0, blaze.down - uneven(x, 4)) + Math.sin(x * 0.019 - t * 3) * Math.min(9, blaze.down * 0.1)
 
     if (age > IGNITES) {
       // Between the two edges nothing of the feathers is left
       const gone = new Path2D()
-      for (let x = 0; x <= w + 16; x += 16) gone.lineTo(x, above(x))
-      for (let x = w + 16; x >= 0; x -= 16) gone.lineTo(x, below(x))
+      for (let x = -16; x <= w + 16; x += 16) gone.lineTo(x, above(x))
+      for (let x = w + 16; x >= -32; x -= 16) gone.lineTo(x, below(x))
       ctx.globalCompositeOperation = 'destination-out'
       paint(ctx, gone, '#000')
       ctx.globalCompositeOperation = 'source-over'
@@ -262,6 +309,7 @@ export const createBirds = (): Power => {
       })
     }
 
+    const rand = seeded(6)
     // Embers fly off the cut, then ride up ahead of the fire
     for (let i = 0; i < 14 + 20 * density; i++) {
       const x = rand() * w
