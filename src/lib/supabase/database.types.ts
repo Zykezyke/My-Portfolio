@@ -307,10 +307,7 @@ isOneToOne: false
                            },
 "trusted_devices":
 { Args: Record<PropertyKey, never>; Returns: {
-              "here": boolean,
-"id": string,
-"name": string,
-"used_at": string
+              "here": boolean,"id": string,"name": string,"used_at": string
             }[]
                            },
 "use_trusted_device":
