@@ -39,7 +39,7 @@ export const pages = {
     title: `${profile.name}, ${headline}`,
     description:
       `Currently ${job.title} at ${job.place}, with a background in UI/UX and application development.`,
-    image: '/share/home.jpg',
+    image: '/share/portfolio.jpg',
     imageAlt: `${profile.name}, ${headline}. Two ink koi swim above a katana.`,
     data: { '@graph': [person, { '@type': 'WebSite', name: profile.name, url: `${SITE}/`, publisher: { '@id': person['@id'] } }] },
   },
