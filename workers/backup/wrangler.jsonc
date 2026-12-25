@@ -1,0 +1,16 @@
+// The Worker behind the daily backup. Deploy with: npx wrangler deploy -c workers/backup/wrangler.jsonc
+// Its secret, BACKUP_KEY, stays when it is deployed again.
+{
+  "name": "portfolio-backup",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  // Where backup-check.yml asks for the date of the last backup
+  "routes": [{ "pattern": "zrvictoria.com/backup-status", "zone_name": "zrvictoria.com" }],
+  "preview_urls": false,
+  // 3:10 AM in Manila
+  "triggers": { "crons": ["10 19 * * *"] },
+  "vars": { "SUPABASE_URL": "https://txtuahpxsrcuklkooshw.supabase.co" },
+  "kv_namespaces": [{ "binding": "BACKUPS", "id": "9680bb6ad435414595bc4d86364c8802" }],
+  "observability": { "enabled": true }
+}
