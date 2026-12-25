@@ -295,7 +295,7 @@
   }
   .trial-menu {
     grid-template-columns: minmax(0, 31rem) minmax(0, 1fr);
-    grid-template-rows: repeat(4, auto) 1fr;
+    grid-template-rows: repeat(5, auto) 1fr;
     column-gap: 4rem;
     align-content: center;
     row-gap: 1.25rem;
