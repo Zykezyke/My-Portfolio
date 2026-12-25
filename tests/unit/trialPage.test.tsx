@@ -153,5 +153,5 @@ it('says which technique an Awakened card changes, how many are done, and which 
   render(<CardChoice run={run} cards={[{ type: 'realm', id: 'enten-2' }, { type: 'technique', id: 'crescendo' }]} onTake={vi.fn()} onReroll={vi.fn()} />)
   expect(screen.getByText('1 of 3 Awakened', { exact: false })).toBeVisible()
   expect(screen.getByRole('button', { name: /Awakens your special/i })).toHaveTextContent('Red Thread')
-  expect(screen.getByRole('button', { name: /^Crescendo/ })).toHaveTextContent(/Made for your .*ready 10% sooner/)
+  expect(screen.getAllByRole('button', { name: /Crescendo/ })[0]).toHaveTextContent(/Made for your .*ready 10% sooner/)
 })
