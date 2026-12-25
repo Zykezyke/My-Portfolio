@@ -92,6 +92,8 @@ them the site builds and works, and has no blog link.
 - `public/assets/404.html`: makes Cloudflare Pages answer "not found" for a missing file under `/assets`, instead of the
   site's own page, which browsers would then keep for a year. Files can be missing for a moment while an update goes
   live. The script in `index.html` then loads the page again, once.
+- `index.html`: sends visitors of the site's old addresses, zyke-victoria.pages.dev and www.zrvictoria.com, to the same page on
+  zrvictoria.com. Their username, forged blade and game progress go along, since browsers keep those apart for each address.
 
 ## How The Forge picks a blade
 
