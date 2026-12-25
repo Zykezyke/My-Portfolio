@@ -57,11 +57,20 @@ describe('the start page', () => {
     expect(screen.queryByRole('button', { name: /Continue/ })).not.toBeInTheDocument()
   })
 
+  it('suggests The Forge to those without a forged blade, who can start all the same', () => {
+    named()
+    render(<TrialPage />)
+    expect(screen.getByText(/No forged blade yet/)).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Forge one first' })).toHaveAttribute('href', '/forge')
+    expect(screen.getByRole('button', { name: 'Start with Inkwater' })).toBeEnabled()
+  })
+
   it('starts on the blade from The Forge, and still lets you pick any other', async () => {
     saveForgeResult({ v: 1, blade: 'magatsumi', technique: 'kumo', traits: Object.fromEntries(traits.map((t) => [t, 50])) as Traits })
     render(<TrialPage />)
     expect(screen.getByRole('radio', { name: /Thornswarm/ })).toBeChecked()
     expect(screen.getByText('Forged by you: boosted')).toBeInTheDocument()
+    expect(screen.queryByText(/No forged blade yet/)).not.toBeInTheDocument()
     expect(screen.getByText(/2 Mend cards, 1 Edge card and Red Thread/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('radio', { name: /Nightrevel/ }))
     expect(screen.getByRole('button', { name: 'Start with Nightrevel' })).toBeInTheDocument()

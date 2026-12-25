@@ -309,7 +309,7 @@
     grid-column: 1;
   }
   /* On short screens the heading takes one line, so the start button is in view */
-  @media (max-height: 56rem) {
+  @media (max-height: 62rem) {
     .trial-intro h1 {
       max-width: none;
       font-size: 4.6rem;

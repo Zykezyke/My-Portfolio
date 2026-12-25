@@ -170,6 +170,11 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               </h1>
               <p className="mt-3 max-w-[38ch] text-xl leading-snug">Pick a blade and see how long you last. Bosses wait along the way, and something worse on level 25.</p>
             </div>
+            {!forged && (
+              <p className="trial-gift">
+                <strong>No forged blade yet?</strong> <a className="text-link" href="/forge">Forge one first</a> for a boost, or just play.
+              </p>
+            )}
             <fieldset className="trial-rack" onPointerEnter={aboutToPick} onFocus={aboutToPick}>
               <legend className="sr-only">Choose your blade</legend>
               {blades.map((id) => (
