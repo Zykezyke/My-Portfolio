@@ -1138,6 +1138,21 @@ describe('the normal attack', () => {
 })
 
 describe('a charged attack', () => {
+  it('hardly slows the player down while it gathers', () => {
+    const walks = (keys: number) => {
+      const w = createWorld(startRun('kuregumo', 1))
+      w.foes = []
+      let n = 0
+      if (keys & SLASH) while (w.player.state !== 'charge' && n++ < 120) step(w, SLASH)
+      const from = w.player.x
+      for (let i = 0; i < 60; i++) step(w, keys)
+      return w.player.x - from
+    }
+    const share = walks(RIGHT | SLASH) / walks(RIGHT)
+    expect(share).toBeGreaterThan(0.7)
+    expect(share).toBeLessThan(0.9)
+  })
+
   /** Holds slash for this long once the charge has begun, then lets go and waits until it is over. */
   const charged = (blade: Blade, held: number, after = 80) => {
     const { run, w, foe } = duel(blade)

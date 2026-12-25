@@ -9,7 +9,7 @@ import { createWorld, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
-import { DRAW, HEAVY } from '../sim/player'
+import { DRAW, hastened, HEAVY } from '../sim/player'
 import { castTimes } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
 import { musicFor, STAGE, type LevelPlan } from '../rules/levels'
@@ -208,6 +208,7 @@ export class TrialScene extends Scene {
   /** When the next bit of air is drawn into a charge, and the sound that is playing for it. */
   private gatherAt = 0
   private gathers = ''
+  private gathered = 0
   private told: World['phase'] | null = null
   private slow = 0
   private clock = 0
@@ -677,6 +678,9 @@ export class TrialScene extends Scene {
     const [main, other] = [toNumber(accent), toNumber(second)]
     const k = full({ p, run: this.world.run })
     const still = this.options.motion === 'none'
+    // A hit took part of it
+    if (p.charge < this.gathered) this.gather()
+    this.gathered = p.charge
     // How full it is, under the feet
     const [wide, low] = [58, y + 9]
     this.above.fillStyle(0x08080b, 0.75).fillRect(x - wide / 2 - 1.5, low - 1.5, wide + 3, 6)
@@ -692,6 +696,16 @@ export class TrialScene extends Scene {
     const life = 0.32
     this.fx.add({ key: Math.random() < 0.4 ? 'mark' : 'streak', x: x + Math.cos(a) * far, y: y - 44 + Math.sin(a) * far * 0.8, life, from: 0.34 + k * 0.4, to: 0.1, vx: (-Math.cos(a) * far * 0.9) / life, vy: (-Math.sin(a) * far * 0.72) / life, rotate: a, tint: Math.random() < 0.5 ? main : other, fade: 0.7, depth: 12 })
     if (k > 0.5 && this.density > 0 && Math.random() < 0.35) this.fx.add({ key: 'rock', x: x + (Math.random() - 0.5) * 90, y: y - 2, life: 0.55, from: 0.1, to: 0.05, vy: -60 - 60 * k, spin: 4, fade: 0.4, depth: 9 })
+  }
+
+  /** The sound of gathering, which is at its height just as the charge is full. */
+  private gather() {
+    const { player: p, run } = this.world
+    const left = ((chargeOf(run.blade, slashLevel(run.grade), run.evo).ticks - p.charge) * TICK) / (hastened(this.world) ? 2 : 1)
+    this.hush()
+    this.gathered = p.charge
+    this.gathers = left > 1.6 ? 'charge-gather' : left > 0.75 ? 'charge-gather-quick' : 'charge-gather-snap'
+    this.options.sound.playFile(this.gathers, 1, left)
   }
   /** The sound of gathering stops with it. */
   private hush() {
@@ -1646,15 +1660,15 @@ export class TrialScene extends Scene {
         break
       }
       case 'charge': {
-        this.gathers = chargeOf(this.world.run.blade, slashLevel(this.world.run.grade), this.world.run.evo).ticks < 130 ? 'charge-gather-quick' : 'charge-gather'
-        sound.playFile(this.gathers)
+        this.gather()
         break
       }
       case 'charged':
         fx.add({ key: 'halo', x: event.x, y: -event.y - 46, life: 0.32, from: 0.55, to: 0.1, fade: 0.6 })
         fx.add({ key: 'mark', x: event.x + this.world.player.face * 20, y: -event.y - 46, life: 0.24, from: 1.3, to: 0.4, rotate: 0.4, spin: 3 })
         this.jolt(3)
-        sound.playFile('charge-full')
+        // A click of the guard, but Koyoi's sword was never put away
+        if (this.world.run.blade !== 'koyoi') sound.playFile('charge-full')
         break
       case 'draw':
         this.drawnCut(event)
@@ -1666,7 +1680,12 @@ export class TrialScene extends Scene {
           this.punch = Math.max(this.punch, 0.026)
           this.jolt(9)
         } else if (event.slash) this.jolt(3.5)
-        sound.play(event.strong ? 'heavy' : 'hit', 'hit')
+        if (event.slash && this.world.player.state === 'draw') {
+          const heavy = this.world.run.blade === 'koyoi'
+          // It lands on someone instead of the ground
+          if (heavy) sound.silence('thud')
+          sound.play('heavy', heavy ? 'charge-thunk' : 'charge-slice', 0.65 + this.world.player.force * 0.35)
+        } else sound.play(event.strong ? 'heavy' : 'hit', 'hit')
         break
       case 'hurt':
         this.number(event.x, -event.y - 40, event.amount, true, 0xff8f80)

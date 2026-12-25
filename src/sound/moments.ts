@@ -86,7 +86,10 @@ export const moments: Partial<Record<string, number>> = {
   'kumeyuri-last-call-tr': 0.03,
   'kumeyuri-last-call-shared-cup': 0.07,
   // The Endless Trial's enemies and bosses
-  'charge-full': 0.06,
+  // These climb until the charge is full
+  'charge-gather': 3.5,
+  'charge-gather-quick': 1.5,
+  'charge-gather-snap': 0.7,
   'charge-draw': 0.11,
   'charge-flash': 0.1,
   'foe-swing': 0.07,

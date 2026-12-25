@@ -35,8 +35,8 @@ export const needed = (grade: number) => 50 + 24 * (grade - 1)
 
 /** What a run starts with, and what each level of the player's own adds to it. */
 const usual = { health: 115, healthier: 0.028, stronger: 0.024 } as const
-/** Magatsumi's life pool makes up for a weaker start and slower growth. Koyoi has to stand closer than anyone, and Kumeyuri to the crowds it calls. */
-const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number }>> = { magatsumi: { health: 80, healthier: 0.018, stronger: 0.014 }, koyoi: { ...usual, health: 155 }, kumeyuri: { ...usual, health: 130 } }
+/** Magatsumi's life pool makes up for a weaker start and slower growth. Koyoi has to stand closer than anyone and pays for its skills with health, so it has half as much again, and Kumeyuri stands close to the crowds it calls. */
+const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number }>> = { magatsumi: { health: 80, healthier: 0.018, stronger: 0.014 }, koyoi: { ...usual, health: 172 }, kumeyuri: { ...usual, health: 130 } }
 
 /** The full health to begin with, and what a level of the player's own multiplies their health and damage by. */
 export const growth = (grade: number, blade?: Blade) => {

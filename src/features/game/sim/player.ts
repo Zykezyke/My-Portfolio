@@ -34,6 +34,9 @@ const TOP_PACE = 2.2
 /** A slam: damage and reach when it lands, what each step of the fall adds, and the most it can. */
 const SLAM = { damage: 12, reach: 92, perFall: 0.07, most: 22 } as const
 
+/** The share of its usual speed that is left while it charges. */
+const GATHER_PACE = 0.78
+
 /** The cut out of a charge: ticks until it sets off, how far ahead it cuts, and ticks after it arrives until the next thing can
     follow, a slash can, and it is over. */
 export const DRAW = { off: 3, ahead: 62, next: 5, again: 9, rests: 20 } as const
@@ -310,7 +313,7 @@ const beats = (w: World) => {
 }
 
 /** Whether this tick of a slash passes twice, besides: always with lightning in the sword or a boost, and two in five in the final form. */
-const hastened = (w: World) => imbued(w, 'kuregumo') || w.player.boost > 0 || (ascended(w) && w.tick % 5 < 2)
+export const hastened = (w: World) => imbued(w, 'kuregumo') || w.player.boost > 0 || (ascended(w) && w.tick % 5 < 2)
 
 /** A second tap the same way starts a sprint, which lasts for as long as that way is held. */
 const trySprint = (w: World) => {
@@ -545,8 +548,8 @@ export const movePlayer = (w: World) => {
       }
       break
     case 'charge': {
-      // Slow on the feet, but free to dodge
-      steer(p, way * speed * 0.42, grounded)
+      // A little slower on the feet, and free to dodge
+      steer(p, way * speed * GATHER_PACE, grounded)
       if (way) p.face = way as Facing
       const { ticks } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
       const before = p.charge
