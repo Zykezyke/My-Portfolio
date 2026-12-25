@@ -551,6 +551,9 @@ export const burnOut = (w: World) => {
   emit(w, { type: 'burst', kind: 'ashes', x: p.x, y: p.y + 45, face: p.face, r: 100 })
 }
 
+/** Share of full health that each of the phoenix's pulses heals: twelve of them, or twenty-one once Awakened. */
+const EMBERS = 0.02
+
 /** Called every tick for the parts that last. */
 export const sustain = (w: World) => {
   const p = w.player
@@ -634,7 +637,7 @@ export const sustain = (w: World) => {
       if (p.flames === 0) burnOut(w)
     }
     if (p.flames % 20 === 0) {
-      if (!black) w.run.hp = Math.min(w.stats.maxHp, w.run.hp + w.stats.maxHp * 0.007)
+      if (!black) heal(w, w.stats.maxHp * EMBERS)
       for (const foe of living(w))
         if (touches(foe, p.x, p.y + 45, reach, 90)) {
           hurtFoe(w, foe, { damage: black ? 12 : 9, quiet: true })

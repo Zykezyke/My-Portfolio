@@ -10,9 +10,9 @@ import { bladeNames } from '../../content/sections'
 import { kits } from './rules/blades'
 import { kitWith, realmCard, type Slot } from './rules/realms'
 import { difficulties } from './rules/difficulty'
-import { CARD_CAP, CARD_EVERY, CARD_EXTRAS, extras, SKILL_CAP, SKILL_EVERY, SLASH_CAP, SLASH_EVERY, slashLevel } from './rules/growth'
+import { awakenedText, CARD_CAP, CARD_EVERY, CARD_EXTRAS, extras, masteredText, SKILL_CAP, SKILL_EVERY, SLASH_CAP, SLASH_EVERY, slashLevel } from './rules/growth'
 import { chargeText } from './rules/charge'
-import { cardText, deriveStats, MAX_TECHNIQUES, REROLLS, statCards, statIds, techniqueCards, type Card, type StatId, type TechniqueCardId } from './rules/cards'
+import { cardText, MAX_TECHNIQUES, REROLLS, statCards, statIds, statsOf, techniqueCards, type Card, type StatId, type TechniqueCardId } from './rules/cards'
 import { copiesOf } from './sim/world'
 import type { Tape } from './sim/tape'
 import type { Run } from './sim/types'
@@ -53,8 +53,8 @@ const aboutCard = (id: TechniqueCardId) => about[(techniqueCards[id] as { about?
 
 /** What a stat card would change, in numbers. */
 const change = (run: Run, id: StatId) => {
-  const now = deriveStats(run.stats, run.grade, undefined, run.blade)
-  const next = deriveStats({ ...run.stats, [id]: run.stats[id] + 1 }, run.grade, undefined, run.blade)
+  const now = statsOf(run)
+  const next = statsOf({ ...run, stats: { ...run.stats, [id]: run.stats[id] + 1 } })
   const percent = (v: number) => `${Math.round(v * 100)}%`
   switch (id) {
     case 'vigor':
@@ -100,6 +100,7 @@ function CardFace({ card, run }: { card: Card; run: Run }) {
       {card.type === 'realm' && (
         <>
           <span>{realmCard(card.id).does}</span>
+          {run.blade !== 'magatsumi' && <span>Also {awakenedText}.</span>}
           <span className="trial-card-note">Changes {realmCard(card.id).move} for the rest of the run</span>
         </>
       )}
@@ -256,7 +257,7 @@ export function Pause({ run, settings, tutorial, onResume, onQuit }: PauseProps)
             <strong className="text-accent">{kits[run.blade].passive.name}.</strong> <span className="text-muted">{kits[run.blade].passive.does}</span>
           </p>
           <h3 className="text-2xl">Your techniques</h3>
-          <p className="mt-1 text-muted">The three techniques go up together, on every {SKILL_EVERY}th level of your own. The normal attack goes up on every {SLASH_EVERY}nd, and is at its usual strength from level 3.</p>
+          <p className="mt-1 text-muted">The three techniques go up together, on every {SKILL_EVERY}th level of your own. The normal attack goes up on every {SLASH_EVERY}nd, and is at its usual strength from level 3. Techniques at level {SKILL_CAP} also give you {masteredText}.</p>
           <ul className="trial-held mt-2 mb-5">
             <li>
               <Sign id="slash" />
@@ -280,7 +281,10 @@ export function Pause({ run, settings, tutorial, onResume, onQuit }: PauseProps)
               {run.realms.map((id) => (
                 <li key={id}>
                   <Sign id={looksOf({ type: 'realm', id }).sign} />
-                  <strong className="text-accent">{realmCard(id).name}.</strong> <span className="text-muted">{realmCard(id).does}</span>
+                  <strong className="text-accent">{realmCard(id).name}.</strong> <span className="text-muted">
+                    {realmCard(id).does}
+                    {run.blade !== 'magatsumi' && ` Also ${awakenedText}.`}
+                  </span>
                 </li>
               ))}
               {run.techniques.map((id) => (

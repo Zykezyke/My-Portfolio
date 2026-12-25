@@ -1,7 +1,7 @@
 import { draw, roll, type Rng } from './rng.ts'
 import type { Blade } from '../../../content/sections.ts'
 import { realmsLeft, type RealmId } from './realms.ts'
-import { CARD_CAP, CARD_EXTRAS, growth } from './growth.ts'
+import { AWAKENED, CARD_CAP, CARD_EXTRAS, growth, MASTERED, SKILL_CAP, skillsAt } from './growth.ts'
 import { power } from './steady.ts'
 
 /* Cards offered between levels, one for every four of the player's own. Stat cards stack without limit, each copy adding less than the
@@ -135,18 +135,24 @@ export interface Stats {
   cooldown: number
 }
 
-/** What the cards and the player's own level come to. */
-export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record<ExtraId, number>> = {}, blade?: Blade): Stats => {
-  const { base, health, damage } = growth(grade, blade)
+/** What the cards, the player's own level and so many Awakened techniques come to. */
+export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record<ExtraId, number>> = {}, blade?: Blade, awakened = 0): Stats => {
+  const { base, health, damage, taken } = growth(grade, blade)
+  const awake = blade === 'magatsumi' ? 0 : awakened
+  const mastered = skillsAt(grade)[0] === SKILL_CAP ? 1 : 0
   return {
-    maxHp: Math.round((base + towards(200, counts.vigor, 0.15)) * health),
+    maxHp: Math.round((base + towards(200, counts.vigor, 0.15)) * health * (1 + AWAKENED.health * awake + MASTERED.health * mastered)),
     damage: (1 + towards(1.3, counts.edge, 0.13)) * damage * (1 + 0.05 * (small.sharp ?? 0)),
     speed: 1 + towards(0.3, counts.stride, 0.2) + 0.05 * (small.swift ?? 0),
     mend: 0.14 + towards(0.36, counts.mend, 0.2),
-    taken: (1 - towards(0.5, counts.guard, 0.15)) * power(0.95, small.tough ?? 0),
+    taken: taken * (1 - towards(0.5, counts.guard, 0.15)) * power(0.95, small.tough ?? 0) * power(1 - AWAKENED.tough, awake) * (1 - MASTERED.tough * mastered),
     cooldown: (1 - towards(0.42, counts.focus, 0.18)) * power(0.94, small.quick ?? 0),
   }
 }
+
+/** The same for a run. Without its small effects, for comparing what one card changes. */
+export const statsOf = (run: { stats: StatCounts; grade: number; blade: Blade; realms: readonly RealmId[] }, small?: Partial<Record<ExtraId, number>>) =>
+  deriveStats(run.stats, run.grade, small, run.blade, run.realms.length)
 
 /** How often an offer has a True Realm in it, after a normal level and after a boss. */
 const REALM_ODDS = [0.05, 0.14] as const

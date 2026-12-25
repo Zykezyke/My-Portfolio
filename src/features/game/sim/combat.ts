@@ -1,6 +1,6 @@
 import { exitOf, YARD } from '../rules/levels.ts'
 import type { Blade } from '../../../content/sections.ts'
-import { deriveStats, extrasOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
+import { extrasOf, statsOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
 import { difficulties } from '../rules/difficulty.ts'
 import { CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
@@ -169,7 +169,7 @@ const slip = (w: World) => {
 const refresh = (w: World) => {
   w.run.skills = skillsAt(w.run.grade)
   w.extras = extrasOf(w.run.techniques, w.run.stacks)
-  w.stats = deriveStats(w.run.stats, w.run.grade, w.extras, w.run.blade)
+  w.stats = statsOf(w.run, w.extras)
 }
 
 /** Experience towards the player's own next level. */

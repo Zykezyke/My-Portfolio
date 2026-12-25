@@ -105,7 +105,7 @@ describe('cards', () => {
     const at = (edge: number) => deriveStats({ ...noStats(), edge }).damage
     expect(at(1) - at(0)).toBeGreaterThan(at(2) - at(1))
     expect(at(1000)).toBeLessThanOrEqual(2.3)
-    expect(deriveStats({ ...noStats(), guard: 1000, focus: 1000 })).toMatchObject({ taken: expect.closeTo(0.5), cooldown: expect.closeTo(0.58) })
+    expect(deriveStats({ ...noStats(), guard: 1000, focus: 1000 })).toMatchObject({ taken: expect.closeTo(0.46), cooldown: expect.closeTo(0.58) })
   })
 
   const deal = (seed: number, owned: Partial<Owned>, afterBoss = false) => offerCards({ state: seed }, { blade: 'koyoi', techniques: [], realms: [], stacks: {}, latest: null, ...owned }, afterBoss)
@@ -395,7 +395,7 @@ describe('the fight', () => {
       wait(w, 25, PARRY)
       arrow(w, -60)
       wait(w, 20, PARRY)
-      expect(run.hp).toBe(w.stats.maxHp - 20)
+      expect(run.hp).toBe(w.stats.maxHp - Math.round(20 * w.stats.taken))
     })
 
     it("can't be had by tapping all the time", () => {
@@ -477,7 +477,7 @@ describe('the fight', () => {
 
   describe('the reworked True Realms', () => {
     const fight = (id: ReturnType<typeof realmsOf>[number], more: Partial<ReturnType<typeof startRun>> = {}) => {
-      const made = duel(id.split('-')[0] as Blade, (r) => Object.assign(r, { realms: [id], gauge: 100, ...more }))
+      const made = duel(id.split('-')[0] as Blade, (r) => Object.assign(r, { realms: [id], gauge: 100, hp: 1e6, ...more }))
       Object.assign(made.foe, { hp: 5000, maxHp: 5000 })
       return made
     }
@@ -520,8 +520,8 @@ describe('the fight', () => {
         hurtPlayer(w, 60, 0)
         return { might: w.player.might, dealt, lost: w.stats.maxHp - run.hp, w }
       }
-      expect(boosted(1)).toMatchObject({ might: 2, dealt: 25, lost: 30 })
-      expect(boosted(3)).toMatchObject({ might: 4, dealt: 50, lost: 15 })
+      expect(boosted(1)).toMatchObject({ might: 2, dealt: 25, lost: 25 })
+      expect(boosted(3)).toMatchObject({ might: 4, dealt: 50, lost: 13 })
       const { might, dealt, w } = boosted(30)
       expect([might, dealt]).toEqual([10, 125])
       wait(w, 500)
@@ -565,7 +565,7 @@ describe('the fight', () => {
       expect(w.player.cooldowns[1]).toBe(240)
       wait(w, 400)
       hurtPlayer(w, 20, 0)
-      expect(run.hp).toBeLessThan(100)
+      expect(run.hp).toBeLessThan(w.stats.maxHp)
     })
 
     it('Kou: rains on everyone for 10 seconds', () => {
@@ -995,6 +995,55 @@ describe('Yuri', () => {
   })
 })
 
+describe('how much a blade withstands', () => {
+  const at = (blade: Blade, grade: number, awakened = 0) => deriveStats(noStats(), grade, {}, blade, awakened)
+
+  it('grows with every Awakened technique, except for the blade with a life pool', () => {
+    for (const blade of blades) {
+      const [none, one, three] = [at(blade, 10), at(blade, 10, 1), at(blade, 10, 3)]
+      if (blade === 'magatsumi') {
+        expect(three).toEqual(none)
+        continue
+      }
+      expect(one.maxHp / none.maxHp).toBeCloseTo(1.12, 1)
+      expect(one.taken / none.taken).toBeCloseTo(0.92)
+      expect(three.maxHp).toBeGreaterThan(one.maxHp)
+      expect(three.taken).toBeLessThan(one.taken)
+    }
+  })
+
+  it('grows once the techniques reach their highest level, for every blade', () => {
+    const first = 1 + (SKILL_CAP - 1) * 4
+    for (const blade of blades) {
+      const [before, after] = [at(blade, first - 1), at(blade, first)]
+      expect(after.maxHp / before.maxHp).toBeGreaterThan(1.19)
+      expect(after.taken / before.taken).toBeCloseTo(0.9)
+    }
+  })
+
+  it('comes with the new health filled when an Awakened card is taken', () => {
+    const run = startRun('enten', 1)
+    run.hp -= 30
+    takeCard(run, { type: 'realm', id: 'enten-0' })
+    const { stats } = createWorld(run)
+    expect(stats.maxHp).toBe(168)
+    expect(run.hp).toBe(stats.maxHp - 30)
+  })
+
+  it('lets Emberwing’s flames heal a quarter of its health, and more once Awakened', () => {
+    const healed = (change: Partial<ReturnType<typeof startRun>>) => {
+      const { run, w, foe } = duel('tobimune', (it) => Object.assign(it, { hp: 10, ...change }))
+      foe.x += 5000
+      w.player.gauge = 100
+      wait(w, 1, SPECIAL)
+      wait(w, 500)
+      return (run.hp - 10) / w.stats.maxHp
+    }
+    expect(healed({})).toBeCloseTo(0.24)
+    expect(healed({ realms: ['tobimune-2'] })).toBeCloseTo(0.42)
+  })
+})
+
 describe('the life pool', () => {
   const pool = (life: number, evo = 0, change: Partial<ReturnType<typeof startRun>> = {}) => duel('magatsumi', (run) => Object.assign(run, { pool: life, evo, ...change }))
 
@@ -1052,7 +1101,7 @@ describe('the life pool', () => {
     for (const [evo, rate] of [0.5, 1, 1.5, 4].entries()) expect(healed(evo)).toBeCloseTo(rate, 5)
   })
 
-  it('takes 1% off every hit for each 2,000 in it, up to half', () => {
+  it('takes 1% off every hit for each 2,000 in it, up to three quarters', () => {
     const lost = (life: number) => {
       const { run, w } = pool(life, 0)
       const before = run.hp
@@ -1062,7 +1111,8 @@ describe('the life pool', () => {
     expect(lost(0)).toBe(40)
     expect(lost(20_000)).toBe(36)
     expect(lost(100_000)).toBe(20)
-    expect(lost(POOL_CAP)).toBe(20)
+    expect(lost(POOL_FLOOR)).toBe(10)
+    expect(lost(POOL_CAP)).toBe(10)
   })
 
   it('takes life from an enemy beaten while the garden is open, more in a combo and at every stage', () => {

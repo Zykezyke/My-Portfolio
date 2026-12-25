@@ -9,7 +9,7 @@ import { createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeC
    works out the score itself instead of believing the one it is told. */
 
 /** Raise this with any change to how a fight plays out. Tapes from other rules can't be posted. */
-export const RULES = 16
+export const RULES = 17
 
 /** An hour and a half of fighting. Replaying that takes about half a second. */
 export const MAX_TICKS = 90 * 60 * 60

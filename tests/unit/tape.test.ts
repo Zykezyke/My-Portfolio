@@ -70,13 +70,13 @@ describe('a tape', { timeout: 30_000 }, () => {
     const results = Object.fromEntries(blades.map((blade) => [blade, playTape(blade, 5).run.score]))
     expect({ RULES, ...results }).toMatchInlineSnapshot(`
       {
-        "RULES": 16,
-        "enten": 190934,
-        "koyoi": 21660,
-        "kumeyuri": 295557,
-        "kuregumo": 40934,
-        "magatsumi": 36004,
-        "tobimune": 41334,
+        "RULES": 17,
+        "enten": 295654,
+        "koyoi": 3410120,
+        "kumeyuri": 283129,
+        "kuregumo": 259575,
+        "magatsumi": 3448021,
+        "tobimune": 316594,
       }
     `)
   })

@@ -34,14 +34,28 @@ export const slashGrowth = (level: number) => 85 + 5 * level
 export const needed = (grade: number) => 50 + 24 * (grade - 1)
 
 /** What a run starts with, and what each level of the player's own adds to it. */
-const usual = { health: 115, healthier: 0.028, stronger: 0.024 } as const
-/** Magatsumi's life pool makes up for a weaker start and slower growth. Koyoi has to stand closer than anyone and pays for its skills with health, so it has half as much again, and Kumeyuri stands close to the crowds it calls. */
-const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number }>> = { magatsumi: { health: 80, healthier: 0.018, stronger: 0.014 }, koyoi: { ...usual, health: 172 }, kumeyuri: { ...usual, health: 130 } }
+const usual = { health: 150, healthier: 0.035, stronger: 0.024, taken: 0.92 } as const
+/** Magatsumi's life pool makes up for a weaker start and slower growth. Koyoi has to stand closer than anyone and pays for its skills with health, so it has half as much again, and Kumeyuri stands close to the crowds it calls.
+    Kuregumo has nothing that stops an attack or heals it, so less of each one gets through to it. */
+const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number; taken: number }>> = {
+  magatsumi: { health: 95, healthier: 0.018, stronger: 0.014, taken: 1 },
+  koyoi: { ...usual, health: 225, healthier: 0.028, taken: 1 },
+  kumeyuri: { ...usual, health: 170 },
+  kuregumo: { ...usual, taken: 0.85 },
+}
 
-/** The full health to begin with, and what a level of the player's own multiplies their health and damage by. */
+/** What each Awakened technique adds to full health and takes off every hit. Magatsumi gets none, since its life pool already does that. */
+export const AWAKENED = { health: 0.12, tough: 0.08 } as const
+/** The same for having the techniques at their highest level, which every blade gets. */
+export const MASTERED = { health: 0.2, tough: 0.1 } as const
+const sturdy = ({ health, tough }: { health: number; tough: number }) => `${Math.round(health * 100)}% more health, and ${Math.round(tough * 100)}% less damage taken`
+export const awakenedText = sturdy(AWAKENED)
+export const masteredText = sturdy(MASTERED)
+
+/** The full health to begin with, what a level of the player's own multiplies their health and damage by, and the share of damage that gets through. */
 export const growth = (grade: number, blade?: Blade) => {
-  const { health, healthier, stronger } = (blade && builds[blade]) ?? usual
-  return { base: health, health: 1 + healthier * (grade - 1), damage: 1 + stronger * (grade - 1) }
+  const { health, healthier, stronger, taken } = (blade && builds[blade]) ?? usual
+  return { base: health, health: 1 + healthier * (grade - 1), damage: 1 + stronger * (grade - 1), taken }
 }
 
 /** What each level of a technique adds. */
