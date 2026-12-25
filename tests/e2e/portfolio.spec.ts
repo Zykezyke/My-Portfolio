@@ -523,7 +523,7 @@ test('the first swipe on a phone scrolls the page and starts sound', async ({ pa
 
 test('each page has its own title and picture before any script runs', async ({ request }) => {
   for (const [path, title] of [
-    ['/', 'Zyke R. Victoria, Security Managed Services Associate'],
+    ['/', 'Zyke R. Victoria, Software Developer // Information Security Analyst'],
     ['/forge', 'The Forge | Zyke R. Victoria'],
     ['/trial', 'The Endless Trial | Zyke R. Victoria'],
     ['/blog', 'Blog | Zyke R. Victoria'],

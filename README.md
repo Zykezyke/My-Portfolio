@@ -100,8 +100,8 @@ them the site builds and works, and has no blog link.
 
 Neither can be relied on to run the site, so each page's title, description, picture and address are in its HTML.
 
-- `src/content/pages.ts` holds them, and what search engines get as [structured data](https://schema.org). The job title comes from the first
-  entry of `milestones` in `src/content/profile.ts`. The build writes `forge.html`, `trial.html` and `blog.html` beside `index.html`.
+- `src/content/pages.ts` holds them, and what search engines get as [structured data](https://schema.org). The roles in the main page's
+  title are written there; the position in its description comes from the first entry of `milestones` in `src/content/profile.ts`. The build writes `forge.html`, `trial.html` and `blog.html` beside `index.html`.
 - `functions/` holds three small programs that Cloudflare Pages runs by itself, on its free plan: `/blog/<address>` puts the post's own
   details in the page and answers 404 when there is no such post, `/blog/<address>/cover` gives its cover a lasting address, and
   `/sitemap.xml` lists every page and public post. They read as a visitor does. When Supabase doesn't answer, the page is served as it is.

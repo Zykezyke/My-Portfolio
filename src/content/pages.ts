@@ -18,8 +18,10 @@ export interface PageInfo {
   article?: { published: string; updated: string }
 }
 
-/** The current role, as Experience lists it. */
-const job = milestones[0]!.title
+/** What Zyke is, in their own words. The description names the actual position, so this isn't taken for one. */
+const headline = 'Software Developer // Information Security Analyst'
+/** The current position, as Experience lists it. */
+const job = milestones[0]!
 
 const person = {
   '@type': 'Person',
@@ -27,18 +29,18 @@ const person = {
   name: profile.name,
   alternateName: 'Zyke Victoria',
   url: `${SITE}/`,
-  jobTitle: job,
+  jobTitle: job.title,
   sameAs: [profile.github],
 }
 
 export const pages = {
   home: {
     path: '/',
-    title: `${profile.name}, ${job}`,
+    title: `${profile.name}, ${headline}`,
     description:
-      `${profile.name}, ${job}. Currently at ${milestones[0]!.place}, with a background in UI/UX and application development.`,
+      `Currently ${job.title} at ${job.place}, with a background in UI/UX and application development.`,
     image: '/share/home.jpg',
-    imageAlt: `${profile.name}, ${job}. Two ink koi swim above a katana.`,
+    imageAlt: `${profile.name}, ${headline}. Two ink koi swim above a katana.`,
     data: { '@graph': [person, { '@type': 'WebSite', name: profile.name, url: `${SITE}/`, publisher: { '@id': person['@id'] } }] },
   },
   forge: {
