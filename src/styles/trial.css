@@ -702,6 +702,38 @@
     text-align: center;
   }
 }
+/* Parries in a row: a diamond for each, and the time left to land the next */
+.trial-poise {
+  --tone: #f0d35e;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 9.5rem;
+  margin-left: 0.4rem;
+  p {
+    display: flex;
+    gap: 0.6rem;
+  }
+  i {
+    width: 0.85rem;
+    height: 0.85rem;
+    rotate: 45deg;
+    border: 2px solid #08080b;
+    background: #1b1b21;
+    outline: 1px solid rgb(235 231 223 / 0.3);
+    &[data-on] {
+      background: var(--tone);
+      outline-color: var(--tone);
+    }
+  }
+  progress {
+    height: 0.4rem;
+    color: var(--tone);
+  }
+  &[data-full] i {
+    box-shadow: 0 0 0.6rem var(--tone);
+  }
+}
 .trial-level,
 .trial-score {
   font-family: var(--font-display);
@@ -896,6 +928,9 @@
     }
     .trial-hits strong {
       animation: trial-count 120ms ease-out;
+    }
+    .trial-poise p {
+      animation: trial-count 200ms ease-out;
     }
     .trial-combo[data-rank='A'] .trial-rank {
       animation:

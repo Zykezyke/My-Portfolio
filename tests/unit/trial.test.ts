@@ -8,11 +8,12 @@ import { bossFor, levelKind, musicFor, planLevel } from '../../src/features/game
 import { realmCard, realmsLeft, realmsOf } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe, CRAWLS } from '../../src/features/game/sim/foes'
-import { hurtFoe, hurtPlayer } from '../../src/features/game/sim/combat'
+import { addShot, hurtFoe, hurtPlayer, parryLasts } from '../../src/features/game/sim/combat'
 import { DASH, DOWN, JUMP, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type World } from '../../src/features/game/sim/types'
 import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
 import { crawl, spread } from '../../src/features/game/sim/ground'
 import { chargeOf, chargeText, FLASH_FROM } from '../../src/features/game/rules/charge'
+import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
 import { gardens, MENDS, PER_HEALTH, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { botInput } from '../support/bot'
 
@@ -283,6 +284,112 @@ describe('the fight', () => {
       expect(foe.hp).toBeLessThan(foe.maxHp)
     })
 
+    it('counts a quick tap for as long as a held button', () => {
+      for (const early of [4, TIMING.ticks - 1]) {
+        const { w } = duel('enten')
+        wait(w, 1, PARRY)
+        wait(w, early - 1)
+        hurtPlayer(w, 20, w.player.x + 60)
+        expect(w.run.hp).toBe(w.stats.maxHp)
+        expect(w.player.poise).toBe(1)
+      }
+    })
+
+    it('sends shots to whoever fired them, wherever they are', () => {
+      for (const [x, y] of [[300, 0], [250, 220], [-200, 150]] as const) {
+        const { w, foe } = duel('enten')
+        Object.assign(foe, { x: w.player.x + x, y, state: 'idle', t: 0 })
+        foe.type = { ...foe.type, speed: 0 }
+        w.by = foe.key
+        addShot(w, { kind: 'arrow', mine: false, x: foe.x, y: foe.y + 40, vx: x > 0 ? -8 : 8, vy: 0, w: 12, h: 8, damage: 20, life: 90 })
+        w.by = null
+        const shot = w.shots.at(-1)!
+        expect(shot.home).toMatchObject({ key: foe.key })
+        Object.assign(shot, { x: w.player.x + 30, y: 50, vx: -8 })
+        w.player.face = 1
+        wait(w, 1, PARRY)
+        expect(shot.mine).toBe(true)
+        expect(Math.sign(shot.vx)).toBe(Math.sign(x))
+        const before = foe.hp
+        for (let i = 0; i < 40 && foe.hp === before; i++) {
+          Object.assign(foe, { x: w.player.x + x, y, vy: 0 })
+          step(w, 0)
+        }
+        expect(foe.hp).toBeLessThan(before)
+      }
+    })
+
+    it('counts a tide as one attack, however long the button is held', () => {
+      const { w } = duel('enten')
+      wait(w, 2, PARRY)
+      for (let i = 0; i < 70; i++) {
+        hurtPlayer(w, 10, w.player.x)
+        step(w, PARRY)
+      }
+      expect(w.player.poise).toBeLessThanOrEqual(1)
+    })
+
+    describe('in a row', () => {
+      /** Parries this many blows, one after the other. */
+      const parried = (times: number) => {
+        const { w, foe } = duel('enten')
+        foe.x = w.player.x + 800
+        const one = (ready = () => {}) => {
+          wait(w, 45)
+          wait(w, 2, PARRY)
+          ready()
+          hurtPlayer(w, 20, w.player.x + 60)
+        }
+        for (let i = 0; i < times; i++) one()
+        return { w, foe, one }
+      }
+
+      it('makes the player stronger, up to three times over', () => {
+        const dealt = [0, 1, 2, 3, 5].map((times) => {
+          const { w, foe } = parried(times)
+          expect(w.player.poise).toBe(Math.min(times, POISE.most))
+          Object.assign(foe, { hp: 5000, maxHp: 5000 })
+          const before = foe.hp
+          hurtFoe(w, foe, { damage: 100 })
+          const lost = w.run.hp
+          w.player.state = 'free'
+          w.player.safe = 0
+          hurtPlayer(w, 100, w.player.x + 60)
+          return [before - foe.hp, lost - w.run.hp]
+        })
+        for (let i = 1; i < 4; i++) {
+          expect(dealt[i]![0]).toBeGreaterThan(dealt[i - 1]![0]!)
+          expect(dealt[i]![1]).toBeLessThan(dealt[i - 1]![1]!)
+        }
+        expect(dealt[4]).toEqual(dealt[3])
+      })
+
+      it('ends after a while, and a hit takes one away', () => {
+        const { w } = parried(3)
+        w.player.state = 'free'
+        w.player.safe = 0
+        hurtPlayer(w, 5, w.player.x + 60)
+        expect(w.player.poise).toBe(2)
+        wait(w, POISE.lasts + 30)
+        expect(w.player.poise).toBe(0)
+      })
+
+      it('gives more time, shorter cooldowns and more gauge at the full strength', () => {
+        const gain = (times: number) => {
+          const { w, one } = parried(times)
+          one(() => {
+            w.player.cooldowns = [600, 600]
+            w.player.gauge = 0
+          })
+          return { left: w.player.cooldowns[0]!, gauge: w.player.gauge, lasts: parryLasts(w) }
+        }
+        const [first, full] = [gain(0), gain(3)]
+        expect(first.left - full.left).toBeGreaterThanOrEqual(POISE.cools)
+        expect(full.gauge - first.gauge).toBeGreaterThanOrEqual(POISE.gauge)
+        expect([first.lasts, full.lasts]).toEqual([TIMING.ticks, TIMING.ticks + TIMING.more])
+      })
+    })
+
     it("doesn't block from behind", () => {
       const { run, w } = duel('enten')
       wait(w, 25, PARRY)
@@ -296,7 +403,7 @@ describe('the fight', () => {
       let open = 0
       for (let i = 0; i < 600; i++) {
         step(w, i % 6 < 3 ? PARRY : 0)
-        if (w.player.state === 'block' && w.player.step === 1 && w.player.t <= 11) open++
+        if (w.player.state === 'block' && w.player.step === 1 && w.player.t <= TIMING.ticks) open++
       }
       expect(open / 600).toBeLessThan(0.45)
     })
@@ -310,8 +417,8 @@ describe('the fight', () => {
       expect(foe.hp).toBeLessThan(foe.maxHp)
       expect(foe.status.slowed).toBeGreaterThan(0)
       expect(w.player.riposte).toBeGreaterThan(0)
-      expect(attacked(13).foe.status.stunned).toBe(0)
-      expect(attacked(13, (r) => void (r.techniques = ['open-palm'])).foe.status.stunned).toBeGreaterThan(0)
+      expect(attacked(18).foe.status.stunned).toBe(0)
+      expect(attacked(18, (r) => void (r.techniques = ['open-palm'])).foe.status.stunned).toBeGreaterThan(0)
     })
   })
 
@@ -405,6 +512,8 @@ describe('the fight', () => {
         expect(w.player.stored).toBe(Math.min(attacks, 9))
         expect(w.player.boost).toBe(0)
         wait(w, 3, SECONDARY)
+        // The strength from stopping them is counted elsewhere
+        w.player.poise = 0
         const before = foe.hp
         hurtFoe(w, foe, { damage: 10 })
         const dealt = before - foe.hp
@@ -542,6 +651,27 @@ describe('the fight', () => {
     const at = night.foe.x
     wait(night.w, 100)
     expect(night.foe.x).toBe(at)
+  })
+
+  it('sends a red goldfish at each attacker Aka stopped, behind the player too', () => {
+    const { w, foe } = duel('enten')
+    foe.x = w.player.x - 260
+    w.player.face = 1
+    wait(w, 3, SECONDARY)
+    expect(hurtPlayer(w, 20, foe.x, foe)).toBe(true)
+    expect(hurtPlayer(w, 10, foe.x, foe)).toBe(true)
+    // Someone who is gone by then: it goes where the blow came from
+    expect(hurtPlayer(w, 10, w.player.x + 90)).toBe(true)
+    expect(w.events.filter((event) => event.type === 'block')).toHaveLength(0)
+    const seen = new Set<number>()
+    for (let i = 0; i < 90 && seen.size < 2; i++) {
+      step(w, 0)
+      for (const shot of w.shots) if (shot.kind === 'return') seen.add(Math.sign(shot.vx))
+    }
+    expect([...seen].sort()).toEqual([-1, 1])
+    expect(w.player.fed).toEqual([])
+    wait(w, 30)
+    expect(foe.hp).toBeLessThan(foe.maxHp)
   })
 
   it('gives back what Aka swallowed', () => {

@@ -84,7 +84,8 @@ export interface Player extends Body {
   coyote: number
   /** Ticks left of: Aka's guard, Nishiki's cloak, Suzaku's flames. */
   guard: number
-  absorbed: number
+  /** What Aka has swallowed, together for each attacker. */
+  fed: { by: Origin; damage: number }[]
   cloak: number
   /** Ticks left of Mimosa's pollen. */
   pollen: number
@@ -96,6 +97,9 @@ export interface Player extends Body {
   /** Ticks until a new press can parry again, and left of the stronger slashes after one. */
   parryRest: number
   riposte: number
+  /** Parries in a row, and ticks left of the strength they give. */
+  poise: number
+  poiseT: number
   /** Whether Iron Will has been used up this level. */
   will: boolean
   /** True Realms. Ticks left of: an imbued sword, the centipede's coil, the flock, the owl's hush, the dance, the extra rounds. */
@@ -196,6 +200,13 @@ export interface Foe extends Body {
 
 export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent'
 
+/** Who sent something, if anyone, and from where. */
+export interface Origin {
+  key: number | null
+  x: number
+  y: number
+}
+
 export interface Shot {
   key: number
   kind: ShotKind
@@ -216,6 +227,8 @@ export interface Shot {
   struck: number[]
   /** The technique it came from. */
   from: Slot | null
+  /** An enemy's: where a parry sends it. */
+  home?: Origin
   /** How far the technique had evolved. */
   stage?: Stage
   /** The drunk enemy that let it go. It hits whoever is in the way. */
@@ -247,7 +260,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
@@ -263,7 +276,7 @@ export type GameEvent =
   | { type: 'rank'; rank: number }
   | { type: 'comboLost' }
   | { type: 'cast' | 'realm'; slot: number; x: number; y: number }
-  | { type: 'burst'; kind: Burst; x: number; y: number; face: Facing; r: number; toX?: number; toY?: number }
+  | { type: 'burst'; kind: Burst; x: number; y: number; face: Facing; r: number; toX?: number; toY?: number; step?: number }
 
 /** What carries over from level to level. Saved between levels, so a run can be continued. */
 export interface Run {
@@ -342,6 +355,8 @@ export interface World {
   extras: Partial<Record<ExtraId, number>>
   /** Which technique is behind what is happening now, or null for slashes and cards. */
   from: Slot | null
+  /** The enemy whose turn it is, which is behind whatever is let go of. */
+  by: number | null
   /** Whether a flag bearer stands. */
   rallied: boolean
   /** Enemies of the wave being fought. The next one comes once only a few of them are left. */

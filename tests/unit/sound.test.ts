@@ -129,7 +129,7 @@ test('every file has a name the sound guide lists', async () => {
     ...['boss-intro', 'seal-up', 'seal-break', 'boss-rise'],
     ...['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest'].map((move) => `shadow-${move}`),
   ]
-  const grown = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn', 'zap', 'charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-thunk']
+  const grown = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn', 'zap', 'charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-thunk', 'parry-2', 'parry-3', 'enten-aka-parry']
   const later = [...lingers, 'trial-opening', ...fights, ...grown]
   expect(Object.keys(urls).filter((name) => !guide.includes(name) && !later.includes(name))).toEqual([])
   expect([...guide, ...later].filter((name) => !(name in urls))).toEqual([])

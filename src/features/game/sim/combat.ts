@@ -3,6 +3,7 @@ import { deriveStats, extrasOf, valueOf, type TechniqueCardId } from '../rules/c
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
 import { difficulties } from '../rules/difficulty.ts'
 import { CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
+import { PARRY, POISE } from '../rules/parry.ts'
 import type { Slot } from '../rules/realms.ts'
 import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED } from '../rules/pool.ts'
 import { rise } from './foes.ts'
@@ -10,7 +11,7 @@ import { caught, covered, floorAt } from './ground.ts'
 import { fallen, soaking, strength } from './passives.ts'
 
 export { floorAt, ledgeUnder } from './ground.ts'
-import type { Foe, GameEvent, Shot, Status, World, Zone } from './types.ts'
+import type { Foe, GameEvent, Origin, Shot, Status, World, Zone } from './types.ts'
 
 export const PLAYER_TALL = 88
 /** How tall the player stands right now. Plenty passes over someone crouching or sliding. */
@@ -279,6 +280,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     power *= strength(w, foe, slash)
     if (!slash && w.from !== null) power *= skillDamage(w.run.skills[w.from]) * (w.from === 2 ? 1 + card(w, 'grand-finale') * Math.min(1, w.combo / 100) : 1)
     if (p.zeal > 0) power *= 1.25
+    power *= 1 + POISE.damage * p.poise
     if (w.rallied && !foe.type.rallies) power *= 0.8
     if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.2 : 1.4
     if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.6 : breathing(w) ? 1.45 : 1.2
@@ -390,23 +392,49 @@ const MOST_STORED = 9
 const RIME_REST = 240
 
 /** Ticks after pressing the button in which it parries rather than blocks. */
-const PARRY_TICKS = 11
+export const parryLasts = (w: World) => Math.round((PARRY.ticks + (w.player.poise === POISE.most ? PARRY.more : 0)) * (1 + card(w, 'open-palm')))
+
+/** The direction from a place to whoever sent something, or to where they were if they are gone. */
+export const towards = (w: World, x: number, y: number, { key, ...at }: Origin) => {
+  const foe = w.foes.find((one) => one.key === key && alive(one))
+  const [dx, dy] = foe ? [foe.x - x, foe.y + tall(foe) * 0.55 - y] : [at.x - x, at.y - y]
+  const far = Math.sqrt(dx * dx + dy * dy)
+  return far < 1 ? { x: w.player.face as number, y: 0 } : { x: dx / far, y: dy / far }
+}
+
+/** Aka takes an attack in, and remembers whose it was. */
+const swallow = (w: World, damage: number, fromX: number, by?: Foe | Shot) => {
+  const p = w.player
+  // A tide has no one behind it but the boss
+  by ??= living(w).find((foe) => foe.boss)
+  const origin: Origin = by && 'mine' in by ? (by.home ?? { key: null, x: by.x, y: by.y }) : by ? { key: by.key, x: by.x, y: by.y + tall(by) / 2 } : { key: null, x: fromX, y: p.y + 50 }
+  const kept = p.fed.find(({ by: { key, x } }) => (key === null ? origin.key === null && x < p.x === origin.x < p.x : key === origin.key))
+  if (kept) kept.damage += damage
+  else p.fed.push({ by: origin, damage })
+}
 
 /** Turns an attack back on whoever made it. */
 const parry = (w: World, by: Foe | Shot | undefined) => {
   const p = w.player
-  // Another attack right behind this one can be parried too
+  // Another attack right behind this one can be parried too. What nobody swings, like a tide, is one attack however long it lasts
   p.t = 0
-  p.safe = Math.max(p.safe, 14)
-  charge(w, 12 * (1 + card(w, 'overflow')))
+  p.safe = Math.max(p.safe, by ? 14 : PARRY.ticks + PARRY.more + 1)
+  steady(w)
+  const full = p.poise === POISE.most
+  charge(w, (12 + (full ? POISE.gauge : 0)) * (1 + card(w, 'overflow')))
+  if (full) p.cooldowns = p.cooldowns.map((c) => Math.max(0, c - POISE.cools)) as [number, number]
   chain(w)
   earn(w, 25)
-  w.hold = Math.max(w.hold, 9)
-  emit(w, { type: 'burst', kind: 'parry', x: p.x + p.face * 30, y: p.y + 54, face: p.face, r: 90 })
+  w.hold = Math.max(w.hold, 8 + p.poise * 2)
+  emit(w, { type: 'burst', kind: 'parry', x: p.x + p.face * 30, y: p.y + 54, face: p.face, r: 70 + p.poise * 30, step: p.poise })
   if (by && 'mine' in by) {
-    // Arrows and the like fly back. What falls from above just breaks
-    if (by.kind === 'drop' || by.kind === 'crescent') by.life = 0
-    else Object.assign(by, { mine: true, vx: (by.vx > 0 ? -1 : 1) * Math.max(9, Math.abs(by.vx) * 1.3), vy: 0, gravity: 0, damage: by.damage * 2, life: 90, struck: [], from: null })
+    // Whatever flies goes back to whoever sent it. What comes out of the ground just breaks
+    if (!by.vx && !by.vy) by.life = 0
+    else {
+      const at = towards(w, by.x, by.y, by.home ?? { key: null, x: by.x - by.vx * 10, y: by.y - by.vy * 10 })
+      const speed = Math.max(13, Math.sqrt(by.vx * by.vx + by.vy * by.vy) * 1.4)
+      Object.assign(by, { mine: true, vx: at.x * speed, vy: at.y * speed, gravity: 0, damage: by.damage * 2, life: 120, struck: [], from: null })
+    }
   } else if (by && alive(by) && !by.type.still) {
     by.state = 'flinch'
     by.t = 0
@@ -415,6 +443,12 @@ const parry = (w: World, by: Foe | Shot | undefined) => {
     afflict(by, 'stunned', 70)
   }
   counter(w)
+}
+
+/** One more parry in a row. */
+const steady = ({ player: p }: World) => {
+  p.poise = Math.min(POISE.most, p.poise + 1)
+  p.poiseT = POISE.lasts
 }
 
 /** What the cards about parrying do, for a parry and for every technique that swallows or stops an attack. */
@@ -430,11 +464,15 @@ const counter = (w: World) => {
 
 /** Ticks between two attacks that a technique stops and that count as parries, so a rain of arrows isn't dozens of them. */
 const COUNTER_REST = 24
-const stopped = (w: World) => {
+const stopped = (w: World, fromX: number, by?: Foe | Shot) => {
   const p = w.player
-  emit(w, { type: 'block', x: p.x + p.face * 26, y: p.y + 54 })
+  // The goldfish has a way of its own to turn a blow away
+  if (p.guard > 0 && !by && p.countered > 0) return
+  if (p.guard > 0) emit(w, { type: 'burst', kind: 'swallow', x: p.x + (fromX < p.x ? -30 : 30), y: p.y + 50, face: fromX < p.x ? -1 : 1, r: 80 })
+  else emit(w, { type: 'block', x: p.x + p.face * 26, y: p.y + 54 })
   if (p.countered > 0) return
   p.countered = COUNTER_REST
+  steady(w)
   counter(w)
 }
 
@@ -447,20 +485,20 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   if (p.state === 'dead' || w.phase !== 'fight') return false
   if (p.guard > 0) {
     if (varied(w, 'enten', 1)) p.stored = Math.min(p.stored + 1, MOST_STORED)
-    else p.absorbed += damage
-    stopped(w)
+    else swallow(w, damage, fromX, by)
+    stopped(w, fromX, by)
     return true
   }
   if (p.rime > 0) {
     // Never less than a moment without it
     p.cooldowns[1] = Math.min(p.cooldowns[1], Math.max(RIME_REST, p.cooldowns[1] - 90))
-    stopped(w)
+    stopped(w, fromX, by)
     return true
   }
   if (p.safe > 0 || p.mask > 0 || p.crows > 0) return false
-  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.65 : 1) * (1 - poolShield(w.run.pool))
+  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.65 : 1) * (1 - poolShield(w.run.pool)) * (1 - POISE.tough * p.poise)
   if (p.state === 'block') {
-    if (p.step === 1 && p.t <= PARRY_TICKS * (1 + card(w, 'open-palm'))) {
+    if (p.step === 1 && p.t <= parryLasts(w)) {
       parry(w, by)
       return true
     }
@@ -479,6 +517,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   // One More Cup: Kumeyuri's drunk enemies can't put much behind a blow
   const woozy = w.run.blade === 'kumeyuri' && by && 'status' in by && by.status.drunk > 0
   const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (woozy ? 0.65 : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
+  if (p.poise > 0 && --p.poise === 0) p.poiseT = 0
   if (blackFire(w)) {
     // It hurts, but it all grows back
     const lost = Math.max(0, Math.min(amount, w.run.hp - 1))
@@ -535,7 +574,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
 }
 
 export const addShot = (w: World, shot: Partial<Shot> & Pick<Shot, 'kind' | 'mine' | 'x' | 'y' | 'damage'>) =>
-  void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...shot })
+  void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...(!shot.mine && { home: { key: w.by, x: shot.x, y: shot.y } }), ...shot })
 
 
 export const addZone = (w: World, zone: Omit<Zone, 'key' | 't' | 'from'>) => void w.zones.push({ key: w.nextKey++, t: 0, from: w.from, ...zone })

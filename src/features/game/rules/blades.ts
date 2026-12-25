@@ -47,7 +47,7 @@ export const kits: Record<Blade, Kit> = {
     speed: 1,
     abilities: [
       { name: enten.kuro, sound: 'kuro', does: 'A black goldfish rides a flying slash that cuts through everyone in its path.', cooldown: 150, windup: 8, lasts: 22 },
-      { name: enten.aka, sound: 'aka', does: 'A red goldfish swallows attacks for a moment, then throws their force back.', cooldown: 360, windup: 2, lasts: 48 },
+      { name: enten.aka, sound: 'aka', does: 'A red goldfish swallows attacks for a moment, then goes back at each attacker with their own force.', cooldown: 360, windup: 2, lasts: 48 },
       { name: enten.nishiki, sound: 'nishiki', does: 'A tricolor goldfish cloaks you: faster, stronger, and both techniques are ready again.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },
