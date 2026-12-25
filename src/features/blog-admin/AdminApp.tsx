@@ -7,10 +7,12 @@ import { blogEnabled } from '../../lib/supabase/config'
 import '../../styles/blog.css'
 import '../../styles/admin.css'
 import { Account } from './Account'
+import { loadAccess } from './device'
 import { Editor } from './Editor'
 import { Library } from './Library'
 import { Organize } from './Organize'
 import { PostList } from './PostList'
+import { SecondStep } from './SecondStep'
 import { SignIn } from './SignIn'
 
 /** Undefined until the browser's stored session has been read. */
@@ -34,25 +36,21 @@ const Message = ({ title, children }: { title: string; children?: React.ReactNod
 function Gate() {
   const session = useSession()
   const user = session?.user.id
-  const owner = useLoad(`owner ${user}`, async () => {
-    if (!user) return false
-    const { data, error } = await supabase.rpc('is_blog_owner')
-    if (error) throw error
-    return data
-  })
+  const access = useLoad(`access ${user}`, async () => (user ? loadAccess() : 'none'))
 
   if (session === undefined) return null
   if (!session) return <SignIn />
-  if (owner.failed)
+  if (access.failed)
     return (
       <Message title="Couldn’t check your account">
-        <button type="button" className="button button-primary" onClick={owner.reload}>
+        <button type="button" className="button button-primary" onClick={access.reload}>
           Try again
         </button>
       </Message>
     )
-  if (owner.loading) return <Message title="Checking your account…" />
-  if (!owner.data)
+  if (access.loading) return <Message title="Checking your account…" />
+  if (access.data === 'code') return <SecondStep onDone={access.reload} />
+  if (access.data !== 'owner')
     return (
       <Message title="This account can’t manage the blog">
         <p>You’re signed in as {session.user.email}, which isn’t the owner’s account.</p>

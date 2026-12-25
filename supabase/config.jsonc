@@ -355,8 +355,8 @@
 
       // Control MFA via App Authenticator (TOTP)
       "totp": {
-        "enroll_enabled": false,
-        "verify_enabled": false
+        "enroll_enabled": true,
+        "verify_enabled": true
       },
 
       // Configure MFA via Phone Messaging
@@ -457,8 +457,9 @@
   },
 
   "functions": {
-    // Open to everyone. It checks and limits what it is sent itself.
-    "trial-scores": { "verify_jwt": false }
+    // Open to everyone. They check and limit what they are sent themselves.
+    "trial-scores": { "verify_jwt": false },
+    "claim-name": { "verify_jwt": false }
   },
 
   "edge_runtime": {
@@ -472,9 +473,10 @@
     // The Deno major version to use.
     "deno_version": 2,
 
-    // "secrets": {
-    //   "secret_key": "env(SECRET_VALUE)"
-    // },
+    "secrets": {
+      // Cloudflare's secret for tests, which accepts its test key's token. Never set this one on a live project.
+      "TURNSTILE_SECRET_KEY": "1x0000000000000000000000000000000AA"
+    }
   },
 
   "analytics": {

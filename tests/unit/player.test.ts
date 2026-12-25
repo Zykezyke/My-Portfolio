@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { isName } from '../../src/lib/playerName'
 
+const check = vi.fn<() => Promise<string>>()
+
 /** The module as it is on a site with a Supabase project, whose server gives `answers` in turn. */
 const withServer = async (...answers: (string | Error)[]) => {
   vi.stubEnv('VITE_SUPABASE_URL', 'https://project.example')
@@ -11,11 +13,15 @@ const withServer = async (...answers: (string | Error)[]) => {
   })
   vi.stubGlobal('fetch', asked)
   vi.resetModules()
+  vi.doMock('../../src/lib/botCheck', () => ({ passBotCheck: check }))
   return { ...(await import('../../src/lib/player')), asked }
 }
 
 describe('usernames', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    check.mockReset().mockResolvedValue('passed')
+  })
   afterEach(() => {
     vi.unstubAllEnvs()
     vi.stubGlobal('fetch', undefined)
@@ -29,7 +35,7 @@ describe('usernames', () => {
     expect(await claimName('Zyke')).toBe('ok')
     const player = loadPlayer()
     expect(player).toMatchObject({ v: 1, name: 'Zyke', claimed: true })
-    expect(JSON.parse(asked.mock.calls[0]![1].body as string)).toEqual({ name: 'Zyke', key: player!.key })
+    expect(JSON.parse(asked.mock.calls[0]![1].body as string)).toEqual({ name: 'Zyke', key: player!.key, token: 'passed' })
     expect(await claimName('Other')).toBe('ok')
     expect(loadPlayer()).toEqual(player)
     expect(asked).toHaveBeenCalledOnce()
@@ -50,6 +56,16 @@ describe('usernames', () => {
     expect(loadPlayer()).toBeNull()
     expect(await claimName('Zyke2')).toBe('ok')
     expect(loadPlayer()).toMatchObject({ name: 'Zyke2', claimed: true })
+  })
+
+  it('claims a name later when the bot check isn’t passed', async () => {
+    const { claimName, loadPlayer, asked } = await withServer('ok')
+    check.mockRejectedValueOnce(new Error('Not passed'))
+    expect(await claimName('Zyke')).toBe('ok')
+    expect(loadPlayer()).toMatchObject({ name: 'Zyke', claimed: false })
+    expect(asked).not.toHaveBeenCalled()
+    expect(await claimName('Zyke')).toBe('ok')
+    expect(loadPlayer()).toMatchObject({ name: 'Zyke', claimed: true })
   })
 
   it('ignores a stored name that was tampered with', async () => {

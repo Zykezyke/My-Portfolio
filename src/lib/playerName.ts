@@ -1,5 +1,5 @@
 /* The rules for usernames. Free of browser code, so the leaderboard's server function can use them
-   too. `claim_name` in supabase/migrations checks the same ones. */
+   too. `claim_name_for` in supabase/migrations checks the same ones. */
 
 const ALLOWED = /^[A-Za-z][A-Za-z0-9_]{2,15}$/
 const BLOCKED = /fuck|shit|cunt|bitch|nigg|fagg|whore|slut|retard|nazi|hitler|porn|penis|vagina|admin|moderator/
