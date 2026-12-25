@@ -4,7 +4,7 @@ import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
 import { difficulties } from '../rules/difficulty.ts'
 import { CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
 import type { Slot } from '../rules/realms.ts'
-import { PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED } from '../rules/pool.ts'
+import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED } from '../rules/pool.ts'
 import { rise } from './foes.ts'
 import { caught, covered, floorAt } from './ground.ts'
 import { fallen, soaking, strength } from './passives.ts'
@@ -455,7 +455,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     return true
   }
   if (p.safe > 0 || p.mask > 0 || p.crows > 0) return false
-  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.65 : 1)
+  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.65 : 1) * (1 - poolShield(w.run.pool))
   if (p.state === 'block') {
     if (p.step === 1 && p.t <= PARRY_TICKS * (1 + card(w, 'open-palm'))) {
       parry(w, by)

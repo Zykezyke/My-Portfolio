@@ -77,7 +77,7 @@ export const kits: Record<Blade, Kit> = {
   },
   magatsumi: {
     style: 'Weak at first',
-    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you, 50 life for each point of health, and every 1,000 in it makes you 1% stronger.' },
+    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you slowly, 50 life for each point of health. Every 1,000 in it adds 1% damage, and every 2,000 takes 1% off what hits you, up to 50%.' },
     // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
     damage: 0.8,
     reach: 1.05,
@@ -85,7 +85,7 @@ export const kits: Record<Blade, Kit> = {
     abilities: [
       { name: magatsumi.tonbo, sound: 'tonbo', does: 'A small dragonfly darts ahead. After 50,000 life, two pierce everyone and break wards. After 100,000, three great ones stun, for 1,000 life.', cooldown: 170, windup: 9, lasts: 24 },
       { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it closes in around you, drags everyone along and bursts, for 2,500 life.', cooldown: 390, windup: 12, lasts: 30 },
-      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near. It takes 100 life a second, and every enemy you beat gives 1,000 or more. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
+      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near. It takes 100 life a second, and every enemy you beat gives some back, more at every stage. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },
   koyoi: {

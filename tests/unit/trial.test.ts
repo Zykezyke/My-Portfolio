@@ -876,24 +876,47 @@ describe('the life pool', () => {
     foe.x += 5000
     run.hp = w.stats.maxHp - 20
     wait(w, 60)
-    expect(run.hp - (w.stats.maxHp - 20)).toBeCloseTo(w.stats.maxHp * MENDS, 5)
-    wait(w, 1200)
+    expect(run.hp - (w.stats.maxHp - 20)).toBeCloseTo(MENDS[0], 5)
+    wait(w, 60 * 41)
     expect(run.hp).toBeCloseTo(w.stats.maxHp, 5)
     expect(20_000 - run.pool).toBeGreaterThanOrEqual(20 * PER_HEALTH)
     expect(20_000 - run.pool).toBeLessThan(20 * PER_HEALTH * 1.05)
   })
 
-  it('takes 1,000 life from an enemy beaten while the garden is open, and more in a combo', () => {
-    const gained = (open: boolean, combo: number) => {
-      const { run, w, foe } = pool(20_000, 0, { open })
+  it('heals faster with every stage, and twice as fast again in the final form', () => {
+    const healed = (evo: number) => {
+      const { run, w, foe } = pool(180_000, evo, { hp: 20 })
+      foe.x += 5000
+      wait(w, 60)
+      return run.hp - 20
+    }
+    for (const [evo, rate] of [0.5, 1, 1.5, 4].entries()) expect(healed(evo)).toBeCloseTo(rate, 5)
+  })
+
+  it('takes 1% off every hit for each 2,000 in it, up to half', () => {
+    const lost = (life: number) => {
+      const { run, w } = pool(life, 0)
+      const before = run.hp
+      hurtPlayer(w, 40, w.player.x + 50)
+      return before - run.hp
+    }
+    expect(lost(0)).toBe(40)
+    expect(lost(20_000)).toBe(36)
+    expect(lost(100_000)).toBe(20)
+    expect(lost(POOL_CAP)).toBe(20)
+  })
+
+  it('takes life from an enemy beaten while the garden is open, more in a combo and at every stage', () => {
+    const gained = (open: boolean, combo: number, evo = 0) => {
+      const { run, w, foe } = pool(20_000, evo, { open })
       w.combo = combo
       hurtFoe(w, foe, { damage: 1e6, quiet: true })
       return run.pool - 20_000
     }
     expect(gained(false, 0)).toBe(0)
-    expect(gained(true, 0)).toBe(1000)
-    expect(gained(true, 60)).toBe(1500)
-    expect(gained(true, 600)).toBe(1500)
+    expect([0, 1, 2].map((evo) => gained(true, 0, evo))).toEqual([500, 750, 1000])
+    expect(gained(true, 60)).toBe(750)
+    expect(gained(true, 600)).toBe(750)
   })
 
   it('evolves at 50,000, 100,000 and 200,000, stays that way, and never holds more', () => {

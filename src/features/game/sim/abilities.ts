@@ -475,10 +475,10 @@ const tend = (w: World) => {
   const least = run.evo === 3 ? POOL_FLOOR : 0
   const missing = w.stats.maxHp - run.hp
   // Slowly, for as long as there is life to spare
-  if (missing > 0 && run.pool > least && w.tick % 6 === 0) {
-    const mends = Math.min(missing, w.stats.maxHp * MENDS / 10, (run.pool - least) / PER_HEALTH)
+  if (missing > 0 && run.pool > least && w.tick % 12 === 0) {
+    const mends = Math.min(missing, MENDS[run.evo] / 5, (run.pool - least) / PER_HEALTH)
     run.hp += mends
-    run.pool = Math.max(least, run.pool - Math.ceil(mends * PER_HEALTH))
+    run.pool = Math.max(least, run.pool - Math.ceil(mends * PER_HEALTH - 1e-6))
   }
   if (!run.open || w.phase !== 'fight') return
   if (w.tick % 6 === 0) run.pool = Math.max(least, run.pool - PER_SECOND / 10)
