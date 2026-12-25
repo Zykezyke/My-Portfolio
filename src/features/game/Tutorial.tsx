@@ -251,7 +251,7 @@ function Lesson({ guide, keys }: { guide: Guide; keys: Keys }) {
             ))}
           </p>
         )}
-        {part === 'crowd' && stage === 'practice' && (
+        {part === 'crowd' && stage === 'practice' && count < goal && (
           <p className="trial-counts">
             <strong>{goal - count}</strong> left
           </p>

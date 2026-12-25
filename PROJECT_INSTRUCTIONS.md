@@ -273,6 +273,7 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 - **Stat cards:** unlimited collection, with stat caps and diminishing returns. Example stats: HP, damage, speed, recovery, defense, cooldown.
 - **Enemies:** ranged, mid-range extended-melee, short-range basic, and rare high-HP heavies.
 - Mini-boss every 5 levels; major boss every 15 levels, which takes priority when both coincide.
+- **Leaving a level:** once everyone on a normal level is beaten, a gate past its right end opens, and the player runs through it to the next one. Boss levels end when the boss falls.
 - Rotating pool of original bosses.
 - Level 50: a special boss inspired by Akemura Soga as an original fan interpretation, using no official art and implying no official canon. Repeat this milestone every 50 levels.
 - Scale difficulty through mechanics and encounter variety, not only HP.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { crowdSize, GOAL, lessons } from '../../src/features/game/rules/lessons'
+import { gateOpen } from '../../src/features/game/sim/combat'
 import { createCoach, tutorialRun, type Guide, type Part } from '../../src/features/game/sim/coach'
 import { landsSoon } from '../support/learner'
 import { botInput } from '../support/bot'
@@ -54,7 +55,7 @@ const play = (part: Part, skill = 0.6, seed = 1) => {
   while (w.phase !== 'won' && w.phase !== 'over' && ticks < 60 * 60 * 15) {
     const now = guides.at(-1)!
     asked = now.stage === 'ask' ? asked + 1 : 0
-    const held = now.stage === 'ask' ? (asked > 25 ? now.press & (now.press === (LEFT | RIGHT) ? RIGHT : ~0) : 0) : now.part === 'lessons' ? follow(w, now, ticks) : botInput(w, skill)
+    const held = now.stage === 'ask' ? (asked > 25 ? now.press & (now.press === (LEFT | RIGHT) ? RIGHT : ~0) : 0) : now.part === 'lessons' ? follow(w, now, ticks) : gateOpen(w) ? RIGHT : botInput(w, skill)
     coach.step(w, held)
     ticks++
     if (now.part === 'lessons') expect(w.run.hp).toBe(w.stats.maxHp)
@@ -102,6 +103,8 @@ describe('the tutorial', () => {
     const crowd = play('crowd')
     expect(crowd.w.phase).toBe('won')
     expect(crowd.w.run.beaten).toBe(crowdSize)
+    // Told to leave through the gate, like on every level
+    expect(crowd.guides.at(-1)).toMatchObject({ title: 'The gate is open', press: RIGHT, count: crowdSize })
     // No levels and no cards, which nobody would deal
     expect([crowd.w.run.grade, crowd.w.run.cards]).toEqual([1, 0])
     const boss = play('boss')

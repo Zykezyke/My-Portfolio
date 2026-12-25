@@ -1,7 +1,7 @@
 import { chargeOf } from '../rules/charge.ts'
 import { slashLevel } from '../rules/growth.ts'
 import { bossPlan, COOLS, crowds, crowdSize, GATHERS, GAUGE, GOAL, lessonPlan, lessons, TAMED, type Lesson } from '../rules/lessons.ts'
-import { bounds, isSealed, living, tall } from './combat.ts'
+import { bounds, gateOpen, isSealed, living, tall } from './combat.ts'
 import { addFoe, haste } from './foes.ts'
 import { ALL_BUTTONS, DOWN, JUMP, LEFT, RIGHT, SLASH, UP, type Foe, type Run, type World } from './types.ts'
 import { createWorld, startRun, step } from './world.ts'
@@ -86,6 +86,7 @@ export const createCoach = (first: Part, onGuide: (guide: Guide) => void): Coach
     }
     if (part === 'crowd') {
       if (stage !== 'practice') return { ...base, ...crowdAsks, press: stage === 'ask' ? SLASH : 0, open: ALL_BUTTONS }
+      if (gateOpen(w)) return { ...base, title: 'The gate is open', text: 'Every level ends like this. Run [right], all the way into the gate.', press: RIGHT, open: ALL_BUTTONS, count: crowdSize, goal: crowdSize }
       const waiting = crowds.slice(w.wave + 1).flat().length
       return { ...base, title: 'The crowd', text: 'Use everything you have learned.', press: 0, open: ALL_BUTTONS, count: crowdSize - waiting - living(w).length, goal: crowdSize }
     }
