@@ -42,7 +42,7 @@ export const GARDEN_REST = 30
 export const stageOf = (evo: number) => Math.min(2, evo) as 0 | 1 | 2
 export const costs: Record<Exclude<Slot, 2>, number> = { 0: 1_000, 1: 2_500 }
 /** How strong the Awakened versions are at each stage. */
-export const tiers = [0.55, 1, 1.7] as const
+export const tiers = [0.75, 1.05, 1.7] as const
 
 /** What the pool multiplies all damage by: 1% for every 1,000. */
 export const poolStrength = (pool: number) => 1 + pool / 100_000

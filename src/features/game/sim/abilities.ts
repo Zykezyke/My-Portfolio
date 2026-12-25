@@ -286,7 +286,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
   enten: [
     imbue,
     (w) => {
-      w.player.guard = Math.round(240 * longer(w))
+      w.player.guard = Math.round(180 * longer(w))
       w.player.fed = []
     },
     (w) => {
@@ -371,7 +371,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       w.player.rounds = 80
-      round(w, 42, 66)
+      round(w, 50, 78)
       copy(w, CLONE_DAMAGE.awakened, clonesAt(w.run.skills[2]) + 1)
     },
   ],
@@ -416,7 +416,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       emit(w, { type: 'burst', kind: 'bolt', x: w.player.x, y: w.player.y, face: w.player.face, r: 40 })
     },
     (w) => {
-      w.player.rime = 360
+      w.player.rime = 300
       emit(w, { type: 'burst', kind: 'ice', x: w.player.x, y: footing(w), face: w.player.face, r: 160 })
     },
     (w) => {
@@ -425,7 +425,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const y = floorAt(w, x, w.player.y)
       const r = 300 + 40 * w.run.skills[2]
       emit(w, { type: 'burst', kind: 'pool', x, y: y + 20, face: w.player.face, r })
-      addZone(w, { kind: 'pool', x, y, w: r, h: 200, life: 300, damage: 11 })
+      addZone(w, { kind: 'pool', x, y, w: r, h: 200, life: 240, damage: 7 })
     },
   ],
   tobimune: [
@@ -440,6 +440,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       effects.tobimune[2](w, 1)
       w.player.flames = 420
       w.player.mending = 0
+      w.player.spared = 0
     },
   ],
   magatsumi: [
@@ -447,7 +448,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const { x, y, face } = w.player
       const { left, right } = bounds(w)
       const stage = evolved(w, 0)
-      const big = { kind: 'dragonfly', mine: true, y: y + 56, w: 60, h: 48, damage: 40 * tiers[stage], pierce: true, stage } as const
+      const big = { kind: 'dragonfly', mine: true, y: y + 56, w: 60, h: 48, damage: 46 * tiers[stage], pierce: true, stage } as const
       addShot(w, { ...big, x: x + face * 30, vx: face * 26, life: 100 })
       addShot(w, { ...big, x: face > 0 ? right + 100 : left - 100, vx: -face * 26, wait: 50, life: 110 })
     },
@@ -470,10 +471,10 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       emit(w, { type: 'burst', kind: 'wither', x: w.player.x, y: w.player.y + 45, face: w.player.face, r: 900 })
       let hit = 0
       for (const foe of living(w)) {
-        if (hurtFoe(w, foe, { damage: 190, push: away(w, foe) * 5, lift: 9 })) hit++
+        if (hurtFoe(w, foe, { damage: 220, push: away(w, foe) * 5, lift: 9 })) hit++
         afflict(foe, 'stunned', 90)
       }
-      heal(w, w.stats.maxHp * Math.min(0.2, hit * 0.04))
+      heal(w, w.stats.maxHp * Math.min(0.24, hit * 0.06))
     },
   ],
   kumeyuri: [
@@ -568,7 +569,7 @@ const tend = (w: World) => {
   w.from = 2
   for (const foe of living(w)) {
     if (!stoodIn(patches, foe.x, foe.y, GARDEN_HIGH)) continue
-    if (!hurtFoe(w, foe, { damage: damage * (last ? 1.5 : 1) * (run.skills[2] >= 9 ? 1.3 : 1), quiet: true })) continue
+    if (!hurtFoe(w, foe, { damage: damage * (last ? 1.25 : realm(w, 'magatsumi', 2) ? 0.8 : 1) * (run.skills[2] >= 9 ? 1.3 : 1), quiet: true })) continue
     afflict(foe, 'slowed', 20)
     if (last) afflict(foe, 'drunk', 60)
     // The later stages drink from the living, too
@@ -587,7 +588,7 @@ export const releaseAka = (w: World) => {
   // Divine Protection keeps it until it is called on. Otherwise a goldfish goes back to each attacker
   for (const { by, damage } of p.fed) {
     const at = towards(w, p.x, p.y + 50, by)
-    addShot(w, { kind: 'return', mine: true, x: p.x + at.x * 40, y: p.y + 50 + at.y * 40, vx: at.x * 13, vy: at.y * 13, w: 46, h: 60, damage: (22 + damage * 2.2) * (realm(w, 'enten', 1) ? 1.5 : 1), life: 80, pierce: true })
+    addShot(w, { kind: 'return', mine: true, x: p.x + at.x * 40, y: p.y + 50 + at.y * 40, vx: at.x * 13, vy: at.y * 13, w: 46, h: 60, damage: (22 + damage * 2.2) * (realm(w, 'enten', 1) ? 1.25 : 1), life: 80, pierce: true })
   }
   p.fed = []
 }
@@ -597,15 +598,18 @@ export const unleash = (w: World) => {
   const p = w.player
   p.might = 1 + p.stored
   p.stored = 0
-  p.boost = 480
+  p.boost = 300
   emit(w, { type: 'realm', slot: 1, x: p.x, y: p.y + 45 })
   emit(w, { type: 'burst', kind: 'boost', x: p.x, y: p.y + 45, face: p.face, r: 160 })
 }
 
+/** The share of health the black fire takes in the end, what each enemy beaten while it burned takes off that, and the least it is. */
+const PRICE = { full: 0.25, off: 0.05, least: 0.1 } as const
+
 /** The black fire dies down: the last of the damage grows back, and then it takes its price. */
 export const burnOut = (w: World) => {
   const p = w.player
-  w.run.hp = Math.max(1, (w.run.hp + p.mending) * 0.75)
+  w.run.hp = Math.max(1, (w.run.hp + p.mending) * (1 - Math.max(PRICE.least, PRICE.full - PRICE.off * p.spared)))
   p.mending = 0
   p.flames = 0
   emit(w, { type: 'burst', kind: 'ashes', x: p.x, y: p.y + 45, face: p.face, r: 100 })
@@ -623,7 +627,7 @@ export const sustain = (w: World) => {
   w.from = 1
   if (p.guard > 0 && --p.guard === 0) releaseAka(w)
   if (p.cloak > 0) p.cloak--
-  if (p.pollen > 0 && --p.pollen % 60 === 0 && varied(w, 'koyoi', 1)) heal(w, w.stats.maxHp * 0.02)
+  if (p.pollen > 0 && --p.pollen % 60 === 0 && varied(w, 'koyoi', 1)) heal(w, w.stats.maxHp * 0.03)
   if (p.imbue > 0) p.imbue--
   if (p.coil > 0 && p.coil-- % 60 === 0) centipede(w, 0.75 * tiers[p.tier])
   w.from = 0
@@ -659,14 +663,14 @@ export const sustain = (w: World) => {
   w.from = 2
   if (p.rain > 0 && --p.rain % 30 === 0)
     for (const foe of living(w)) {
-      hurtFoe(w, foe, { damage: 6, quiet: true })
+      hurtFoe(w, foe, { damage: 10, quiet: true })
       afflict(foe, 'drenched', 300)
       afflict(foe, 'slowed', 120)
     }
   w.from = 0
   if (p.crows > 0 && --p.crows === 0) {
     emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: 900 })
-    for (const foe of living(w)) hurtFoe(w, foe, { damage: 150, push: away(w, foe) * 6, lift: 8 })
+    for (const foe of living(w)) hurtFoe(w, foe, { damage: 190, push: away(w, foe) * 6, lift: 8 })
     w.hold = Math.max(w.hold, 8)
   }
   if (p.night > 0) {
@@ -680,19 +684,24 @@ export const sustain = (w: World) => {
   if (p.burrow > 0 && --p.burrow % burrows(w) === 0)
     for (const foe of living(w).slice(0, 5)) {
       emit(w, { type: 'burst', kind: 'erupt', x: foe.x, y: floorAt(w, foe.x, foe.y), face: away(w, foe), r: 60 })
-      hurtFoe(w, foe, { damage: 25 * tiers[p.tier], lift: 9 })
+      hurtFoe(w, foe, { damage: 32 * tiers[p.tier], lift: 9 })
     }
   w.from = 0
-  if (p.venom > 0 && --p.venom % 30 === 0) for (const foe of living(w)) if (foe.status.drunk > 0) hurtFoe(w, foe, { damage: 14, quiet: true })
+  if (p.venom > 0) {
+    p.venom--
+    // Not through `afflict`, since bosses don't sober up from this one
+    for (const foe of living(w)) foe.status.drunk = Math.max(foe.status.drunk, 10)
+  }
+  if (p.venom > 0 && p.venom % 30 === 0) for (const foe of living(w)) hurtFoe(w, foe, { damage: 17 * (foe.status.burning > 0 || foe.status.slowed > 0 ? 1.5 : 1), quiet: true })
   w.from = 1
   // Dazed once they have all stumbled over
   if (p.dance > 0 && --p.dance === 0)
     for (const foe of living(w)) {
-      hurtFoe(w, foe, { damage: 60, lift: 4 })
+      hurtFoe(w, foe, { damage: 78, lift: 4 })
       afflict(foe, 'stunned', 120)
     }
   w.from = 2
-  if (p.rounds > 0 && --p.rounds % 40 === 0) round(w, 42, 66)
+  if (p.rounds > 0 && --p.rounds % 40 === 0) round(w, 50, 78)
   if (p.flames > 0) {
     const black = varied(w, 'tobimune', 2)
     const reach = black ? 220 : realm(w, 'tobimune', 2) ? 200 : 130
@@ -707,7 +716,7 @@ export const sustain = (w: World) => {
       if (!black) heal(w, w.stats.maxHp * EMBERS)
       for (const foe of living(w))
         if (touches(foe, p.x, p.y + 45, reach, 90)) {
-          hurtFoe(w, foe, { damage: black ? 12 : 9, quiet: true })
+          hurtFoe(w, foe, { damage: black ? 16 : 9, quiet: true })
           afflict(foe, 'burning', 120)
         }
     }
@@ -776,7 +785,7 @@ export const sustain = (w: World) => {
       fed = hurtFoe(w, foe, { damage: zone.damage, quiet, push: 0, lift: zone.kind === 'lily' ? 2 : 0 }) || fed
     }
     // Awakened, every strike of the great lily that lands gives some of its price back
-    if (fed && zone.kind === 'lily' && realm(w, 'koyoi', 2)) heal(w, w.stats.maxHp * 0.015)
+    if (fed && zone.kind === 'lily' && realm(w, 'koyoi', 2)) heal(w, w.stats.maxHp * 0.01)
   }
   w.from = null
   w.zones = w.zones.filter((zone) => zone.life > 0)

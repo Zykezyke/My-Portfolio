@@ -53,7 +53,7 @@ export const regenText = (blade: Blade, grade?: number) =>
   blade === 'magatsumi' ? 'Your health comes back from the life pool, faster the less of it is left.' : `You heal by yourself, 1 health a second and half a point more with every 3rd level of your own${grade === undefined ? '.' : `: ${regenAt(grade)} a second right now.`}`
 
 /** What each Awakened technique adds to full health and takes off every hit. Magatsumi gets none, since its life pool already does that. */
-export const AWAKENED = { health: 0.12, tough: 0.08 } as const
+export const AWAKENED = { health: 0.08, tough: 0.05 } as const
 /** The same for having the techniques at their highest level. Magatsumi gets only the health. */
 export const MASTERED = { health: 0.2, tough: 0.1 } as const
 const healthy = ({ health }: { health: number }) => `${Math.round(health * 100)}% more health`
@@ -114,7 +114,7 @@ export const skillExtras = (blade: Blade, slot: Slot): readonly [string, string,
 /** What ability cards gain at 3 and 5 copies: small effects that add up across cards. */
 export const extras: Record<ExtraId, string> = {
   reach: 'Slashes reach 8% further.',
-  sharp: 'You do 7% more damage.',
+  sharp: 'You do 5% more damage.',
   swift: 'You move 5% faster.',
   tough: 'You take 5% less damage.',
   quick: 'Techniques come back 6% sooner.',

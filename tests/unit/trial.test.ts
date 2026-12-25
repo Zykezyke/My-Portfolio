@@ -153,22 +153,58 @@ describe('cards', () => {
     expect([copiesOf(run, first!), copiesOf(run, techniqueCardIds[9]!)]).toEqual([0, 1])
   })
 
-  it('makes True Realms very rare, until the fifth ability card, which is sure to be one', () => {
+  it('never brings back a card that was dealt away, in any place of that hand', () => {
+    for (let seed = 0; seed < 60; seed++) {
+      const run = startRun('tobimune', seed)
+      run.techniques = techniqueCardIds.slice(0, 3)
+      run.latest = run.techniques[0]!
+      const seen = [...offer(run)]
+      for (let i = 0; i < REROLLS; i++)
+        for (let at = 0; at < HAND; at++) {
+          reroll(run, at)
+          seen.push(offer(run)[at]!)
+        }
+      expect(new Set(seen.map(({ id }) => id)).size).toBe(HAND * (1 + REROLLS))
+      // The next choice starts afresh
+      takeCard(run, null)
+      offer(run)
+      expect(run.gone).toEqual([])
+    }
+  })
+
+  it('offers True Realms often until all three techniques have one, and always something else besides', () => {
     const met = (techniques: Owned['techniques'], realms: Owned['realms'], afterBoss = false) => Array.from({ length: 2000 }, (_, seed) => deal(seed * 7919, { techniques, realms }, afterBoss))
     const share = (...owned: Parameters<typeof met>) => met(...owned).filter((cards) => cards.some(({ type }) => type === 'realm')).length / 2000
-    const five = techniqueCardIds.slice(0, MAX_TECHNIQUES)
-    const four = five.slice(1)
-    expect(share([], [])).toBeLessThan(0.08)
-    expect(share([], [], true)).toBeLessThan(0.18)
-    expect(share(five.slice(2), [])).toBeLessThan(0.08)
-    // With four held, no other new ability can come fifth
-    for (const [cards, held] of [...met(four, []).map((c) => [c, four] as const), ...met(four.slice(1), ['koyoi-1-b']).map((c) => [c, four.slice(1)] as const)]) {
-      expect(cards.some(({ type }) => type === 'realm')).toBe(true)
-      expect(cards.every((card) => card.type !== 'technique' || held.includes(card.id))).toBe(true)
+    const four = techniqueCardIds.slice(0, 4)
+    for (const [techniques, realms] of [[[], []], [four, []], [four, ['koyoi-1']], [four, ['koyoi-1', 'koyoi-0-b']]] as [Owned['techniques'], Owned['realms']][]) {
+      expect(share(techniques, realms)).toBeGreaterThan(0.6)
+      // Never for certain, whatever is held
+      expect(share(techniques, realms)).toBeLessThan(0.75)
+      expect(share(techniques, realms, true)).toBeGreaterThan(share(techniques, realms))
     }
-    expect(share(four, ['koyoi-1'])).toBeLessThan(0.08)
-    // A run from before this rule
-    expect(share(five, [])).toBe(1)
+    expect(Math.max(...met(four, [], true).map((cards) => cards.filter(({ type }) => type === 'realm').length))).toBe(3)
+  })
+
+  it('gives the two True Realms of a technique different ways to play, each with two cards made for it', () => {
+    for (const blade of blades) {
+      const all = realmsOf(blade).map(realmCard)
+      for (const slot of [0, 1, 2]) expect(all[slot * 2]!.path).not.toBe(all[slot * 2 + 1]!.path)
+      for (const { pairs } of all) expect(new Set(pairs).size).toBe(2)
+    }
+    // Which then come up more often
+    const share = (realms: Owned['realms']) => Array.from({ length: 2000 }, (_, seed) => deal(seed * 7919, { realms })).filter((cards) => cards.some(({ id }) => id === 'last-stand')).length
+    expect(share(['koyoi-0-b'])).toBeGreaterThan(share([]) * 1.5)
+  })
+
+  it('has a True Realm ready 10% sooner for each card made for it', () => {
+    const rests = (techniques: Owned['techniques']) => {
+      const { w } = duel('koyoi', (run) => Object.assign(run, { realms: ['koyoi-0-b'], techniques }))
+      step(w, PRIMARY)
+      return w.player.cooldowns[0]
+    }
+    expect(rests(['last-stand']) / rests([])).toBeCloseTo(0.9, 2)
+    expect(rests(['last-stand', 'iron-will']) / rests([])).toBeCloseTo(0.8, 2)
+    expect(rests(['echo'])).toBe(rests([]))
   })
 
   it('gives each technique one True Realm at most, the first or its variant', () => {
@@ -509,7 +545,12 @@ describe('the fight', () => {
       const boosted = (attacks: number) => {
         const { run, w, foe } = fight('enten-1-b')
         wait(w, 10, SECONDARY)
-        for (let i = 0; i < attacks; i++) expect(hurtPlayer(w, 20, 0)).toBe(true)
+        for (let i = 0; i < attacks; i++) {
+          expect(hurtPlayer(w, 20, 0)).toBe(true)
+          // At the same moment, it is still only one attack
+          expect(hurtPlayer(w, 20, 0)).toBe(true)
+          w.player.countered = 0
+        }
         wait(w, 200)
         expect(run.hp).toBe(w.stats.maxHp)
         expect(w.player.stored).toBe(Math.min(attacks, 9))
@@ -524,7 +565,7 @@ describe('the fight', () => {
         return { might: w.player.might, dealt, lost: w.stats.maxHp - run.hp, w }
       }
       expect(boosted(1)).toMatchObject({ might: 2, dealt: 28, lost: 19 })
-      expect(boosted(3)).toMatchObject({ might: 4, dealt: 57, lost: 9 })
+      expect(boosted(3)).toMatchObject({ might: 4, dealt: 57, lost: 10 })
       const { might, dealt, w } = boosted(30)
       expect([might, dealt]).toEqual([10, 142])
       wait(w, 500)
@@ -1012,8 +1053,8 @@ describe('how much a blade withstands', () => {
         expect(three).toEqual(none)
         continue
       }
-      expect(one.maxHp / none.maxHp).toBeCloseTo(1.12, 1)
-      expect(one.taken / none.taken).toBeCloseTo(0.92)
+      expect(one.maxHp / none.maxHp).toBeCloseTo(1.08)
+      expect(one.taken / none.taken).toBeCloseTo(0.95)
       expect(three.maxHp).toBeGreaterThan(one.maxHp)
       expect(three.taken).toBeLessThan(one.taken)
     }
@@ -1033,7 +1074,7 @@ describe('how much a blade withstands', () => {
     run.hp -= 30
     takeCard(run, { type: 'realm', id: 'enten-0' })
     const { stats } = createWorld(run)
-    expect(stats.maxHp).toBe(213)
+    expect(stats.maxHp).toBe(205)
     expect(run.hp).toBe(stats.maxHp - 30)
   })
 

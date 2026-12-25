@@ -5,7 +5,7 @@ import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
 import { difficulties } from '../rules/difficulty.ts'
 import { boltReach, CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
 import { PARRY, POISE } from '../rules/parry.ts'
-import type { Slot } from '../rules/realms.ts'
+import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
 import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED } from '../rules/pool.ts'
 import { rise } from './foes.ts'
 import { floorAt } from './ground.ts'
@@ -30,6 +30,11 @@ export const small = (w: World, id: keyof World['extras']) => w.extras[id] ?? 0
 export const realm = (w: World, blade: Blade, slot: Slot) => w.run.blade === blade && w.run.realms.includes(`${blade}-${slot}`)
 /** Whether it has turned into the variant instead. */
 export const varied = (w: World, blade: Blade, slot: Slot) => w.run.blade === blade && w.run.realms.includes(`${blade}-${slot}-b`)
+/** How much sooner the cards made for a technique's True Realm bring it back, or fill the gauge for it. */
+export const paired = (w: World, slot: Slot) => {
+  const id = w.run.realms.find((one) => slotOf(one) === slot)
+  return id ? PAIRED * realmCard(id).pairs.filter((one) => has(w, one)).length : 0
+}
 /** The blade whose first True Realm is running through the sword right now. */
 export const imbued = (w: World, blade: Blade) => w.player.imbue > 0 && w.run.blade === blade
 /** Whether Suzaku burns black right now. */
@@ -321,9 +326,9 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     power *= 1 + POISE.damage * p.poise
     if (w.rallied && !foe.type.rallies) power *= 0.8
     if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.2 : 1.4
-    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.6 : breathing(w) ? 1.45 : 1.2
+    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.7 : breathing(w) ? 1.45 : 1.2
     if (p.boost > 0) power *= p.might
-    if (blackFire(w)) power *= 1.5
+    if (blackFire(w)) power *= 1.6
     if (p.night > 0) power *= 2
     if (has(w, 'last-stand') && w.run.hp < w.stats.maxHp * 0.3) power *= 1 + card(w, 'last-stand')
     if (has(w, 'crescendo')) power *= 1 + Math.min(w.combo * 0.01, card(w, 'crescendo'))
@@ -337,10 +342,11 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (has(w, 'riposte') && p.riposte > 0) power *= 1 + card(w, 'riposte')
       if (imbued(w, 'kuregumo')) power *= varied(w, 'kuregumo', 0) ? 1.7 : 1.25
       if (p.mask > 0) power *= 3
+      if (w.zones.some((zone) => zone.kind === 'pool' && Math.abs(zone.x - foe.x) < zone.w && Math.abs(zone.y - foe.y) < zone.h)) power *= WHIRLED
       if (imbued(w, 'kumeyuri') && foe.status.drunk > 0) power *= 2
     }
   }
-  if (foe.status.marked > 0) power *= p.hush > 0 ? 1.7 : 1.35
+  if (foe.status.marked > 0) power *= p.hush > 0 ? 1.8 : 1.35
   if (foe.status.cracked > 0) power *= 1 + CRACKS.more
   if (ail && foe.status.drenched > 0) power *= DRENCHED
   const amount = Math.max(1, Math.round(power))
@@ -358,7 +364,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     if (p.share > 0) {
       for (const other of living(w)) {
         if (other === foe) continue
-        hurtFoe(w, other, { damage: damage * 0.6, quiet: true })
+        hurtFoe(w, other, { damage: damage * 0.7, quiet: true })
         if (w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: other.x, toY: other.y + tall(other) * 0.6 })
       }
     }
@@ -368,7 +374,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       for (const other of beside) hurtFoe(w, other, { damage: damage * CONDUCTS.share, quiet: true })
       if (beside.length && w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: beside[0]!.x, toY: beside[0]!.y + tall(beside[0]!) * 0.6 })
     }
-    charge(w, (slash ? 3 : 1.2) * spent * (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge')), true)
+    charge(w, (slash ? 3 : 1.2) * spent * (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge') + paired(w, 2)), true)
     if (has(w, 'red-thread') && w.combo % 10 === 0) heal(w, w.stats.maxHp * card(w, 'red-thread'))
     if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || foe.status.drenched > 0 || ailing(foe))) {
       foe.status.burning = foe.status.slowed = foe.status.frozen = 0
@@ -403,7 +409,10 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     }
   }
   const shatters = !quiet && foe.status.frozen > 0 && realm(w, 'kuregumo', 1)
-  if (shatters) shatter(w, foe)
+  if (shatters) {
+    shatter(w, foe)
+    p.cooldowns[1] = Math.max(0, p.cooldowns[1] - 60)
+  }
   if (foe.hp <= 0) {
     // The ice may have finished it already
     if (alive(foe) && !(foe.boss && rise(w, foe))) {
@@ -549,12 +558,18 @@ const weakens: Partial<Record<Blade, readonly Status[]>> = { kumeyuri: ['drunk']
 /** Share of a charged attack that is left after a hit. */
 const CHARGE_KEPT = 2 / 3
 
+/** What is left of a hit under the shell of the coiled centipede. */
+const SHELL = 0.75
+/** How much more slashes hurt whoever is caught in Maelstrom. */
+const WHIRLED = 1.2
+
 /** Hits the player, unless something stops it. Returns whether it was dealt with at all. */
 export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | Shot) => {
   const p = w.player
   if (p.state === 'dead' || w.phase !== 'fight') return false
   if (p.guard > 0) {
-    if (varied(w, 'enten', 1)) p.stored = Math.min(p.stored + 1, MOST_STORED)
+    // What comes all at once is one attack, just as it is one parry
+    if (varied(w, 'enten', 1)) p.stored = p.countered > 0 && p.stored > 0 ? p.stored : Math.min(p.stored + 1, MOST_STORED)
     else swallow(w, damage, fromX, by)
     stopped(w, fromX, by)
     return true
@@ -565,7 +580,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     return true
   }
   if (p.safe > 0 || p.mask > 0 || p.crows > 0) return false
-  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.65 : 1) * (1 - poolShield(w.run.pool)) * (1 - POISE.tough * p.poise)
+  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.65 : 1) * (p.coil > 0 ? SHELL : 1) * (1 - poolShield(w.run.pool)) * (1 - POISE.tough * p.poise)
   if (p.state === 'block') {
     if (p.step === 1 && p.t <= parryLasts(w)) {
       parry(w, by)

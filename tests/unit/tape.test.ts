@@ -17,7 +17,8 @@ describe('a tape', { timeout: 30_000 }, () => {
   })
 
   it.each(blades)('%s: plays back to the same run, also after being sent as JSON', (blade) => {
-    const { run, tape } = playTape(blade, 77)
+    const { run, tape } = playTape(blade, 78)
+    expect(ticksIn(tape)).toBeLessThan(MAX_TICKS)
     expect(replay(parseTape(JSON.parse(JSON.stringify(tape)))!)).toEqual(run)
   })
 
@@ -70,13 +71,13 @@ describe('a tape', { timeout: 30_000 }, () => {
     const results = Object.fromEntries(blades.map((blade) => [blade, playTape(blade, 5).run.score]))
     expect({ RULES, ...results }).toMatchInlineSnapshot(`
       {
-        "RULES": 19,
-        "enten": 2926796,
-        "koyoi": 378054,
-        "kumeyuri": 2261078,
-        "kuregumo": 2882962,
-        "magatsumi": 3819856,
-        "tobimune": 2655551,
+        "RULES": 20,
+        "enten": 341981,
+        "koyoi": 3704599,
+        "kumeyuri": 340393,
+        "kuregumo": 309579,
+        "magatsumi": 309404,
+        "tobimune": 2033968,
       }
     `)
   })

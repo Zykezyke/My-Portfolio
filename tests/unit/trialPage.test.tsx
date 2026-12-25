@@ -147,3 +147,11 @@ it('gives every card and every technique an icon of its own', () => {
   // An Awakened technique keeps the icon of the one it changes
   expect(looksOf({ type: 'realm', id: 'koyoi-2-b' }).sign).toBe(techniqueSign('koyoi', 2))
 })
+
+it('says which technique an Awakened card changes, how many are done, and which ability cards go with it', () => {
+  const run = { ...startRun('enten', 3), realms: ['enten-0' as const], techniques: ['echo' as const] }
+  render(<CardChoice run={run} cards={[{ type: 'realm', id: 'enten-2' }, { type: 'technique', id: 'crescendo' }]} onTake={vi.fn()} onReroll={vi.fn()} />)
+  expect(screen.getByText('1 of 3 Awakened', { exact: false })).toBeVisible()
+  expect(screen.getByRole('button', { name: /Awakens your special/i })).toHaveTextContent('Red Thread')
+  expect(screen.getByRole('button', { name: /^Crescendo/ })).toHaveTextContent(/Made for your .*ready 10% sooner/)
+})

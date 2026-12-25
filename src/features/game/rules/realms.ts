@@ -1,9 +1,11 @@
 import type { Blade } from '../../../content/sections.ts'
 import { kits, type Kit } from './blades.ts'
+import type { TechniqueCardId } from './cards.ts'
 
-/* True Realms, which players know as Awakened techniques: very rare cards that turn one of the blade's three techniques into something else
+/* True Realms, which players know as Awakened techniques: cards that turn one of the blade's three techniques into something else
    for the rest of the run. Each technique has two of them, a first and a variant, and can only hold
-   one. They don't take up a technique slot. All of them are this game's own. */
+   one. They don't take up a technique slot. The two always lead to different ways of playing, and each
+   has two ability cards that go with it. All of them are this game's own. */
 
 export type Slot = 0 | 1 | 2
 export type RealmId = `${Blade}-${Slot}` | `${Blade}-${Slot}-b`
@@ -14,40 +16,48 @@ interface Realm {
   cooldown: number
   windup: number
   lasts: number
+  /** The way of playing it leads to, in a word or two. */
+  path: string
+  /** The ability cards made for it. Each one held brings the technique back sooner. */
+  pairs: Pairs
 }
+type Pairs = readonly [TechniqueCardId, TechniqueCardId]
 
-const realm = (does: string, cooldown: number, windup: number, lasts: number): Realm => ({ does, cooldown, windup, lasts })
+/** How much sooner each of its two cards brings an Awakened technique back, or fills the gauge for a special. */
+export const PAIRED = 0.1
+
+const realm = (path: string, pairs: Pairs, does: string, cooldown: number, windup: number, lasts: number): Realm => ({ does, cooldown, windup, lasts, path, pairs })
 
 const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   enten: [
-    realm('The black goldfish swims with your sword for 8 seconds. Every slash you make throws an Inkstream of its own.', 780, 8, 20),
-    realm('The red goldfish circles you for 4 seconds and swallows everything, even while you attack. Then it goes back at everyone who attacked you, half as strong again.', 1080, 2, 14),
-    realm('A longer, deeper cloak. Your techniques recover twice as fast and every slash heals you.', 0, 10, 24),
+    realm('Combo', ['crescendo', 'long-breath'], 'The black goldfish swims with your sword for 8 seconds. Every slash throws an Inkstream of its own, a tenth stronger with each combo rank.', 780, 8, 20),
+    realm('Parry', ['mirror-edge', 'second-wind'], 'The red goldfish circles you for 3 seconds and swallows everything, even while you attack. Each attack counts as a parry, and goes back at whoever made it, a quarter stronger.', 1440, 2, 14),
+    realm('Healing', ['red-thread', 'quick-sheath'], 'A longer, deeper cloak. Your techniques recover twice as fast and every slash heals you.', 0, 10, 24),
   ],
   kuregumo: [
-    realm('Skybreak strikes, and the lightning stays in you for 8 seconds: faster slashes, longer reach, quicker feet, and a dash that shocks and stuns everyone it passes through.', 900, 8, 18),
-    realm('The whole field freezes over for 3 seconds, even arrows and spells in the air, and the cold keeps biting. Hit a frozen enemy and the ice shatters, hurting it badly and cutting everyone beside it.', 780, 14, 30),
-    realm('Rain pours over the whole field for 10 seconds. It keeps hurting, drenching and slowing everyone under it. It takes half the gauge.', 0, 14, 30),
+    realm('Dash', ['second-step', 'ghost-step'], 'Skybreak strikes, and the lightning stays in you for 8 seconds: faster slashes, longer reach, quicker feet, and a dash that shocks and stuns everyone it passes through, ready again twice as soon.', 900, 8, 18),
+    realm('Breaking ice', ['shatter', 'heavy-hand'], 'The whole field freezes over for 3 seconds, even arrows and spells in the air, and the cold keeps biting. Hit a frozen enemy and the ice shatters, hurting it badly and cutting everyone beside it. Every shatter brings the next Frostlock a second closer.', 540, 14, 30),
+    realm('Drenching', ['ember-edge', 'steam-burst'], 'Rain pours over the whole field for 10 seconds. It keeps hurting, drenching and slowing everyone under it, and fire and lightning hurt the drenched far more. It takes half the gauge.', 0, 14, 30),
   ],
   tobimune: [
-    realm('You become the flock. Strike five times in a row, from feather to feather, and nothing can touch you.', 420, 5, 14),
-    realm('The owl sees everything. For 7 seconds enemies and their arrows crawl, even ones who arrive late, and every hit on them lands far harder.', 900, 8, 20),
-    realm('A far wider fire that burns for 7 seconds and heals you by two fifths of your health. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
+    realm('Dash', ['ghost-step', 'long-shadow'], 'You become the flock. Strike five times in a row, from feather to feather, and nothing can touch you. Each strike counts as a dash.', 420, 5, 14),
+    realm('Openings', ['opening-cut', 'back-cut'], 'The owl sees everything. For 7 seconds enemies and their arrows crawl, even ones who arrive late, and every hit on them lands far harder. The time to strike as they begin an attack, or from behind.', 840, 8, 20),
+    realm('Fire', ['kindling', 'ember-edge'], 'A far wider fire that burns for 7 seconds, sets everyone near alight and heals you by two fifths of your health. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
   ],
   magatsumi: [
-    realm('Five dragonflies in a row, each piercing the whole field in a blink. They hit harder with every stage of your life pool.', 330, 9, 30),
-    realm('The centipede coils around you for 6 seconds, bursting out again every second, harder with every stage of your life pool.', 900, 12, 26),
-    realm('The garden covers the whole field, and every enemy you beat gives a quarter more life.', 0, 10, 24),
+    realm('Combo', ['red-thread', 'long-breath'], 'Five dragonflies in a row, each piercing the whole field in a blink and adding to your combo. They hit harder with every stage of your life pool.', 330, 9, 30),
+    realm('Armor', ['thorn-guard', 'iron-stance'], 'The centipede coils around you for 6 seconds, bursting out again every second, harder with every stage of your life pool. Its shell takes a quarter off every hit on you.', 900, 12, 26),
+    realm('Life', ['overflow', 'encore'], 'The garden covers the whole field, though it cuts a fifth softer, and every enemy you beat gives a quarter more life.', 0, 10, 24),
   ],
   koyoi: [
-    realm('Lilies follow your sword for 8 seconds. Every slash blooms, wider with each level, cutting everyone around it.', 780, 6, 18),
-    realm('One giant mimosa pops and blinds every enemy, leaving clouds of pollen across the field. Touch one and for 10 seconds you hit harder, move faster, take less damage and recover sooner.', 960, 12, 28),
-    realm('The giant lily covers the whole field at once, lasts longer and follows you, and every strike that lands heals you. It costs 12% of your full health.', 0, 14, 30),
+    realm('Healing', ['red-thread', 'long-breath'], 'Lilies follow your sword for 8 seconds. Every slash blooms, wider with each level, cutting everyone around it. Each bloom that lands heals you a little.', 780, 6, 18),
+    realm('Blinding', ['shatter', 'steam-burst'], 'One giant mimosa pops and blinds every enemy, leaving clouds of pollen across the field. Touch one and for 10 seconds you hit harder, move faster, take less damage and recover sooner.', 960, 12, 28),
+    realm('Whole field', ['overflow', 'first-breath'], 'The giant lily covers the whole field at once, lasts longer and follows you, and every strike that lands heals you. It costs 12% of your full health.', 0, 14, 30),
   ],
   kumeyuri: [
-    realm('The haze rolls out, and the banquet moves into your sword for 8 seconds. You are quicker, every slash makes enemies drunk, and drunk ones take twice as much from it.', 720, 8, 20),
-    realm('Everyone on the field dances to your side, then takes a heavy blow and stands there dazed for 2 seconds. Nobody can hurt you as they come.', 660, 8, 24),
-    realm('Not one last round but three, each harder on the drunk. One more copy of you joins in, and each does 25% of your damage.', 0, 16, 36),
+    realm('Drunken slashes', ['long-cut', 'shatter'], 'The haze rolls out, and the banquet moves into your sword for 8 seconds. You are quicker, every slash makes enemies drunk, and drunk ones take twice as much from it.', 540, 8, 20),
+    realm('Gathering', ['falling-star', 'third-wave'], 'Everyone on the field dances to your side, then takes a heavy blow and stands there dazed for 2 seconds. Nobody can hurt you as they come.', 660, 8, 24),
+    realm('Copies', ['overflow', 'crescendo'], 'Not one last round but three, each harder on the drunk. One more copy of you joins in, and each does 25% of your damage.', 0, 16, 36),
   ],
 }
 
@@ -57,38 +67,38 @@ interface Variant extends Realm {
   /** Follows the technique's sound file name. */
   sound: string
 }
-const variant = (title: string, does: string, cooldown: number, windup: number, lasts: number, sound: string): Variant => ({ title, does, cooldown, windup, lasts, sound })
+const variant = (title: string, path: string, pairs: Pairs, does: string, cooldown: number, windup: number, lasts: number, sound: string): Variant => ({ ...realm(path, pairs, does, cooldown, windup, lasts), title, sound })
 
 const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
   enten: [
-    variant('Deep Shoal', 'Ten black goldfish scatter across the field and burst into small slashes. After the first burst, an enemy takes half the damage from the others.', 480, 8, 22, 'deep-shoal'),
-    variant('Divine Protection', 'The red goldfish swallows attacks for 2 seconds and keeps them. Use it again to take them in: for 8 seconds your damage, speed, toughness and recovery all double, and grow further with every extra attack, up to 10 times.', 1200, 2, 14, 'divine-protection'),
-    variant('Torn Scales', 'For 6 seconds you hit over twice as hard and your techniques recover five times as fast, but you take 25% more damage.', 0, 10, 24, 'torn-scales'),
+    variant('Deep Shoal', 'Blinding', ['shatter', 'steam-burst'], 'Ten black goldfish scatter across the field and burst into small slashes. The ink blinds everyone it hits for a second. After the first burst, an enemy takes half the damage from the others.', 480, 8, 22, 'deep-shoal'),
+    variant('Divine Protection', 'Stored strength', ['open-palm', 'turning-tide'], 'The red goldfish swallows attacks for 2 seconds and keeps them. Use it again to take them in: for 5 seconds your damage, speed, toughness and recovery all double, and grow further with every extra attack, up to 10 times. Attacks that land together count as one.', 1560, 2, 14, 'divine-protection'),
+    variant('Torn Scales', 'Snowball', ['final-cut', 'last-stand'], 'For 6 seconds you hit over twice as hard and your techniques recover four times as fast, but you take 25% more damage. Every enemy you beat keeps it up half a second longer.', 0, 10, 24, 'torn-scales'),
   ],
   kuregumo: [
-    variant('Dark Current', 'Skybreak strikes, and black lightning runs through you for only 5 seconds. Slashes hit far harder and jump to two more enemies, or up to five at higher levels, and your dash stuns for longer. It takes longer to come back.', 1260, 8, 18, 'black-lightning'),
-    variant('Rime', 'Frost covers you for 6 seconds. Nothing can hurt you, enemies close by slow down, and arrows and spells freeze in the air around you. Every attack the frost stops brings the next Rime a second and a half closer.', 840, 10, 22, 'rime'),
-    variant('Maelstrom', 'A whirlpool opens ahead for 5 seconds, wider with each level. It drags everyone in, and drenches and grinds them. It takes half the gauge.', 0, 14, 30, 'maelstrom'),
+    variant('Dark Current', 'Chain lightning', ['fifth-spark', 'crescendo'], 'Skybreak strikes, and black lightning runs through your sword for only 5 seconds. Slashes are faster, hit far harder and jump to two more enemies, or up to five at higher levels. It takes longer to come back.', 1260, 8, 18, 'black-lightning'),
+    variant('Rime', 'Untouchable', ['mirror-edge', 'turning-tide'], 'Frost covers you for 5 seconds. Nothing can hurt you, enemies close by slow down, and arrows and spells freeze in the air around you. Every attack the frost stops brings the next Rime a second and a half closer.', 900, 10, 22, 'rime'),
+    variant('Maelstrom', 'Gathering', ['falling-star', 'third-wave'], 'A whirlpool opens ahead for 4 seconds, wider with each level. It drags everyone in, drenches and grinds them, and your slashes hurt those inside 20% more. It takes half the gauge.', 0, 14, 30, 'maelstrom'),
   ],
   tobimune: [
-    variant('Hunting Flock', 'Black feathers cover everything while nothing can touch you. Then they scatter, and every enemy takes a massive hit.', 1500, 5, 85, 'hunting-crows'),
-    variant('Moonless Night', 'The eyes close, and for three and a half seconds nothing moves but you. Every hit does twice the damage, and as the eyes open again, everyone is cut at once.', 1020, 8, 20, 'moonless-night'),
-    variant('Black Fire', 'The phoenix burns black for 7 seconds. Any damage you take grows straight back, and you are stronger, faster and recover sooner. When it dies down, it takes a quarter of the health you have left.', 0, 10, 26, 'black-fire'),
+    variant('Hunting Flock', 'Finisher', ['final-cut', 'quick-sheath'], 'Black feathers cover everything while nothing can touch you. Then they scatter, and every enemy takes a massive hit. Each one it beats brings the next flock 2 seconds closer.', 1080, 5, 85, 'hunting-crows'),
+    variant('Moonless Night', 'Time stop', ['shatter', 'crescendo'], 'The eyes close, and for three and a half seconds nothing moves but you. Every hit does twice the damage, and as the eyes open again, everyone is cut at once.', 1140, 8, 20, 'moonless-night'),
+    variant('Black Fire', 'Risk', ['last-stand', 'thorn-guard'], 'The phoenix burns black for 7 seconds. Any damage you take grows straight back, and you are stronger, faster and recover sooner. When it dies down, it takes a quarter of the health you have left, and less for every enemy you beat in the meantime, down to a tenth.', 0, 10, 26, 'black-fire'),
   ],
   magatsumi: [
-    variant('Crimson Wings', 'One giant dragonfly crosses the field, then comes back. It stuns everyone it passes through, both times, and hits harder with every stage of your life pool.', 480, 12, 28, 'crimson-wings'),
-    variant('Undermine', 'The centipede goes underground and bursts out under five enemies at a time, three times over, harder with every stage of your life pool.', 540, 12, 26, 'undermine'),
-    variant('Last One Standing', 'Everyone in the garden is drunk and turns on each other. It cuts half again as hard, and every enemy you beat gives half again as much life.', 0, 10, 24, 'last-one-standing'),
+    variant('Crimson Wings', 'Stunning', ['shatter', 'final-cut'], 'One giant dragonfly crosses the field, then comes back. It stuns everyone it passes through, both times, and hits harder with every stage of your life pool.', 480, 12, 28, 'crimson-wings'),
+    variant('Undermine', 'Launching', ['swallow-cut', 'sky-step'], 'The centipede goes underground and bursts out under five enemies at a time, three times over, and throws them into the air, harder with every stage of your life pool.', 540, 12, 26, 'undermine'),
+    variant('Last One Standing', 'Chaos', ['shatter', 'steam-burst'], 'Everyone in the garden is drunk and turns on each other. It cuts a quarter harder, and every enemy you beat gives half again as much life.', 0, 10, 24, 'last-one-standing'),
   ],
   koyoi: [
-    variant('Black Lily', 'For 6 seconds every slash opens a black lily, far sharper and wider with each level. Each one costs 1% of your full health.', 780, 6, 18, 'black-lily'),
-    variant('Golden Grove', 'No smoke and no blinding: you breathe all of the pollen yourself. For 10 seconds you are far stronger and faster, and you heal.', 840, 8, 22, 'golden-grove'),
-    variant('Full Wither', 'One bloom covers the whole field and strikes a single time, with everything it has. It costs 15% of your full health, and gives back 4% for each enemy it hits, up to 20%.', 0, 18, 36, 'full-wither'),
+    variant('Black Lily', 'Risk', ['last-stand', 'iron-will'], 'For 6 seconds every slash opens a black lily, far sharper and wider with each level. Each one costs half a percent of your full health, and each enemy they beat gives back 5%.', 780, 6, 18, 'black-lily'),
+    variant('Golden Grove', 'Speed', ['momentum', 'long-cut'], 'No smoke and no blinding: you breathe all of the pollen yourself. For 10 seconds you are far stronger and faster, and you heal.', 840, 8, 22, 'golden-grove'),
+    variant('Full Wither', 'Finisher', ['grand-finale', 'crescendo'], 'One bloom covers the whole field and strikes a single time, with everything it has. It costs 15% of your full health, and gives back 6% for each enemy it hits, up to 24%.', 0, 18, 36, 'full-wither'),
   ],
   kumeyuri: [
-    variant('Poisoned Cup', 'Everyone on the field drinks. For 8 seconds they are drunk, and drunk enemies keep losing health.', 900, 8, 24, 'poisoned-cup'),
-    variant('Masked Guest', 'The dancers get drunk, and you slip away among them. For 4 seconds nobody can find or hurt you, and your slashes hit three times as hard.', 840, 8, 20, 'masked-guest'),
-    variant('Shared Cup', 'For 8 seconds everyone drinks from one cup: more than half of what you do to one enemy happens to all the others too. Copies of you join in, as before.', 0, 16, 32, 'shared-cup'),
+    variant('Poisoned Cup', 'Poison', ['frost-edge', 'ember-edge'], 'Everyone on the field drinks. For 8 seconds they all stay drunk, bosses and latecomers too, and keep losing health, half as much again if they burn or are slowed.', 600, 8, 24, 'poisoned-cup'),
+    variant('Masked Guest', 'Ambush', ['back-cut', 'final-cut'], 'The dancers get drunk, and you slip away among them. For 4 seconds nobody can find or hurt you, and your slashes hit three times as hard.', 840, 8, 20, 'masked-guest'),
+    variant('Shared Cup', 'Shared pain', ['fever-pitch', 'final-cut'], 'For 8 seconds everyone drinks from one cup: more than half of what you do to one enemy happens to all the others too. Copies of you join in, as before.', 0, 16, 32, 'shared-cup'),
   ],
 }
 
@@ -96,7 +106,9 @@ const split = (id: RealmId) => {
   const [blade, slot, other] = id.split('-') as [Blade, string, string?]
   return { blade, slot: Number(slot) as Slot, varies: other === 'b' }
 }
-const slots = [0, 1, 2] as const
+export const slots = [0, 1, 2] as const
+/** What the player calls each of them. */
+export const slotNames = ['first technique', 'second technique', 'special'] as const
 
 export const slotOf = (id: RealmId) => split(id).slot
 
@@ -112,10 +124,12 @@ export const realmsLeft = (blade: Blade, owned: readonly RealmId[]) => {
 export const realmCard = (id: RealmId) => {
   const { blade, slot, varies } = split(id)
   const { name } = kits[blade].abilities[slot]
-  const { does, title } = varies ? second[blade][slot] : { ...first[blade][slot], title: '' }
+  const { does, title, path, pairs } = varies ? second[blade][slot] : { ...first[blade][slot], title: '' }
   const full = title ? `${name}, ${title}` : name
-  return { name: `Awakened: ${full}`, short: full, move: name, does }
+  return { name: `Awakened: ${full}`, short: full, move: name, title, does, path, pairs }
 }
+/** Which of a run's Awakened techniques this ability card goes with. */
+export const pairedWith = (id: TechniqueCardId, realms: readonly RealmId[]) => realms.filter((realm) => realmCard(realm).pairs.includes(id))
 
 /** The blade's kit with the run's True Realms in place. */
 export const kitWith = (blade: Blade, owned: readonly RealmId[]): Kit => {

@@ -118,12 +118,19 @@ const squads: readonly { from: number; who: readonly CommonId[] }[] = [
 export const budget = (level: number) => 5 + 13 * (1 - power(0.945, level)) + level * 0.09
 
 /**
+ * What enemies gain besides, to keep up with a blade whose techniques awaken early: nothing on the first levels, and all of it once
+ * most runs have all three. Only a little at a time, so a run without any is never suddenly behind.
+ */
+const STIRRED = { after: 5, over: 10, hp: 0.22, damage: 0.28 } as const
+const stirred = (level: number) => Math.min(1, Math.max(0, (level - STIRRED.after) / STIRRED.over))
+
+/**
  * Enemies and bosses get tougher with every level, a little faster the later it is. The player's own
  * levels and cards keep up for a long time, but not forever: otherwise a strong run would never end.
  */
 export const toughness = (level: number) => ({
-  hp: (1 + 0.095 * (level - 1)) * power(1.024, level - 1),
-  damage: (1 + 0.055 * (level - 1)) * power(1.016, level - 1),
+  hp: (1 + 0.095 * (level - 1)) * power(1.024, level - 1) * (1 + STIRRED.hp * stirred(level)),
+  damage: (1 + 0.055 * (level - 1)) * power(1.016, level - 1) * (1 + STIRRED.damage * stirred(level)),
 })
 /** How much sooner enemies strike, and how much faster they move. */
 export const pace = (level: number) => ({ windup: Math.max(0.68, 1 - level * 0.006), speed: Math.min(1.35, 1 + level * 0.006) })

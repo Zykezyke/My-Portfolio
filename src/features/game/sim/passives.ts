@@ -1,5 +1,5 @@
 import { PER_BOSS, comboLife, PER_KILL, gardens, poolStrength } from '../rules/pool.ts'
-import { absorb, addShot, afflict, card, emit, has, hurtFoe, living, realm, shock, small, touches, varied } from './combat.ts'
+import { blackFire, heal, paired, imbued, absorb, addShot, afflict, card, emit, has, hurtFoe, living, realm, shock, small, touches, varied } from './combat.ts'
 import type { Foe, World } from './types.ts'
 
 /* What each blade does all by itself. The words for it are in rules/blades.ts. */
@@ -60,14 +60,27 @@ export const strength = (w: World, foe: Foe, slash: boolean) => {
 /** Magatsumi: the open garden takes the life of whoever falls. A longer combo makes it worth more. */
 const harvest = (w: World, foe: Foe) => {
   const { run } = w
-  const more = (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge')) * (realm(w, 'magatsumi', 2) ? 1.25 : varied(w, 'magatsumi', 2) ? 1.5 : 1) * (run.skills[2] >= 3 ? 1.2 : 1)
+  const more = (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge') + paired(w, 2)) * (realm(w, 'magatsumi', 2) ? 1.25 : varied(w, 'magatsumi', 2) ? 1.5 : 1) * (run.skills[2] >= 3 ? 1.2 : 1)
   emit(w, { type: 'burst', kind: 'life', x: foe.x, y: foe.y + 45, face: 1, r: foe.boss ? 2 : 1, toX: w.player.x, toY: w.player.y + 45 })
   absorb(w, (foe.boss ? PER_BOSS : PER_KILL) * gardens[run.evo].life * comboLife(w.combo) * (1 + card(w, 'encore')) * more)
+}
+
+/** Ticks by which a fall prolongs Torn Scales, up to where it started, and by which one brings Hunting Flock closer. */
+const TORN = { more: 30, most: 360 } as const
+const HUNTED = 120
+/** What some True Realms gain from an enemy that falls. */
+const spoils = (w: World) => {
+  const p = w.player
+  if (p.cloak > 0 && varied(w, 'enten', 2)) p.cloak = Math.max(p.cloak, Math.min(TORN.most, p.cloak + TORN.more))
+  if (w.from === 0 && varied(w, 'tobimune', 0)) p.cooldowns[0] = Math.max(0, p.cooldowns[0] - HUNTED)
+  if (blackFire(w)) p.spared++
+  if (w.from === 0 && imbued(w, 'koyoi') && varied(w, 'koyoi', 0)) heal(w, w.stats.maxHp * 0.05)
 }
 
 /** After an enemy falls. */
 export const fallen = (w: World, foe: Foe) => {
   if (w.run.blade === 'magatsumi' && w.run.open && !foe.type.still) harvest(w, foe)
+  spoils(w)
   if (w.run.blade !== 'kumeyuri' || foe.status.drunk === 0) return
   const near = living(w).filter((other) => other.state !== 'arrive').sort((a, b) => Math.abs(a.x - foe.x) - Math.abs(b.x - foe.x))
   for (const other of near.slice(0, 2)) afflict(other, 'drunk', 240)

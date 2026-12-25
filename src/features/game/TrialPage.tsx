@@ -332,10 +332,10 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart, onLearn }: 
               <li>Shields stop slashes from the front. Get behind them, over them, or keep hitting until they break. Take down flag bearers early: everyone near them is stronger.</li>
               <li>Beaten enemies give experience, and each level you gain makes you stronger. Your blade’s techniques go up by themselves, on every {SKILL_EVERY}th level of your own. At level {SKILL_CAP}, the highest, they also give you {masteredText(blade)}.</li>
               <li>{regenText(blade)}</li>
-              <li>You choose one of five cards on every {CARD_EVERY}th level of your own, and can deal each place again twice. Copies of an ability stack up to {CARD_CAP}, and its next copy always comes up right after you take one. You can hold five different abilities.</li>
+              <li>You choose one of five cards on every {CARD_EVERY}th level of your own, and can deal each place again twice. A card you deal away doesn’t come back to that choice. Copies of an ability stack up to {CARD_CAP}, and its next copy always comes up right after you take one. You can hold five different abilities.</li>
               <li>Keep landing hits to build a combo. It multiplies your score, from rank F up to A, and ends if you wait too long or get hit too often.</li>
               <li>There is a boss every tenth level. When nothing seems to hurt one, look for what is protecting it.</li>
-              <li>An Awakened card is very rare, and turns one of your blade’s techniques into something else. Each technique has two, and can hold one. On every blade but {bladeNames.magatsumi}, it also gives you {awakenedText}. If you hold four ability cards, your fifth is sure to be an Awakened one.</li>
+              <li>An Awakened card turns one of your blade’s three techniques into something else, for the rest of the run. Each technique has two that play in different ways, and can hold one. They come up often until all three of yours are Awakened. On every blade but {bladeNames.magatsumi}, each also gives you {awakenedText}. Every Awakened technique has two ability cards made for it, and each of those you hold has it ready 10% sooner.</li>
               <li>
                 Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>. The blade it gives you starts each run with bonus stats and a free ability.
               </li>

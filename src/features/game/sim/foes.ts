@@ -598,6 +598,7 @@ export const moveShots = (w: World) => {
           if (!touches(foe, shot.x, shot.y, shot.w, shot.h)) continue
           const again = p.shoal.includes(foe.key)
           p.shoal.push(foe.key)
+          afflict(foe, 'blinded', 60)
           hurtFoe(w, foe, { damage: shot.damage * (again ? 0.5 : 1), push: Math.sign(foe.x - shot.x) * 2, lift: 2 })
         }
       }
