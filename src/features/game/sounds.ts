@@ -97,6 +97,9 @@ const common = [
 const forBosses = ['boss-intro', 'seal-up', 'seal-break', 'boss-rise']
 const forShadow = ['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest'].map((name) => `shadow-${name}`)
 
+/** Whether a fight can start without it: the music and the lingering sounds are most of the download. */
+export const canWait = (name: string) => /-(loop(-\d+)?|linger)$/.test(name)
+
 /** Everything a fight needs, to be loaded before it starts. */
 export const fightFiles = (run: Pick<Run, 'blade' | 'realms'> & { level?: number }) => [
   ...common,

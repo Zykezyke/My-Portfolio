@@ -14,8 +14,13 @@ const withRun = (page: Page, run: object) =>
     if (!localStorage.getItem('trial-run')) localStorage.setItem('trial-run', saved)
   }, JSON.stringify(run))
 
-/** The press that the opening waits for, since the browser holds sound back until there is one. */
-const begin = (page: Page) => page.getByRole('button', { name: 'Press anywhere to begin' }).click()
+/** Waits for the opening, or cuts it short. */
+const begin = async (page: Page) => {
+  const opening = page.locator('.trial-opening')
+  await expect(opening.or(page.getByRole('heading', { level: 1 })).first()).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(opening).toHaveCount(0)
+}
 
 const start = async (page: Page, name: RegExp) => {
   // Phones play sideways
@@ -71,10 +76,14 @@ test('the music of a fight is only downloaded by someone about to start one', as
   const sounds: string[] = []
   page.on('request', (request) => /\.mp3$/.test(request.url()) && sounds.push(request.url().replace(/.*\/(.+)-[\w-]{8}\.mp3$/, '$1')))
   await page.goto('/trial')
-  await begin(page)
-  // Every opening that can be picked is there before it is picked
-  await expect.poll(() => sounds).toEqual(expect.arrayContaining(['enten', 'kuregumo', 'tobimune', 'magatsumi', 'koyoi', 'kumeyuri', 'enten-loop']))
   await expect(page.locator('.trial-opening')).toHaveCount(0, { timeout: 15_000 })
+  // Nothing a visitor who leaves again would never hear
+  expect(sounds.filter((name) => /-loop|-linger$|^slash|^enten/.test(name))).toEqual([])
+  // Every opening that can be picked is asked for before it is picked
+  await page.locator('.trial-rack').dispatchEvent('pointerover')
+  await expect.poll(() => sounds).toEqual(expect.arrayContaining(['enten', 'kuregumo', 'tobimune', 'magatsumi', 'koyoi', 'kumeyuri']))
+  await page.mouse.click(5, 300)
+  await expect.poll(() => sounds).toEqual(expect.arrayContaining(['enten-loop', 'slash-1']))
   expect(sounds.filter((name) => /^trial-loop|-linger$/.test(name))).toEqual([])
   await page.getByRole('button', { name: /Start with/ }).click()
   await expect.poll(() => sounds).toEqual(expect.arrayContaining(['trial-loop', 'enten-kuro-linger']))
@@ -84,8 +93,8 @@ test('the opening plays once a visit, and two quick clicks skip it', async ({ pa
   await page.addInitScript(() => localStorage.setItem('motion', 'full'))
   await page.goto('/trial')
   const opening = page.locator('.trial-opening')
+  await expect(page.locator('html[data-skippable]')).toBeAttached()
   await expect(opening).toBeVisible()
-  await begin(page)
   // The second click lands where the menu is about to be, and must not press anything on it
   const picked = page.locator('input[name=blade]:checked')
   const before = await picked.getAttribute('value')
@@ -95,19 +104,23 @@ test('the opening plays once a visit, and two quick clicks skip it', async ({ pa
   expect(await picked.getAttribute('value')).toBe(before)
 })
 
-test('where the browser holds sound back, the opening waits for a press', async ({ page }) => {
+test('the opening waits until its sound has loaded, and never for a press', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('motion', 'full'))
+  let arrive = () => {}
+  const arrived = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route(/trial-opening-.*\.mp3$/, async (route) => {
+    await arrived
+    await route.continue()
+  })
   await page.goto('/trial')
-  const prompt = page.getByRole('button', { name: 'Press anywhere to begin' })
-  const opening = page.locator('.trial-opening')
-  await expect(prompt).toBeVisible()
-  await page.waitForTimeout(3500)
-  await expect(opening).toBeVisible()
-  await prompt.click()
-  await expect(prompt).toHaveCount(0)
-  // Two clicks would skip it, but the one that began it doesn't count
-  await expect(opening).toBeVisible()
-  await expect(opening).toHaveCount(0, { timeout: 6000 })
+  const running = page.locator('html[data-skippable]')
+  await expect(page.locator('.loading-bar')).toBeVisible()
+  await page.waitForTimeout(1500)
+  await expect(running).not.toBeAttached()
+  arrive()
+  await expect(running).toBeAttached({ timeout: 3000 })
+  await expect(page.locator('.loading-bar')).toHaveCount(0)
+  await expect(page.locator('.trial-opening')).toHaveCount(0, { timeout: 8000 })
 })
 
 test('picking a blade draws it and plays its opening, which can be skipped', async ({ page }) => {

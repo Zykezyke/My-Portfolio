@@ -2,24 +2,27 @@ import { useEffect, useRef, useState } from 'react'
 import type { Place, startPowers } from './engine'
 import { SoundSets, SoundToggle } from '../sound/SoundToggle'
 import { startSoundWithSwipe } from '../sound/firstSwipe'
-import { onSound, prepare, setIsOn, soundState } from '../sound/sound'
+import { LoadingBar } from '../components/LoadingBar'
+import { sections } from '../content/sections'
+import { whenReady } from './ready'
 import { choices, loadChoice, pickMotion, readSpecs, saveChoice, stepDown, type Choice, type Motion } from './motion'
 
 const labels: Record<Motion, string> = { full: 'full', reduced: 'reduced', none: 'none' }
 
-/** Milliseconds a browser gets to allow sound by itself, and then the visitor to press something. */
-const ASKS = 600
-const WAITS = 3500
-
-/** Whether the first opening would play in silence, though the visitor wants to hear it. */
-const silent = () => soundState() === 'waiting' && setIsOn('openings')
+/** The files heard as the section on screen opens. */
+const soundsOf = (places: readonly Place[]) => {
+  const place = places.find(({ id }) => (document.getElementById(id)?.getBoundingClientRect().bottom ?? 0) > window.innerHeight / 2) ?? places[0]
+  const sound = place?.sound ?? place?.blade
+  return typeof sound === 'string' ? [sound] : (sound?.files ?? [])
+}
 
 /**
  * The blades' powers, drawn around the content, with a control for how much they move.
  * `places` has to keep its identity between renders. Left out, it is the portfolio's sections.
- * `end` selects what comes after the last one.
+ * `end` selects what comes after the last one. The first opening plays once everything it needs has loaded, and
+ * nothing begins while the page is `waiting` for something of its own.
  */
-export function Powers({ places, end }: { places?: readonly Place[]; end?: string }) {
+export function Powers({ places, end, waiting = false }: { places?: readonly Place[]; end?: string; waiting?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const front = useRef<HTMLCanvasElement>(null)
   const powers = useRef<ReturnType<typeof startPowers> | null>(null)
@@ -27,56 +30,36 @@ export function Powers({ places, end }: { places?: readonly Place[]; end?: strin
   const [fitting, setFitting] = useState<Motion>(() => pickMotion(readSpecs()))
   const motion = choice === 'auto' ? fitting : choice
   const wanted = useRef(motion)
-  // Only the portfolio waits for a press before its first opening. The Forge and the game ask for one of their own
-  const [held, setHeld] = useState(() => !places && motion !== 'none' && silent())
-  const holding = useRef(held)
-  const [asking, setAsking] = useState(false)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    // The portfolio asks for its own as the visitor gets to them
-    const openings = places?.flatMap(({ blade, sound = blade }) => (typeof sound === 'string' ? [sound] : []))
-    if (openings) prepare(openings)
-  }, [places])
-
-  useEffect(() => {
+    if (waiting) return
     let gone = false
+    let loaded = false
     // Loaded separately so the page's text and links never wait for the artwork
-    void import('./engine').then(({ startPowers }) => {
+    const artwork = import('./engine').then(({ startPowers }) => {
       if (gone || !canvas.current || !front.current) return
-      powers.current = startPowers(canvas.current, front.current, wanted.current, () => setFitting(stepDown), places, end, holding.current)
+      powers.current = startPowers(canvas.current, front.current, wanted.current, () => setFitting(stepDown), places, end, !loaded)
+    })
+    artwork.catch(() => {
+      // The page does without
+      delete front.current?.dataset.waiting
+      document.documentElement.dataset.powers = ''
+    })
+    void whenReady(() => (wanted.current === 'none' ? [] : soundsOf(places ?? sections)), artwork).then(() => {
+      if (gone) return
+      loaded = true
+      powers.current?.go()
+      setLoading(false)
     })
     return () => {
       gone = true
       powers.current?.stop()
       powers.current = null
     }
-  }, [places, end])
+  }, [places, end, waiting])
 
   useEffect(() => (places ? undefined : startSoundWithSwipe()), [places])
-
-  useEffect(() => {
-    if (!held) return
-    const go = () => {
-      holding.current = false
-      powers.current?.go()
-      setHeld(false)
-    }
-    const heard = () => !silent() && go()
-    const ask = window.setTimeout(() => setAsking(true), ASKS)
-    // Nobody has to press anything to see the page
-    const late = window.setTimeout(go, ASKS + WAITS)
-    const unheard = onSound(heard)
-    heard()
-    window.addEventListener('scroll', go, { passive: true })
-    window.addEventListener('wheel', go, { passive: true })
-    return () => {
-      window.clearTimeout(ask)
-      window.clearTimeout(late)
-      unheard()
-      window.removeEventListener('scroll', go)
-      window.removeEventListener('wheel', go)
-    }
-  }, [held])
 
   useEffect(() => {
     wanted.current = motion
@@ -98,11 +81,7 @@ export function Powers({ places, end }: { places?: readonly Place[]; end?: strin
         {/* Black until the artwork loads, so the intro's opening starts from a black screen */}
         <canvas ref={front} className="powers powers-front" data-waiting="" aria-hidden="true" />
       </div>
-      {held && asking && motion !== 'none' && (
-        <button type="button" className="begin">
-          Press anywhere to begin
-        </button>
-      )}
+      {loading && motion !== 'none' && <LoadingBar />}
       <aside aria-label="Motion and sound settings" className="motion-control">
         <SoundToggle />
         <SoundSets />

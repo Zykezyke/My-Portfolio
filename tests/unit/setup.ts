@@ -17,3 +17,7 @@ HTMLCanvasElement.prototype.getContext = () => null
 
 afterEach(cleanup)
 afterEach(() => localStorage.clear())
+
+// jsdom loads no fonts and draws no pictures
+Object.defineProperty(document, 'fonts', { value: { ready: Promise.resolve(), load: async () => [] }, configurable: true })
+HTMLImageElement.prototype.decode = async () => {}

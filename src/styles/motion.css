@@ -22,13 +22,13 @@ html:is([data-motion='full'], [data-motion='reduced']) {
   /* Gives up on its own if the artwork never loads */
   .powers-front[data-waiting] {
     background: #08080b;
-    animation: lift 300ms 1500ms forwards;
+    animation: lift 300ms 6000ms forwards;
   }
 
   /* Until the engine has put covers over the sections. Gives up on its own too.
      Only the portfolio has these: the game's main names a blade, and has no covers */
   &:not([data-powers]) main:not([data-blade]) > section > * {
-    animation: wait 1500ms;
+    animation: wait 6000ms;
   }
   &[data-powers] .hilt {
     display: flex;
@@ -69,14 +69,33 @@ html:is([data-motion='full'], [data-motion='reduced']) {
   }
 }
 
-/* Over the black screen before the first opening, under the header and the sound button */
-.begin {
+/* Over what an opening starts from, while the page loads. A quick page never shows it */
+.loading-bar {
   position: fixed;
-  z-index: 11;
+  z-index: 41;
+  inset: auto 0 14svh;
+  width: 9rem;
+  height: 3px;
+  margin-inline: auto;
+  overflow: clip;
+  border-radius: 2px;
+  background: rgb(230 227 221 / 0.2);
+  pointer-events: none;
+  animation: wait 500ms;
+}
+.loading-bar::after {
+  content: '';
+  position: absolute;
   inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: 1.25rem;
-  cursor: pointer;
-  touch-action: none;
+  background: var(--text);
+  transform: scaleX(0.35);
+  animation: pass 1.2s ease-in-out infinite alternate;
+}
+@keyframes pass {
+  from {
+    translate: -33% 0;
+  }
+  to {
+    translate: 33% 0;
+  }
 }

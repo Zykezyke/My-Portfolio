@@ -1,4 +1,5 @@
 import { moments } from './moments'
+import { isLoop } from './sets'
 
 /* The sound files in src/sound/files, by name and without their extension. The build lists the ones
    that exist, so a missing file is never asked for. */
@@ -22,6 +23,9 @@ const EASE = 0.008
 /** The same once it has already landed. */
 const LATE_EASE = 0.12
 
+/** Music and surroundings take up 10 to 40 MB each once decoded, so only what plays is kept, and this many that did. */
+const KEPT = 1
+
 export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = urls) => {
   const fetching = new Map<string, Promise<ArrayBuffer>>()
   const loading = new Map<string, Promise<AudioBuffer | null>>()
@@ -30,6 +34,14 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
   const last = new Map<string, number>()
   /** The latest of each still playing, to stop it early. */
   const playing = new Map<string, { source: AudioBufferSourceNode; level: GainNode }>()
+
+  /** How many times each loop is playing, and those that have stopped, the latest last. */
+  const looping = new Map<string, number>()
+  const idle: string[] = []
+  const forget = (name: string) => {
+    ready.delete(name)
+    loading.delete(name)
+  }
 
   const get = (name: string) => {
     let data = fetching.get(name)
@@ -119,6 +131,8 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
     if (!files[name]) return null
     let stopped = false
     let source: AudioBufferSourceNode | null = null
+    looping.set(name, (looping.get(name) ?? 0) + 1)
+    if (idle.includes(name)) idle.splice(idle.indexOf(name), 1)
     void load(name).then((buffer) => {
       if (!buffer || stopped) return
       source = start(buffer, ctx.currentTime, 1, into).source
@@ -126,8 +140,15 @@ export const createRecordings = (ctx: BaseAudioContext, out: AudioNode, files = 
       ;[source.loopStart, source.loopEnd] = loopOf(buffer.duration)
     })
     return () => {
+      if (stopped) return
       stopped = true
       source?.stop()
+      const left = looping.get(name)! - 1
+      looping.set(name, left)
+      if (left || !isLoop(name)) return
+      // The browser keeps the file itself, so hearing one again only takes a moment
+      idle.push(name)
+      while (idle.length > KEPT) forget(idle.shift()!)
     }
   }
 

@@ -5,9 +5,9 @@ import { Passage } from './Passage'
 import { CardChoice, Over, Pause, Replace, type Settings } from './Panels'
 import type { Kit } from './rules/blades'
 import { Speaker } from '../../sound/SoundToggle'
-import { playFile, prepare, prepareLater, setAmbience } from '../../sound/sound'
+import { playFile, prepare, prepareLater, setAmbience, whenLoaded } from '../../sound/sound'
 import { kitWith, realmCard } from './rules/realms'
-import { cardFiles, fightFiles, loopsAhead } from './sounds'
+import { canWait, cardFiles, fightFiles, loopsAhead } from './sounds'
 import { statCards, statIds, techniqueCards, type Card } from './rules/cards'
 import { CARD_EVERY, SKILL_EVERY, SLASH_EVERY, slashLevel } from './rules/growth'
 import { looksOf, Sign } from './Signs'
@@ -20,6 +20,9 @@ import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIA
 import { copiesOf, needsRoom, nextLevel, offer, reroll, startRun, takeCard } from './sim/world'
 import type { Motion } from '../../powers/motion'
 import type { Hud, Trial } from './view/start'
+
+/** Milliseconds a fight waits for its sounds, before it starts without the last of them. */
+const WAITS = 6000
 
 /** Between two levels: the run as it will go on, and what has been done with its cards so far. */
 interface Between {
@@ -120,8 +123,10 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
     let started: Trial | null = null
     saveRun(first, firstTape)
     tape.current = firstTape && rewound(firstTape)
-    import('./view/start')
-      .then(({ startTrial }) =>
+    // With its sounds, so that none of them is missing from the first blow
+    const sounds = Promise.race([whenLoaded(fightFiles(first).filter((name) => !canWait(name))), new Promise((resolve) => window.setTimeout(resolve, WAITS))])
+    Promise.all([import('./view/start'), sounds])
+      .then(([{ startTrial }]) =>
         gone
           ? null
           : startTrial({

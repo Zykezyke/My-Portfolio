@@ -452,7 +452,13 @@ export interface Backdrop {
 
 /** How much of a layer there is to see, from its bottom up to its highest pixel. */
 export const tallOf = (layer: HTMLCanvasElement) => {
-  const { data } = layer.getContext('2d')!.getImageData(0, 0, layer.width, layer.height)
+  // Read from a copy, since Phaser reads the layer itself once more
+  const copy = document.createElement('canvas')
+  copy.width = layer.width
+  copy.height = layer.height
+  const ctx = copy.getContext('2d', { willReadFrequently: true })!
+  ctx.drawImage(layer, 0, 0)
+  const { data } = ctx.getImageData(0, 0, layer.width, layer.height)
   let first = 3
   while (first < data.length && !data[first]) first += 4
   return Math.max(1, layer.height - Math.floor(first / 4 / layer.width))

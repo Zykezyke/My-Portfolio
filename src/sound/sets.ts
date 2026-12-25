@@ -19,6 +19,9 @@ export const gameSets = {
 }
 export type SoundSet = keyof typeof siteSets | keyof typeof gameSets
 
+/** Music, or what is heard behind a page: by far the largest files. */
+export const isLoop = (name: string) => /-loop(-\d+)?$/.test(name)
+
 /** The set a sound file or cue belongs to. */
 export const setOf = (name: string): SoundSet => {
   if (name in bladeNames || name === 'trial-opening') return 'openings'
