@@ -8,10 +8,10 @@ import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '.
 import { BED, bedReach, BURROWS, GATHER, ICE, LILY } from '../sim/abilities'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, type BossId, type FoeId, type MoveKind } from '../rules/foes'
-import { chargeOf, LEAST } from '../rules/charge'
+import { chargeOf, FLURRY, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
 import { POISE } from '../rules/parry'
-import { DRAW, hastened, HEAVY, slashes } from '../sim/player'
+import { DRAW, hastened, slashes } from '../sim/player'
 import { castTimes } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
 import { exitOf, isBossLevel, musicFor, STAGE, YARD, type LevelPlan } from '../rules/levels'
@@ -27,7 +27,7 @@ import { drawFigure, edgeOf, things, type Look, type Pair } from './figure'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { drawFloating, drawWings } from './stagecraft'
-import { blowTrack, cutSweep, cutTrack, housedAt } from './charge'
+import { cutSweep, cutTrack, flurrySweep, flurryTrack, housedAt } from './charge'
 import { createMover, full, sweepOf } from './moves'
 import { arrival } from './arrivals'
 import { bossAct } from './bossMoves'
@@ -793,6 +793,9 @@ export class TrialScene extends Scene {
     this.gathers = ''
   }
 
+  /** Which of the flurry's two sounds was last. */
+  private bites = false
+
   /** The cut that lets it all go. */
   private drawnCut({ style, x, y, face, force, far }: Extract<GameEvent, { type: 'draw' }>) {
     const { fx, round } = this
@@ -802,13 +805,13 @@ export class TrialScene extends Scene {
     const [main, second] = [toNumber(palettes[blade].accent), toNumber(palettes[blade].second)]
     const up = -y - 48
     const flash = style === 'flash'
-    const heavy = style === 'heavy'
+    const flurry = style === 'flurry'
     const waits = DRAW.off * TICK
     this.hush()
     sound.playFile(flash ? 'charge-flash' : 'charge-draw', 0.65 + force * 0.35, waits)
     // One straight line through everyone on the way, thin and long
     const lasts = flash ? 0.34 : 0.26 + force * 0.1
-    if (!heavy) for (const [i, thin] of (flash ? [0.75, 0.3] : [0.5]).entries()) fx.add({ key: 'streak', x: x + (face * far) / 2, y: up + 4, life: lasts + i * 0.12, delay: waits + 0.02, from: 1, wide: (far + 90) / 72, tall: thin * (1 + force), fade: 0.35, tint: i ? undefined : flash ? main : undefined, depth: 12.95 })
+    if (!flurry) for (const [i, thin] of (flash ? [0.75, 0.3] : [0.5]).entries()) fx.add({ key: 'streak', x: x + (face * far) / 2, y: up + 4, life: lasts + i * 0.12, delay: waits + 0.02, from: 1, wide: (far + 90) / 72, tall: thin * (1 + force), fade: 0.35, tint: i ? undefined : flash ? main : undefined, depth: 12.95 })
     // Nothing about the final form is held by the ground: it turns about itself all the way, and the blade goes round it
     if (this.world.run.evo === 3) {
       const [turns, wide] = [1.6, 118 + force * 40]
@@ -821,22 +824,13 @@ export class TrialScene extends Scene {
         return { x: 4 + cos * wide, y: -66 - rises + sin * wide * 0.27, inX: 4 + cos * wide * 0.42, inY: -66 - rises + sin * wide * 0.1, near: sin > 0, k }
       })
       this.smears.add({ edges, sweep: lasted, linger: 0.2, face, at: () => this.stood, shown: () => null, color: main, core: 0xfbf6ec, deep: 0.62 })
-    } else if (!flash) {
-      const plain = sample(this.look, heavy ? blowTrack : cutTrack, cutSweep.from, cutSweep.to, (heavy ? 1.9 : 1.1) + force * (heavy ? 1.1 : 0.3))
+    } else if (!flash && !flurry) {
+      const plain = sample(this.look, cutTrack, cutSweep.from, cutSweep.to, 1.1 + force * 0.3)
         // The ground cuts it off
         .map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
       this.smears.add({ edges: plain, sweep: (cutSweep.to - cutSweep.from) * TICK, linger: 0.26 + force * 0.12, face, at: () => (this.round === round || player.state === 'draw' ? this.stood : null), shown: () => (player.state === 'draw' ? (this.since(0, 'draw', player.t) - cutSweep.from) * TICK : null), color: main, core: 0xfbf6ec, deep: 0.98 })
     }
     if (this.density > 0) for (let i = 0; i < 3; i++) fx.add({ key: 'dust', x: x - face * (10 + i * 16), y: -y - 6, life: 0.45, delay: waits, from: 0.12, to: 0.4 + force * 0.2, tall: 0.6, alpha: 0.55, vx: -face * (120 + i * 50), fade: 0, depth: 9 })
-    // The ground gives way under a swing like that
-    if (heavy) {
-      const hits = waits + 0.05
-      const reach = HEAVY.ahead + HEAVY.more * force
-      if (force > 0.5) sound.playFile('thud', 0.6 + force * 0.4, hits)
-      for (let i = 0; i < 2; i++) fx.add({ key: 'ring', x: x + face * reach * 0.6, y: -y - 6, life: 0.4 + i * 0.12, delay: hits + i * 0.05, from: 0.2, to: (0.9 + force * 1.3) * (1 - i * 0.3), tall: 0.3, tint: i ? main : undefined, fade: 0.2, depth: 9 })
-      for (let i = 0; i < Math.round((4 + force * 8) * this.density); i++) fx.add({ key: i % 3 ? 'rock' : 'dust', x: x + face * reach * (0.3 + 0.7 * ((i * 0.37) % 1)), y: -y - 4, delay: hits, life: 0.6, from: 0.14 + force * 0.1, to: 0.08, vx: face * (60 + ((i * 67) % 160)), vy: -120 - ((i * 53) % 150) * force, gravity: 760, spin: 5, fade: 0.4, depth: 9.2 })
-      if (motion !== 'none') this.punch = Math.max(this.punch, 0.015 + force * 0.03)
-    }
     // The air breaks, once where it began and again where it ends
     if (flash) {
       for (let i = 0; i < 3; i++) fx.add({ key: 'halo', x: x + face * (24 + far * 0.3 * i), y: up, life: 0.3 + i * 0.05, delay: waits + i * 0.025, from: 0.12, to: 0.5 + force * 0.45 - i * 0.1, wide: 0.3, tint: i === 1 ? main : undefined, fade: 0.2, depth: 12 })
@@ -847,8 +841,28 @@ export class TrialScene extends Scene {
     }
     const { key, size, life, gravity, spin, tinted } = sheds[blade]
     const count = Math.round((6 + force * 12) * this.density)
-    for (let i = 0; i < count; i++) fx.add({ key, x: x + face * far * ((i + 0.5) / count), y: up + (((i * 37) % 11) - 5) * 7, delay: waits + (flash ? 0.05 : (i / count) * 0.3), life: life * (0.8 + (i % 4) * 0.2), from: size * (0.7 + (i % 3) * 0.3), to: size * 0.2, vx: face * (90 + ((i * 53) % 90)), vy: -70 + ((i * 29) % 90), gravity, rotate: i * 2.1, spin: spin * (i % 2 ? 1 : -1), tint: tinted ? (i % 2 ? main : second) : undefined, fade: 0.35, depth: 12.9 })
-    this.jolt(6 + force * (flash || heavy ? 14 : 8))
+    for (let i = 0; i < count; i++) fx.add({ key, x: x + face * far * ((i + 0.5) / count), y: up + (((i * 37) % 11) - 5) * 7, delay: waits + (flash ? 0.05 : (i / count) * (flurry ? 0.5 : 0.3)), life: life * (0.8 + (i % 4) * 0.2), from: size * (0.7 + (i % 3) * 0.3), to: size * 0.2, vx: face * (90 + ((i * 53) % 90)), vy: -70 + ((i * 29) % 90), gravity, rotate: i * 2.1, spin: spin * (i % 2 ? 1 : -1), tint: tinted ? (i % 2 ? main : second) : undefined, fade: 0.35, depth: 12.9 })
+    this.jolt(6 + force * (flash ? 14 : flurry ? 3 : 8))
+  }
+
+  /** One cut of the flurry: the trail of the blade itself, and a thin line across the air ahead, each at another angle. */
+  private flurried({ n, x, y, face, reach }: Extract<GameEvent, { type: 'cut' }>) {
+    const { fx, round } = this
+    const { player, run: { blade } } = this.world
+    const [main, second] = [toNumber(palettes[blade].accent), toNumber(palettes[blade].second)]
+    const last = n === FLURRY.cuts - 1
+    const { from, to } = flurrySweep(n)
+    const plain = sample(this.look, flurryTrack, from, to, 1)
+    const size = clamp((reach * (last ? 1.15 : 1)) / Math.max(...plain.map((edge) => edge.x)), 1, 2)
+    const edges = sample(this.look, flurryTrack, from, to, size).map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
+    this.smears.add({ edges, sweep: (to - from) * TICK, linger: last ? 0.24 : 0.12, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round && player.state === 'draw' ? (this.since(0, 'draw', player.t) - from) * TICK : null), color: n % 2 ? mixed(second) : main, core: 0xfbf6ec, deep: last ? 0.95 : 0.75 })
+    // Never twice in a row the same way
+    const tilt = last ? 0.95 : [-0.5, 0.62, -0.12, 0.3, -0.75, 0.1, 0.8][n % 7]!
+    fx.add({ key: 'streak', x: x + face * (reach * 0.62 + 8), y: -y - 50 + (((n * 5) % 7) - 3) * 5, life: last ? 0.24 : 0.12, from: 1, wide: last ? 2.6 : 1.7, tall: last ? 0.75 : 0.36, rotate: tilt * face, tint: n % 2 ? undefined : main, fade: 0.2, depth: 12.95 })
+    if (last && this.density > 0) fx.add({ key: 'ring', x: x + face * reach * 0.6, y: -y - 46, life: 0.3, from: 0.2, to: 0.9, alpha: 0.7, fade: 0.2 })
+    if (last && this.options.motion !== 'none') this.punch = Math.max(this.punch, 0.03)
+    this.jolt(last ? 10 : 2)
+    this.options.sound.playFile(last ? 'slash-3' : n % 2 ? 'slash-2' : 'slash-1', last ? 0.9 : 0.4)
   }
 
   /** Magatsumi's final form looks back, and everything it passed is cut once more: two long crescents that cross, and flowers where it was. */
@@ -1779,14 +1793,17 @@ export class TrialScene extends Scene {
       felt.sum = 0
       return false
     }
-    this.number(x, -y - 30, amount, strong)
-    felt.flash = strong ? 0.1 : 0.065
+    // A flurry brings its own trails, and lands too fast for all of the rest
+    const quick = !strong && this.world.player.state === 'draw' && this.world.run.blade === 'koyoi'
+    const { combo } = this.world
+    this.number(x + (quick ? ((combo % 4) - 1.5) * 20 : 0), -y - 30 - (quick ? (combo % 3) * 14 : 0), amount, strong)
+    felt.flash = strong ? 0.1 : quick ? 0.025 : 0.065
     felt.jar = clamp(felt.jar + way * (strong ? 17 : 10) * (foe.boss ? 0.5 : 1), -22, 22)
     // One clean line through the enemy, a glint where it lands, and ink thrown off the far side
-    if (slash) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 1.9 : 1.4, to: strong ? 2.4 : 1.8, tall: strong ? 0.85 : 0.65, rotate: way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
-    this.fx.add({ key: 'mark', x, y: -y, life: strong ? 0.18 : 0.12, from: strong ? 2 : 1.25, to: 0.3, rotate: 0.4 + (key % 3) * 0.3, depth: 13.5 })
+    if (slash && !quick) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 1.9 : 1.4, to: strong ? 2.4 : 1.8, tall: strong ? 0.85 : 0.65, rotate: way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
+    this.fx.add({ key: 'mark', x, y: -y, life: strong ? 0.18 : 0.12, from: strong ? 2 : quick ? 0.8 : 1.25, to: 0.3, rotate: 0.4 + (key % 3) * 0.3, depth: 13.5 })
     this.scatter('ink', strong ? 6 : 3, x + way * 12, -y, 300, 0.42, 0.45)
-    this.sparks(x, -y, strong ? 8 : 4, strong ? 640 : 430)
+    this.sparks(x, -y, strong ? 8 : quick ? 2 : 4, strong ? 640 : 430)
     return true
   }
 
@@ -1854,6 +1871,9 @@ export class TrialScene extends Scene {
       case 'draw':
         this.drawnCut(event)
         break
+      case 'cut':
+        this.flurried(event)
+        break
       case 'hit':
         if (!this.landed(event)) break
         if (event.strong) {
@@ -1862,10 +1882,14 @@ export class TrialScene extends Scene {
           this.jolt(9)
         } else if (event.slash) this.jolt(3.5)
         if (event.slash && this.world.player.state === 'draw') {
-          const heavy = this.world.run.blade === 'koyoi'
-          // It lands on someone instead of the ground
-          if (heavy) sound.silence('thud')
-          sound.play('heavy', heavy ? 'charge-thunk' : 'charge-slice', 0.65 + this.world.player.force * 0.35)
+          const { blade } = this.world.run
+          const force = 0.65 + this.world.player.force * 0.35
+          // Two takes by turns, so a flurry isn't one sound over and over, and the last cut the loudest
+          if (blade === 'koyoi') {
+            this.bites = !this.bites
+            const file = event.strong ? 'charge-flesh-3' : this.bites ? 'charge-flesh' : 'charge-flesh-2'
+            sound.play('heavy', file, event.strong ? force : force * 0.6)
+          } else sound.play('heavy', 'charge-slice', force)
         } else sound.play(event.strong ? 'heavy' : 'hit', 'hit')
         break
       case 'hurt':

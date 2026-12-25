@@ -52,9 +52,9 @@ it.each(Object.keys(bladeNames) as Blade[])('%s fits whole into the picture of t
   expect(tip[1]).toBeLessThan(ROOM.h - ROOM.foot)
 })
 
-it.each(['draw', 'flash', 'heavy'] as const)('a charged attack (%s) has a whole pose from the first moment to the last', (style) => {
+it.each(['draw', 'flash', 'flurry'] as const)('a charged attack (%s) has a whole pose from the first moment to the last', (style) => {
   for (let k = 0; k <= 1; k += 0.05) expect(sound(gathering(style, k, k * 3))).toBe(true)
-  for (let t = 0; t < 40; t++) for (const after of [-1, 0, t]) expect(sound(letGo(style, t, after)), `tick ${t}`).toBe(true)
+  for (let t = 0; t < 60; t++) for (const after of [-1, 0, t]) expect(sound(letGo(style, t, after)), `tick ${t}`).toBe(true)
   // It rises back up into standing on guard
   expect(Math.abs(letGo(style, 60, 60).lean - stand.lean)).toBeLessThan(15)
 })
@@ -65,8 +65,8 @@ it('the sword is home in the scabbard before the charge is full, and Koyoi never
     expect(gathering(style, housedAt[style] - 0.05, 0).sheath).toBeLessThan(1)
     expect(gathering(style, housedAt[style], 0).sheath).toBe(1)
   }
-  expect(housedAt.heavy).toBeGreaterThan(1)
-  expect(gathering('heavy', 1, 0).sheath ?? 0).toBe(0)
+  expect(housedAt.flurry).toBeGreaterThan(1)
+  expect(gathering('flurry', 1, 0).sheath ?? 0).toBe(0)
 })
 
 it.each(Object.keys(bladeNames) as Blade[])('%s: the scabbard stays on the belt, and the blade slides into it', (blade) => {

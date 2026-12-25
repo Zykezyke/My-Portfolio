@@ -12,7 +12,7 @@ import { addShot, afflict, chill, CONDUCTS, CRACKS, DRENCHED, hurtFoe, hurtPlaye
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type World } from '../../src/features/game/sim/types'
 import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
 import { crawl, spread } from '../../src/features/game/sim/ground'
-import { chargeOf, chargeText, FLASH_FROM, REND } from '../../src/features/game/rules/charge'
+import { chargeOf, FLURRY, chargeText, FLASH_FROM, REND } from '../../src/features/game/rules/charge'
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
 import { gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { botInput } from '../support/bot'
@@ -1451,8 +1451,8 @@ describe('the normal attack', () => {
     for (const blade of ['kuregumo', 'enten'] as const) expect(at(blade)).toEqual(['draw', 3.5, 3])
     for (const blade of ['tobimune', 'kumeyuri'] as const) expect(at(blade)).toEqual(['flash', 1.5, 3.5])
     expect(at('magatsumi')).toEqual(['draw', 1.5, 3.25])
-    // Palebloom's is one great swing: sooner than the slow ones, later than the quick ones
-    expect(at('koyoi')).toEqual(['heavy', 2.3, 4])
+    // Palebloom's is a flurry: sooner than the slow ones, later than the quick ones
+    expect(at('koyoi')).toEqual(['flurry', 2.3, 5.8])
     // Inkwater learns the special one, and Thornswarm gets faster with its garden
     expect([FLASH_FROM - 1, FLASH_FROM].map((level) => chargeOf('enten', level).style)).toEqual(['draw', 'flash'])
     const speeds = ([0, 1, 2, 3] as const).map((evo) => chargeOf('magatsumi', 0, evo).speed)
@@ -1505,23 +1505,47 @@ describe('a charged attack', () => {
     expect(long.went).toBeGreaterThan(short.went * 1.2)
   })
 
-  it('Palebloom: hardly moves, but reaches further the longer it is held, and throws back everyone ahead', () => {
-    const { ticks } = chargeOf('koyoi', 0)
-    const swung = (held: number, away: number) => {
-      const { w, foe } = duel('koyoi')
+  describe('Palebloom’s flurry', () => {
+    const rushed = (held: number, away: number, blade: Blade = 'koyoi') => {
+      const { w, foe } = duel(blade)
       foe.x = w.player.x + 3000
       while (w.player.state !== 'charge') step(w, SLASH)
       wait(w, held, SLASH)
       const from = w.player.x
       Object.assign(foe, { x: from + away, y: 0, hp: 1e6, maxHp: 1e6, shield: 0 })
-      wait(w, 60)
-      return { took: 1e6 - foe.hp, pushed: foe.x - from - away, went: w.player.x - from }
+      const hits: number[] = []
+      let cuts = 0
+      for (let i = 0; i < 90; i++) {
+        step(w, 0)
+        for (const event of w.events) {
+          if (event.type === 'hit') hits.push(event.amount)
+          if (event.type === 'cut') cuts++
+        }
+      }
+      return { hits, cuts, took: 1e6 - foe.hp, went: w.player.x - from, pushed: foe.x - from - away }
     }
-    const full = swung(ticks, 190)
-    expect(full.took).toBeGreaterThan(70)
-    expect(full.pushed).toBeGreaterThan(5)
-    expect(full.went).toBeLessThan(60)
-    expect(swung(30, 190).took).toBe(0)
+    const { ticks } = chargeOf('koyoi', 0)
+
+    it('moves forward with eight cuts, and further the longer it was held', () => {
+      const [short, full] = [rushed(30, 3000), rushed(ticks, 3000)]
+      expect([short.cuts, full.cuts]).toEqual([FLURRY.cuts, FLURRY.cuts])
+      expect(full.went).toBeGreaterThan(260)
+      expect(short.went).toBeGreaterThan(120)
+      expect(full.went).toBeGreaterThan(short.went * 1.4)
+    })
+
+    it.each([60, 90, 120])('lands every cut on an enemy %i ahead, the last one hardest, and throws them back', (away) => {
+      const { hits, pushed } = rushed(ticks, away)
+      expect(hits).toHaveLength(FLURRY.cuts)
+      expect(hits.at(-1)).toBeGreaterThan(hits[0]! * 1.6)
+      expect(pushed).toBeGreaterThan(15)
+    })
+
+    it('does about one and a half times Emberwing’s charged attack in all', () => {
+      const one = rushed(chargeOf('tobimune', 0).ticks, 110, 'tobimune').took
+      expect(rushed(ticks, 110).took / one).toBeGreaterThan(1.4)
+      expect(rushed(ticks, 110).took / one).toBeLessThan(1.6)
+    })
   })
 
   it('is nothing after a mere moment', () => {

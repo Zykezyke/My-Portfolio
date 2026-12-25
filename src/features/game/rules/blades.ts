@@ -91,9 +91,9 @@ export const kits: Record<Blade, Kit> = {
   koyoi: {
     style: 'Short, but strong',
     passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
-    // Its blade is short: it reaches half as far as the others, and makes up for that up close
+    // Its blade is short: it reaches about two thirds as far as the others, and makes up for that up close
     damage: 0.92,
-    reach: 0.5,
+    reach: 0.7,
     speed: 1.18,
     abilities: [
       { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies creeps out from your feet, cutting up and slowing everyone caught in it. It grows wider with each level.', cooldown: 300, windup: 6, lasts: 22 },
