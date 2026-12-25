@@ -10,6 +10,7 @@ import { kitWith } from '../rules/realms.ts'
 import { roll } from '../rules/rng.ts'
 import { burnOut, sustain } from './abilities.ts'
 import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, entering, has, heal, living, loseCombo } from './combat.ts'
+import { moveClones } from './clones.ts'
 import { addFoe, moveFoes, moveShots } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
@@ -60,6 +61,7 @@ export const createWorld = (run: Run, plan: LevelPlan = planLevel(run.rng, run.l
     foes: [],
     shots: [],
     zones: [],
+    clones: [],
     gifts: [],
     events: [],
     nextKey: 1,
@@ -218,6 +220,7 @@ export const step = (w: World, held: number) => {
   }
   movePlayer(w)
   sustain(w)
+  moveClones(w)
   moveFoes(w)
   moveShots(w)
   findGifts(w)

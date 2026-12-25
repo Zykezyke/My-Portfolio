@@ -10,7 +10,7 @@ import type { Effects } from './effects'
    of ledges, and gets deeper, darker and taller with every stage. */
 
 /** Units between two plants. Each has a place of its own on the ground, so they come up rather than slide along. */
-const APART = 24
+const APART = 30
 const stray = (i: number, n: number) => ((((i * n + 57) % 101) + 101) % 101) / 101
 
 /** What grows at each stage, from the smallest to the tallest. */
@@ -21,7 +21,7 @@ const kinds = [
   ['briar', 'spiderlily', 'iris', 'spiderlily', 'fern', 'briar'],
 ] as const
 /** How tall it all gets. */
-const tall = [0.62, 0.74, 0.86, 0.98] as const
+const tall = [0.56, 0.62, 0.68, 0.74] as const
 
 interface Plant {
   image: GameObjects.Image
@@ -90,7 +90,7 @@ export const createGarden = (scene: Scene, fx: Effects, scaleOf: (key: string) =
           .setPosition(x, 3 - y)
           .setScale(size * (0.6 + 0.4 * up), Math.max(0.01, size * up * (1 + snap * 0.24)))
           .setRotation(wind + bow + (stray(i, 13) - 0.5) * 0.24)
-          .setAlpha(Math.min(front ? 1 : 0.88, k * 2.5))
+          .setAlpha(Math.min(front ? 0.75 : 0.62, k * 2.5))
           .setDepth(front ? 12.2 : 6 + (i % 5) * 0.1)
         if (wilts) image.setTint(0xd58a9a)
         else image.clearTint()
@@ -101,7 +101,7 @@ export const createGarden = (scene: Scene, fx: Effects, scaleOf: (key: string) =
         for (const { y, from, to } of patches) {
           const image = (voids[used++] ??= scene.add.image(0, 0, 'kodoku').setDepth(3.8))
           const half = (to - from) / 2
-          image.setVisible(true).setAlpha(dark).setPosition((from + to) / 2, 5 - y).setScale(((half / 300) * (1 + (still ? 0 : 0.015 * Math.sin(clock * 3)))) / 2, ((y > 0 ? 0.42 : Math.min(1.35, 0.55 + half / 480)) * (1 + shown * 0.1)) / 2)
+          image.setVisible(true).setAlpha(dark * 0.42).setPosition((from + to) / 2, 5 - y).setScale(((half / 300) * (1 + (still ? 0 : 0.015 * Math.sin(clock * 3)))) / 2, ((y > 0 ? 0.42 : Math.min(1.35, 0.55 + half / 480)) * (1 + shown * 0.1)) / 2)
         }
       for (const image of voids.slice(used)) image.setVisible(false)
 
@@ -115,11 +115,11 @@ export const createGarden = (scene: Scene, fx: Effects, scaleOf: (key: string) =
           for (const j of [0, 1, 2]) {
             const at = (k: number) => ({ x: end + way * (2 + j * 5 + Math.sin(k * 7 + j * 2 + (still ? 0 : clock * 1.6)) * (3 + k * 4)), y: -y + k * long * (1 - j * 0.12) })
             for (const [wide, color] of [[4.4, 0xa9a2b8], [2.8, 0x15101d]] as const) {
-              lines.lineStyle(wide, color, j ? 0.7 : 0.95)
+              lines.lineStyle(wide, color, j ? 0.45 : 0.65)
               for (let n = 0; n < 9; n++) lines.lineBetween(at(n / 9).x, at(n / 9).y, at((n + 1) / 9).x, at((n + 1) / 9).y)
             }
             const leaf = at(0.35 + j * 0.2)
-            lines.fillStyle(stage ? 0xb096e6 : 0x9bbf86, 0.95).fillEllipse(leaf.x + way * 5, leaf.y, 10, 5)
+            lines.fillStyle(stage ? 0xb096e6 : 0x9bbf86, 0.7).fillEllipse(leaf.x + way * 5, leaf.y, 10, 5)
           }
         }
       }
@@ -129,11 +129,11 @@ export const createGarden = (scene: Scene, fx: Effects, scaleOf: (key: string) =
         const patch = patches[Math.floor(Math.random() * patches.length)]!
         return { x: patch.from + Math.random() * (patch.to - patch.from), y: 2 - patch.y }
       }
-      if (Math.random() < (0.1 + stage * 0.09) * density) fx.add({ key: stage ? 'mote' : 'petal', ...somewhere(), life: 1.1, from: 0.55, to: 0.12, vy: -60 - Math.random() * 50, vx: (Math.random() - 0.5) * 40, rotate: Math.random() * 6, spin: 2, fade: 0.3, tint: stage ? undefined : 0xd8c8f4, depth: 12.1 })
+      if (Math.random() < (0.1 + stage * 0.05) * density) fx.add({ key: stage ? 'mote' : 'petal', ...somewhere(), life: 1.1, from: 0.55, to: 0.12, vy: -60 - Math.random() * 50, vx: (Math.random() - 0.5) * 40, rotate: Math.random() * 6, spin: 2, fade: 0.3, tint: stage ? undefined : 0xd8c8f4, depth: 12.1 })
       // The last two stages reach up out of the dark
-      if (stage >= 2 && Math.random() < (stage === 3 ? 0.16 : 0.09)) {
+      if (stage >= 2 && Math.random() < (stage === 3 ? 0.09 : 0.06)) {
         const { x, y } = somewhere()
-        fx.add({ key: 'tendril', x, y: y + 4, life: 0.8, from: 0.5 + Math.random() * 0.3, to: 0.75 + stage * 0.12, tall: 1.2, originY: 0.98, rotate: (Math.random() - 0.5) * 0.5, flip: Math.random() < 0.5, fade: 0.55, depth: 5.8 })
+        fx.add({ key: 'tendril', x, y: y + 4, life: 0.8, from: 0.5 + Math.random() * 0.3, to: 0.75 + stage * 0.12, tall: 1.2, originY: 0.98, rotate: (Math.random() - 0.5) * 0.5, flip: Math.random() < 0.5, alpha: 0.6, fade: 0.55, depth: 5.8 })
       }
     },
     clear: () => {

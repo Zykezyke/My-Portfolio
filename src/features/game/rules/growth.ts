@@ -36,13 +36,20 @@ export const needed = (grade: number) => 50 + 24 * (grade - 1)
 /** What a run starts with, and what each level of the player's own adds to it. */
 const usual = { health: 150, healthier: 0.035, stronger: 0.024, taken: 0.92 } as const
 /** Magatsumi's life pool makes up for a weaker start and slower growth. Koyoi has to stand closer than anyone and pays for its skills with health, so it has half as much again, and Kumeyuri stands close to the crowds it calls.
-    Kuregumo has nothing that stops an attack or heals it, so less of each one gets through to it. */
+    Enten and Kuregumo have nothing that heals them, so less of each attack gets through. */
 const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number; taken: number }>> = {
   magatsumi: { health: 95, healthier: 0.018, stronger: 0.014, taken: 1 },
-  koyoi: { ...usual, health: 225, healthier: 0.028, taken: 1 },
-  kumeyuri: { ...usual, health: 170 },
-  kuregumo: { ...usual, taken: 0.85 },
+  koyoi: { ...usual, health: 225, healthier: 0.015, taken: 1 },
+  kumeyuri: { ...usual, health: 160 },
+  enten: { ...usual, health: 175, taken: 0.72 },
+  kuregumo: { ...usual, health: 160 },
 }
+
+/** Health that every blade but Magatsumi gets back each second, more with every third level of the player's own. */
+export const regenAt = (grade: number) => 1 + 0.5 * Math.floor(grade / 3)
+/** The same in words, with what it is at a level if one is given. */
+export const regenText = (blade: Blade, grade?: number) =>
+  blade === 'magatsumi' ? 'Your health comes back from the life pool, faster the less of it is left.' : `You heal by yourself, 1 health a second and half a point more with every 3rd level of your own${grade === undefined ? '.' : `: ${regenAt(grade)} a second right now.`}`
 
 /** What each Awakened technique adds to full health and takes off every hit. Magatsumi gets none, since its life pool already does that. */
 export const AWAKENED = { health: 0.12, tough: 0.08 } as const
@@ -63,15 +70,35 @@ export const growth = (grade: number, blade?: Blade) => {
 export const skillDamage = (level: number) => 1 + 0.07 * (level - 1)
 export const skillCooldown = (level: number) => 1 - 0.02 * (level - 1)
 
+/** The width of the widest level, so what reaches this far each way covers all of any level from anywhere in it. */
+export const FIELD = 2400
+/** How much of the way to the whole field each level of a technique has come. */
+const OPENS = [0, 0.05, 0.11, 0.19, 0.29, 0.42, 0.58, 0.78, 1, 1] as const
+/** How far a technique reaches each way that starts out at `from` and in the end covers the whole field. */
+export const reachAt = (from: number, level: number) => Math.round(from + (FIELD - from) * OPENS[Math.min(SKILL_CAP, Math.max(1, level)) - 1]!)
+
+/** Skybreak: how many it strikes, and how far around the player it finds them. */
+export const strikesAt = (level: number) => 2 + level
+export const boltReach = (level: number) => 440 + 80 * level
+/** Frostlock: spikes in a row, and the level from which the ice runs both ways. */
+export const spikesAt = (level: number) => 5 + level
+export const BOTH_WAYS = 5
+/** Last Call: how many copies of the player answer it, and the share of the player's damage that each does. */
+export const clonesAt = (level: number) => 2 + Math.floor((level - 1) / 3)
+export const CLONE_DAMAGE = { usual: 0.15, awakened: 0.25 } as const
+
 /** What the first technique gains at level 3, one for each blade. */
 const signatures: Record<Blade, string> = {
   enten: 'A second goldfish follows the first.',
-  kuregumo: 'Lightning also strikes the two enemies furthest away.',
+  kuregumo: 'Lightning also strikes the two enemies furthest away, wherever they are.',
   tobimune: 'It marks the three nearest enemies, who then take more damage.',
   magatsumi: 'It stuns everyone close ahead for a moment.',
   koyoi: 'It heals you a little.',
   kumeyuri: 'Everyone nearby gets drunk.',
 }
+
+/** How much of the special gauge a special takes. Kuregumo's is weaker, but there are two in a full one. */
+export const gaugeOf = (blade: Blade) => (blade === 'kuregumo' ? 50 : 100)
 
 /** What a technique gains at levels 3, 6 and 9. */
 export const skillExtras = (blade: Blade, slot: Slot): readonly [string, string, string] =>

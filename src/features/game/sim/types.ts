@@ -151,7 +151,7 @@ export interface Player extends Body {
 }
 
 export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'dead'
-export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drunk', 'marked', 'blinded', 'zapped', 'stunned'] as const
+export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drenched', 'drunk', 'marked', 'cracked', 'blinded', 'zapped', 'stunned'] as const
 export type Status = (typeof statuses)[number]
 
 export interface Foe extends Body {
@@ -193,6 +193,8 @@ export interface Foe extends Body {
   drop: number
   /** How fast it crosses while jumping after the player. */
   leaps: number
+  /** Ticks until its ice can break from lightning again. */
+  settles: number
   /** How well it holds its ground, from being hit again and again. */
   brace: number
   status: Record<Status, number>
@@ -231,6 +233,8 @@ export interface Shot {
   home?: Origin
   /** How far the technique had evolved. */
   stage?: Stage
+  /** Ticks left of hanging frozen in the air, harmless, before it falls to pieces. */
+  iced?: number
   /** The drunk enemy that let it go. It hits whoever is in the way. */
   wild?: number
 }
@@ -250,6 +254,25 @@ export interface Zone {
   from: Slot | null
 }
 
+/** One of the copies of the player that Last Call brings along. */
+export interface Clone {
+  key: number
+  x: number
+  y: number
+  face: Facing
+  /** Ticks before it steps out, and left of its stay. */
+  wait: number
+  life: number
+  /** Whether it is slashing, which slash of the combo that is, and ticks since it began. */
+  cuts: boolean
+  step: number
+  t: number
+  /** Whom it has picked. */
+  foe: number | null
+  /** The share of the player's damage it does. */
+  share: number
+}
+
 export type GiftKind = 'heal' | 'gauge' | 'might'
 /** Something worth climbing for. It waits on a ledge until the player touches it. */
 export interface Gift {
@@ -260,7 +283,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
@@ -339,6 +362,7 @@ export interface World {
   foes: Foe[]
   shots: Shot[]
   zones: Zone[]
+  clones: Clone[]
   gifts: Gift[]
   events: GameEvent[]
   nextKey: number

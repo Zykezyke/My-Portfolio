@@ -3,12 +3,12 @@ import type { Blade } from '../../../content/sections.ts'
 import { extrasOf, statsOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
 import { difficulties } from '../rules/difficulty.ts'
-import { CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
+import { boltReach, CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
 import { PARRY, POISE } from '../rules/parry.ts'
 import type { Slot } from '../rules/realms.ts'
 import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED } from '../rules/pool.ts'
 import { rise } from './foes.ts'
-import { caught, covered, floorAt } from './ground.ts'
+import { floorAt } from './ground.ts'
 import { fallen, soaking, strength } from './passives.ts'
 
 export { floorAt, ledgeUnder } from './ground.ts'
@@ -101,14 +101,36 @@ export const ascended = ({ run }: Pick<World, 'run'>) => run.blade === 'magatsum
 
 export const afflict = (foe: Foe, status: Status, ticks: number) => {
   // Bosses shake things off sooner
-  const kept = foe.boss && status !== 'marked' && status !== 'soaked' ? ticks * (status === 'drunk' ? 0.6 : 0.3) : ticks
+  const kept = foe.boss && status !== 'marked' && status !== 'soaked' && status !== 'drenched' && status !== 'cracked' ? ticks * (status === 'drunk' ? 0.6 : 0.3) : ticks
   foe.status[status] = Math.max(foe.status[status], Math.round(kept))
 }
 
 /** What Stormcoil's lightning leaves behind. sim/foes.ts plays it. */
-export const zap = (foe: Foe) => afflict(foe, 'zapped', ZAPS.lasts)
-/** Ticks it lasts, ticks between two jolts, what each does, and for how many ticks it halts them: a fiftieth of a second. */
-export const ZAPS = { lasts: 180, every: 18, damage: 3, halts: 1 } as const
+export const zap = (w: World, foe: Foe) => {
+  afflict(foe, 'zapped', ZAPS.lasts)
+  react(w, foe)
+}
+/** Freezes someone, for longer if they are drenched. */
+export const chill = (w: World, foe: Foe, ticks: number) => {
+  afflict(foe, 'frozen', ticks * (foe.status.drenched > 0 ? 1.6 : 1))
+  react(w, foe)
+}
+/** Lightning in ice breaks it: a hard blow that leaves cracks, and everyone beside it is cut. The ice of someone drenched holds on for half as long again. */
+const react = (w: World, foe: Foe) => {
+  if (!alive(foe) || foe.status.frozen === 0 || foe.status.zapped === 0 || foe.settles > 0) return
+  const { frozen, drenched } = foe.status
+  foe.settles = 45
+  // The cracks count for the blow that makes them, too
+  afflict(foe, 'cracked', CRACKS.lasts)
+  shatter(w, foe, CRACKS)
+  if (alive(foe) && drenched > 0) foe.status.frozen = Math.round(frozen / 2)
+}
+/** That blow, what it does to everyone beside it, how much more someone with cracks takes, and for how long. */
+export const CRACKS = { damage: 58, beside: 24, more: 0.25, lasts: 300 } as const
+/** Ticks it lasts, ticks between two jolts, what each does, for how many ticks it halts them: a fiftieth of a second, and how much harder water makes it, on top of what it does to every effect. */
+/** How much more the drenched take from every other status effect: burning, jolts and breaking ice. */
+export const DRENCHED = 1.5
+export const ZAPS = { lasts: 180, every: 18, damage: 3, halts: 1, drenched: 5 / 3 } as const
 
 /** How many times an enemy can be made to flinch before it shrugs that off for a while. */
 export const FIRM = 3
@@ -124,6 +146,8 @@ export interface Hit {
   last?: boolean
   /** Damage that shouldn't flinch, count towards the combo or trigger anything. */
   quiet?: boolean
+  /** From a status effect, which hurts the drenched more. */
+  ail?: boolean
   /** Hit by another foe, so it earns no gauge. */
   stray?: boolean
 }
@@ -132,6 +156,9 @@ export interface Hit {
 export const earn = (w: World, points: number) => {
   w.run.score += Math.round(points * difficulties[w.run.difficulty].score * timesOf(w.combo, card(w, 'encore')))
 }
+
+/** Zapped and drenched at once: how far a hit runs on, to how many, and the share of it they take. */
+export const CONDUCTS = { reach: 220, most: 4, share: 0.3 } as const
 
 /** Counts a hit that landed, and keeps the combo going. */
 export const chain = (w: World) => {
@@ -241,23 +268,23 @@ const beat = (w: World, foe: Foe) => {
   }
 }
 
-/** Yui's True Realm: the ice around a foe breaks. */
-const shatter = (w: World, foe: Foe) => {
+/** The ice around a foe breaks: from any hit with Yui's True Realm, and from lightning always. */
+const shatter = (w: World, foe: Foe, { damage, beside }: { damage: number; beside: number } = { damage: 42, beside: 14 }) => {
   foe.status.frozen = 0
   foe.shaken = foe.type.poise
   emit(w, { type: 'burst', kind: 'shatter', x: foe.x, y: foe.y + tall(foe) / 2, face: 1, r: 120 })
-  for (const near of living(w)) if (near === foe || touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: near === foe ? 42 : 14, quiet: true })
+  for (const near of living(w)) if (near === foe || touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: near === foe ? damage : beside, quiet: true, ail: true })
 }
 
-export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, stray = false }: Hit) => {
-  if (!alive(foe) || foe.state === 'arrive' || foe.state === 'intro' || foe.state === 'rise') return false
+export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, ail = false, stray = false }: Hit) => {
+  if (!alive(foe) || foe.state === 'intro' || foe.state === 'rise') return false
   const at = { x: foe.x, y: foe.y + tall(foe) * 0.6 }
   if (isSealed(w, foe)) {
     if (!quiet) emit(w, { type: 'ward', ...at, key: foe.key })
     return true
   }
   const move = foe.moves[foe.move]
-  if (slash && foe.state === 'strike' && move?.kind === 'stance') {
+  if (slash && !quiet && foe.state === 'strike' && move?.kind === 'stance') {
     // It was waiting for exactly this
     emit(w, { type: 'clang', ...at, key: foe.key, big: true })
     Object.assign(foe, { move: move.then ?? 0, state: 'windup', t: 0, struck: false, face: w.player.x < foe.x ? -1 : 1 })
@@ -314,6 +341,8 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     }
   }
   if (foe.status.marked > 0) power *= p.hush > 0 ? 1.7 : 1.35
+  if (foe.status.cracked > 0) power *= 1 + CRACKS.more
+  if (ail && foe.status.drenched > 0) power *= DRENCHED
   const amount = Math.max(1, Math.round(power))
   w.run.damage += stray ? 0 : Math.min(amount, Math.max(0, foe.hp))
   foe.hp -= amount
@@ -333,9 +362,15 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
         if (w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: other.x, toY: other.y + tall(other) * 0.6 })
       }
     }
+    // Lightning in the water runs on to whoever is close
+    if (foe.status.zapped > 0 && foe.status.drenched > 0) {
+      const beside = living(w).filter((other) => other !== foe && Math.abs(other.x - foe.x) < CONDUCTS.reach && Math.abs(other.y - foe.y) < 120).slice(0, CONDUCTS.most)
+      for (const other of beside) hurtFoe(w, other, { damage: damage * CONDUCTS.share, quiet: true })
+      if (beside.length && w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: beside[0]!.x, toY: beside[0]!.y + tall(beside[0]!) * 0.6 })
+    }
     charge(w, (slash ? 3 : 1.2) * spent * (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge')), true)
     if (has(w, 'red-thread') && w.combo % 10 === 0) heal(w, w.stats.maxHp * card(w, 'red-thread'))
-    if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || ailing(foe))) {
+    if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || foe.status.drenched > 0 || ailing(foe))) {
       foe.status.burning = foe.status.slowed = foe.status.frozen = 0
       emit(w, { type: 'burst', kind: 'steam', ...at, face: 1, r: 120 })
       for (const near of living(w)) if (touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: card(w, 'steam-burst'), quiet: true })
@@ -344,14 +379,14 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (last) soaking(w, foe)
       if (imbued(w, 'kumeyuri')) afflict(foe, 'drunk', 300)
       if (imbued(w, 'kuregumo')) {
-        zap(foe)
+        zap(w, foe)
         emit(w, { type: 'burst', kind: 'spark', x: p.x + p.face * 30, y: p.y + 50, face: p.face, r: 10, toX: at.x, toY: at.y })
       }
       if (imbued(w, 'kuregumo') && varied(w, 'kuregumo', 0))
-        for (const other of living(w).filter((one) => one !== foe && Math.abs(one.x - foe.x) < 420).slice(0, 2)) {
+        for (const other of living(w).filter((one) => one !== foe && Math.abs(one.x - foe.x) < boltReach(w.run.skills[0])).slice(0, 2 + Math.floor(w.run.skills[0] / 3))) {
           emit(w, { type: 'burst', kind: 'bolt', x: other.x, y: other.y, face: p.face, r: 40 })
           hurtFoe(w, other, { damage: 12, quiet: true })
-          zap(other)
+          zap(w, other)
         }
       if (p.cloak > 0 && realm(w, 'enten', 2)) heal(w, w.stats.maxHp * 0.004)
       if (has(w, 'ember-edge')) afflict(foe, 'burning', card(w, 'ember-edge') * 60)
@@ -373,12 +408,13 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     // The ice may have finished it already
     if (alive(foe) && !(foe.boss && rise(w, foe))) {
       foe.vx = push * 1.6
-      if (slash) w.hold = Math.max(w.hold, 6)
+      if (slash && !quiet) w.hold = Math.max(w.hold, 6)
       beat(w, foe)
     }
     return true
   }
-  if (quiet) return true
+  // Whoever is still running in from out of view gets hurt, but isn't stopped
+  if (quiet || foe.state === 'arrive') return true
   const heavy = slash ? 1 + card(w, 'heavy-hand') : 1
   foe.shaken += damage * heavy * (last ? 1.5 : 1)
   if (foe.type.still) return true
@@ -401,6 +437,11 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
 const MOST_STORED = 9
 /** The least time between two Rimes, however much the frost stops. */
 const RIME_REST = 240
+/** An attack that the frost stopped brings the next Rime closer. */
+export const thaw = ({ player: p }: World) => {
+  // Never less than a moment without it
+  p.cooldowns[1] = Math.min(p.cooldowns[1], Math.max(RIME_REST, p.cooldowns[1] - 90))
+}
 
 /** Ticks after pressing the button in which it parries rather than blocks. */
 export const parryLasts = (w: World) => Math.round((PARRY.ticks + (w.player.poise === POISE.most ? PARRY.more : 0)) * (1 + card(w, 'open-palm')))
@@ -487,6 +528,24 @@ const stopped = (w: World, fromX: number, by?: Foe | Shot) => {
   counter(w)
 }
 
+/** How close to the stem of the great lily it shields the player, however far it blooms. */
+const SHELTER = 210
+
+/** What is left of a blow while Last Call's copies stand, since nobody can tell who is who. */
+const DECOYS = 0.8
+
+/** Freezes an enemy's shot where it is. What doesn't fly can't be stopped like that. */
+export const ice = (shot: Shot) => {
+  if (shot.mine || shot.iced || shot.wait > 0 || (!shot.vx && !shot.vy)) return false
+  shot.iced = ICED
+  return true
+}
+/** Ticks it hangs there. */
+const ICED = 100
+
+/** The effects that halve what an enemy does to the player, for the blades that have it. */
+const weakens: Partial<Record<Blade, readonly Status[]>> = { kumeyuri: ['drunk'], kuregumo: ['soaked', 'drenched', 'zapped', 'frozen'] }
+
 /** Share of a charged attack that is left after a hit. */
 const CHARGE_KEPT = 2 / 3
 
@@ -501,8 +560,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     return true
   }
   if (p.rime > 0) {
-    // Never less than a moment without it
-    p.cooldowns[1] = Math.min(p.cooldowns[1], Math.max(RIME_REST, p.cooldowns[1] - 90))
+    thaw(w)
     stopped(w, fromX, by)
     return true
   }
@@ -524,10 +582,11 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
       return true
     }
   }
-  const sheltered = w.zones.some((zone) => zone.kind === 'lily' && caught(covered(w, zone), zone, p))
-  // One More Cup: Kumeyuri's drunk enemies can't put much behind a blow
-  const woozy = w.run.blade === 'kumeyuri' && by && 'status' in by && by.status.drunk > 0
-  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (woozy ? 0.65 : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
+  const sheltered = w.zones.some((zone) => zone.kind === 'lily' && Math.abs(zone.x - p.x) < SHELTER)
+  // Whoever is under the blade's own effects can't put much behind a blow, or behind what they sent before
+  const from = by && ('status' in by ? by : w.foes.find(({ key }) => key === by.home?.key))
+  const weak = from !== undefined && weakens[w.run.blade]?.some((status) => from.status[status] > 0)
+  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (weak ? 0.5 : 1) * (w.clones.length ? DECOYS : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
   if (p.poise > 0 && --p.poise === 0) p.poiseT = 0
   if (blackFire(w)) {
     // It hurts, but it all grows back

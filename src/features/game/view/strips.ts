@@ -2,6 +2,10 @@ import type { Move } from '../rules/foes'
 import { createCloth, type Cloth, type Look, type Pose } from './figure'
 import { actOf, downTrack, hurtTrack, idlePose, walkPose, type Manner } from './foeMoves'
 import { along } from './tracks'
+import { flourish } from './moves'
+import { stride } from './poses'
+import { blend } from './figure'
+import { slashes } from '../sim/player'
 
 /* Ordinary enemies are drawn ahead of the fight, since many of them share the field: a strip of
    frames for each thing they do, with their hair and robes already swinging. */
@@ -45,6 +49,20 @@ export const foeStrips = (look: Look, manner: Manner, moves: readonly Move[], ru
     strips[`wind${i}`] = strip(look, (k) => along(wind, k), 7, move.windup / 60)
     strips[`hit${i}`] = strip(look, (k) => along(hit, k), 5, Math.max(0.1, move.active / 60), { drift })
     strips[`rest${i}`] = strip(look, (k) => along(rest, k), 5, Math.max(0.2, move.recover / 60))
+  })
+  return strips
+}
+
+/** What Last Call's copies of the player need: running, and the three slashes, each as long as it takes until the next. */
+export const copyStrips = (look: Look): Record<string, Dressed[]> => {
+  const strips: Record<string, Dressed[]> = {
+    run: strip(look, (k) => blend(stride[Math.floor(k * 8) % 8]!, stride[(Math.floor(k * 8) + 1) % 8]!, (k * 8) % 1), 8, 0.6, { loops: true, laps: 2, drift: -260 }),
+  }
+  let from = 0
+  slashes.forEach(({ next }, i) => {
+    const began = from
+    strips[`cut${i}`] = strip(look, (k) => flourish(began + k * (next - 0.1)), 6, next / 60)
+    from += next
   })
   return strips
 }

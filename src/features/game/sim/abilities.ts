@@ -1,8 +1,9 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, card, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, living, realm, spend, tall, touches, towards, varied, zap } from './combat.ts'
+import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, ice, living, realm, spend, tall, thaw, touches, towards, varied, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, techniqueUsed } from './passives.ts'
-import { costs, GARDEN_EVERY, gardens, MENDS, PER_HEALTH, PER_SECOND, POOL_FLOOR, stageOf, tiers } from '../rules/pool.ts'
+import { costs, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_FLOOR, stageOf, tiers } from '../rules/pool.ts'
+import { BOTH_WAYS, boltReach, CLONE_DAMAGE, clonesAt, FIELD, reachAt, regenAt, spikesAt, strikesAt } from '../rules/growth.ts'
 import type { Slot } from '../rules/realms.ts'
 import { DOWN, UP, type Facing, type Foe, type Shot, type Stage, type World } from './types.ts'
 
@@ -13,8 +14,13 @@ const SWOOPED = 0.45
 
 type Effect = (w: World, power: number) => void
 
-/** Yuri's bed of lilies: how wide it starts and ends on each side, in ticks how long it lasts and creeps, and how often it cuts. */
-export const BED = { from: 40, to: 220, tall: 70, life: 240, creeps: 150, every: 24, damage: 6 } as const
+/** Yuri's bed of lilies: how wide it starts and ends on each side, what each level adds to that, in ticks how long it lasts and creeps, and how often it cuts. */
+export const BED = { from: 40, to: 230, more: 12, tall: 70, life: 240, creeps: 150, every: 24, damage: 6 } as const
+export const bedReach = (level: number) => BED.to + BED.more * (level - 1)
+/** Ticks between two strikes of the great lily. */
+export const LILY = 34
+/** Ticks Frostlock's ice stands. */
+export const ICE = 80
 
 /** Ticks of warning before the ground of a boss's arena can't be stood on. Ledges are safe. */
 export const TIDE_WARNS = 95
@@ -24,7 +30,7 @@ const ahead = (w: World, reach: number, behind = 30) => {
   return living(w)
     .filter((foe) => {
       const d = (foe.x - p.x) * p.face
-      return d > -behind && d < reach && foe.state !== 'arrive'
+      return d > -behind && d < reach
     })
     .sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))
 }
@@ -70,6 +76,60 @@ const swoop = (w: World, foe: Foe, damage: number) => {
   hurtFoe(w, foe, { damage, push: p.face * 3, lift: 3 })
 }
 
+/** Brings along copies of the player, who go for whoever is nearest. */
+const copy = (w: World, share: number, count = clonesAt(w.run.skills[2])) => {
+  const p = w.player
+  w.clones = []
+  for (let i = 0; i < count; i++) {
+    const way: Facing = i % 2 ? -1 : 1
+    w.clones.push({ key: w.nextKey++, x: p.x + way * (40 + 26 * i), y: footing(w), face: way, wait: i * 7, life: CLONES, cuts: false, step: 0, t: 0, foe: null, share })
+  }
+}
+/** Ticks the copies stay. */
+const CLONES = 540
+
+/** Everything hostile in the air freezes where it is. */
+const freeze = (w: World, reach = FIELD) => w.shots.filter((shot) => Math.abs(shot.x - w.player.x) < reach && Math.abs(shot.y - w.player.y - 45) < reach && ice(shot)).length
+
+const wet = ({ status }: Foe) => status.soaked > 0 || status.drenched > 0
+
+/** Skybreak: strikes the nearest enemies on both sides. */
+const skybreak = (w: World, power: number) => {
+  const level = w.run.skills[0]
+  const reach = boltReach(level)
+  const hit = ahead(w, reach, reach).slice(0, strikesAt(level))
+  // Water carries it to everyone else who is wet
+  if (hit.some(wet)) for (const foe of living(w)) if (wet(foe) && !hit.includes(foe)) hit.push(foe)
+  if (!hit.length) emit(w, { type: 'burst', kind: 'bolt', x: w.player.x + w.player.face * 180, y: floorAt(w, w.player.x + w.player.face * 180, w.player.y), face: w.player.face, r: 30 })
+  for (const foe of hit) {
+    emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: w.player.face, r: 40 })
+    hurtFoe(w, foe, { damage: 22 * power * (wet(foe) ? 1.5 : 1), push: away(w, foe) * 3, lift: 3 })
+    zap(w, foe)
+  }
+}
+
+/** Heady Haze: rolls out ahead, and in the end over everyone. */
+const haze = (w: World, power: number) => {
+  const p = w.player
+  const reach = reachAt(130, w.run.skills[0])
+  emit(w, { type: 'burst', kind: 'haze', x: p.x + p.face * 130, y: p.y + 50, face: p.face, r: reach })
+  let hit = 0
+  for (const foe of living(w))
+    if (touches(foe, p.x + p.face * 125, p.y + 50, reach, highOf(80, reach, 130)) && hurtFoe(w, foe, { damage: 30 * power, push: p.face * 3 })) {
+      hit++
+      afflict(foe, 'drunk', 300)
+    }
+  if (hit) heal(w, w.stats.maxHp * Math.min(TOAST.most, hit * TOAST.each) * power)
+}
+/** Share of full health that Heady Haze gives back for everyone it catches, and at most. */
+const TOAST = { each: 0.005, most: 0.02 } as const
+
+/** What spreads out along the ground gets higher, too, up to the topmost ledges. */
+const highOf = (high: number, reach: number, from: number) => Math.min(420, high + (reach - from) * 0.4)
+
+/** White Requiem: Unbound's lily. */
+const lily = (w: World, reach: number, life: number, damage: number) => addZone(w, { kind: 'lily', x: w.player.x, y: footing(w), w: reach, h: highOf(190, reach, 210), life, damage })
+
 /** One of Last Call's rounds. */
 const round = (w: World, damage: number, drunkDamage: number) => {
   emit(w, { type: 'burst', kind: 'call', x: w.player.x, y: w.player.y + 60, face: w.player.face, r: 700 })
@@ -83,7 +143,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
   enten: [
     (w, power) => {
       const { x, y, face } = w.player
-      addShot(w, aimed(w, { kind: 'fish', mine: true, x: x + face * 40, y: y + 48, vx: face * 11, w: 34, h: 46, damage: 24 * power, life: 62, pierce: true }, 40))
+      addShot(w, aimed(w, { kind: 'fish', mine: true, x: x + face * 40, y: y + 48, vx: face * 11, w: 34, h: 46, damage: 24 * power, life: 130, pierce: true }, 40))
     },
     (w) => {
       w.player.guard = Math.round(40 * longer(w))
@@ -98,32 +158,24 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
   ],
   kuregumo: [
-    (w, power) => {
-      const near = ahead(w, 460)
-      const hit = near.slice(0, 3)
-      // Water carries it to everyone else who is soaked
-      if (hit.some((foe) => foe.status.soaked > 0)) for (const foe of living(w)) if (foe.status.soaked > 0 && !hit.includes(foe)) hit.push(foe)
-      if (!hit.length) emit(w, { type: 'burst', kind: 'bolt', x: w.player.x + w.player.face * 180, y: floorAt(w, w.player.x + w.player.face * 180, w.player.y), face: w.player.face, r: 30 })
-      for (const foe of hit) {
-        emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: w.player.face, r: 40 })
-        hurtFoe(w, foe, { damage: 22 * power * (foe.status.soaked > 0 ? 1.5 : 1), push: away(w, foe) * 3, lift: 3 })
-        zap(foe)
-      }
-    },
+    skybreak,
     (w) => {
       const { x, face } = w.player
       const y = footing(w)
       // Over the edge of a ledge it runs down the side, and on along whatever is below
-      for (let i = 0; i < 6; i++) {
-        const at = crawl(w, x, y, face * (60 + i * 56))
-        addShot(w, { kind: 'spike', mine: true, x: at.x, y: at.y + 34, w: 32, h: 40, damage: 12, wait: i * 4 + Math.round(at.fell / 14), life: 34, pierce: true })
-      }
-      emit(w, { type: 'burst', kind: 'ice', x, y, face, r: 360 })
+      const level = w.run.skills[1]
+      const spikes = spikesAt(level)
+      for (const way of level >= BOTH_WAYS ? [face, -face] : [face])
+        for (let i = 0; i < spikes; i++) {
+          const at = crawl(w, x, y, way * (60 + i * 56))
+          addShot(w, { kind: 'spike', mine: true, x: at.x, y: at.y + 34, w: 32, h: 40, damage: 12, wait: i * 3 + Math.round(at.fell / 14), life: ICE, pierce: true })
+        }
+      emit(w, { type: 'burst', kind: 'ice', x, y, face, r: 24 + spikes * 56 })
     },
     (w) => {
       const { x, face } = w.player
       // One each way, and whoever stands between them is in one or the other
-      for (const way of [face, -face]) addShot(w, { kind: 'flood', mine: true, x: x + way * 50, y: footing(w) + 80, vx: way * 12, w: 60, h: 110, damage: 34, life: 90, pierce: true })
+      for (const way of [face, -face]) addShot(w, { kind: 'flood', mine: true, x: x + way * 50, y: footing(w) + 80, vx: way * 14, w: 60, h: 110, damage: 19, life: 180, pierce: true })
     },
   ],
   tobimune: [
@@ -167,7 +219,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const fly = (from: number, up: number, shot: Partial<Shot> & Pick<Shot, 'damage'>) => addShot(w, aimed(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52 + up, vx: face * 24, w: 26, h: 30, wait: from, life: 34, pierce: true, stage, ...shot, damage: shot.damage * power }, 30))
       if (stage === 0) fly(0, 0, { damage: 13, vx: face * 17, w: 16, h: 20, life: 26, pierce: false })
       else if (stage === 1) for (const i of [0, 1]) fly(i * 7, i * 26 - 10, { damage: 17 })
-      else for (const i of [0, 1, 2]) fly(i * 5, [0, 34, -30][i]!, { damage: 27, vx: face * 27, w: 38, h: 36, life: 44 })
+      else for (const i of [0, 1, 2]) fly(i * 5, [0, 34, -30][i]!, { damage: 27, vx: face * 27, w: 38, h: 36, life: 90 })
     },
     (w) => {
       const p = w.player
@@ -190,40 +242,38 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       const { face } = w.player
       const { x, y } = crawl(w, w.player.x, footing(w), face * 150)
-      addZone(w, { kind: 'smoke', x, y, w: 140, h: 130, life: 240, damage: 3 })
-      emit(w, { type: 'burst', kind: 'smoke', x, y: y + 50, face, r: 140 })
-      for (const foe of living(w)) if (touches(foe, x, y + 60, 140, 80)) hurtFoe(w, foe, { damage: 8 })
+      const r = 136 + 6 * w.run.skills[1]
+      addZone(w, { kind: 'smoke', x, y, w: r, h: 130, life: 240, damage: 3 })
+      emit(w, { type: 'burst', kind: 'smoke', x, y: y + 50, face, r })
+      for (const foe of living(w)) if (touches(foe, x, y + 60, r, 80)) hurtFoe(w, foe, { damage: 8 })
     },
     (w) => {
       // Unleashing it wears the body down, but never kills
       w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.1)
-      addZone(w, { kind: 'lily', x: w.player.x, y: footing(w), w: 210, h: 190, life: 300, damage: 13 })
+      lily(w, reachAt(210, w.run.skills[2]), 300, 11)
     },
   ],
   kumeyuri: [
-    (w, power) => {
-      const p = w.player
-      emit(w, { type: 'burst', kind: 'haze', x: p.x + p.face * 130, y: p.y + 50, face: p.face, r: 130 })
-      for (const foe of living(w))
-        if (touches(foe, p.x + p.face * 125, p.y + 50, 130, 80)) {
-          hurtFoe(w, foe, { damage: 30 * power, push: p.face * 3 })
-          afflict(foe, 'drunk', 300)
-        }
-    },
+    haze,
     (w) => {
       const p = w.player
       const spot = p.x + p.face * 90
       // Nobody strikes while the music calls them
       p.safe = Math.max(p.safe, 45)
-      emit(w, { type: 'burst', kind: 'dance', x: spot, y: p.y + 40, face: p.face, r: 440 })
+      const awake = realm(w, 'kumeyuri', 1)
+      const reach = awake ? FIELD : reachAt(440, w.run.skills[1])
+      emit(w, { type: 'burst', kind: 'dance', x: spot, y: p.y + 40, face: p.face, r: reach })
       for (const foe of living(w)) {
-        if (Math.abs(foe.x - spot) > 440) continue
+        if (Math.abs(foe.x - spot) > reach) continue
         // Pushed just hard enough to end up at the spot
-        hurtFoe(w, foe, { damage: 26, push: clamp((spot - foe.x) * 0.11, -40, 40) * (foe.boss ? 0.4 : 1), lift: 5 })
-        afflict(foe, 'drunk', 180)
+        hurtFoe(w, foe, { damage: 26, push: clamp((spot - foe.x) * 0.11, -240, 240) * (foe.boss ? 0.4 : 1), lift: 5 })
+        afflict(foe, 'drunk', awake ? 300 : 180)
       }
     },
-    (w) => round(w, 62, 96),
+    (w) => {
+      round(w, 62, 96)
+      copy(w, CLONE_DAMAGE.usual)
+    },
   ],
 }
 
@@ -245,15 +295,20 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
   ],
   kuregumo: [
-    imbue,
+    (w) => {
+      skybreak(w, 1)
+      imbue(w, 1)
+    },
     (w) => {
       const { x, face } = w.player
-      // These only show the ice, as far as anyone can see
-      for (let i = -8; i < 8; i++) addShot(w, { kind: 'spike', mine: true, x: x + 40 + i * 80, y: floorAt(w, x + 40 + i * 80, w.player.y) + 34, w: 30, h: 40, damage: 0, wait: Math.round(Math.abs(40 + i * 80) / 60), life: 50, pierce: true })
+      // These only show the ice
+      const { left, right } = bounds(w)
+      for (let at = left + 40; at < right; at += 80) addShot(w, { kind: 'spike', mine: true, x: at, y: floorAt(w, at, w.player.y) + 34, w: 30, h: 40, damage: 0, wait: Math.round(Math.abs(at - x) / 60), life: ICE, pierce: true })
+      freeze(w)
       emit(w, { type: 'burst', kind: 'ice', x, y: footing(w), face, r: 1100 })
       for (const foe of living(w)) {
         hurtFoe(w, foe, { damage: 24 })
-        afflict(foe, 'frozen', 180)
+        chill(w, foe, 180)
       }
     },
     (w) => {
@@ -262,7 +317,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
   tobimune: [
     (w) => {
-      if (living(w).some((foe) => foe.state !== 'arrive')) w.player.flock = 35
+      if (living(w).length) w.player.flock = 35
       else effects.tobimune[0](w, 1)
     },
     (w) => {
@@ -279,7 +334,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       const { x, y, face } = w.player
       const stage = evolved(w, 0)
-      for (let i = 0; i < 5; i++) addShot(w, aimed(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52 + ((i * 2) % 5 - 2) * 9, vx: face * 34, w: 34, h: 30, damage: 19 * tiers[stage], wait: i * 6, life: 40, pierce: true, stage }, 30))
+      for (let i = 0; i < 5; i++) addShot(w, aimed(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52 + ((i * 2) % 5 - 2) * 9, vx: face * 34, w: 34, h: 30, damage: 19 * tiers[stage], wait: i * 6, life: 75, pierce: true, stage }, 30))
     },
     (w) => {
       w.player.tier = evolved(w, 1)
@@ -302,25 +357,22 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.12)
-      addZone(w, { kind: 'lily', x: w.player.x, y: footing(w), w: 260, h: 230, life: 420, damage: 20 })
+      lily(w, FIELD, 420, 18)
     },
   ],
   kumeyuri: [
-    imbue,
+    (w) => {
+      haze(w, 1)
+      imbue(w, 1)
+    },
     (w) => {
       effects.kumeyuri[1](w, 1)
-      const spot = w.player.x + w.player.face * 90
-      for (const foe of living(w)) {
-        if (foe.state === 'arrive') continue
-        // Those too far away for the usual pull
-        if (Math.abs(foe.x - spot) > 440) hurtFoe(w, foe, { damage: 26, push: clamp((spot - foe.x) * 0.11, -240, 240), lift: 5 })
-        afflict(foe, 'drunk', 300)
-      }
       w.player.dance = 24
     },
     (w) => {
       w.player.rounds = 80
       round(w, 42, 66)
+      copy(w, CLONE_DAMAGE.awakened, clonesAt(w.run.skills[2]) + 1)
     },
   ],
 }
@@ -359,6 +411,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
   kuregumo: [
     (w) => {
+      skybreak(w, 1)
       w.player.imbue = 300
       emit(w, { type: 'burst', kind: 'bolt', x: w.player.x, y: w.player.y, face: w.player.face, r: 40 })
     },
@@ -370,8 +423,9 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const { left, right } = bounds(w)
       const x = clamp(w.player.x + w.player.face * 240, left + 120, right - 120)
       const y = floorAt(w, x, w.player.y)
-      emit(w, { type: 'burst', kind: 'pool', x, y: y + 20, face: w.player.face, r: 340 })
-      addZone(w, { kind: 'pool', x, y, w: 340, h: 200, life: 300, damage: 17 })
+      const r = 300 + 40 * w.run.skills[2]
+      emit(w, { type: 'burst', kind: 'pool', x, y: y + 20, face: w.player.face, r })
+      addZone(w, { kind: 'pool', x, y, w: r, h: 200, life: 300, damage: 11 })
     },
   ],
   tobimune: [
@@ -394,8 +448,8 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const { left, right } = bounds(w)
       const stage = evolved(w, 0)
       const big = { kind: 'dragonfly', mine: true, y: y + 56, w: 60, h: 48, damage: 40 * tiers[stage], pierce: true, stage } as const
-      addShot(w, { ...big, x: x + face * 30, vx: face * 22, life: 60 })
-      addShot(w, { ...big, x: clamp(x + face * 1000, left - 100, right + 100), vx: -face * 22, wait: 50, life: 80 })
+      addShot(w, { ...big, x: x + face * 30, vx: face * 26, life: 100 })
+      addShot(w, { ...big, x: face > 0 ? right + 100 : left - 100, vx: -face * 26, wait: 50, life: 110 })
     },
     (w) => {
       w.player.tier = evolved(w, 1)
@@ -414,10 +468,12 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.15)
       emit(w, { type: 'burst', kind: 'wither', x: w.player.x, y: w.player.y + 45, face: w.player.face, r: 900 })
+      let hit = 0
       for (const foe of living(w)) {
-        hurtFoe(w, foe, { damage: 150, push: away(w, foe) * 5, lift: 9 })
+        if (hurtFoe(w, foe, { damage: 190, push: away(w, foe) * 5, lift: 9 })) hit++
         afflict(foe, 'stunned', 90)
       }
+      heal(w, w.stats.maxHp * Math.min(0.2, hit * 0.04))
     },
   ],
   kumeyuri: [
@@ -430,11 +486,14 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       }
     },
     (w) => {
+      const reach = reachAt(440, w.run.skills[1])
+      for (const foe of living(w)) if (Math.abs(foe.x - w.player.x) < reach) afflict(foe, 'drunk', 300)
       w.player.mask = 240
       emit(w, { type: 'burst', kind: 'dance', x: w.player.x, y: w.player.y + 40, face: w.player.face, r: 200 })
     },
     (w) => {
       round(w, 62, 96)
+      copy(w, CLONE_DAMAGE.usual)
       w.player.share = 480
     },
   ],
@@ -492,12 +551,13 @@ const tend = (w: World) => {
   const missing = w.stats.maxHp - run.hp
   // Slowly, for as long as there is life to spare
   if (missing > 0 && run.pool > least && w.tick % 12 === 0) {
-    const mends = Math.min(missing, MENDS[run.evo] / 5, (run.pool - least) / PER_HEALTH)
+    const price = PER_HEALTH[run.evo]
+    const mends = Math.min(missing, mendsAt(run.evo, run.hp / w.stats.maxHp) / 5, (run.pool - least) / price)
     run.hp += mends
-    run.pool = Math.max(least, run.pool - Math.ceil(mends * PER_HEALTH - 1e-6))
+    run.pool = Math.max(least, run.pool - Math.ceil(mends * price - 1e-6))
   }
   if (!run.open || w.phase !== 'fight') return
-  if (w.tick % 6 === 0) run.pool = Math.max(least, run.pool - PER_SECOND / 10)
+  if (w.tick % 6 === 0) run.pool = Math.max(least, run.pool - PER_SECOND[run.evo] / 10)
   if (run.pool === 0) return closeGarden(w)
   const every = Math.round(GARDEN_EVERY * (run.skills[2] >= 6 ? 0.67 : 1))
   if (w.tick % every !== 0) return
@@ -507,7 +567,7 @@ const tend = (w: World) => {
   let drunk = 0
   w.from = 2
   for (const foe of living(w)) {
-    if (foe.state === 'arrive' || !stoodIn(patches, foe.x, foe.y, GARDEN_HIGH)) continue
+    if (!stoodIn(patches, foe.x, foe.y, GARDEN_HIGH)) continue
     if (!hurtFoe(w, foe, { damage: damage * (last ? 1.5 : 1) * (run.skills[2] >= 9 ? 1.3 : 1), quiet: true })) continue
     afflict(foe, 'slowed', 20)
     if (last) afflict(foe, 'drunk', 60)
@@ -558,6 +618,8 @@ const EMBERS = 0.02
 export const sustain = (w: World) => {
   const p = w.player
   tend(w)
+  // Every other blade heals by itself, too slowly to be shown
+  if (w.run.blade !== 'magatsumi' && p.state !== 'dead' && w.tick % 12 === 0) w.run.hp = Math.min(w.stats.maxHp, w.run.hp + regenAt(w.run.grade) / 5)
   w.from = 1
   if (p.guard > 0 && --p.guard === 0) releaseAka(w)
   if (p.cloak > 0) p.cloak--
@@ -566,7 +628,7 @@ export const sustain = (w: World) => {
   if (p.coil > 0 && p.coil-- % 60 === 0) centipede(w, 0.75 * tiers[p.tier])
   w.from = 0
   if (p.flock > 0 && p.flock-- % 7 === 0) {
-    const near = living(w).filter((foe) => foe.state !== 'arrive')
+    const near = living(w)
     if (near.length) swoop(w, near[(p.flock / 7 | 0) % near.length]!, 25)
     else p.flock = 0
   }
@@ -581,19 +643,24 @@ export const sustain = (w: World) => {
   if (p.mask > 0) p.mask--
   if (p.share > 0) p.share--
   if (p.boost > 0 && --p.boost === 0) p.might = 1
-  if (p.rime > 0 && --p.rime % 30 === 0)
-    for (const foe of living(w))
-      if (touches(foe, p.x, p.y + 45, 150, 90)) {
-        hurtFoe(w, foe, { damage: 12, quiet: true })
-        afflict(foe, 'slowed', 60)
-      }
+  if (p.rime > 0) {
+    const reach = 140 + 14 * w.run.skills[1]
+    // What freezes on its way here is as good as stopped
+    for (let i = freeze(w, reach); i > 0; i--) thaw(w)
+    if (--p.rime % 30 === 0)
+      for (const foe of living(w))
+        if (touches(foe, p.x, p.y + 45, reach, 90)) {
+          hurtFoe(w, foe, { damage: 12, quiet: true })
+          afflict(foe, 'slowed', 60)
+        }
+  }
   // The cold of a frozen field
   if (w.tick % 30 === 0 && realm(w, 'kuregumo', 1)) for (const foe of living(w)) if (foe.status.frozen > 0) hurtFoe(w, foe, { damage: 6, quiet: true })
   w.from = 2
   if (p.rain > 0 && --p.rain % 30 === 0)
     for (const foe of living(w)) {
-      hurtFoe(w, foe, { damage: 9, quiet: true })
-      afflict(foe, 'soaked', 300)
+      hurtFoe(w, foe, { damage: 6, quiet: true })
+      afflict(foe, 'drenched', 300)
       afflict(foe, 'slowed', 120)
     }
   w.from = 0
@@ -611,7 +678,7 @@ export const sustain = (w: World) => {
   }
   w.from = 1
   if (p.burrow > 0 && --p.burrow % burrows(w) === 0)
-    for (const foe of living(w).filter(({ state }) => state !== 'arrive').slice(0, 5)) {
+    for (const foe of living(w).slice(0, 5)) {
       emit(w, { type: 'burst', kind: 'erupt', x: foe.x, y: floorAt(w, foe.x, foe.y), face: away(w, foe), r: 60 })
       hurtFoe(w, foe, { damage: 25 * tiers[p.tier], lift: 9 })
     }
@@ -682,7 +749,7 @@ export const sustain = (w: World) => {
       }
       continue
     }
-    if (zone.kind === 'bed') zone.w = BED.from + (BED.to - BED.from) * Math.min(1, zone.t / BED.creeps)
+    if (zone.kind === 'bed') zone.w = BED.from + (bedReach(w.run.skills[0]) - BED.from) * Math.min(1, zone.t / BED.creeps)
     // On a ledge it goes over the edge, down the side, and on below
     const patches = covered(w, zone)
     if (zone.kind === 'smoke' && caught(patches, zone, p)) p.pollen = Math.max(p.pollen, realm(w, 'koyoi', 1) ? 600 : 300)
@@ -690,6 +757,7 @@ export const sustain = (w: World) => {
       zone.x += (p.x - zone.x) * 0.08
       zone.y += (footing(w) - zone.y) * 0.2
     }
+    let fed = false
     for (const foe of living(w)) {
       if (!caught(patches, zone, foe)) continue
       if (zone.kind === 'smoke') {
@@ -697,16 +765,18 @@ export const sustain = (w: World) => {
         afflict(foe, 'blinded', 16)
       }
       if (zone.kind === 'pool') {
-        afflict(foe, 'soaked', 300)
+        afflict(foe, 'drenched', 300)
         if (foe.perch === null) foe.x += clamp((zone.x - foe.x) * 0.04, -4.5, 4.5) * (foe.boss ? 0.3 : 1)
       }
       if (zone.kind === 'bed') afflict(foe, 'slowed', 16)
-      const every = zone.kind === 'lily' ? 34 : zone.kind === 'bed' ? BED.every : 40
+      const every = zone.kind === 'lily' ? LILY : zone.kind === 'bed' ? BED.every : 40
       if (zone.t % every !== every - 1) continue
       // Every other cut of the bed is deep enough to flinch from
       const quiet = zone.kind === 'bed' ? zone.t % (every * 2) !== every - 1 : zone.kind !== 'lily'
-      hurtFoe(w, foe, { damage: zone.damage, quiet, push: 0, lift: zone.kind === 'lily' ? 2 : 0 })
+      fed = hurtFoe(w, foe, { damage: zone.damage, quiet, push: 0, lift: zone.kind === 'lily' ? 2 : 0 }) || fed
     }
+    // Awakened, every strike of the great lily that lands gives some of its price back
+    if (fed && zone.kind === 'lily' && realm(w, 'koyoi', 2)) heal(w, w.stats.maxHp * 0.015)
   }
   w.from = null
   w.zones = w.zones.filter((zone) => zone.life > 0)
@@ -717,13 +787,13 @@ const signature = (w: World) => {
   const p = w.player
   switch (w.run.blade) {
     case 'enten':
-      addShot(w, aimed(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 11, w: 26, h: 38, damage: 12, wait: 9, life: 62, pierce: true }, 40))
+      addShot(w, aimed(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 11, w: 26, h: 38, damage: 12, wait: 9, life: 130, pierce: true }, 40))
       break
     case 'kuregumo':
       for (const foe of ahead(w, 5000, 5000).slice(-2)) {
         emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: p.face, r: 40 })
         hurtFoe(w, foe, { damage: 14, quiet: true })
-        zap(foe)
+        zap(w, foe)
       }
       break
     case 'tobimune':
@@ -736,7 +806,10 @@ const signature = (w: World) => {
       heal(w, w.stats.maxHp * 0.03)
       break
     case 'kumeyuri':
-      for (const foe of ahead(w, 460, 460)) afflict(foe, 'drunk', 240)
+      {
+        const reach = Math.max(460, reachAt(130, w.run.skills[0]))
+        for (const foe of ahead(w, reach, reach)) afflict(foe, 'drunk', 240)
+      }
   }
 }
 

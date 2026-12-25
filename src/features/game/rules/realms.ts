@@ -25,9 +25,9 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
     realm('A longer, deeper cloak. Your techniques recover twice as fast and every slash heals you.', 0, 10, 24),
   ],
   kuregumo: [
-    realm('Lightning runs through you for 8 seconds: faster slashes, longer reach, quicker feet, and a dash that shocks and stuns everyone it passes through.', 900, 8, 18),
-    realm('The whole field freezes over for 3 seconds, and the cold keeps biting. Hit a frozen enemy and the ice shatters, hurting it badly and cutting everyone beside it.', 780, 14, 30),
-    realm('Rain pours over the whole field for 10 seconds. It keeps hurting, soaking and slowing everyone under it.', 0, 14, 30),
+    realm('Skybreak strikes, and the lightning stays in you for 8 seconds: faster slashes, longer reach, quicker feet, and a dash that shocks and stuns everyone it passes through.', 900, 8, 18),
+    realm('The whole field freezes over for 3 seconds, even arrows and spells in the air, and the cold keeps biting. Hit a frozen enemy and the ice shatters, hurting it badly and cutting everyone beside it.', 780, 14, 30),
+    realm('Rain pours over the whole field for 10 seconds. It keeps hurting, drenching and slowing everyone under it. It takes half the gauge.', 0, 14, 30),
   ],
   tobimune: [
     realm('You become the flock. Strike five times in a row, from feather to feather, and nothing can touch you.', 420, 5, 14),
@@ -40,14 +40,14 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
     realm('The garden covers the whole field, and every enemy you beat gives a quarter more life.', 0, 10, 24),
   ],
   koyoi: [
-    realm('Lilies follow your sword for 8 seconds. Every slash blooms, cutting everyone around it.', 780, 6, 18),
+    realm('Lilies follow your sword for 8 seconds. Every slash blooms, wider with each level, cutting everyone around it.', 780, 6, 18),
     realm('One giant mimosa pops and blinds every enemy, leaving clouds of pollen across the field. Touch one and for 10 seconds you hit harder, move faster, take less damage and recover sooner.', 960, 12, 28),
-    realm('The giant lily blooms bigger, lasts longer and follows you. It costs 12% of your full health.', 0, 14, 30),
+    realm('The giant lily covers the whole field at once, lasts longer and follows you, and every strike that lands heals you. It costs 12% of your full health.', 0, 14, 30),
   ],
   kumeyuri: [
-    realm('The banquet moves into your sword for 8 seconds. You are quicker, every slash makes enemies drunk, and drunk ones take twice as much from it.', 720, 8, 20),
+    realm('The haze rolls out, and the banquet moves into your sword for 8 seconds. You are quicker, every slash makes enemies drunk, and drunk ones take twice as much from it.', 720, 8, 20),
     realm('Everyone on the field dances to your side, then takes a heavy blow and stands there dazed for 2 seconds. Nobody can hurt you as they come.', 660, 8, 24),
-    realm('Not one last round but three, each harder on enemies who are already drunk.', 0, 16, 36),
+    realm('Not one last round but three, each harder on the drunk. One more copy of you joins in, and each does 25% of your damage.', 0, 16, 36),
   ],
 }
 
@@ -66,9 +66,9 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
     variant('Torn Scales', 'For 6 seconds you hit over twice as hard and your techniques recover five times as fast, but you take 25% more damage.', 0, 10, 24, 'torn-scales'),
   ],
   kuregumo: [
-    variant('Dark Current', 'Black lightning runs through you for only 5 seconds. Slashes hit far harder and jump to two more enemies, and your dash stuns for longer. It takes longer to come back.', 1260, 8, 18, 'black-lightning'),
-    variant('Rime', 'Frost covers you for 6 seconds. Nothing can hurt you, enemies close by slow down, and every attack the frost stops brings the next Rime a second and a half closer.', 840, 10, 22, 'rime'),
-    variant('Maelstrom', 'A whirlpool opens ahead for 5 seconds. It drags everyone in, and soaks and grinds them.', 0, 14, 30, 'maelstrom'),
+    variant('Dark Current', 'Skybreak strikes, and black lightning runs through you for only 5 seconds. Slashes hit far harder and jump to two more enemies, or up to five at higher levels, and your dash stuns for longer. It takes longer to come back.', 1260, 8, 18, 'black-lightning'),
+    variant('Rime', 'Frost covers you for 6 seconds. Nothing can hurt you, enemies close by slow down, and arrows and spells freeze in the air around you. Every attack the frost stops brings the next Rime a second and a half closer.', 840, 10, 22, 'rime'),
+    variant('Maelstrom', 'A whirlpool opens ahead for 5 seconds, wider with each level. It drags everyone in, and drenches and grinds them. It takes half the gauge.', 0, 14, 30, 'maelstrom'),
   ],
   tobimune: [
     variant('Hunting Flock', 'Black feathers cover everything while nothing can touch you. Then they scatter, and every enemy takes a massive hit.', 1500, 5, 85, 'hunting-crows'),
@@ -81,14 +81,14 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
     variant('Last One Standing', 'Everyone in the garden is drunk and turns on each other. It cuts half again as hard, and every enemy you beat gives half again as much life.', 0, 10, 24, 'last-one-standing'),
   ],
   koyoi: [
-    variant('Black Lily', 'For 6 seconds every slash opens a black lily, bigger and far sharper. Each one costs 1% of your full health.', 780, 6, 18, 'black-lily'),
+    variant('Black Lily', 'For 6 seconds every slash opens a black lily, far sharper and wider with each level. Each one costs 1% of your full health.', 780, 6, 18, 'black-lily'),
     variant('Golden Grove', 'No smoke and no blinding: you breathe all of the pollen yourself. For 10 seconds you are far stronger and faster, and you heal.', 840, 8, 22, 'golden-grove'),
-    variant('Full Wither', 'One bloom covers the whole field and strikes a single time, with everything it has. It costs 15% of your full health.', 0, 18, 36, 'full-wither'),
+    variant('Full Wither', 'One bloom covers the whole field and strikes a single time, with everything it has. It costs 15% of your full health, and gives back 4% for each enemy it hits, up to 20%.', 0, 18, 36, 'full-wither'),
   ],
   kumeyuri: [
     variant('Poisoned Cup', 'Everyone on the field drinks. For 8 seconds they are drunk, and drunk enemies keep losing health.', 900, 8, 24, 'poisoned-cup'),
-    variant('Masked Guest', 'You slip away among the dancers. For 4 seconds nobody can find or hurt you, and your slashes hit three times as hard.', 840, 8, 20, 'masked-guest'),
-    variant('Shared Cup', 'For 8 seconds everyone drinks from one cup: more than half of what you do to one enemy happens to all the others too.', 0, 16, 32, 'shared-cup'),
+    variant('Masked Guest', 'The dancers get drunk, and you slip away among them. For 4 seconds nobody can find or hurt you, and your slashes hit three times as hard.', 840, 8, 20, 'masked-guest'),
+    variant('Shared Cup', 'For 8 seconds everyone drinks from one cup: more than half of what you do to one enemy happens to all the others too. Copies of you join in, as before.', 0, 16, 32, 'shared-cup'),
   ],
 }
 

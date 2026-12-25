@@ -30,7 +30,7 @@ import { loadBest, loadBestTape, loadDifficulty, loadKeys, loadRun, saveDifficul
 import type { Slot } from './rules/realms'
 import type { Run } from './sim/types'
 import { startRun } from './sim/world'
-import { awakenedText, CARD_CAP, CARD_EVERY, masteredText, SKILL_CAP, SKILL_EVERY, SLASH_CAP, SLASH_EVERY } from './rules/growth'
+import { awakenedText, CARD_CAP, CARD_EVERY, masteredText, regenText, SKILL_CAP, SKILL_EVERY, SLASH_CAP, SLASH_EVERY } from './rules/growth'
 import { chargeLine } from './rules/charge'
 import { canWait, fightFiles, loopsAhead } from './sounds'
 
@@ -331,6 +331,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart, onLearn }: 
               <li>Your normal attack starts out weak. It gets faster and stronger on every {SLASH_EVERY}nd level of your own, up to level {SLASH_CAP}, and its charged attack grows twice as much.</li>
               <li>Shields stop slashes from the front. Get behind them, over them, or keep hitting until they break. Take down flag bearers early: everyone near them is stronger.</li>
               <li>Beaten enemies give experience, and each level you gain makes you stronger. Your blade’s techniques go up by themselves, on every {SKILL_EVERY}th level of your own. At level {SKILL_CAP}, the highest, they also give you {masteredText(blade)}.</li>
+              <li>{regenText(blade)}</li>
               <li>You choose one of five cards on every {CARD_EVERY}th level of your own, and can deal each place again twice. Copies of an ability stack up to {CARD_CAP}, and its next copy always comes up right after you take one. You can hold five different abilities.</li>
               <li>Keep landing hits to build a combo. It multiplies your score, from rank F up to A, and ends if you wait too long or get hit too often.</li>
               <li>There is a boss every tenth level. When nothing seems to hurt one, look for what is protecting it.</li>

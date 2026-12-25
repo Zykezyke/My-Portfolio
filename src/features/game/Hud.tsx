@@ -3,7 +3,7 @@ import type { Keys } from './controls'
 import type { Settings } from './Panels'
 import { statCards, statIds, techniqueCards, type Card } from './rules/cards'
 import { ranks } from './rules/combo'
-import { CARD_EVERY, SKILL_EVERY, SLASH_EVERY, slashLevel } from './rules/growth'
+import { CARD_EVERY, gaugeOf, SKILL_EVERY, SLASH_EVERY, slashLevel } from './rules/growth'
 import { POISE } from './rules/parry'
 import { EVOLVES, POOL_CAP } from './rules/pool'
 import { kitWith, realmCard, type Slot } from './rules/realms'
@@ -50,7 +50,7 @@ export function FightHud({ run, hud, settings, onPause, touch, instead }: FightH
                 <span>{hud.life.pool.toLocaleString('en')}</span>
               </div>
             ) : (
-              <progress className="trial-gauge" aria-label="Special gauge" data-full={hud.gauge >= 100} value={hud.gauge} max={100} />
+              <progress className="trial-gauge" aria-label="Special gauge" data-full={hud.gauge >= gaugeOf(run.blade)} value={hud.gauge} max={100} />
             )}
             <progress className="trial-learned" aria-label="Experience" value={hud.learned} max={1} />
           </div>
@@ -239,7 +239,7 @@ export function Buttons({ run, level, slash, hud, keys, touch, unlocked = ALL_BU
     for (const name of ['left', 'right', 'up', 'down']) event.currentTarget.removeAttribute(`data-${name}`)
     touch(LEFT | RIGHT | UP | DOWN, false)
   }
-  const left = [hud?.cooldowns[0] ?? 0, hud?.cooldowns[1] ?? 0, hud?.life ? (hud.life.pool > 0 ? 0 : 1) : 1 - (hud?.gauge ?? 0) / 100]
+  const left = [hud?.cooldowns[0] ?? 0, hud?.cooldowns[1] ?? 0, hud?.life ? (hud.life.pool > 0 ? 0 : 1) : Math.max(0, 1 - (hud?.gauge ?? 0) / gaugeOf(run.blade))]
   const open = hud?.life?.open
   return (
     <div className="trial-controls">

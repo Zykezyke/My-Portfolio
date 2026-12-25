@@ -1,7 +1,7 @@
 import type { Aim } from '../sim/types'
 import type { Moment } from './moves'
 import { castTimes } from '../rules/pool'
-import { aimedSlashes, slashes } from '../sim/player'
+import { aimedSlashes, DRAW, REND_AFTER, slashes } from '../sim/player'
 import { blend, type Pose } from './figure'
 import { p } from './poses'
 import { along, type Track } from './tracks'
@@ -89,6 +89,24 @@ const castTrack = (slot: number, windup: number, lasts: number): Track => {
   const spun = keys.at(-1)![1].spin
   return [[0, idle], ...keys.map(([at, pose], i) => [at <= 1 ? at * windup : windup + (at - 1) * after, pose, i === 1 ? 'snap' : 'out'] as const), [windup + after, { ...idle, spin: spun }]]
 }
+
+/* The charged attack. It curls up in the air around the sheathed sword, crosses the field turning about itself with the
+   blade out flat, and only then looks back: one hand goes up, and everything it passed is cut again. */
+
+const curled = f({ lean: 26, shift: -4, hip: HIGH - 4, front: [58, -52], back: [22, -84], nod: 10, wind: 0.6 })
+/** Gathering strength. The arms and the scabbard are as in `pose`, which is the way everyone else does it. */
+export const coiled = (pose: Pose, k: number, clock: number): Pose => ({ ...pose, air: 1, hip: curled.hip + Math.sin(clock * 2.3) * 3 + k * 6, lean: curled.lean + k * 6, shift: curled.shift, front: curled.front, back: [curled.back[0] - k * 14, curled.back[1]], nod: curled.nod - k * 16, wind: curled.wind })
+
+const spun = (spin: number, change: Partial<Pose> = {}) => f({ lean: 34, shift: 8, hip: HIGH - 2, front: [-6, -40], back: [-34, -62], arm: [88, 90], off: [-84, -92], blade: 92, nod: -22, wind: 1, spin, ...change })
+/** Past everyone, with the back to them and the blade low. */
+const passed = f({ lean: 12, shift: 12, front: [30, -34], back: [-14, -58], arm: [-40, -52], off: [44, 80], blade: -70, spin: 580, nod: -14, wind: 0.7 })
+/** Opens up: the sword sweeps overhead, and the other hand closes. */
+const again = f({ lean: -18, shift: 6, hip: HIGH + 16, front: [22, -6], back: [-14, -30], arm: [146, 166], off: [-112, -128], blade: 176, spin: 720, nod: -18, wind: 1 })
+const over = f({ lean: -10, shift: 4, hip: HIGH + 12, front: [18, -10], back: [-12, -38], arm: [152, 172], off: [-104, -118], blade: 186, spin: 720, nod: -10, wind: 0.5 })
+const flight: Track = [[0, { ...curled, arm: [-30, 40], blade: -90, spin: -40 }], [DRAW.off, spun(60), 'snap'], [DRAW.off + 12, spun(540)], [DRAW.off + 24, spun(900)]]
+const closing: Track = [[0, spun(540)], [REND_AFTER - 3, passed, 'out'], [REND_AFTER + 1, again, 'snap'], [REND_AFTER + 9, over, 'out'], [DRAW.rests + 8, { ...idle, spin: 720 }]]
+/** Letting go, in the ticks since, and since it arrived, or below 0 on the way. */
+export const rending = (t: number, after: number): Pose => along(after < 0 ? flight : closing, after < 0 ? t : after)
 
 /** The part of each swing in which the blade cuts. */
 export const ascendedSweeps = (aim: Aim, step: number, turn: number): { track: Track; from: number; to: number } | null => {
