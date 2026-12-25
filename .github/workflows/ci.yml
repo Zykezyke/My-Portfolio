@@ -95,6 +95,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run functions:past
+      # Linux may give these ports to any outgoing connection, such as a download, and Supabase then can't start
+      - run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - run: npm run db:start
       - name: Check that the committed database types match the migrations
         run: npm run --silent db:types && git diff --exit-code src/lib/supabase/database.types.ts
