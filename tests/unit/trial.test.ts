@@ -5,7 +5,7 @@ import { difficultyIds } from '../../src/features/game/rules/difficulty'
 import { CARD_CAP, SKILL_CAP, skillsAt, SLASH_CAP, slashGrowth, slashLevel } from '../../src/features/game/rules/growth'
 import { bosses } from '../../src/features/game/rules/foes'
 import { bossFor, exitOf, levelKind, musicFor, planLevel } from '../../src/features/game/rules/levels'
-import { realmCard, realmsLeft, realmsOf } from '../../src/features/game/rules/realms'
+import { realmCard, realmsLeft, realmsOf, type RealmId } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe, CRAWLS } from '../../src/features/game/sim/foes'
 import { addShot, hurtFoe, hurtPlayer, parryLasts } from '../../src/features/game/sim/combat'
@@ -1399,6 +1399,46 @@ describe('a charged attack', () => {
     wait(w, 12, SLASH)
     step(w, SLASH | DASH)
     expect(w.player.state).toBe('dash')
+  })
+})
+
+describe('casting on the move', () => {
+  /** How far the player gets in 40 ticks of running or sprinting, with or without a cast on the way. */
+  const covered = (blade: Blade, button: number, { realms = [] as RealmId[], sprint = false, jump = false } = {}) => {
+    const w = createWorld({ ...startRun(blade, 7), realms, gauge: 100 })
+    wait(w, 1)
+    w.wave = 0
+    w.foes = []
+    addFoe(w, 'brute', w.player.x + 5000)
+    Object.assign(w.foes[0]!, { state: 'walk', rest: 9999 })
+    if (sprint) {
+      wait(w, 2, RIGHT)
+      wait(w, 2)
+    }
+    wait(w, 20, RIGHT | (jump ? JUMP : 0))
+    const { x } = w.player
+    wait(w, 2, RIGHT | button)
+    const high = w.player.y
+    wait(w, 10, RIGHT)
+    return { state: w.player.state, far: w.player.x - x, rise: w.player.y - high }
+  }
+
+  it.each(blades.filter((blade) => blade !== 'tobimune').flatMap((blade) => [[blade, PRIMARY], [blade, SECONDARY], [blade, SPECIAL]] as const).filter(([blade, button]) => blade !== 'enten' || button !== SECONDARY))('%s, button %i: keeps the pace of a run and of a sprint', (blade, button) => {
+    for (const sprint of [false, true]) {
+      const cast = covered(blade, button, { sprint })
+      expect(cast.state).toBe('cast')
+      expect(cast.far).toBeGreaterThanOrEqual(covered(blade, 0, { sprint }).far - 0.5)
+    }
+  })
+
+  it('doesn’t stop a jump in the air', () => {
+    expect(covered('kuregumo', SPECIAL, { jump: true }).rise).not.toBe(0)
+  })
+
+  it('still braces for the techniques that wait for a hit', () => {
+    const plain = covered('enten', 0).far
+    expect(covered('enten', SECONDARY).far).toBeLessThan(plain * 0.9)
+    expect(covered('kuregumo', SECONDARY, { realms: ['kuregumo-1-b'] }).far).toBeLessThan(plain * 0.9)
   })
 })
 

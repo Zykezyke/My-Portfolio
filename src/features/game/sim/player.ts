@@ -83,6 +83,9 @@ const take = (w: World, button: number) => {
   w.pressed[button] = 99
 }
 
+/** The techniques that wait for a hit, Scarlet Maw and Rime. The player braces for these, and casts all others at full pace. */
+const braces = (w: World, slot: Slot) => slot === 1 && (w.run.blade === 'enten' || varied(w, 'kuregumo', 1))
+
 const tryAbility = (w: World) => {
   const p = w.player
   for (const [slot, button] of [[2, SPECIAL], [0, PRIMARY], [1, SECONDARY]] as const) {
@@ -513,8 +516,10 @@ export const movePlayer = (w: World) => {
       break
     case 'cast': {
       const { windup, lasts } = castTimes(w.run, w.kit, p.step as Slot)
-      steer(p, way * speed * 0.6, grounded)
-      if (p.t < windup) gravity = grounded
+      if (braces(w, p.step as Slot)) {
+        steer(p, way * speed * 0.6, grounded)
+        if (p.t < windup) gravity = grounded
+      } else steer(p, way * pace, grounded)
       if (p.t === windup) cast(w, p.step as Slot)
       if (p.step === 2 && w.run.blade !== 'magatsumi') p.safe = Math.max(p.safe, 2)
       if (p.t > windup + 4 && (tryDash(w, grounded) || tryJump(w, grounded))) break

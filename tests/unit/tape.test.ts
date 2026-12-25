@@ -71,12 +71,12 @@ describe('a tape', { timeout: 30_000 }, () => {
     expect({ RULES, ...results }).toMatchInlineSnapshot(`
       {
         "RULES": 16,
-        "enten": 35800,
-        "koyoi": 155135,
-        "kumeyuri": 43235,
-        "kuregumo": 41269,
-        "magatsumi": 16945,
-        "tobimune": 33900,
+        "enten": 190934,
+        "koyoi": 21660,
+        "kumeyuri": 295557,
+        "kuregumo": 40934,
+        "magatsumi": 36004,
+        "tobimune": 41334,
       }
     `)
   })
