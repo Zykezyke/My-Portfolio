@@ -8,16 +8,15 @@ import { Controls } from './Controls'
 import type { Keys } from './controls'
 import { bladeNames } from '../../content/sections'
 import { kits } from './rules/blades'
-import { realmCard } from './rules/realms'
+import { kitWith, realmCard, type Slot } from './rules/realms'
 import { difficulties } from './rules/difficulty'
 import { CARD_CAP, CARD_EVERY, CARD_EXTRAS, extras, SKILL_CAP, SKILL_EVERY, SLASH_CAP, SLASH_EVERY, slashLevel } from './rules/growth'
 import { chargeText } from './rules/charge'
 import { cardText, deriveStats, MAX_TECHNIQUES, REROLLS, statCards, statIds, techniqueCards, type Card, type StatId, type TechniqueCardId } from './rules/cards'
-import { kitWith, type Slot } from './rules/realms'
 import { copiesOf } from './sim/world'
 import type { Tape } from './sim/tape'
 import type { Run } from './sim/types'
-import { looksOf, Sign } from './Signs'
+import { looksOf, Sign, techniqueSign } from './Signs'
 
 /** A dialog over the game. Focus starts on its heading, so a key still held from the fight can't pick anything. */
 export function Panel({ title, children, onEscape, look = 'plain' }: { title: string; children: ReactNode; onEscape?: () => void; look?: 'plain' | 'wide' | 'hand' }) {
@@ -83,16 +82,15 @@ export const Copies = ({ held, next = false }: { held: number; next?: boolean })
 )
 
 function CardFace({ card, run }: { card: Card; run: Run }) {
-  const { sign } = looksOf(card)
   const held = card.type === 'technique' ? copiesOf(run, card.id) : 0
   const gain = CARD_EXTRAS.findIndex((at) => at > held)
   return (
     <>
       <span className="trial-card-head">
-        <Sign id={sign} />
+        <Sign id={looksOf(card).sign} />
         <span>{card.type === 'realm' ? 'Awakened' : card.type === 'stat' ? 'Stat' : held ? `Copy ${held + 1} of ${CARD_CAP}` : aboutCard(card.id)}</span>
       </span>
-      <span className="trial-card-name">{nameOf(card)}</span>
+      <span className="trial-card-name">{card.type === 'realm' ? realmCard(card.id).short : nameOf(card)}</span>
       {card.type === 'stat' && (
         <>
           <span>{statCards[card.id].does}</span>
@@ -110,6 +108,7 @@ function CardFace({ card, run }: { card: Card; run: Run }) {
           <span>{cardText(card.id, held + 1, run.blade)}</span>
           <Copies held={held} next />
           <span className="trial-card-note">
+            <Sign id={techniqueCards[card.id].extras[gain]!} />
             {held + 1 === CARD_EXTRAS[gain] ? 'Now also' : `With ${CARD_EXTRAS[gain]}`}: {extras[techniqueCards[card.id].extras[gain]!].replace(/\.$/, '')}
           </span>
         </>
@@ -141,6 +140,7 @@ export function CardChoice({ run, cards, onTake, onReroll }: { run: Run; cards: 
         })}
       </ul>
       <button type="button" className="trial-none" onClick={() => onTake(null)}>
+        <Sign id="none" />
         Take none
       </button>
     </Panel>
@@ -157,6 +157,7 @@ export function Replace({ run, card, onReplace, onBack }: { run: Run; card: Card
         {run.techniques.map((id, i) => (
           <li key={id}>
             <button type="button" className="trial-row" onClick={() => onReplace(i)}>
+              <Sign id={looksOf({ type: 'technique', id }).sign} />
               <strong>
                 {techniqueCards[id].name}
                 {copiesOf(run, id) > 1 && ` ×${copiesOf(run, id)}`}
@@ -167,6 +168,7 @@ export function Replace({ run, card, onReplace, onBack }: { run: Run; card: Card
         ))}
       </ul>
       <button type="button" className="button mt-6" onClick={onBack}>
+        <Sign id="back" />
         Back to the cards
       </button>
     </Panel>
@@ -227,24 +229,28 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
     <Panel title="Paused" onEscape={onResume} look="wide">
       <div className="mt-5 flex flex-wrap gap-3">
         <button type="button" className="button button-primary" onClick={onResume}>
+          <Sign id="play" />
           Resume
         </button>
         <button type="button" className="button" onClick={onQuit}>
+          <Sign id="leave" />
           Leave the trial
         </button>
       </div>
       <p className="mt-3 text-sm text-muted">Playing on {difficulties[run.difficulty].name}. If you leave, you can continue later from the start of level {run.level}.</p>
       <div className="mt-5 grid gap-x-12 gap-y-6 md:grid-cols-2">
-        <Controls keys={settings.keys} onKeys={settings.onKeys} />
+        <Controls blade={run.blade} keys={settings.keys} onKeys={settings.onKeys} />
         <div>
           <h3 className="text-2xl">Your blade</h3>
-          <p className="mt-2 mb-5">
+          <p className="trial-held mt-2 mb-5">
+            <Sign id={`passive-${run.blade}`} />
             <strong className="text-accent">{kits[run.blade].passive.name}.</strong> <span className="text-muted">{kits[run.blade].passive.does}</span>
           </p>
           <h3 className="text-2xl">Your techniques</h3>
           <p className="mt-1 text-muted">The three techniques go up together, on every {SKILL_EVERY}th level of your own. The normal attack goes up on every {SLASH_EVERY}nd, and is at its usual strength from level 3.</p>
-          <ul className="mt-2 mb-5 grid gap-1">
+          <ul className="trial-held mt-2 mb-5">
             <li>
+              <Sign id="slash" />
               <strong>Normal attack</strong>{' '}
               <span className="text-muted">
                 {slash === 0 ? 'first form' : `level ${slash} of ${SLASH_CAP}`}. {chargeText(run.blade, slash, run.evo)}
@@ -252,6 +258,7 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
             </li>
             {kitWith(run.blade, run.realms).abilities.map((ability, i) => (
               <li key={ability.name}>
+                <Sign id={techniqueSign(run.blade, i as Slot)} />
                 <strong>{ability.name}</strong> <span className="text-muted">level {run.skills[i as Slot]} of {SKILL_CAP}</span>
               </li>
             ))}
@@ -260,14 +267,16 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
           {run.techniques.length + run.realms.length + stats.length === 0 ? (
             <p className="mt-2 text-muted">None yet. You choose one on every {CARD_EVERY}th level of your own.</p>
           ) : (
-            <ul className="mt-2 grid gap-1">
+            <ul className="trial-held mt-2">
               {run.realms.map((id) => (
                 <li key={id}>
+                  <Sign id={looksOf({ type: 'realm', id }).sign} />
                   <strong className="text-accent">{realmCard(id).name}.</strong> <span className="text-muted">{realmCard(id).does}</span>
                 </li>
               ))}
               {run.techniques.map((id) => (
                 <li key={id}>
+                  <Sign id={looksOf({ type: 'technique', id }).sign} />
                   <strong>
                     {techniqueCards[id].name}
                     {copiesOf(run, id) > 1 && ` ×${copiesOf(run, id)}`}.
@@ -278,7 +287,12 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
                   </span>
                 </li>
               ))}
-              {stats.length > 0 && <li className="text-muted">{stats.map((id) => `${statCards[id].name} ×${run.stats[id]}`).join(', ')}</li>}
+              {stats.map((id) => (
+                <li key={id} className="text-muted">
+                  <Sign id={looksOf({ type: 'stat', id }).sign} />
+                  {statCards[id].name} ×{run.stats[id]}
+                </li>
+              ))}
             </ul>
           )}
         </div>
@@ -297,25 +311,30 @@ export function Over({ run, best, tape, onAgain, onLeave }: { run: Run; best: bo
         {bladeNames[run.blade]} on {difficulties[run.difficulty].name}, your level {run.grade}
       </p>
       <dl className="trial-totals">
-        {[
-          ['Score', run.score],
-          ['Levels cleared', run.level - 1],
-          ['Enemies defeated', run.beaten],
-          ['Bosses defeated', run.bosses],
-          ['Longest combo', run.bestCombo],
-          ['Total damage', run.damage],
-        ].map(([name, value]) => (
+        {([
+          ['Score', run.score, 'score'],
+          ['Levels cleared', run.level - 1, 'realm'],
+          ['Enemies defeated', run.beaten, 'slash'],
+          ['Bosses defeated', run.bosses, 'foe'],
+          ['Longest combo', run.bestCombo, 'card-unbroken'],
+          ['Total damage', run.damage, 'damage'],
+        ] as const).map(([name, value, sign]) => (
           <div key={name}>
-            <dt>{name}</dt>
-            <dd>{value!.toLocaleString('en')}</dd>
+            <dt>
+              <Sign id={sign} />
+              {name}
+            </dt>
+            <dd>{value.toLocaleString('en')}</dd>
           </div>
         ))}
       </dl>
       <div className="mt-7 flex flex-wrap gap-3">
         <button type="button" className="button button-primary" onClick={onAgain}>
+          <Sign id="again" />
           Try again
         </button>
         <button type="button" className="button" onClick={onLeave}>
+          <Sign id="blades" />
           Choose another blade
         </button>
       </div>

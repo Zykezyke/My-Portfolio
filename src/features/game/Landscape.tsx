@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { Sign } from './Signs'
 
 /* Phones play lying down, where there is room for the fight between the buttons. Tablets and unfolded
    phones are wide enough either way. */
@@ -43,6 +44,7 @@ export function TurnPhone({ onLeave }: { onLeave: () => void }) {
       <p className="font-display">Turn your phone sideways</p>
       <p>The trial needs the wide side of the screen.</p>
       <button type="button" className="button" onClick={onLeave}>
+        <Sign id="back" />
         Back
       </button>
     </div>

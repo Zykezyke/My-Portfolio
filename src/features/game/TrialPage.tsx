@@ -18,6 +18,7 @@ import { Controls } from './Controls'
 import { layDown, standUp, TurnPhone, useUpright } from './Landscape'
 import { Opening } from './Opening'
 import { newSeed, Play } from './Play'
+import { Sign, techniqueSign } from './Signs'
 import { Preview } from './Preview'
 import { giftText } from './rules/forged'
 import { kits } from './rules/blades'
@@ -136,8 +137,8 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
   const kit = kits[blade]
   const { keys } = settings
   const moves = [
-    { slot: 'charge' as const, key: keys.slash.label, name: 'Normal attack', does: chargeLine(blade) },
-    ...kit.abilities.map(({ name, does }, i) => ({ slot: i as Slot, key: keys[(['primary', 'secondary', 'special'] as const)[i]!].label, name, does })),
+    { slot: 'charge' as const, sign: 'slash' as const, key: keys.slash.label, name: 'Normal attack', does: chargeLine(blade) },
+    ...kit.abilities.map(({ name, does }, i) => ({ slot: i as Slot, sign: techniqueSign(blade, i as Slot), key: keys[(['primary', 'secondary', 'special'] as const)[i]!].label, name, does })),
   ]
   const shown = moves.find(({ slot }) => slot === showing)
   const { player, lost, claim } = usePlayer()
@@ -152,6 +153,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
   const start = () => go(startRun(blade, newSeed(), blade === forged, difficulty))
   const resume = saved && (
     <button type="button" className="button bg-ground" onClick={() => go(saved)}>
+      <Sign id="play" />
       Continue: level {saved.level}, {bladeNames[saved.blade]}, {difficulties[saved.difficulty].name}
     </button>
   )
@@ -201,7 +203,10 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
                       saveDifficulty(id)
                     }}
                   />
-                  <span>{difficulties[id].name}</span>
+                  <span>
+                    <Sign id={`odds-${id}`} />
+                    {difficulties[id].name}
+                  </span>
                 </label>
               ))}
               <p id="odds-note" aria-live="polite">
@@ -212,6 +217,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
               {player ? (
                 <>
                   <button type="button" className="button button-primary" onClick={start}>
+                    <Sign id="slash" />
                     Start with {bladeNames[blade]}
                   </button>
                   {resume}
@@ -220,7 +226,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
                   </p>
                 </>
               ) : (
-                <NameForm claim={claim} onNamed={start} action={`Start with ${bladeNames[blade]}`} lost={lost}>
+                <NameForm claim={claim} onNamed={start} sign={<Sign id="slash" />} action={`Start with ${bladeNames[blade]}`} lost={lost}>
                   {resume}
                 </NameForm>
               )}
@@ -234,20 +240,22 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
           {/* What the fighter is showing, for those who can see it. The descriptions are right below */}
           {shown && (
             <p className="trial-caption" aria-hidden="true">
-              <kbd>{shown.key}</kbd> {shown.slot === 'charge' ? 'Charged attack' : shown.name}
+              <kbd>{shown.key}</kbd> <Sign id={shown.sign} /> {shown.slot === 'charge' ? 'Charged attack' : shown.name}
             </p>
           )}
         </section>
         <section aria-label={`What ${bladeNames[blade]} can do`} className="trial-band">
           <dl className="trial-kit wrap">
             <div className="trial-passive">
+              <Sign id={`passive-${blade}`} />
               <dt>
                 <span className="trial-always">Always on</span> {kit.passive.name}
               </dt>
               <dd>{kit.passive.does}</dd>
             </div>
-            {moves.map(({ slot, key, name, does }) => (
+            {moves.map(({ slot, sign, key, name, does }) => (
               <div key={slot} data-showing={showing === slot || undefined}>
+                <Sign id={sign} />
                 <dt>
                   <kbd>{key}</kbd> {name}
                 </dt>
@@ -262,7 +270,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
         <section aria-label="How to play" className="wrap grid gap-x-16 gap-y-10 py-16 md:grid-cols-2">
           <div>
             <h2 className="trial-heading">Controls</h2>
-            <Controls keys={settings.keys} onKeys={settings.onKeys} />
+            <Controls blade={blade} keys={settings.keys} onKeys={settings.onKeys} />
             <p className="mt-4 text-muted">On a touch screen, the same buttons appear on the screen. On a phone, turn it sideways to play.</p>
           </div>
           <div>
