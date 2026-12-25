@@ -25,16 +25,19 @@ const heavy = {
   full: p({ lean: -24, shift: -12, front: [66, 14], back: [6, -66], arm: [158, 224], both: 1, blade: 292, spin: -38, nod: 14, wind: 0.7 }),
 }
 
+/** How much of the charge it takes until the sword is home in the scabbard. Koyoi's is never put away. */
+export const housedAt: Record<DrawStyle, number> = { draw: 0.8, flash: 0.4, heavy: Infinity }
+
 /** Gathering strength. `k` is how much of it there is, and it all trembles a little once there is no more to gather. */
 export const gathering = (style: DrawStyle, k: number, clock: number): Pose => {
   const sink = 1 - (1 - k) ** 2
   const shiver = k === 1 ? Math.sin(clock * 52) * (style === 'heavy' ? 1.3 : 0.7) : 0
   let pose: Pose
   if (style === 'heavy') pose = blend(heavy.start, heavy.full, sink)
-  else if (style === 'draw') pose = { ...blend(hip.start, hip.full, sink), sheath: 0.2 + 0.8 * k }
+  else if (style === 'draw') pose = { ...blend(hip.start, hip.full, sink), sheath: 0.2 + 0.8 * Math.min(1, k / housedAt.draw) }
   else {
     // Put away first, and then taken out of the belt with everything in it
-    const [home, out] = [Math.min(1, k / 0.4), Math.min(1, Math.max(0, (k - 0.4) / 0.22))]
+    const [home, out] = [Math.min(1, k / housedAt.flash), Math.min(1, Math.max(0, (k - housedAt.flash) / 0.22))]
     const eased = out * out * (3 - 2 * out)
     pose = { ...blend(blend(hip.start, hip.full, home * 0.5), blend(front.start, front.full, sink), eased), sheath: 0.2 + 0.8 * home, out: eased }
   }

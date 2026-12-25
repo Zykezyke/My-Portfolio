@@ -24,7 +24,7 @@ import { drawFigure, edgeOf, things, type Look, type Pair } from './figure'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { drawFloating, drawWings } from './stagecraft'
-import { blowTrack, cutSweep, cutTrack } from './charge'
+import { blowTrack, cutSweep, cutTrack, housedAt } from './charge'
 import { createMover, full, sweepOf } from './moves'
 import { arrival } from './arrivals'
 import { bossAct } from './bossMoves'
@@ -209,6 +209,7 @@ export class TrialScene extends Scene {
   private gatherAt = 0
   private gathers = ''
   private gathered = 0
+  private housed = false
   private told: World['phase'] | null = null
   private slow = 0
   private clock = 0
@@ -681,6 +682,10 @@ export class TrialScene extends Scene {
     // A hit took part of it
     if (p.charge < this.gathered) this.gather()
     this.gathered = p.charge
+    // The hilt meets the scabbard
+    const housed = k >= housedAt[chargeOf(this.world.run.blade, slashLevel(this.world.run.grade), this.world.run.evo).style]
+    if (housed && !this.housed && k < 1) this.options.sound.playFile('charge-home')
+    this.housed = housed
     // How full it is, under the feet
     const [wide, low] = [58, y + 9]
     this.above.fillStyle(0x08080b, 0.75).fillRect(x - wide / 2 - 1.5, low - 1.5, wide + 3, 6)
@@ -1660,6 +1665,7 @@ export class TrialScene extends Scene {
         break
       }
       case 'charge': {
+        this.housed = false
         this.gather()
         break
       }
