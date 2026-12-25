@@ -1,12 +1,12 @@
 import type { Slot } from '../rules/realms.ts'
 import { cast, closeGarden, unleash } from './abilities.ts'
 import { dashed, slashed } from './passives.ts'
-import { chargeOf, LEAST, REND, STRIKE } from '../rules/charge.ts'
+import { chargeOf, FLURRY, LEAST, REND, STRIKE } from '../rules/charge.ts'
 import { PARRY as TIMING, POISE } from '../rules/parry.ts'
 import { gaugeOf, skillCooldown, slashGrowth, slashLevel } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
 import { ASCENDED, castTimes, GARDEN_REST } from '../rules/pool.ts'
-import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, small, touches, varied, zap } from './combat.ts'
+import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, small, touches, varied, wide, zap } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Foe, type Player, type World } from './types.ts'
 
 const RUN = 5
@@ -43,8 +43,9 @@ const GATHER_PACE = 0.78
 export const DRAW = { off: 3, ahead: 62, next: 5, again: 9, rests: 20 } as const
 /** Magatsumi's final form cuts twice: ticks after it arrives until the second cut takes everything on the way. */
 export const REND_AFTER = 7
-/** The heavy swing instead: how far ahead and how high it reaches, and what a full charge adds to that. */
-export const HEAVY = { ahead: 92, more: 88, tall: 74, push: 9, lift: 8 } as const
+/** Each cut of a flurry: how far it reaches behind, ahead and up, how hard it pushes, and how hard the last one does.
+    It stops `room` before whoever is in the way, so every cut lands. */
+export const RUSH = { behind: 40, ahead: 112, tall: 60, push: 2, throws: 9, lift: 7, room: 34 } as const
 
 /** The three slashes: when they start and stop hitting, when they end, and what they do. */
 export const slashes = [
@@ -268,19 +269,53 @@ const shocked = (w: World, foe: Foe) => {
 /** The cut out of a charge, on the tick it covers `along` units more. */
 const strike = (w: World, along: number, again = false) => {
   const p = w.player
-  const { power, style } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
-  const heavy = style === 'heavy'
+  const { power } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
   const y = again ? p.outY : p.y
-  const [behind, before] = [(again ? p.outX : p.x) - p.face * 26, p.x + p.face * (along + (heavy ? HEAVY.ahead + HEAVY.more * p.force : DRAW.ahead))]
+  const [behind, before] = [(again ? p.outX : p.x) - p.face * 26, p.x + p.face * (along + DRAW.ahead)]
   for (const foe of living(w)) {
-    if (p.struck.includes(foe.key) || !touches(foe, (behind + before) / 2, y + 46, Math.abs(before - behind) / 2, heavy ? HEAVY.tall : 52)) continue
+    if (p.struck.includes(foe.key) || !touches(foe, (behind + before) / 2, y + 46, Math.abs(before - behind) / 2, 52)) continue
     // In full, no shield is enough
     if (p.force === 1) foe.shield = Math.min(foe.shield, 2)
-    if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND : 1), push: p.face * (heavy ? HEAVY.push : 5), lift: heavy ? HEAVY.lift : 5, slash: true, last: true })) continue
+    if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND : 1), push: p.face * 5, lift: 5, slash: true, last: true })) continue
     w.hold = Math.max(w.hold, p.struck.length ? 2 : p.force === 1 ? 8 : 5)
     p.struck.push(foe.key)
     if (imbued(w, 'kuregumo')) shocked(w, foe)
   }
+}
+
+/** The flurry out of a charge: cut after cut on the way forward, up to whoever is there. */
+const rush = (w: World) => {
+  const p = w.player
+  const { power, near, far } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
+  const { cuts, every, finish } = FLURRY
+  const t = p.t - DRAW.off
+  p.safe = Math.max(p.safe, 4)
+  if (t === 0) throwOff(w)
+  if (t % every === 0) {
+    const n = t / every
+    const last = n === cuts - 1
+    const each = (STRIKE * (1 + (power - 1) * p.force)) / (cuts - 1 + finish)
+    const [middle, half] = [p.x + (p.face * (RUSH.ahead - RUSH.behind)) / 2, (RUSH.ahead + RUSH.behind) / 2]
+    emit(w, { type: 'cut', n, x: p.x, y: p.y, face: p.face, reach: RUSH.ahead })
+    for (const foe of living(w)) {
+      if (!touches(foe, middle, p.y + 46, half, RUSH.tall)) continue
+      // In full, no shield outlasts the first cut
+      if (p.force === 1) foe.shield = Math.min(foe.shield, 1)
+      if (!hurtFoe(w, foe, { damage: each * (last ? finish : 1), push: p.face * (last ? RUSH.throws : RUSH.push), lift: last ? RUSH.lift : 0, slash: true, last })) continue
+      w.hold = Math.max(w.hold, last ? 5 : 1)
+      if (last && imbued(w, 'kuregumo')) shocked(w, foe)
+    }
+  }
+  const met = living(w).some((foe) => {
+    const away = (foe.x - p.x) * p.face
+    return away > 0 && away < wide(foe) + RUSH.room && touches(foe, foe.x, p.y + 46, 1, 40)
+  })
+  p.vx = met ? 0 : (p.face * (near + (far - near) * p.force)) / (cuts * every)
+  p.step = p.t
+  if (t < cuts * every - 1) return
+  p.travel = 0
+  // Counts from where it arrives
+  p.step = p.t + 1
 }
 
 const swing = (w: World, { reach, damage, push, lift, from: low, to: high }: { reach: number; damage: number; push: number; lift: number; from: number; to: number }, aim: Aim = 'side') => {
@@ -576,6 +611,10 @@ export const movePlayer = (w: World) => {
       p.vx = p.vy = 0
       gravity = p.travel === 0
       if (p.t < DRAW.off) break
+      if (p.travel > 0 && chargeOf(w.run.blade, 0).style === 'flurry') {
+        rush(w)
+        break
+      }
       if (p.travel > 0) {
         const { speed: pace } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
         const along = Math.min(p.travel, pace)
@@ -589,8 +628,8 @@ export const movePlayer = (w: World) => {
         else p.step = p.t + 1
         break
       }
-      // It is a dash, too, unless it is all swing
-      if (p.t === p.step && chargeOf(w.run.blade, 0).style !== 'heavy') dashed(w, { x: p.outX, y: p.outY })
+      // It is a dash, too
+      if (p.t === p.step) dashed(w, { x: p.outX, y: p.outY })
       const twice = ascended(w)
       const rested = p.t - p.step
       if (twice && rested === REND_AFTER) {

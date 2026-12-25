@@ -70,7 +70,7 @@ them the site builds and works, and has no blog link.
   held and seeded random numbers, so a run always replays the same (`ground.ts` spreads what grows on the ground
   over the edges of ledges). Magatsumi has a life pool instead of the special gauge: its numbers are in `rules/pool.ts`, its garden
   in `view/garden.ts` and its final form in `view/ascended.ts`. Holding slash charges an attack:
-  each blade's time, strength and distance are in `rules/charge.ts`, its poses in `view/charge.ts`, and the normal attack's own levels in
+  each blade's time, strength and distance, and the cuts of Koyoi's flurry, are in `rules/charge.ts`, its poses in `view/charge.ts`, and the normal attack's own levels in
   `rules/growth.ts`. Each blade's health and toughness, and what Awakened and fully levelled
   techniques add to them, are there too, along with the health every blade but Magatsumi heals by itself and how far techniques
   reach at each level. Kuregumo's effects react with each other: `zap`, `chill` and `react` in `sim/combat.ts` hold that, and

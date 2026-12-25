@@ -292,6 +292,8 @@ export type GameEvent =
   | { type: 'hurt'; x: number; y: number; amount: number }
   | { type: 'ward' | 'clang' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'strike' | 'heal' | 'jump' | 'dash' | 'sprint' | 'launch' | 'slide' | 'leap' | 'charge' | 'charged'; x: number; y: number; key?: number; big?: boolean }
   /** The charged attack is let go. `force` is how full it was, 0 to 1, and `far` how far it goes. */
+  /** One cut of a flurry, counted from 0. `reach` is how far ahead it goes. */
+  | { type: 'cut'; n: number; x: number; y: number; face: Facing; reach: number }
   | { type: 'draw'; style: DrawStyle; x: number; y: number; face: Facing; force: number; far: number }
   /** The player reached this level of their own. */
   | { type: 'grown'; grade: number; x: number; y: number }
