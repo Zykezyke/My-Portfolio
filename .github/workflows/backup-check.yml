@@ -1,0 +1,23 @@
+name: Backup check
+
+# The backup runs in Cloudflare, where nobody would notice if it stopped. GitHub emails the owner when this fails.
+on:
+  schedule:
+    - cron: '40 21 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  check:
+    name: The last backup is recent
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          answer=$(curl -sS --fail --retry 5 --retry-all-errors --max-time 20 https://zrvictoria.com/backup-status)
+          echo "$answer"
+          age=$(( $(date +%s) - $(date -d "$(jq -er .latest <<< "$answer")" +%s) ))
+          if [ "$age" -gt 180000 ]; then
+            echo "::error::No complete backup for over two days. See Backups in README.md."
+            exit 1
+          fi
