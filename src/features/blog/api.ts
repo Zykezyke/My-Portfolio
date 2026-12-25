@@ -9,7 +9,7 @@ export interface Label {
   name: string
   slug: string
 }
-export type LabelKind = 'category' | 'tag' | 'section'
+export type LabelKind = 'category' | 'tag'
 export interface PostSummary {
   id: string
   title: string
@@ -38,7 +38,6 @@ export interface Post extends PostSummary {
   body: string
   cover: Media | null
   tags: Label[]
-  sections: Label[]
 }
 
 export const PAGE_SIZE = 12
@@ -46,7 +45,7 @@ const SUMMARY = 'id, title, slug, excerpt, blade, published_at, categories(name,
 export const MEDIA = 'id, kind, mime, width, height, alt, caption, captions_vtt, bucket, path, poster:poster_id(bucket, path)'
 const now = () => new Date().toISOString()
 
-const tables = { category: 'categories', tag: 'tags', section: 'sections' } as const
+const tables = { category: 'categories', tag: 'tags' } as const
 
 export const listPosts = async (pages: number, filter?: { kind: LabelKind; slug: string }) => {
   // The filter joins the labels a second time, so each post still lists all of its categories
@@ -58,15 +57,10 @@ export const listPosts = async (pages: number, filter?: { kind: LabelKind; slug:
   return { posts: data as unknown as PostSummary[], total: count ?? 0 }
 }
 
-export const listLabels = async () => {
-  const [categories, sections] = await Promise.all(
-    (['categories', 'sections'] as const).map(async (table) => {
-      const { data, error } = await reader.from(table).select('name, slug').order('name')
-      if (error) throw error
-      return data
-    }),
-  )
-  return { categories: categories!, sections: sections! }
+export const listCategories = async () => {
+  const { data, error } = await reader.from('categories').select('name, slug').order('name')
+  if (error) throw error
+  return data
 }
 
 type Unsigned = Omit<Media, 'url' | 'poster'> & { poster: { bucket: string; path: string } | null }
@@ -119,7 +113,7 @@ const neighbour = async (post: PostSummary, newer: boolean) => {
 export const loadPost = async (slug: string) => {
   const { data, error } = await reader
     .from('posts')
-    .select(`${SUMMARY}, body, cover_id, tags(name, slug), sections(name, slug)`)
+    .select(`${SUMMARY}, body, cover_id, tags(name, slug)`)
     .eq('slug', slug)
     .eq('status', 'published')
     .lte('published_at', now())

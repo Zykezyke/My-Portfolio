@@ -331,7 +331,6 @@ function EditorForm({ saved }: { saved: SavedPost }) {
               </button>
             )}
             <LabelPicker table="categories" title="Categories" one="category" all={labels.data?.categories ?? []} chosen={content.category_ids} onChoose={(category_ids) => change({ category_ids })} onAdded={labels.reload} />
-            <LabelPicker table="sections" title="Sections" one="section" all={labels.data?.sections ?? []} chosen={content.section_ids} onChoose={(section_ids) => change({ section_ids })} onAdded={labels.reload} />
             <LabelPicker table="tags" title="Tags" one="tag" all={labels.data?.tags ?? []} chosen={content.tag_ids} onChoose={(tag_ids) => change({ tag_ids })} onAdded={labels.reload} />
             <div className="flex flex-wrap gap-2 border-t border-divider pt-6">
               {isLive && !scheduled && (

@@ -6,7 +6,6 @@ import { Confirm, Dialog } from './Dialog'
 
 const lists = [
   ['categories', 'Categories', 'category', 'Broad subjects. Visitors can filter the blog by them.'],
-  ['sections', 'Sections', 'section', 'Collections of posts that belong together, such as a series.'],
   ['tags', 'Tags', 'tag', 'Small details that link related posts.'],
 ] as const
 
@@ -122,7 +121,7 @@ export function Organize() {
   return (
     <>
       <h1 className="admin-title">Organize</h1>
-      <div className="mt-8 grid gap-12 lg:grid-cols-3">
+      <div className="mt-8 grid gap-12 lg:grid-cols-2">
         {lists.map(([table, title, one, about]) => (
           <LabelList key={table} table={table} title={title} one={one} about={about} />
         ))}

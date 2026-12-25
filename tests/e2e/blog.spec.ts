@@ -408,6 +408,32 @@ test('categories can be added, renamed and deleted', async ({ page }) => {
   expect(await violations(page)).toEqual([])
 })
 
+test('sections are shown nowhere, their old addresses list every post, and saving a post keeps them', async ({ page }) => {
+  await still(page)
+  const client = await signIn(owner)
+  const { data: section } = await client.from('sections').insert({ name: 'Making of', slug: 'making-of' }).select('id').single().throwOnError()
+  await publish({ title: 'Without one', slug: 'without' })
+  const post = await publish({ section_ids: [section!.id] })
+
+  await page.goto('/blog?section=making-of')
+  const main = page.getByRole('main')
+  await expect(main.getByRole('heading', { level: 3 })).toHaveCount(2)
+  await expect(main.getByText('Making of')).toHaveCount(0)
+  await page.goto('/blog/a-test-post')
+  await expect(page.getByRole('heading', { level: 1, name: 'A test post' })).toBeVisible()
+  await expect(page.getByText('Making of')).toHaveCount(0)
+
+  await enter(page)
+  await page.getByRole('link', { name: 'A test post' }).click()
+  await expect(page.getByRole('group', { name: 'Categories' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Sections' })).toHaveCount(0)
+  await page.getByLabel('Title', { exact: true }).fill('A new title')
+  await page.getByRole('button', { name: 'Update post' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Update' }).click()
+  await expect.poll(async () => (await client.from('posts').select('title').eq('id', post.id).single()).data?.title).toBe('A new title')
+  expect((await client.from('post_sections').select('section_id').eq('post_id', post.id)).data).toEqual([{ section_id: section!.id }])
+})
+
 test('the first click on the sound button starts sound', async ({ page }) => {
   await page.goto('/blog')
   await page.getByRole('button', { name: 'Start sound' }).click()
