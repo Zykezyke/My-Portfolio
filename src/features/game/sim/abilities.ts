@@ -399,7 +399,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       w.player.tier = evolved(w, 1)
-      w.player.burrow = 84
+      w.player.burrow = 3 * burrows(w)
     },
     (w) => openGarden(w),
   ],
@@ -440,8 +440,12 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
 }
 
-/** The centipede's last stage: how far out its ring begins, ticks until it has closed, and how far the burst that ends it goes. */
-export const WREATH = { wide: 270, closes: 46, burst: 340, damage: 78 } as const
+/** Ticks between two strikes of the centipede underground, which is far quicker in its last stage. */
+export const BURROWS = { slow: 28, fast: 11 } as const
+const burrows = (w: World) => (w.player.tier === 2 ? BURROWS.fast : BURROWS.slow)
+
+/** The centipede's last stage: how far out its ring begins, ticks until it has closed, how often it bites until then, and how far the burst that ends it goes. */
+export const WREATH = { wide: 270, closes: 24, bites: 5, burst: 340, damage: 78 } as const
 /** Everyone in the ring is dragged along as it closes in around the player, and then it bursts. */
 const closeIn = (w: World, zone: World['zones'][number]) => {
   const p = w.player
@@ -451,8 +455,8 @@ const closeIn = (w: World, zone: World['zones'][number]) => {
   if (zone.t < WREATH.closes) {
     for (const foe of living(w)) {
       if (foe.state === 'arrive' || !caught(patches, zone, foe)) continue
-      if (foe.perch === null && !foe.type.still) foe.x += clamp((p.x - foe.x) * 0.07, -8, 8) * (foe.boss ? 0.3 : 1)
-      if (zone.t % 11 === 10) hurtFoe(w, foe, { damage: zone.damage, quiet: true })
+      if (foe.perch === null && !foe.type.still) foe.x += clamp((p.x - foe.x) * 0.13, -15, 15) * (foe.boss ? 0.3 : 1)
+      if (zone.t % WREATH.bites === WREATH.bites - 1) hurtFoe(w, foe, { damage: zone.damage, quiet: true })
     }
     return
   }
@@ -602,7 +606,7 @@ export const sustain = (w: World) => {
     if (p.night === 0) for (const foe of living(w)) hurtFoe(w, foe, { damage: DAWN, push: away(w, foe) * 4, lift: 4 })
   }
   w.from = 1
-  if (p.burrow > 0 && --p.burrow % 28 === 0)
+  if (p.burrow > 0 && --p.burrow % burrows(w) === 0)
     for (const foe of living(w).filter(({ state }) => state !== 'arrive').slice(0, 5)) {
       emit(w, { type: 'burst', kind: 'erupt', x: foe.x, y: floorAt(w, foe.x, foe.y), face: away(w, foe), r: 60 })
       hurtFoe(w, foe, { damage: 25 * tiers[p.tier], lift: 9 })

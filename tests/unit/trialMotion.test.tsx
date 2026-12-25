@@ -5,7 +5,7 @@ import { bosses, type BossId } from '../../src/features/game/rules/foes'
 import { arrival } from '../../src/features/game/view/arrivals'
 import { bossAct, bossGuard, bossIdle, bossRise, bossWalk } from '../../src/features/game/view/bossMoves'
 import { createBody } from '../../src/features/game/view/body'
-import { edgeOf, type Pose } from '../../src/features/game/view/figure'
+import { edgeOf, skeleton, type Pose } from '../../src/features/game/view/figure'
 import { stand } from '../../src/features/game/view/poses'
 import { bladeNames, type Blade } from '../../src/content/sections'
 import { ROOM } from '../../src/features/game/Opening'
@@ -52,11 +52,25 @@ it.each(Object.keys(bladeNames) as Blade[])('%s fits whole into the picture of t
   expect(tip[1]).toBeLessThan(ROOM.h - ROOM.foot)
 })
 
-it.each(['draw', 'flash'] as const)('a charged attack (%s) has a whole pose from the first moment to the last', (style) => {
+it.each(['draw', 'flash', 'heavy'] as const)('a charged attack (%s) has a whole pose from the first moment to the last', (style) => {
   for (let k = 0; k <= 1; k += 0.05) expect(sound(gathering(style, k, k * 3))).toBe(true)
   for (let t = 0; t < 40; t++) for (const after of [-1, 0, t]) expect(sound(letGo(style, t, after)), `tick ${t}`).toBe(true)
   // It rises back up into standing on guard
   expect(Math.abs(letGo(style, 60, 60).lean - stand.lean)).toBeLessThan(15)
+})
+
+it.each(Object.keys(bladeNames) as Blade[])('%s: the scabbard stays on the belt, and the blade slides into it', (blade) => {
+  const look = playerLook(blade)
+  const at = (k: number) => skeleton(look, { ...gathering('draw', k, 0), sheath: 0.2 + 0.8 * k })
+  const far = [0, 0.25, 0.5, 0.75, 1].map((k) => {
+    const { saya, hip, sword } = at(k)
+    expect(Math.hypot(saya!.mouth[0] - hip[0], saya!.mouth[1] - hip[1])).toBeLessThan(16)
+    return Math.hypot(sword.hand[0] - saya!.mouth[0], sword.hand[1] - saya!.mouth[1])
+  })
+  // The hand only ever comes closer, until the guard is at the mouth
+  for (let i = 1; i < far.length; i++) expect(far[i]).toBeLessThan(far[i - 1]! + 0.5)
+  expect(far[0]).toBeGreaterThan(24)
+  expect(far.at(-1)).toBeLessThan(12)
 })
 
 describe('one move into the next', () => {

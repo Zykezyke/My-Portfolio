@@ -512,11 +512,12 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   slip(w)
   charge(w, 5, true)
   p.safe = safe
-  p.echo = 0
+  if (w.run.hp === 0) p.echo = 0
   p.sprint = 0
   // Whoever is gathering strength stands through it, but loses some
   if (w.run.hp > 0 && p.state === 'charge') p.charge = Math.floor(p.charge * CHARGE_KEPT)
-  else {
+  // It hurts, but a technique or a charged cut that has begun is seen through
+  else if (w.run.hp === 0 || (p.state !== 'cast' && p.state !== 'draw')) {
     p.state = w.run.hp > 0 ? 'hurt' : 'dead'
     p.t = 0
     p.vx = (p.x < fromX ? -1 : 1) * 5

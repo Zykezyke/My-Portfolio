@@ -241,16 +241,35 @@
   flex-wrap: wrap;
   gap: 0.75rem;
 }
+/* What the blade can do, on plain ground of its own right below the picture */
+.trial-band {
+  background: var(--ground);
+}
 .trial-kit {
   display: grid;
-  gap: 0.9rem;
+  gap: 1.25rem 2.5rem;
+  padding-block: 1.75rem 2rem;
+  @media (min-width: 42rem) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  /* The two that are always there above the three techniques */
+  @media (min-width: 64rem) {
+    grid-template-columns: repeat(6, 1fr);
+    > div {
+      grid-column: span 2;
+    }
+    > div:nth-child(-n + 2) {
+      grid-column: span 3;
+    }
+  }
   dt {
     font-weight: 700;
     font-size: 1.125rem;
   }
   dd {
-    max-width: 44ch;
-    line-height: 1.4;
+    max-width: 52ch;
+    margin-top: 0.3rem;
+    line-height: 1.5;
   }
   kbd {
     transition:
@@ -271,7 +290,7 @@
   color: var(--canvas);
   font-size: 0.875rem;
 }
-:is(.trial-kit, .trial-skill) kbd {
+:is(.trial-kit, .trial-caption, .trial-skill) kbd {
   display: inline-grid;
   place-items: center;
   min-width: 1.6em;
@@ -287,7 +306,8 @@
 }
 @media (min-width: 56.25rem) {
   .trial-hero {
-    min-height: calc(100svh - 4rem);
+    /* On taller screens the start of the descriptions is in view, too */
+    min-height: max(min(100svh - 4rem, 41rem), 100svh - 4rem - 13rem);
     display: grid;
   }
   .trial-menu {
@@ -325,27 +345,20 @@
       row-gap: 0.9rem;
     }
   }
-  /* On the ground under the fighter */
-  .trial-kit {
-    grid-column: 2;
-    grid-row: 1 / -1;
-    align-self: end;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 0.6rem 1.5rem;
-    padding-top: 1rem;
-    dd {
-      font-size: 0.9375rem;
-      line-height: 1.35;
-    }
-    > div {
-      grid-column: span 2;
-    }
-    > .trial-passive {
-      grid-column: span 4;
-      dd {
-        max-width: none;
-      }
-    }
+  /* On the ground under the fighter, so nothing has to be read across the picture */
+  .trial-caption {
+    position: absolute;
+    /* Where the fighter stands: view/vista.ts */
+    left: 73%;
+    bottom: 1.6rem;
+    translate: -50%;
+    font-weight: 700;
+    font-size: 1.25rem;
+  }
+}
+@media (max-width: 56.24rem) {
+  .trial-caption {
+    display: none;
   }
 }
 @media (max-width: 56.24rem) {

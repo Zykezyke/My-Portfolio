@@ -1,3 +1,4 @@
+import type { Blade } from '../../../content/sections.ts'
 import type { Slot } from './realms.ts'
 
 /* Magatsumi's life pool. It takes the place of the special gauge: the garden is switched on and off, and
@@ -49,3 +50,7 @@ export const poolShield = (pool: number) => Math.min(0.5, pool / 200_000)
 
 /** The final form's pace. */
 export const ASCENDED = { speed: 1.28, revives: 0.5 } as const
+
+/** Ticks of a technique until it takes effect and until it is over. The centipede hardly needs a moment in its last stage. */
+export const castTimes = ({ blade, evo }: { blade: Blade; evo: number }, kit: { abilities: readonly { windup: number; lasts: number }[] }, slot: Slot) =>
+  blade === 'magatsumi' && slot === 1 && stageOf(evo) === 2 ? { windup: 5, lasts: 16 } : kit.abilities[slot]!

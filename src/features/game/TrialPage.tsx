@@ -131,6 +131,12 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
   const [difficulty, setDifficulty] = useState(loadDifficulty)
   const [showing, setShowing] = useState<Slot | 'charge' | null>(null)
   const kit = kits[blade]
+  const { keys } = settings
+  const moves = [
+    { slot: 'charge' as const, key: keys.slash.label, name: 'Normal attack', does: chargeLine(blade) },
+    ...kit.abilities.map(({ name, does }, i) => ({ slot: i as Slot, key: keys[(['primary', 'secondary', 'special'] as const)[i]!].label, name, does })),
+  ]
+  const shown = moves.find(({ slot }) => slot === showing)
   const { player, lost, claim } = usePlayer()
   const pick = (next: Blade) => {
     play('unsheathe')
@@ -216,29 +222,31 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
                 <strong>Your forged blade is boosted.</strong> It starts every run with {giftText(blade)}.
               </p>
             )}
-            <dl className="trial-kit">
-              <div className="trial-passive">
-                <dt>
-                  <span className="trial-always">Always on</span> {kit.passive.name}
-                </dt>
-                <dd>{kit.passive.does}</dd>
-              </div>
-              <div data-showing={showing === 'charge' || undefined}>
-                <dt>
-                  <kbd>{settings.keys.slash.label}</kbd> Normal attack
-                </dt>
-                <dd>{chargeLine(blade)}</dd>
-              </div>
-              {kit.abilities.map((ability, i) => (
-                <div key={ability.name} data-showing={showing === i || undefined}>
-                  <dt>
-                    <kbd>{settings.keys[(['primary', 'secondary', 'special'] as const)[i]!].label}</kbd> {ability.name}
-                  </dt>
-                  <dd>{ability.does}</dd>
-                </div>
-              ))}
-            </dl>
           </div>
+          {/* What the fighter is showing, for those who can see it. The descriptions are right below */}
+          {shown && (
+            <p className="trial-caption" aria-hidden="true">
+              <kbd>{shown.key}</kbd> {shown.slot === 'charge' ? 'Charged attack' : shown.name}
+            </p>
+          )}
+        </section>
+        <section aria-label={`What ${bladeNames[blade]} can do`} className="trial-band">
+          <dl className="trial-kit wrap">
+            <div className="trial-passive">
+              <dt>
+                <span className="trial-always">Always on</span> {kit.passive.name}
+              </dt>
+              <dd>{kit.passive.does}</dd>
+            </div>
+            {moves.map(({ slot, key, name, does }) => (
+              <div key={slot} data-showing={showing === slot || undefined}>
+                <dt>
+                  <kbd>{key}</kbd> {name}
+                </dt>
+                <dd>{does}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
         <Leaderboard version={posts} best={best}>
           {boardEnabled && best && unposted && <PostScore tape={unposted} onPosted={() => setPosts((n) => n + 1)} />}

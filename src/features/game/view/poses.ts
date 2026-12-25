@@ -4,7 +4,7 @@ import type { Pose } from './figure'
 
 export const stand: Pose = {
   hip: 43, shift: 0, lean: 6, front: [20, -6], back: [-20, -26], arm: [22, 58], off: [-16, 26], blade: 62, wind: 0.12,
-  turn: 0, spin: 0, flip: 0, air: 0, lift: 0, both: 0, nod: 0, sheath: 0,
+  turn: 0, spin: 0, flip: 0, air: 0, lift: 0, both: 0, nod: 0, sheath: 0, saya: -58, out: 0,
 }
 /** The usual stance with something changed. */
 export const p = (change: Partial<Pose>): Pose => ({ ...stand, ...change })

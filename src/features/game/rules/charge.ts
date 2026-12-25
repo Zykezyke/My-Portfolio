@@ -5,8 +5,9 @@ import type { Evo } from './pool.ts'
 /* The charged attack: holding the slash button puts the sword away and gathers strength, and letting
    go spends it all on one cut that carries the player along. The longer the hold, the harder and further. */
 
-/** `draw` starts from the hip. `flash` holds the sheathed sword out in front, and is over before anyone has seen it. */
-export type DrawStyle = 'draw' | 'flash'
+/** `draw` starts from the hip. `flash` holds the sheathed sword out in front, and is over before anyone has seen it.
+    `heavy` stays where it is, and is one great swing. */
+export type DrawStyle = 'draw' | 'flash' | 'heavy'
 
 export interface Charge {
   style: DrawStyle
@@ -30,6 +31,8 @@ export const FLASH_FROM = 6
 
 const draw = { style: 'draw', ticks: 210, power: 3, near: 110, far: 340, speed: 12 } as const
 const flash = { style: 'flash', ticks: 90, power: 3.5, near: 200, far: 560, speed: 190 } as const
+/** Koyoi's: hardly a step, but nothing else hits as hard. */
+const heavy = { style: 'heavy', ticks: 138, power: 4, near: 14, far: 44, speed: 12 } as const
 /** Magatsumi's, faster with every evolution of its garden. */
 const THORN_SPEEDS = [16, 20, 26, 36] as const
 
@@ -40,7 +43,9 @@ export const chargeOf = (blade: Blade, level: number, evo: Evo = 0): Charge => {
       ? flash
       : blade === 'magatsumi'
         ? { ...draw, ticks: 90, power: 3.25, far: 400, speed: THORN_SPEEDS[evo] }
-        : draw
+        : blade === 'koyoi'
+          ? heavy
+          : draw
   const grown = Math.min(SLASH_CAP, level)
   return { ...own, ticks: Math.round(own.ticks * CHARGE_TIME[grown]!), power: own.power * (1 + 0.1 * grown) }
 }
@@ -52,11 +57,11 @@ const seconds = (ticks: number) => `${Math.round(ticks / 6) / 10}`
 /** The same in one line, for the menu. */
 export const chargeLine = (blade: Blade) => {
   const { style, ticks, power } = chargeOf(blade, 0)
-  return `Hold, then let go to ${style === 'flash' ? 'cut across the field in a flash' : 'dash with one cut'}. Up to ${Math.round(power * 100)}% damage after ${seconds(ticks)} seconds.`
+  return `Hold, then let go to ${style === 'flash' ? 'cut across the field in a flash' : style === 'heavy' ? 'swing with all your might' : 'dash with one cut'}. Up to ${Math.round(power * 100)}% damage after ${seconds(ticks)} seconds.`
 }
 /** What holding the button does, for the player. */
 export const chargeText = (blade: Blade, level: number, evo: Evo = 0) => {
   const { style, ticks, power } = chargeOf(blade, level, evo)
-  const what = style === 'flash' ? 'Hold it to hold the sheathed sword out in front, and let go to pass through everyone in an instant.' : 'Hold it to sheathe the sword and gather strength, and let go to dash forward with one cut.'
+  const what = style === 'flash' ? 'Hold it to hold the sheathed sword out in front, and let go to pass through everyone in an instant.' : style === 'heavy' ? 'Hold it to wind up, and let go for one mighty swing that throws back everyone in front of you.' : 'Hold it to sheathe the sword and gather strength, and let go to dash forward with one cut.'
   return `${what} Full after ${seconds(ticks)} seconds, for ${Math.round(power * 100)}% damage.${blade === 'enten' && level < FLASH_FROM ? ` From level ${FLASH_FROM} it takes less than a second and goes much further.` : ''}${blade === 'magatsumi' ? ' It gets faster every time your garden evolves.' : ''}`
 }

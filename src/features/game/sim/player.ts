@@ -4,7 +4,7 @@ import { dashed, slashed } from './passives.ts'
 import { chargeOf, LEAST, STRIKE } from '../rules/charge.ts'
 import { skillCooldown, slashGrowth, slashLevel } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
-import { ASCENDED, GARDEN_REST } from '../rules/pool.ts'
+import { ASCENDED, castTimes, GARDEN_REST } from '../rules/pool.ts'
 import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, realm, small, touches, varied, zap } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Foe, type Player, type World } from './types.ts'
 
@@ -37,6 +37,8 @@ const SLAM = { damage: 12, reach: 92, perFall: 0.07, most: 22 } as const
 /** The cut out of a charge: ticks until it sets off, how far ahead it cuts, and ticks after it arrives until the next thing can
     follow, a slash can, and it is over. */
 export const DRAW = { off: 3, ahead: 62, next: 5, again: 9, rests: 20 } as const
+/** The heavy swing instead: how far ahead and how high it reaches, and what a full charge adds to that. */
+export const HEAVY = { ahead: 92, more: 88, tall: 74, push: 9, lift: 8 } as const
 
 /** The three slashes: when they start and stop hitting, when they end, and what they do. */
 export const slashes = [
@@ -257,13 +259,14 @@ const shocked = (w: World, foe: Foe) => {
 /** The cut out of a charge, on the tick it covers `along` units more. */
 const strike = (w: World, along: number) => {
   const p = w.player
-  const { power } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
-  const [behind, before] = [p.x - p.face * 26, p.x + p.face * (along + DRAW.ahead)]
+  const { power, style } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
+  const heavy = style === 'heavy'
+  const [behind, before] = [p.x - p.face * 26, p.x + p.face * (along + (heavy ? HEAVY.ahead + HEAVY.more * p.force : DRAW.ahead))]
   for (const foe of living(w)) {
-    if (p.struck.includes(foe.key) || !touches(foe, (behind + before) / 2, p.y + 46, Math.abs(before - behind) / 2, 52)) continue
+    if (p.struck.includes(foe.key) || !touches(foe, (behind + before) / 2, p.y + 46, Math.abs(before - behind) / 2, heavy ? HEAVY.tall : 52)) continue
     // In full, no shield is enough
     if (p.force === 1) foe.shield = Math.min(foe.shield, 2)
-    if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force), push: p.face * 5, lift: 5, slash: true, last: true })) continue
+    if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force), push: p.face * (heavy ? HEAVY.push : 5), lift: heavy ? HEAVY.lift : 5, slash: true, last: true })) continue
     w.hold = Math.max(w.hold, p.struck.length ? 2 : p.force === 1 ? 8 : 5)
     p.struck.push(foe.key)
     if (imbued(w, 'kuregumo')) shocked(w, foe)
@@ -504,7 +507,7 @@ export const movePlayer = (w: World) => {
       enter(p, 'free')
       break
     case 'cast': {
-      const { windup, lasts } = w.kit.abilities[p.step as 0 | 1 | 2]
+      const { windup, lasts } = castTimes(w.run, w.kit, p.step as Slot)
       steer(p, way * speed * 0.6, grounded)
       if (p.t < windup) gravity = grounded
       if (p.t === windup) cast(w, p.step as Slot)
@@ -572,8 +575,8 @@ export const movePlayer = (w: World) => {
         else p.step = p.t + 1
         break
       }
-      // It is a dash, too
-      if (p.t === p.step) dashed(w, { x: p.outX, y: p.outY })
+      // It is a dash, too, unless it is all swing
+      if (p.t === p.step && chargeOf(w.run.blade, 0).style !== 'heavy') dashed(w, { x: p.outX, y: p.outY })
       const rested = p.t - p.step
       if (rested >= DRAW.next && (tryDash(w, grounded) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded))) break
       if (rested >= DRAW.again && trySlash(w, grounded, 0)) break

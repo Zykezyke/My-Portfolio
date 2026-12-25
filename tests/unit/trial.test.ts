@@ -1122,15 +1122,17 @@ describe('the normal attack', () => {
       const { style, ticks, power } = chargeOf(blade, level)
       return [style, ticks / 60, power]
     }
-    for (const blade of ['kuregumo', 'koyoi', 'enten'] as const) expect(at(blade)).toEqual(['draw', 3.5, 3])
+    for (const blade of ['kuregumo', 'enten'] as const) expect(at(blade)).toEqual(['draw', 3.5, 3])
     for (const blade of ['tobimune', 'kumeyuri'] as const) expect(at(blade)).toEqual(['flash', 1.5, 3.5])
     expect(at('magatsumi')).toEqual(['draw', 1.5, 3.25])
+    // Palebloom's is one great swing: sooner than the slow ones, later than the quick ones
+    expect(at('koyoi')).toEqual(['heavy', 2.3, 4])
     // Inkwater learns the special one, and Thornswarm gets faster with its garden
     expect([FLASH_FROM - 1, FLASH_FROM].map((level) => chargeOf('enten', level).style)).toEqual(['draw', 'flash'])
     const speeds = ([0, 1, 2, 3] as const).map((evo) => chargeOf('magatsumi', 0, evo).speed)
     expect([...speeds].sort((a, b) => a - b)).toEqual(speeds)
     expect(new Set(speeds).size).toBe(4)
-    expect(speeds[0]).toBeGreaterThan(chargeOf('koyoi', 0).speed)
+    expect(speeds[0]).toBeGreaterThan(chargeOf('kuregumo', 0).speed)
     expect(chargeText('kuregumo', 0)).toContain('3.5 seconds, for 300% damage')
   })
 })
@@ -1162,6 +1164,25 @@ describe('a charged attack', () => {
     expect(long.went).toBeGreaterThan(short.went * 1.2)
   })
 
+  it('Palebloom: hardly moves, but reaches further the longer it is held, and throws back everyone ahead', () => {
+    const { ticks } = chargeOf('koyoi', 0)
+    const swung = (held: number, away: number) => {
+      const { w, foe } = duel('koyoi')
+      foe.x = w.player.x + 3000
+      while (w.player.state !== 'charge') step(w, SLASH)
+      wait(w, held, SLASH)
+      const from = w.player.x
+      Object.assign(foe, { x: from + away, y: 0, hp: 1e6, maxHp: 1e6, shield: 0 })
+      wait(w, 60)
+      return { took: 1e6 - foe.hp, pushed: foe.x - from - away, went: w.player.x - from }
+    }
+    const full = swung(ticks, 190)
+    expect(full.took).toBeGreaterThan(80)
+    expect(full.pushed).toBeGreaterThan(5)
+    expect(full.went).toBeLessThan(60)
+    expect(swung(30, 190).took).toBe(0)
+  })
+
   it('is nothing after a mere moment', () => {
     const { state, took } = charged('kuregumo', 2)
     expect(state).not.toBe('draw')
@@ -1175,7 +1196,7 @@ describe('a charged attack', () => {
   })
 
   it('counts as a dash: nothing hits on the way, and cards about dashing go off', () => {
-    const { run, w, foe } = duel('koyoi', (r) => void (r.techniques = ['long-shadow']))
+    const { run, w, foe } = duel('kuregumo', (r) => void (r.techniques = ['long-shadow']))
     foe.x = w.player.x + 3000
     while (w.player.state !== 'charge') step(w, SLASH)
     wait(w, 100, SLASH)
@@ -1209,6 +1230,42 @@ describe('a charged attack', () => {
 })
 
 describe('reworked techniques', () => {
+  it.each(blades)('%s: a hit in the middle of a technique hurts, but doesn’t stop it', (blade) => {
+    const { run, w } = duel(blade)
+    wait(w, 1, SECONDARY)
+    expect(w.player.state).toBe('cast')
+    const before = run.hp
+    w.player.safe = w.player.guard = 0
+    expect(hurtPlayer(w, 10, 0)).toBe(true)
+    expect(run.hp).toBeLessThan(before)
+    expect(w.player.state).toBe('cast')
+    const seen: string[] = []
+    for (let i = 0; i < 20; i++) {
+      step(w, 0)
+      seen.push(...w.events.map(({ type }) => type))
+    }
+    expect(seen).toContain('cast')
+    // It still kills
+    w.player.safe = w.player.guard = 0
+    w.player.state = 'cast'
+    hurtPlayer(w, 1e6, 0)
+    expect(w.player.state).toBe('dead')
+  })
+
+  it('Thornswarm: the centipede is out in under half the time in its last stage', () => {
+    const until = (evo: 1 | 2 | 3) => {
+      const { w } = duel('magatsumi', (r) => Object.assign(r, { evo, pool: 200_000 }))
+      for (let i = 1; i < 90; i++) {
+        step(w, i < 3 ? SECONDARY : 0)
+        if (w.events.some((event) => event.type === 'burst' && event.kind === (evo === 1 ? 'mukade' : 'collapse'))) return i
+      }
+      return Infinity
+    }
+    // It used to take 58 ticks
+    expect(until(3)).toBeLessThan(32)
+    expect(until(2)).toBe(until(3))
+  })
+
   it('Floodwall: sends a wave each way', () => {
     const { w, foe } = duel('kuregumo', (run) => void (run.gauge = 100))
     foe.x = w.player.x + 250

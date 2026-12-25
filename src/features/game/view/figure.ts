@@ -36,8 +36,11 @@ export interface Pose {
   both: number
   /** The head's own nod, down positive. */
   nod: number
-  /** How much of the player's blade is in its scabbard, 0 to 1. */
+  /** Putting the player's blade away, 0 to 1: up to a fifth the point finds the mouth of the scabbard, and from there it slides in. */
   sheath: number
+  /** Which way the scabbard at the hip points, and how far it has been taken out of the belt along with the blade in it, 0 to 1. */
+  saya: number
+  out: number
 }
 
 export type Headgear = 'tied' | 'straw' | 'hood' | 'helm' | 'mask' | 'monk' | 'horns' | 'long'
@@ -84,13 +87,18 @@ const lengths: Record<Weapon, number> = { katana: 68, twin: 52, short: 40, spear
 const lengthOf = ({ sword, weapon }: Look) => (sword ? swordLength(sword) : lengths[weapon])
 
 /** `size` is how much of its length shows, for one that points partly towards the viewer. */
-const drawWeapon = (ctx: Ctx, look: Look, hand: Point, angle: number, size: number, sheath = 0) => {
+const drawWeapon = (ctx: Ctx, look: Look, hand: Point, angle: number, size: number, shows = Infinity) => {
   // Along +x from the hand
   at(ctx, hand[0], hand[1], (90 - angle) * rad, 1, () => {
     ctx.scale(size, 1)
     if (look.sword) {
+      // What is in the scabbard can't be seen
+      if (shows < Infinity) {
+        ctx.beginPath()
+        ctx.rect(-60, -40, 60 + shows, 80)
+        ctx.clip()
+      }
       drawSword(ctx, look.sword)
-      if (sheath > 0.02) drawSheath(ctx, look.sword, Math.min(1, sheath))
       return
     }
     const { steel, metal } = look
@@ -274,6 +282,10 @@ const reachFor = (root: Point, to: Point, upper: number, fore: number): { elbow:
 /** How far above the ground the point of a weapon with something at its end comes to rest. */
 const heads: Partial<Record<Weapon, number>> = { mallet: 24, gate: 32, bell: 40, flag: 8, staff: 34, rings: 18, bow: 40 }
 
+/** How far along `sheath` the point has found the scabbard, and how far the hand is from its mouth once the blade is home. */
+const FINDS = 0.2
+const MOUTH = 8
+
 /** Points a little away, or goes in, rather than hang below the ground. */
 const short = (hand: Point, tip: Point): Point => {
   if (tip[1] <= 3) return tip
@@ -316,7 +328,7 @@ export const skeleton = (look: Look, pose: Pose) => {
     const elbow = from(root, a, upper)
     return { root, elbow, hand: from(elbow, f, fore) }
   }
-  const sword = armOf(pose.arm, 1)
+  let sword = armOf(pose.arm, 1)
   const long = lengthOf(look)
   const grounded = pose.air < 0.5
   const heavy = heads[look.weapon]
@@ -328,8 +340,53 @@ export const skeleton = (look: Look, pose: Pose) => {
     const grip = from(sword.hand, pose.blade, -9)
     off = { root: off.root, ...reachFor(off.root, [lerp(off.hand[0], grip[0], pose.both), lerp(off.hand[1], grip[1], pose.both)], upper, fore) }
   }
+  let saya: { mouth: Point; end: Point; shows: number } | null = null
+  if (look.sword) {
+    // In the belt, and level enough to clear the ground
+    // The hand on the scabbard draws it back to meet the point, and brings it forward again as the blade goes home
+    const drawn = pose.sheath > 0 ? Math.min(1, pose.sheath / FINDS) * Math.min(1, (1 - pose.sheath) / (1 - FINDS)) : 0
+    let mouth: Point = [hip[0] + 7 - 13 * drawn, hip[1] - 6]
+    let points = pose.saya - pose.lean * 0.3
+    if (grounded) points = Math.min(points, -Math.acos(Math.min(1, Math.max(0, (-5 - mouth[1]) / long))) / rad)
+    let shows = Infinity
+    if (pose.sheath > 0) {
+      const found = Math.min(1, pose.sheath / FINDS)
+      const held = found * found * (3 - 2 * found) * (1 - pose.out)
+      const outside = 1 - Math.max(0, (pose.sheath - FINDS) / (1 - FINDS))
+      // The hand goes along the line of the scabbard, as far out as the arm allows, and the blade always points at the mouth
+      const grip = from(mouth, points + 180, MOUTH + outside * long)
+      const guided = reachFor(sword.root, grip, upper, fore)
+      const [gx, gy] = [mouth[0] - guided.hand[0], mouth[1] - guided.hand[1]]
+      const apart = Math.hypot(gx, gy)
+      const inwards = apart > MOUTH + 3 ? Math.atan2(gx, gy) / rad : points
+      const [free, blade] = [sword.hand, pose.blade]
+      const hand: Point = [lerp(free[0], guided.hand[0], held), lerp(free[1], guided.hand[1], held)]
+      sword = { root: sword.root, ...reachFor(sword.root, hand, upper, fore) }
+      const turn = ((((inwards - blade) % 360) + 540) % 360) - 180
+      const angle = blade + turn * held
+      // It comes round towards the viewer, so what will be inside is already out of sight
+      const seen = lerp(long, Math.min(long, apart), held)
+      tip = from(sword.hand, angle, pose.out > 0 ? long : seen)
+      if (held === 1) {
+        tip = from(sword.hand, angle, long)
+        shows = apart
+      }
+      if (pose.out > 0) {
+        // The two of them are one thing now
+        const along = from(sword.hand, angle, MOUTH)
+        mouth = [lerp(mouth[0], along[0], pose.sheath), lerp(mouth[1], along[1], pose.sheath)]
+        points = angle
+        shows = MOUTH
+      }
+      if (held > 0) {
+        const at = from(mouth, points, 5)
+        off = { root: off.root, ...reachFor(off.root, [lerp(off.hand[0], at[0], held), lerp(off.hand[1], at[1], held)], upper, fore) }
+      }
+    }
+    saya = { mouth: round(mouth), end: round(from(mouth, points, long)), shows }
+  }
   const map = ({ root, elbow, hand }: typeof off) => ({ root: round(root), elbow: round(elbow), hand: round(hand) })
-  return { hip, chest, neck, head, front: legs(pose.front, 1, hip), rear: legs(pose.back, -1, hip), sword: map(sword), off: map(off), tip: round(tip), near: (tip[0] - chest[0]) * turnZ, turnX }
+  return { hip, chest, neck, head, front: legs(pose.front, 1, hip), rear: legs(pose.back, -1, hip), sword: map(sword), off: map(off), tip: round(tip), saya, near: (tip[0] - chest[0]) * turnZ, turnX }
 }
 type Skeleton = ReturnType<typeof skeleton>
 
@@ -367,6 +424,7 @@ export const boundsOf = (look: Look, pose: Pose, cloth: Cloth): readonly [number
   add(joints.sword.hand, butt)
   add(joints.off.hand, look.weapon === 'twin' ? 70 : look.carries ? 52 : 12)
   add(joints.tip, tip)
+  if (joints.saya) add(joints.saya.end, 6)
   for (const { points } of all(cloth)) for (const point of points) add(point, 9)
   return box
 }
@@ -555,9 +613,21 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
   for (const path of [rear.cloth, front.cloth, rear.foot, front.foot, off.sleeve, body, skirt, sword.sleeve, disc(head, 9)]) ctx.stroke(path)
 
   const away = turnX < -0.1
+  const { saya } = joints
+  const scabbard = () => {
+    if (!saya || !look.sword) return
+    const [dx, dy] = [saya.end[0] - saya.mouth[0], saya.end[1] - saya.mouth[1]]
+    at(ctx, saya.mouth[0], saya.mouth[1], Math.atan2(dy, dx), 1, () => {
+      ctx.scale(Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look)), 1)
+      drawSheath(ctx, look.sword!)
+    })
+  }
   const weapon = () => {
+    // Over the blade that goes into it, under one that is out
+    if (pose.sheath === 0) scabbard()
     const [dx, dy] = [joints.tip[0] - sword.hand[0], joints.tip[1] - sword.hand[1]]
-    drawWeapon(ctx, look, sword.hand, Math.atan2(dx, dy) / rad, Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look)), pose.sheath)
+    drawWeapon(ctx, look, sword.hand, Math.atan2(dx, dy) / rad, Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look)), saya?.shows)
+    if (pose.sheath > 0) scabbard()
     fuse(ctx, [sword.sleeve], look.robe, INK, 1.4)
     paint(ctx, disc(sword.hand, 3.8), look.skin, INK, 1.2)
   }
@@ -616,12 +686,12 @@ const drawHair = (ctx: Ctx, look: Look, { points }: Chain) => {
 }
 
 const pairs = ['front', 'back', 'arm', 'off'] as const
-const numbers = ['hip', 'shift', 'lean', 'blade', 'wind', 'turn', 'spin', 'flip', 'air', 'lift', 'both', 'nod', 'sheath'] as const
+const numbers = ['hip', 'shift', 'lean', 'blade', 'wind', 'turn', 'spin', 'flip', 'air', 'lift', 'both', 'nod', 'sheath', 'saya', 'out'] as const
 /** Every number of two poses put together, one by one. */
 export const combine = (a: Pose, b: Pose, how: (a: number, b: number, angle: boolean, key: keyof Pose) => number): Pose => {
   const pose = {} as { -readonly [K in keyof Pose]: Pose[K] }
   for (const key of pairs) pose[key] = [how(a[key][0], b[key][0], true, key), how(a[key][1], b[key][1], true, key)]
-  for (const key of numbers) pose[key] = how(a[key], b[key], key === 'blade' || key === 'spin' || key === 'flip', key)
+  for (const key of numbers) pose[key] = how(a[key], b[key], key === 'blade' || key === 'saya' || key === 'spin' || key === 'flip', key)
   return pose
 }
 export const blend = (a: Pose, b: Pose, k: number): Pose => (k <= 0 ? a : k === 1 ? b : combine(a, b, (x, y) => lerp(x, y, k)))

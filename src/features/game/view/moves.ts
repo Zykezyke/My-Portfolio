@@ -2,6 +2,7 @@ import type { Kit } from '../rules/blades'
 import type { Slot } from '../rules/realms'
 import { aimedSlashes, slashes } from '../sim/player'
 import { chargeOf } from '../rules/charge'
+import { castTimes } from '../rules/pool'
 import { slashLevel } from '../rules/growth'
 import type { Aim, Player, Run } from '../sim/types'
 import { castTrack } from './casts'
@@ -153,7 +154,7 @@ const aim = (moment: Moment, going: Going): Pose => {
       return along(sweepTrack, t)
     case 'cast': {
       const slot = p.step as Slot
-      const { windup, lasts } = kit.abilities[slot]
+      const { windup, lasts } = castTimes(run, kit, slot)
       const pose = along(castTrack(run.blade, slot, run.realms, windup, lasts), t)
       return aloft(p) ? { ...pose, air: 1, hip: Math.max(pose.hip, 45) } : carried(pose, p, going)
     }

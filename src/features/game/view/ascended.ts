@@ -1,5 +1,6 @@
 import type { Aim } from '../sim/types'
 import type { Moment } from './moves'
+import { castTimes } from '../rules/pool'
 import { aimedSlashes, slashes } from '../sim/player'
 import { blend, type Pose } from './figure'
 import { p } from './poses'
@@ -104,7 +105,7 @@ export const ascendedSweeps = (aim: Aim, step: number, turn: number): { track: T
 const share = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)))
 
 /** Where the body is. `rolled` counts through the second jump's turn. */
-export const hovering = ({ p: player, kit, t, turn, clock }: Moment, rolled: number): Pose => {
+export const hovering = ({ p: player, run, kit, t, turn, clock }: Moment, rolled: number): Pose => {
   const breath = 0.5 - 0.5 * Math.cos(clock * 1.9)
   const bob = Math.sin(clock * 2.3) * 3.5
   const afloat = (pose: Pose): Pose => ({ ...pose, hip: pose.hip + bob })
@@ -147,7 +148,7 @@ export const hovering = ({ p: player, kit, t, turn, clock }: Moment, rolled: num
     case 'draw':
       return afloat(idle)
     case 'cast': {
-      const { windup, lasts } = kit.abilities[player.step as 0 | 1 | 2]
+      const { windup, lasts } = castTimes(run, kit, player.step as 0 | 1 | 2)
       return afloat(along(castTrack(player.step, windup, lasts), t))
     }
   }

@@ -4,12 +4,13 @@ import { alive, breathing, card, clamp, comboLasts, floorAt, footing, isSealed, 
 import { caught, covered, crawl } from '../sim/ground'
 import { haste, risesFor } from '../sim/foes'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
-import { BED, GATHER } from '../sim/abilities'
+import { BED, BURROWS, GATHER } from '../sim/abilities'
 import { createWorld, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
-import { DRAW } from '../sim/player'
+import { DRAW, HEAVY } from '../sim/player'
+import { castTimes } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
 import { musicFor, STAGE, type LevelPlan } from '../rules/levels'
 import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
@@ -23,7 +24,7 @@ import { drawFigure, edgeOf, things, type Look, type Pair } from './figure'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { drawFloating, drawWings } from './stagecraft'
-import { cutSweep, cutTrack } from './charge'
+import { blowTrack, cutSweep, cutTrack } from './charge'
 import { createMover, full, sweepOf } from './moves'
 import { arrival } from './arrivals'
 import { bossAct } from './bossMoves'
@@ -682,7 +683,7 @@ export class TrialScene extends Scene {
     this.above.fillStyle(k === 1 ? 0xfbf6ec : main, 1).fillRect(x - wide / 2, low, wide * k, 3)
     if (p.charge < LEAST) return
     const pulse = still ? 0 : Math.sin(this.clock * (k === 1 ? 22 : 9)) * 0.04
-    this.fx.add({ key: 'halo', x, y: y + 2, life: 0, from: 0.2 + k * 0.34 + pulse, tall: 0.24, alpha: 0.3 + k * 0.5, fade: 1, rotate: still ? 0 : this.clock * (1 + k * 4), tint: main, depth: 5.5 })
+    this.fx.add({ key: 'halo', x, y: y + 2, life: 0, from: 0.2 + k * 0.34 + pulse, tall: 0.24, alpha: 0.3 + k * 0.5, fade: 1, tint: main, depth: 5.5 })
     if (k === 1) this.fx.add({ key: 'mark', x: x + p.face * 20, y: y - 46, life: 0, from: 0.42 + pulse * 2, fade: 1, rotate: still ? 0 : this.clock * 3, depth: 12.6 })
     if (still || this.clock < this.gatherAt) return
     this.gatherAt = this.clock + 0.075 - k * 0.04
@@ -708,19 +709,29 @@ export class TrialScene extends Scene {
     const [main, second] = [toNumber(palettes[blade].accent), toNumber(palettes[blade].second)]
     const up = -y - 48
     const flash = style === 'flash'
+    const heavy = style === 'heavy'
     const waits = DRAW.off * TICK
     this.hush()
     sound.playFile(flash ? 'charge-flash' : 'charge-draw', 0.65 + force * 0.35, waits)
     // One straight line through everyone on the way, thin and long
     const lasts = flash ? 0.34 : 0.26 + force * 0.1
-    for (const [i, thin] of (flash ? [0.75, 0.3] : [0.5]).entries()) fx.add({ key: 'streak', x: x + (face * far) / 2, y: up + 4, life: lasts + i * 0.12, delay: waits + 0.02, from: 1, wide: (far + 90) / 72, tall: thin * (1 + force), fade: 0.35, tint: i ? undefined : flash ? main : undefined, depth: 12.95 })
+    if (!heavy) for (const [i, thin] of (flash ? [0.75, 0.3] : [0.5]).entries()) fx.add({ key: 'streak', x: x + (face * far) / 2, y: up + 4, life: lasts + i * 0.12, delay: waits + 0.02, from: 1, wide: (far + 90) / 72, tall: thin * (1 + force), fade: 0.35, tint: i ? undefined : flash ? main : undefined, depth: 12.95 })
     if (!flash) {
-      const plain = sample(this.look, cutTrack, cutSweep.from, cutSweep.to, 1.1 + force * 0.3)
+      const plain = sample(this.look, heavy ? blowTrack : cutTrack, cutSweep.from, cutSweep.to, (heavy ? 1.9 : 1.1) + force * (heavy ? 1.1 : 0.3))
         // The ground cuts it off
         .map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
       this.smears.add({ edges: plain, sweep: (cutSweep.to - cutSweep.from) * TICK, linger: 0.26 + force * 0.12, face, at: () => (this.round === round || player.state === 'draw' ? this.stood : null), shown: () => (player.state === 'draw' ? (this.since(0, 'draw', player.t) - cutSweep.from) * TICK : null), color: main, core: 0xfbf6ec, deep: 0.98 })
     }
     if (this.density > 0) for (let i = 0; i < 3; i++) fx.add({ key: 'dust', x: x - face * (10 + i * 16), y: -y - 6, life: 0.45, delay: waits, from: 0.12, to: 0.4 + force * 0.2, tall: 0.6, alpha: 0.55, vx: -face * (120 + i * 50), fade: 0, depth: 9 })
+    // The ground gives way under a swing like that
+    if (heavy) {
+      const hits = waits + 0.05
+      const reach = HEAVY.ahead + HEAVY.more * force
+      if (force > 0.5) sound.playFile('thud', 0.6 + force * 0.4, hits)
+      for (let i = 0; i < 2; i++) fx.add({ key: 'ring', x: x + face * reach * 0.6, y: -y - 6, life: 0.4 + i * 0.12, delay: hits + i * 0.05, from: 0.2, to: (0.9 + force * 1.3) * (1 - i * 0.3), tall: 0.3, tint: i ? main : undefined, fade: 0.2, depth: 9 })
+      for (let i = 0; i < Math.round((4 + force * 8) * this.density); i++) fx.add({ key: i % 3 ? 'rock' : 'dust', x: x + face * reach * (0.3 + 0.7 * ((i * 0.37) % 1)), y: -y - 4, delay: hits, life: 0.6, from: 0.14 + force * 0.1, to: 0.08, vx: face * (60 + ((i * 67) % 160)), vy: -120 - ((i * 53) % 150) * force, gravity: 760, spin: 5, fade: 0.4, depth: 9.2 })
+      if (motion !== 'none') this.punch = Math.max(this.punch, 0.015 + force * 0.03)
+    }
     // The air breaks, once where it began and again where it ends
     if (flash) {
       for (let i = 0; i < 3; i++) fx.add({ key: 'halo', x: x + face * (24 + far * 0.3 * i), y: up, life: 0.3 + i * 0.05, delay: waits + i * 0.025, from: 0.12, to: 0.5 + force * 0.45 - i * 0.1, wide: 0.3, tint: i === 1 ? main : undefined, fade: 0.2, depth: 12 })
@@ -732,7 +743,7 @@ export class TrialScene extends Scene {
     const { key, size, life, gravity, spin, tinted } = sheds[blade]
     const count = Math.round((6 + force * 12) * this.density)
     for (let i = 0; i < count; i++) fx.add({ key, x: x + face * far * ((i + 0.5) / count), y: up + (((i * 37) % 11) - 5) * 7, delay: waits + (flash ? 0.05 : (i / count) * 0.3), life: life * (0.8 + (i % 4) * 0.2), from: size * (0.7 + (i % 3) * 0.3), to: size * 0.2, vx: face * (90 + ((i * 53) % 90)), vy: -70 + ((i * 29) % 90), gravity, rotate: i * 2.1, spin: spin * (i % 2 ? 1 : -1), tint: tinted ? (i % 2 ? main : second) : undefined, fade: 0.35, depth: 12.9 })
-    this.jolt(6 + force * (flash ? 14 : 8))
+    this.jolt(6 + force * (flash || heavy ? 14 : 8))
   }
 
   /** Suzaku: a phoenix of flame behind the player, its wings as wide as its fire reaches. */
@@ -1600,10 +1611,12 @@ export class TrialScene extends Scene {
     const { sound } = this.options
     const { player: p, kit } = this.world
     if (p.state === 'cast') {
-      const ability = kit.abilities[p.step as 0 | 1 | 2]
-      if (p.t < ability.windup && (!this.drawing || p.t < this.drawing.t)) {
+      const { windup } = castTimes(this.world.run, kit, p.step as 0 | 1 | 2)
+      if (p.t < windup && (!this.drawing || p.t < this.drawing.t)) {
         const file = castFile(this.world, p.step as 0 | 1 | 2)
-        this.drawing = { t: p.t, file: sound.playFile(file, 1, (ability.windup - p.t) * TICK + (lands[file] ?? 0)) ? file : null }
+        // The centipede underground strikes sooner in its last stage
+        const after = file === 'magatsumi-mukade-undermine' && this.world.run.evo > 1 ? BURROWS.fast * TICK : (lands[file] ?? 0)
+        this.drawing = { t: p.t, file: sound.playFile(file, 1, (windup - p.t) * TICK + after) ? file : null }
       } else if (this.drawing) this.drawing.t = p.t
     } else if (this.drawing) {
       // Struck before it took effect, so it isn't heard either

@@ -153,14 +153,10 @@ export const drawSword = (ctx: Ctx, blade: Blade) => {
   own.guard(ctx, own.metal)
 }
 
-/** Its scabbard, slid over this share of the blade: lacquer the color of the grip, with metal at the mouth and the tip. */
-export const drawSheath = (ctx: Ctx, blade: Blade, share: number) => {
+/** Its scabbard, from the mouth along +x: lacquer the color of the grip, with metal at the mouth and the tip. */
+export const drawSheath = (ctx: Ctx, blade: Blade) => {
   const { long, curve, metal, wrap } = swords[blade]
-  const off = (1 - share) * long
   const rise = (x: number) => -curve * (x / long) ** 1.7
-  ctx.save()
-  ctx.globalAlpha *= Math.min(1, share * 6)
-  ctx.translate(BASE + 2 + off, rise(off))
   const body = new Path2D()
   for (let i = 0; i <= 12; i++) body.lineTo((i / 12) * long, rise((i / 12) * long) - 3.6)
   body.quadraticCurveTo(long + 4, rise(long), long, rise(long) + 3.4)
@@ -172,7 +168,6 @@ export const drawSheath = (ctx: Ctx, blade: Blade, share: number) => {
   paint(ctx, shine, undefined, 'rgba(235,231,223,.34)', 1)
   paint(ctx, new Path2D('M-1 -4.2 h5 v8.4 h-5z'), metal, INK, 0.8)
   paint(ctx, new Path2D(`M${long * 0.2} ${rise(long * 0.2) - 4} l2 8 M${long * 0.2 + 5} ${rise(long * 0.2 + 5) - 4} l2 8`), undefined, wrap, 2)
-  ctx.restore()
 }
 
 /** The kind anyone can carry. */
