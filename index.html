@@ -10,6 +10,38 @@
     <meta property="og:description" content="Projects, skills and experience in security, UI/UX and application development." />
     <meta property="og:type" content="website" />
     <script>
+      // The site moved to zrvictoria.com, and browsers keep usernames, forged blades and game progress apart for each address.
+      // So the old addresses send visitors on with theirs, after the #, which never reaches a server. The admin's own data stays behind.
+      const HOME = 'https://zrvictoria.com'
+      const OLD = ['https://zyke-victoria.pages.dev', 'https://www.zrvictoria.com']
+      if (OLD.includes(location.origin)) {
+        let moved = ''
+        try {
+          const kept = Object.entries(localStorage).filter(([key]) => !/^(blog-|sb-)/.test(key))
+          const pack = (entries) => btoa(JSON.stringify(entries).replace(/[^\0-\x7f]/g, (sign) => '\\u' + sign.charCodeAt().toString(16).padStart(4, '0')))
+          moved = pack(kept)
+          // Long runs are recorded in full. An address has a limit, and those recordings can stay behind
+          if (moved.length > 1e6) moved = pack(kept.filter(([key]) => !key.endsWith('-tape')))
+        } catch {
+          // Storage is blocked, so there is nothing to take along
+        }
+        location.replace(HOME + location.pathname + location.search + (moved && '#moved=' + moved) + location.hash)
+      }
+      const [, moved, hash] = /^#moved=([^#]*)(.*)$/.exec(location.hash) ?? []
+      if (moved !== undefined) {
+        history.replaceState(null, '', location.pathname + location.search + hash)
+        try {
+          // Only from the old addresses, or a link could give someone another username
+          if (OLD.some((old) => document.referrer.startsWith(old + '/'))) {
+            // A username that was never set aside gives way to one that was
+            if (!JSON.parse(localStorage.getItem('player'))?.claimed) localStorage.removeItem('player')
+            for (const [key, value] of JSON.parse(atob(moved))) if (localStorage.getItem(key) === null) localStorage.setItem(key, value)
+          }
+        } catch {
+          // Whatever couldn't be kept starts fresh
+        }
+      }
+
       // While an update goes live, a file the page needs can be missing for a moment. Loads the page again, once a minute at most.
       // vite.config.ts allows this script in the Content-Security-Policy.
       let retrying = false
