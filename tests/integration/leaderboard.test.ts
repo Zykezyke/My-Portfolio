@@ -21,13 +21,19 @@ const board = async () => (await sql('select name, category, value::int from pub
 const heron = { name: 'Quiet_Heron', key: '1'.repeat(32) }
 const fox = { name: 'Late_Fox', key: '2'.repeat(32) }
 
-/** A run in which the player only stands there. A tape has to stop on the tick the run ends, so this looks for it. */
+/**
+ * A run in which the player only stands there. A tape has to stop on the tick the run ends. Trying every length plays the
+ * run again for each, which takes too long once a player lasts, so this plays one that is too long and sees how far it got.
+ */
 const idleTape = (rules: (typeof past)[number]): Tape => {
-  for (let ticks = 60; ticks < 6000; ticks++) {
-    const tape: Tape = { rules: rules.RULES, blade: 'enten', seed: 1, forged: false, difficulty: 'steady', levels: [{ keys: [0, ticks] }] }
-    if (rules.replay(tape)) return tape
-  }
-  throw new Error('Nobody hit the player')
+  const lasting = (keys: number[]): Tape => ({ rules: rules.RULES, blade: 'enten', seed: 1, forged: false, difficulty: 'steady', levels: [{ keys }] })
+  let read = 0
+  const ticks = Array.from({ length: 6000 }, () => [0, 1]).flat()
+  rules.replay(lasting(new Proxy(ticks, { get: (keys, at) => ((read = typeof at === 'string' && /^\d+$/.test(at) ? Number(at) : read), Reflect.get(keys, at) as unknown) })))
+  // The last pair it read is the one that came after the end
+  const tape = lasting([0, Math.floor(read / 2)])
+  if (!rules.replay(tape)) throw new Error('Nobody hit the player')
+  return tape
 }
 
 describe('the leaderboard', () => {
