@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://zrvictoria.com/sitemap.xml

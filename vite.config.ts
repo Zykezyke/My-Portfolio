@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { loadEnv } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { describe, pages } from './src/content/pages'
 
 /** Allows the script inside index.html and the site's own Supabase project in the Content-Security-Policy, and no project when it has none. */
 const fillHeaders = (text: string, html: string, supabaseUrl: string | undefined) => {
@@ -44,6 +45,16 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      { name: 'page-details', transformIndexHtml: (html) => describe(html, pages.home) },
+      {
+        // Cloudflare Pages answers /forge with forge.html, and an address without a file of its own with index.html
+        name: 'page-files',
+        apply: 'build',
+        closeBundle: () => {
+          const home = readFileSync('dist/index.html', 'utf8')
+          for (const page of [pages.forge, pages.trial, pages.blog]) writeFileSync(`dist${page.path}.html`, describe(home, page))
+        },
+      },
       { name: 'fill-headers', apply: 'build', closeBundle: () => writeFileSync('dist/_headers', text) },
     ],
     preview: { headers },

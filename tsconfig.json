@@ -14,5 +14,5 @@
     "allowImportingTsExtensions": true,
     "types": ["vite/client", "node", "@testing-library/jest-dom"]
   },
-  "include": ["src", "tests", "*.config.ts", "*.config.js"]
+  "include": ["src", "functions", "tests", "*.config.ts", "*.config.js"]
 }

@@ -520,3 +520,17 @@ test('the first swipe on a phone scrolls the page and starts sound', async ({ pa
   // The browser's own again
   await swipe()
 })
+
+test('each page has its own title and picture before any script runs', async ({ request }) => {
+  for (const [path, title] of [
+    ['/', 'Zyke R. Victoria, Software Developer // Information Security Analyst'],
+    ['/forge', 'The Forge | Zyke R. Victoria'],
+    ['/trial', 'The Endless Trial | Zyke R. Victoria'],
+    ['/blog', 'Blog | Zyke R. Victoria'],
+  ] as const) {
+    const html = await (await request.get(path)).text()
+    expect(html).toContain(`<title>${title}</title>`)
+    const picture = /property="og:image" content="https:\/\/zrvictoria\.com([^"]+)"/.exec(html)![1]!
+    expect((await request.get(picture)).headers()['content-type']).toBe('image/jpeg')
+  }
+})
