@@ -340,7 +340,7 @@ Database migrations are never applied by this. Apply them before merging what ne
   They take none of the five technique slots. Each has a way of playing and two ability cards made for it: each of those that is held
   has the technique ready 10% sooner, and once a run has a True Realm, new ability cards are often ones that go with it.
   `rules/realms.ts` lists them, and `sim/abilities.ts` is what they do. A card dealt away stays away for the rest of that offer.
-- **Enemies gain extra health and damage from level 6 to 15** (`STIRRED` in `rules/levels.ts`), to keep up with techniques that awaken early.
+- **Enemies gain extra health and damage from level 10 to 18** (`STIRRED` in `rules/levels.ts`), to keep up with techniques that awaken early.
 - **The game steps the fight itself** instead of using Phaser's physics, so it can be tested without a browser and
   replayed exactly. Phaser does the drawing.
 - **The blade The Forge gives has an advantage in the game**, at the owner's request: three stat cards and one technique
