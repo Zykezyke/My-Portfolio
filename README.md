@@ -108,7 +108,7 @@ Neither can be relied on to run the site, so each page's title, description, pic
   details in the page and answers 404 when there is no such post, `/blog/<address>/cover` gives its cover a lasting address, and
   `/sitemap.xml` lists every page and public post. They read as a visitor does. When Supabase doesn't answer, the page is served as it is.
   `npm run preview` doesn't run them; `npx wrangler pages dev dist` does.
-- `public/share/` holds the preview pictures, 1200 by 630 pixels. `public/favicon.svg` is the logo; `favicon.ico` and
+- `public/share/` holds the preview pictures, 1200 by 630 pixels. Give a changed one a new name, since other sites keep the old one by its address. `public/favicon.svg` is the logo; `favicon.ico` and
   `apple-touch-icon.png` are made from it.
 
 ## How The Forge picks a blade
