@@ -41,8 +41,9 @@ import { createSmears, floated, sample } from './smears'
 import { copyStrips, foeStrips } from './strips'
 import { Scale, Scene } from './phaser'
 import type { SoundKit } from './sound'
-import { castFile, lands, lingeringIn } from '../sounds'
+import { castFile, effectOf, lands, lingeringIn } from '../sounds'
 import { moments } from '../../../sound/moments'
+import { setOf } from '../../../sound/sets'
 
 /** What the page shows around the fight. */
 export interface Hud {
@@ -579,7 +580,7 @@ export class TrialScene extends Scene {
       this.told = phase
       this.report()
       // Where a gate opens, that is the moment the level is won
-      if (phase === (w.plan.kind === 'normal' ? 'open' : 'clear') && (w.plan.kind !== 'normal' || gateOpen(w))) options.sound.play('clear')
+      if (phase === (w.plan.kind === 'normal' ? 'open' : 'clear') && (w.plan.kind !== 'normal' || gateOpen(w))) options.sound.playFile('clear')
       if (phase === 'won') options.onWon()
       if (phase === 'over') {
         options.sound.playFile('defeat')
@@ -1847,13 +1848,13 @@ export class TrialScene extends Scene {
         this.smear(event)
         if (event.aim !== 'side') {
           if (event.aim === 'low' && this.density > 0) for (const way of [-1, 1]) fx.add({ key: 'dust', x: x + way * 40, y: -y - 5, life: 0.3, from: 0.08, to: 0.24, tall: 0.6, alpha: 0.5, vx: way * 130, fade: 0, depth: 9 })
-          sound.play('slash', `slash-${event.aim === 'low' ? 3 : 1}`)
+          sound.playFile(`slash-${event.aim === 'low' ? 3 : 1}`)
           break
         }
         if (which === 2) for (let i = 0; i < Math.round(3 * this.density); i++) fx.add({ key: 'dust', x: x + face * (30 + i * 26), y: -y - 5, life: 0.35, from: 0.08, to: 0.26, tall: 0.6, alpha: 0.5, vx: face * (120 - i * 20), fade: 0, delay: 0.03 * i, depth: 9 })
         if (this.world.player.wind > 0) this.scatter('feather', 4, x + face * Math.min(50, reach * 0.5), -y - 48, 200, 0.7, 0.7, 180)
         // The third slash of a combo is the heavy one
-        sound.play('slash', `slash-${[1, 3, 2, 1][which]}`)
+        sound.playFile(`slash-${[1, 3, 2, 1][which]}`)
         break
       }
       case 'charge': {
@@ -1888,15 +1889,15 @@ export class TrialScene extends Scene {
           if (blade === 'koyoi') {
             this.bites = !this.bites
             const file = event.strong ? 'charge-flesh-3' : this.bites ? 'charge-flesh' : 'charge-flesh-2'
-            sound.play('heavy', file, event.strong ? force : force * 0.6)
-          } else sound.play('heavy', 'charge-slice', force)
-        } else sound.play(event.strong ? 'heavy' : 'hit', 'hit')
+            sound.playFile(file, event.strong ? force : force * 0.6)
+          } else sound.playFile('charge-slice', force)
+        } else sound.playFile('hit')
         break
       case 'hurt':
         this.number(event.x, -event.y - 40, event.amount, true, 0xff8f80)
         this.scatter('ink', 8, event.x, -event.y, 300, 0.5)
         this.jolt(12)
-        sound.play('hurt', 'hurt')
+        sound.playFile('hurt')
         break
       case 'heal':
         fx.add({ key: 'ring', x: event.x, y: -event.y + 44, life: 0.4, from: 0.2, to: 0.5, alpha: 0.8 })
@@ -1905,7 +1906,7 @@ export class TrialScene extends Scene {
         fx.add({ key: 'mark', x: event.x, y: -event.y, life: 0.16, from: event.big ? 2.2 : 1.3, to: 0.4, rotate: 0.5 })
         this.sparks(event.x, -event.y, event.big ? 9 : 5, 380)
         this.jolt(event.big ? 8 : 3)
-        sound.play('block', 'shield-clang')
+        sound.playFile('shield-clang')
         break
       case 'strike': {
         const foe = this.world.foes.find(({ key }) => key === event.key)
@@ -1937,11 +1938,11 @@ export class TrialScene extends Scene {
         this.grown++
         fx.add({ key: 'halo', x: event.x, y: -event.y - 46, life: 0.6, from: 0.2, to: 1.2, tint: 0xf0d35e, fade: 0.2 })
         for (let i = 0; i < Math.round(12 * this.density); i++) fx.add({ key: 'streak', x: event.x + ((i * 37) % 80) - 40, y: -event.y - ((i * 23) % 60), life: 0.6, from: 0.7, to: 0.2, vy: -190 - (i % 4) * 40, rotate: Math.PI / 2, delay: (i % 4) * 0.04, tint: 0xffe6a0 })
-        sound.play('grown', 'level-up')
+        sound.playFile('level-up')
         break
       case 'rank':
         fx.add({ key: 'ring', x: this.world.player.x, y: -this.world.player.y - 46, life: 0.4, from: 0.4, to: 0.9 + event.rank * 0.16, fade: 0.2 })
-        sound.play('rank', `rank-${'fedcba'[event.rank]}`)
+        sound.playFile(`rank-${'fedcba'[event.rank]}`)
         break
       case 'comboLost':
         this.lost++
@@ -1950,13 +1951,13 @@ export class TrialScene extends Scene {
       case 'ward':
       case 'block':
         fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.3, from: 0.25, to: 0.6 })
-        sound.play('block')
+        sound.playFile(event.type)
         break
       case 'warn': {
         const foe = this.world.foes.find(({ key }) => key === event.key)
         const move = foe?.moves[foe.move]
         const file = foe?.id === 'shadow' && move ? powers[move.kind] : undefined
-        if (!file || !sound.playFile(file, 1, move!.windup * TICK)) sound.play('warn')
+        if (!file || !sound.playFile(file, 1, move!.windup * TICK)) sound.playFile('warn')
         break
       }
       case 'jump':
@@ -1966,12 +1967,12 @@ export class TrialScene extends Scene {
           // The air itself gives under the second jump
           for (const [i, size] of [0.62, 0.36].entries()) fx.add({ key: 'ring', x: event.x, y: -event.y - 2, life: 0.3, from: 0.08, to: size, tall: 0.26, alpha: 1 - i * 0.35, delay: i * 0.05, vy: 40, fade: 0.25, depth: 10.5 })
           for (const way of [-1, 1]) fx.add({ key: 'streak', x: event.x + way * 14, y: -event.y, life: 0.18, from: 0.55, to: 0.25, vx: way * 210, vy: 50, rotate: way * 0.2, fade: 0.2, depth: 10.5 })
-          sound.play('jump', 'jump')
+          sound.playFile('jump')
           break
         }
         else if (this.density > 0) for (const high of [22, 48, 70]) fx.add({ key: 'streak', x: event.x - this.world.player.face * 20, y: -event.y - high, life: 0.24, from: 1.1, to: 0.7, wide: 1.8, alpha: 0.6, vx: -this.world.player.face * 160, fade: 0.2, depth: 9 })
         fx.add({ key: 'dust', x: event.x, y: -event.y - 6, life: 0.4, from: 0.1, to: 0.42, tall: 0.6, alpha: 0.5, fade: 0, depth: 9 })
-        sound.play(event.type, event.type)
+        sound.playFile(event.type)
         break
       case 'blink':
         fx.add({ key: 'dust', x: event.x, y: -event.y, life: 0.5, from: 0.3, to: 0.9, fade: 0.1 })
@@ -1993,7 +1994,7 @@ export class TrialScene extends Scene {
           this.jolt(22)
           if (options.motion === 'full') this.flash.setAlpha(0.35)
         }
-        sound.play('beaten')
+        sound.playFile(event.big ? 'beaten-boss' : 'beaten')
         break
       case 'cast':
         // Its file covers what the technique sets off right away
@@ -2006,7 +2007,6 @@ export class TrialScene extends Scene {
         this.scatter('ink', 16, event.x, -event.y, 460, 0.7, 0.8)
         if (options.motion === 'full') this.flash.setAlpha(0.3)
         this.jolt(16)
-        if (this.clock >= this.voiced) sound.play('realm')
         break
       case 'burst':
         this.burst(event)
@@ -2108,14 +2108,18 @@ export class TrialScene extends Scene {
     const own = kind === 'mimosa' ? 'bloom' : kind === 'flames' && this.world.run.realms.includes('tobimune-2-b') ? 'black-fire' : kind === 'shatter' || kind === 'feathers' ? kind : null
     const layered = (own === 'feathers' && this.closing) || (own !== null && options.sound.playFile(own, this.clock < this.voiced ? 0.5 : 1))
     if (own === 'feathers') this.closing = false
-    if (kind === 'parry') options.sound.play('parry', step > 1 ? `parry-${step}` : 'parry')
-    else if (kind === 'swallow') options.sound.play('block', 'enten-aka-parry')
+    if (kind === 'parry') options.sound.playFile(step > 1 ? `parry-${step}` : 'parry')
+    else if (kind === 'swallow') options.sound.playFile('enten-aka-parry')
     else if (files[kind]) {
-const peerless = kind === 'rise' ? this.peerless() : undefined
+      const peerless = kind === 'rise' ? this.peerless() : undefined
       // As the blade leaves its sheath, as he takes hold of it, or as another boss is back on its feet
       const [file, wait] = peerless ? (peerless.phase === 1 ? (['shadow-draw', 0.8] as const) : (['shadow-grasp', 1.3] as const)) : ([files[kind]!, kind === 'rise' ? 1.2 : 0] as const)
-      if (!options.sound.playFile(file, 1, wait)) options.sound.play('heavy')
-    } else if (!layered && this.clock >= this.voiced && !['sap', 'spark', 'swarm', 'harvest', 'shock', 'pull', 'life', 'zap'].includes(kind)) options.sound.play(['cloak', 'flames', 'call', 'mukade', 'garden', 'pool', 'wither', 'night', 'feathers', 'mimosa', 'boost'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt', 'erupt', 'shatter', 'shoal', 'collapse'].includes(kind) ? 'heavy' : 'cast', kind === 'land' || kind === 'plunge' ? 'thud' : undefined)
+      options.sound.playFile(file, 1, wait)
+    } else if (!layered) {
+      const effect = effectOf(kind, r, this.world.kit)
+      // A technique's own sound covers what it sets off right away
+      if (effect && (this.clock >= this.voiced || setOf(effect[0]) !== 'techniques')) options.sound.playFile(...effect)
+    }
     switch (kind) {
       case 'break':
         for (let i = 0; i < some(8); i++) {

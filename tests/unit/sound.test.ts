@@ -130,11 +130,39 @@ test('every file has a name the sound guide lists', async () => {
     ...['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest'].map((move) => `shadow-${move}`),
   ]
   const grown = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn', 'zap', 'charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-flesh', 'charge-flesh-2', 'charge-flesh-3', 'parry-2', 'parry-3', 'enten-aka-parry']
-  const later = [...lingers, 'trial-opening', ...fights, ...grown]
+  // In place of what the game used to make in the browser, and for cards that shared one sound
+  const last = [
+    ...['jump', 'ward', 'block', 'warn', 'beaten', 'beaten-boss', 'clear', 'gift-heal', 'gift-gauge', 'gift-might', 'tide', 'steam', 'thorn', 'cinder'],
+    ...['enten-shoal', 'enten-return', 'enten-unleash', 'kuregumo-bolt', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes', 'magatsumi-lash', 'magatsumi-erupt', 'koyoi-lily', 'kumeyuri-round'],
+    ...['vigor', 'edge', 'stride', 'mend', 'guard', 'focus', 'long-cut', 'echo', 'second-step', 'overflow', 'open-palm', 'swallow-cut', 'back-cut', 'open-sleeve'].map((card) => `card-${card}`),
+  ]
+  const later = [...lingers, 'trial-opening', ...fights, ...grown, ...last]
   expect(Object.keys(urls).filter((name) => !guide.includes(name) && !later.includes(name))).toEqual([])
   expect([...guide, ...later].filter((name) => !(name in urls))).toEqual([])
   const { moments } = await import('../../src/sound/moments')
   expect(Object.keys(moments).filter((name) => !(name in urls))).toEqual([])
+})
+
+test('everything the game can ask for has a file, and is loaded before the fight', async () => {
+  const { urls } = await import('../../src/sound/recordings')
+  const { cardFiles, effectOf, fightFiles } = await import('../../src/features/game/sounds')
+  const { kitWith, realmsOf } = await import('../../src/features/game/rules/realms')
+  const { statIds, techniqueCardIds } = await import('../../src/features/game/rules/cards')
+  const { bladeNames } = await import('../../src/content/sections')
+  const kinds = ['gift', 'land', 'plunge', 'tide', 'steam', 'thorn', 'cinder', 'shoal', 'boost', 'aka', 'bolt', 'crow', 'flames', 'ashes', 'mukade', 'erupt', 'lily', 'call', 'haze'] as const
+  const heard = new Set<string>()
+  const loaded = new Set<string>()
+  for (const blade of Object.keys(bladeNames) as (keyof typeof bladeNames)[]) {
+    for (const realms of [[], ...realmsOf(blade).map((id) => [id])]) {
+      for (const level of [1, 10]) for (const file of fightFiles({ blade, realms, level })) loaded.add(file)
+      for (const kind of kinds) for (const r of [0, 1, 2]) heard.add(effectOf(kind, r, kitWith(blade, realms))?.[0] ?? 'thud')
+    }
+  }
+  expect([...heard].filter((name) => !loaded.has(name))).toEqual([])
+  expect([...loaded].filter((name) => !(name in urls))).toEqual([])
+  const cards = [...statIds.map((id) => ({ type: 'stat' as const, id })), ...techniqueCardIds.map((id) => ({ type: 'technique' as const, id }))]
+  // Each has a sound of its own, not only the one they fall back on
+  expect(cards.map((card) => cardFiles(card)[0]!).filter((name) => !(name in urls))).toEqual([])
 })
 
 test('a file starts early enough to land on time, or partway in when there is no time', async () => {
@@ -166,8 +194,8 @@ test('a set of sounds can be off on its own, and stays off', async () => {
 
 test('every sound belongs to the set a visitor would look for it in', async () => {
   const { setOf } = await import('../../src/sound/sets')
-  const names = ['enten', 'hammer-2', 'tap', 'slash-1', 'enten-kuro', 'enten-kuro-linger', 'bloom', 'card-riposte', 'defeat', 'level-up', 'thud']
-  expect(names.map(setOf)).toEqual(['openings', 'forge', 'small', 'fight', 'techniques', 'lingering', 'techniques', 'cards', 'cards', 'cards', 'fight'])
+  const names = ['enten', 'hammer-2', 'tap', 'slash-1', 'enten-kuro', 'enten-kuro-linger', 'bloom', 'card-riposte', 'defeat', 'level-up', 'thud', 'clear', 'gift-heal', 'enten-shoal']
+  expect(names.map(setOf)).toEqual(['openings', 'forge', 'small', 'fight', 'techniques', 'lingering', 'techniques', 'cards', 'cards', 'cards', 'fight', 'cards', 'fight', 'techniques'])
 })
 
 test('lingering sounds last as long as their effect', async () => {

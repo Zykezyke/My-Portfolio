@@ -34,7 +34,6 @@ export const startTrial = async ({ parent, muted, ...options }: TrialOptions) =>
   // The damage numbers are drawn in this font
   await document.fonts.load("800 36px 'Sofia Sans Extra Condensed Variable'", '0123456789').catch(() => [])
   const sound = createSound()
-  sound.start()
   sound.mute(muted)
   /** How far down `SHARES` this device is, and whether it has had its second chance: it may only have been busy for a moment. */
   let coarse = 0
