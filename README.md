@@ -165,9 +165,8 @@ own code and stores the score it gets.
 - **Without Supabase** the page says the leaderboard isn't open yet. When it can't be reached, the game says so, and the best run
   stays in the browser to be posted later.
 
-What it can't stop: a program that plays the game, someone starting a level again by reloading the page, or two people
-passing the same tape around (it counts once). Runs over 90 minutes of fighting can't be posted, because checking them could
-pass the 2 seconds of processor time an Edge Function gets.
+A tape counts once, whoever posts it. Runs over 90 minutes of fighting can't be posted, because checking them could pass the
+2 seconds of processor time an Edge Function gets.
 
 ## Blog
 
@@ -277,8 +276,8 @@ If a step fails, the later ones don't run and visitors keep the site they had. O
 Setup, once:
 
 - In Cloudflare Pages, connect the repository, with the production branch `live` and without a test copy of `main`.
-- In Supabase, make an access token for this project alone, with **Edge Functions** read and write and **Projects** read, and store it
-  as the GitHub Actions secret `SUPABASE_ACCESS_TOKEN`. Such tokens last a year at most. After that the release stops at step 2.
+- In Supabase, make an access token for this project alone, with **Edge Functions** read and write and **Project settings** read only, and store it
+  as the GitHub Actions secret `SUPABASE_ACCESS_TOKEN`. If it expires or is deleted, releases stop at step 2.
 
 To take back a release, roll back to an earlier deployment in Cloudflare Pages, then fix `main`. Don't push to `live` by hand.
 Database migrations are never applied by this. Apply them before merging what needs them.
