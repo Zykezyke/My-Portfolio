@@ -23,6 +23,8 @@
   position: fixed;
   z-index: 40;
   inset: 0;
+  /* The empty page's own color, until the first picture is drawn */
+  background: var(--canvas);
 
   canvas {
     position: absolute;

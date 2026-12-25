@@ -198,8 +198,8 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
     const own = motion === 'full'
     // The start page's picture, which the last moment has to match
     const picture = document.querySelector('.trial-preview')!
-    const vista = vistaOf(blade)
-    const slabs = colors.map((color) => mixColor(color, vista.ground, 0.16))
+    let vista: ReturnType<typeof vistaOf>
+    let slabs: string[] = []
     let fighter: HTMLCanvasElement | null = null
     let k = 1
     let soft = 1
@@ -218,7 +218,22 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       const { width, height } = picture.getBoundingClientRect()
       fighter ??= pictureOf(blade, layoutOf(width, height).size * k)
     }
-    fit()
+    /** One a frame, so that a slow phone never freezes over all of them at once. Until then the plain cover shows. */
+    const steps = [
+      // The browser lays out the whole page in the first frame, which is work enough
+      () => {},
+      () => {
+        vista = vistaOf(blade)
+        slabs = colors.map((color) => mixColor(color, vista.ground, 0.16))
+      },
+      () => vista.mist(0),
+      () => vista.mist(1),
+      farGates,
+      fit,
+    ]
+    behind.style.opacity = '0'
+    let prepared = () => {}
+    const drawn = new Promise<void>((resolve) => (prepared = resolve))
     let frame = 0
     let last = performance.now()
     let t = 0
@@ -246,13 +261,22 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       const at = { x, y, w: width, h: height }
       back.setTransform(soft, 0, 0, soft, 0, 0)
       vista.draw(back, w, h, at, wayAt(t, motion))
+      const shown = clamp((waited + t) / APPEAR)
+      behind.style.opacity = `${shown}`
       ctx.setTransform(k, 0, 0, k, 0, 0)
-      drawRoad(ctx, w, h, k, t, clamp((waited + t) / APPEAR), slabs, fighter!, at, motion)
+      drawRoad(ctx, w, h, k, t, shown, slabs, fighter!, at, motion)
     }
     const tick = (now: number) => {
       // A slow first frame doesn't eat the start
       const gap = (now - last) / 1000
       last = now
+      const step = steps.shift()
+      if (step) {
+        step()
+        if (!steps.length) prepared()
+        frame = requestAnimationFrame(tick)
+        return
+      }
       // A slow start doesn't eat the first gates. After that it keeps time with its sound, however slow the device
       const passed = Math.min(t < 0.2 ? 0.05 : 0.25, gap)
       if (!begun) {
@@ -301,8 +325,7 @@ export function Opening({ blade, motion, onDone }: { blade: Blade; motion: Motio
       skips.ready(true)
       if (own) hush = playOpening('trial-opening', LASTS.full * PASSES)
     }
-    void whenReady(() => [own ? 'trial-opening' : 'dash']).then(() => !gone && begin())
-    draw()
+    void whenReady(() => [own ? 'trial-opening' : 'dash'], drawn).then(() => !gone && begin())
     frame = requestAnimationFrame(tick)
     const key = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return

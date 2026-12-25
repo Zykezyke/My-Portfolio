@@ -26,7 +26,9 @@ const createVista = (blade: Blade) => {
   const { sky, ground, line, far, near } = drawBackdrop(blade, 0, 'day')
   const rows = [{ layer: far, shift: 200, small: 0.5 }, { layer: near, shift: 380, small: 0.4 }]
   const sun = drawSun(blade)
-  let mists: HTMLCanvasElement[] | null = null
+  const mists: HTMLCanvasElement[] = []
+  /** Draws one of the two misty rows ahead of time, for whoever wants to spread the work. */
+  const mist = (i: number) => (mists[i] ??= misty(rows[i]!.layer))
 
   /**
    * Fills the canvas with it. `frame` is where the start page's picture lies in the canvas, and `near`
@@ -45,7 +47,6 @@ const createVista = (blade: Blade) => {
     const disc = lerp(Math.min(w, h) * 0.5, full, close)
     const x = lerp(cx, frame.x + spot.x + full * 0.08, close)
     ctx.drawImage(sun, x - disc / 2, floor - disc * lerp(0.8, 0.93, close), disc, disc)
-    if (close < 1) mists ??= rows.map(({ layer }) => misty(layer))
     for (const [i, { layer, shift, small }] of rows.entries()) {
       const scale = lerp(small, 1, close)
       const tall = Math.max(LAYER.h, spot.floor + 20) * scale
@@ -54,7 +55,7 @@ const createVista = (blade: Blade) => {
       const row = (image: HTMLCanvasElement) => {
         for (let at = from - Math.ceil(from / long) * long; at < w; at += long) ctx.drawImage(image, at, floor - tall, long, tall)
       }
-      if (mists && close < 1) row(mists[i]!)
+      if (close < 1) row(mist(i))
       const clear = clamp((close - 0.55) / 0.45)
       if (clear > 0) {
         ctx.globalAlpha = clear
@@ -75,7 +76,7 @@ const createVista = (blade: Blade) => {
     ctx.fillStyle = line
     ctx.fillRect(0, floor, w, 2)
   }
-  return { ground, draw }
+  return { ground, draw, mist }
 }
 
 /** Where the ground begins, from the horizon far off to its place on the start page. */
