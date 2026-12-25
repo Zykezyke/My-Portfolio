@@ -87,6 +87,7 @@ them the site builds and works, and has no blog link.
 - `public/_headers`: security headers, and a year of browser caching for the files under `/assets`, whose names change with their
   contents. `npm run preview` serves them too, so the browser
   tests run under the real Content-Security-Policy.
+  Cloudflare Pages adds the Web Analytics script to the live site by itself, and the two `cloudflareinsights.com` addresses there let it run.
 
 ## How The Forge picks a blade
 
