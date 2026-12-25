@@ -46,11 +46,12 @@ const builds: Partial<Record<Blade, { health: number; healthier: number; stronge
 
 /** What each Awakened technique adds to full health and takes off every hit. Magatsumi gets none, since its life pool already does that. */
 export const AWAKENED = { health: 0.12, tough: 0.08 } as const
-/** The same for having the techniques at their highest level, which every blade gets. */
+/** The same for having the techniques at their highest level. Magatsumi gets only the health. */
 export const MASTERED = { health: 0.2, tough: 0.1 } as const
-const sturdy = ({ health, tough }: { health: number; tough: number }) => `${Math.round(health * 100)}% more health, and ${Math.round(tough * 100)}% less damage taken`
+const healthy = ({ health }: { health: number }) => `${Math.round(health * 100)}% more health`
+const sturdy = (gain: { health: number; tough: number }) => `${healthy(gain)}, and ${Math.round(gain.tough * 100)}% less damage taken`
 export const awakenedText = sturdy(AWAKENED)
-export const masteredText = sturdy(MASTERED)
+export const masteredText = (blade: Blade) => (blade === 'magatsumi' ? healthy : sturdy)(MASTERED)
 
 /** The full health to begin with, what a level of the player's own multiplies their health and damage by, and the share of damage that gets through. */
 export const growth = (grade: number, blade?: Blade) => {

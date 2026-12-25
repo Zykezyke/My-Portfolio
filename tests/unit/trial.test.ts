@@ -1012,12 +1012,12 @@ describe('how much a blade withstands', () => {
     }
   })
 
-  it('grows once the techniques reach their highest level, for every blade', () => {
+  it('grows once the techniques reach their highest level, though Thornswarm only gets health', () => {
     const first = 1 + (SKILL_CAP - 1) * 4
     for (const blade of blades) {
       const [before, after] = [at(blade, first - 1), at(blade, first)]
       expect(after.maxHp / before.maxHp).toBeGreaterThan(1.19)
-      expect(after.taken / before.taken).toBeCloseTo(0.9)
+      expect(after.taken / before.taken).toBeCloseTo(blade === 'magatsumi' ? 1 : 0.9)
     }
   })
 

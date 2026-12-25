@@ -257,7 +257,7 @@ export function Pause({ run, settings, tutorial, onResume, onQuit }: PauseProps)
             <strong className="text-accent">{kits[run.blade].passive.name}.</strong> <span className="text-muted">{kits[run.blade].passive.does}</span>
           </p>
           <h3 className="text-2xl">Your techniques</h3>
-          <p className="mt-1 text-muted">The three techniques go up together, on every {SKILL_EVERY}th level of your own. The normal attack goes up on every {SLASH_EVERY}nd, and is at its usual strength from level 3. Techniques at level {SKILL_CAP} also give you {masteredText}.</p>
+          <p className="mt-1 text-muted">The three techniques go up together, on every {SKILL_EVERY}th level of your own. The normal attack goes up on every {SLASH_EVERY}nd, and is at its usual strength from level 3. Techniques at level {SKILL_CAP} also give you {masteredText(run.blade)}.</p>
           <ul className="trial-held mt-2 mb-5">
             <li>
               <Sign id="slash" />

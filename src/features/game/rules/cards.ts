@@ -145,7 +145,7 @@ export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record
     damage: (1 + towards(1.3, counts.edge, 0.13)) * damage * (1 + 0.05 * (small.sharp ?? 0)),
     speed: 1 + towards(0.3, counts.stride, 0.2) + 0.05 * (small.swift ?? 0),
     mend: 0.14 + towards(0.36, counts.mend, 0.2),
-    taken: taken * (1 - towards(0.5, counts.guard, 0.15)) * power(0.95, small.tough ?? 0) * power(1 - AWAKENED.tough, awake) * (1 - MASTERED.tough * mastered),
+    taken: taken * (1 - towards(0.5, counts.guard, 0.15)) * power(0.95, small.tough ?? 0) * power(1 - AWAKENED.tough, awake) * (blade === 'magatsumi' ? 1 : 1 - MASTERED.tough * mastered),
     cooldown: (1 - towards(0.42, counts.focus, 0.18)) * power(0.94, small.quick ?? 0),
   }
 }
