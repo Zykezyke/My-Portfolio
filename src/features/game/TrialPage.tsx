@@ -4,6 +4,7 @@ import { NameForm } from '../../components/NameForm'
 import { SheathedSword } from '../../components/blades/SheathedSword'
 import { bladeFromSlug, bladeNames, type Blade } from '../../content/sections'
 import { usePlayer } from '../../hooks/usePlayer'
+import { loadPlayer } from '../../lib/player'
 import { gameSets } from '../../sound/sets'
 import { SoundSets, SoundToggle } from '../../sound/SoundToggle'
 import { onSound, ownSwitch, play, prepare, prepareLater, setAmbience, setSound, soundIsOn } from '../../sound/sound'
@@ -20,10 +21,11 @@ import { Opening } from './Opening'
 import { newSeed, Play } from './Play'
 import { Sign, techniqueSign } from './Signs'
 import { Preview } from './Preview'
+import { Tutorial } from './Tutorial'
 import { giftText } from './rules/forged'
 import { kits } from './rules/blades'
 import { poiseText } from './rules/parry'
-import { difficulties, difficultyIds } from './rules/difficulty'
+import { difficulties, difficultyIds, type Difficulty } from './rules/difficulty'
 import { loadBest, loadBestTape, loadDifficulty, loadKeys, loadRun, saveDifficulty, saveKeys } from './saves'
 import type { Slot } from './rules/realms'
 import type { Run } from './sim/types'
@@ -52,8 +54,12 @@ ownSwitch('trial-sound', true)
 const firstBlade = (): Blade =>
   bladeFromSlug(new URLSearchParams(location.search).get('blade')) ?? loadForgeResult()?.blade ?? loadRun()?.blade ?? 'enten'
 
+const freshRun = (blade: Blade, difficulty: Difficulty) => startRun(blade, newSeed(), blade === loadForgeResult()?.blade, difficulty)
+
 export default function TrialPage() {
   const [run, setRun] = useState<Run | null>(null)
+  /** The tutorial is always played with the same blade, whichever is picked. */
+  const [learning, setLearning] = useState(false)
   const [blade, setBlade] = useState(firstBlade)
   const [choice, setChoice] = useState(loadChoice)
   const [fitting, setFitting] = useState(() => pickMotion(readSpecs()))
@@ -69,15 +75,15 @@ export default function TrialPage() {
     document.documentElement.dataset.motion = motion
   }, [motion])
   useEffect(() => {
-    document.documentElement.dataset.blade = run?.blade ?? blade
+    document.documentElement.dataset.blade = learning ? 'enten' : (run?.blade ?? blade)
     // The fight sets its own
-    if (!run) setAmbience(blade)
+    if (!run && !learning) setAmbience(blade)
     const files = fightFiles(run ?? { blade, realms: [] })
     // While choosing, as soon as something can be heard. The fight itself waits for them, see Play.tsx
     prepareLater(files.filter((name) => !canWait(name)))
     // Only a fight plays these
     if (run) prepareLater(files.filter(canWait))
-  }, [run, blade])
+  }, [run, blade, learning])
   // Every blade that can be picked has its opening
   useEffect(() => prepareLater(blades), [])
   useEffect(() => () => setAmbience(null), [])
@@ -101,16 +107,37 @@ export default function TrialPage() {
   const leave = () => {
     standUp()
     setRun(null)
+    setLearning(false)
   }
   // Once it has started, the fight itself waits for the phone to be turned back
   const upright = useUpright()
   const [launched, setLaunched] = useState(false)
-  if (launched !== (run !== null && (launched || !upright))) setLaunched(!launched)
-  if (run && !launched) return <TurnPhone onLeave={leave} />
+  const playing = run !== null || learning
+  if (launched !== (playing && (launched || !upright))) setLaunched(!launched)
+  if (playing && !launched) return <TurnPhone onLeave={leave} />
   if (run) return <Play first={run} motion={motion} settings={settings} onStruggle={() => setFitting(stepDown)} onLeave={leave} />
+  if (learning)
+    return (
+      <Tutorial
+        motion={motion}
+        settings={settings}
+        blade={blade}
+        onStruggle={() => setFitting(stepDown)}
+        onLeave={leave}
+        // Runs go under a name, which the menu asks for, and one that is saved is not replaced without a word
+        onTrial={
+          loadPlayer() && !loadRun()
+            ? () => {
+                setLearning(false)
+                setRun(freshRun(blade, loadDifficulty()))
+              }
+            : undefined
+        }
+      />
+    )
   return (
     <>
-      <Menu blade={blade} onBlade={setBlade} settings={settings} motion={motion} arriving={opening} onStart={setRun} />
+      <Menu blade={blade} onBlade={setBlade} settings={settings} motion={motion} arriving={opening} onStart={setRun} onLearn={() => setLearning(true)} />
       {opening && <Opening blade={blade} motion={motion} onDone={() => setOpening(false)} />}
     </>
   )
@@ -124,9 +151,10 @@ interface MenuProps {
   /** Whether the opening is still on its way here. */
   arriving: boolean
   onStart: (run: Run) => void
+  onLearn: () => void
 }
 
-function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps) {
+function Menu({ blade, onBlade, settings, motion, arriving, onStart, onLearn }: MenuProps) {
   const [saved] = useState(loadRun)
   const [best] = useState(loadBest)
   const [unposted] = useState(loadBestTape)
@@ -150,7 +178,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
     void layDown()
     onStart(run)
   }
-  const start = () => go(startRun(blade, newSeed(), blade === forged, difficulty))
+  const start = () => go(freshRun(blade, difficulty))
   const resume = saved && (
     <button type="button" className="button bg-ground" onClick={() => go(saved)}>
       <Sign id="play" />
@@ -230,6 +258,20 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart }: MenuProps
                   {resume}
                 </NameForm>
               )}
+              <div className="trial-learn">
+                <button
+                  type="button"
+                  className="button bg-ground"
+                  onClick={() => {
+                    void layDown()
+                    onLearn()
+                  }}
+                >
+                  <Sign id="lesson" />
+                  Play the tutorial
+                </button>
+                <p>New here? Learn to fight step by step. Optional, and always with {bladeNames.enten}.</p>
+              </div>
             </div>
             {blade === forged && (
               <p className="trial-gift">

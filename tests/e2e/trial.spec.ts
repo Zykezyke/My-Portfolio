@@ -233,6 +233,34 @@ test('clearing a level deals the cards that were earned, and the next one starts
   await expect(page.getByText('The Peerless One')).toBeVisible()
 })
 
+test('the tutorial stops for each button, counts to five, and leaves a saved run alone', async ({ page }) => {
+  test.slow()
+  await withRun(page, strongRun())
+  const before = JSON.stringify(strongRun())
+  await start(page, /Play the tutorial/)
+  await expect(page.getByRole('main')).toHaveAttribute('data-blade', 'enten')
+  const lesson = page.locator('.trial-lesson')
+  await expect(lesson).toHaveAttribute('data-stage', 'ask', { timeout: 20_000 })
+  await expect(lesson).toContainText('Hold')
+  const { violations } = await new AxeBuilder({ page }).include('.trial-lesson').analyze()
+  expect(violations.map((v) => v.id)).toEqual([])
+  // The wrong button doesn't start time again
+  await page.keyboard.press('j', { delay: 200 })
+  await expect(lesson).toHaveAttribute('data-stage', 'ask')
+  // Walks from side to side until it has counted five
+  await expect(async () => {
+    for (const key of ['a', 'd']) await page.keyboard.press(key, { delay: 1200 })
+    await expect(page.getByText('Lesson 2 of 14')).toBeVisible({ timeout: 100 })
+  }).toPass({ timeout: 45_000 })
+  await expect(lesson).toHaveAttribute('data-stage', 'ask', { timeout: 20_000 })
+  await expect(lesson).toContainText('Sprint')
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Leave the tutorial' }).click()
+  await expect(page.getByRole('button', { name: /Continue: level 1/ })).toBeVisible()
+  expect(await page.evaluate(() => localStorage.getItem('trial-run'))).toBe(before)
+  expect(await page.evaluate(() => localStorage.getItem('trial-best'))).toBeNull()
+})
+
 test('a phone has to be turned sideways, and a tablet doesn’t', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Only devices without a mouse ask')
   await withRun(page, strongRun())

@@ -3,6 +3,7 @@ import type { Motion } from '../../../powers/motion'
 import { alive, breathing, card, clamp, comboLasts, floorAt, footing, isSealed, parryLasts, realm, tall, varied } from '../sim/combat'
 import { caught, covered, crawl } from '../sim/ground'
 import { haste, risesFor } from '../sim/foes'
+import type { Coach } from '../sim/coach'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
 import { BED, BURROWS, GATHER } from '../sim/abilities'
 import { createWorld, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
@@ -13,7 +14,7 @@ import { POISE } from '../rules/parry'
 import { DRAW, hastened, HEAVY } from '../sim/player'
 import { castTimes } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
-import { musicFor, STAGE, type LevelPlan } from '../rules/levels'
+import { isBossLevel, musicFor, STAGE, type LevelPlan } from '../rules/levels'
 import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
 import { hours, ledgeLook, PROPS } from './places'
 import { drawWeather } from './weather'
@@ -82,6 +83,8 @@ export interface Hud {
 
 export interface SceneOptions {
   run: Run
+  /** Plays the fight in place of the usual rules: the tutorial. */
+  coach?: Coach
   motion: Motion
   sound: SoundKit
   held: () => number
@@ -309,7 +312,7 @@ export class TrialScene extends Scene {
   /** Starts the run's current level. */
   play(run: Run) {
     this.options.run = run
-    this.world = createWorld(run)
+    this.world = this.options.coach?.open(run) ?? createWorld(run)
     const { plan } = this.world
     for (const map of [this.foeImages, this.shotImages]) {
       for (const image of map.values()) image.destroy()
@@ -500,7 +503,8 @@ export class TrialScene extends Scene {
       for (const foe of w.foes) this.timed.set(foe.key, { state: `${foe.state}${foe.move}`, t: foe.t })
       const held = options.held()
       if (w.phase !== 'over' && w.phase !== 'won') options.onTick(held)
-      step(w, held)
+      if (options.coach) options.coach.step(w, held)
+      else step(w, held)
       const last = this.timed.get(0)!
       if (last.state !== this.doing(w.player) || w.player.t < last.t) {
         this.round++
@@ -588,7 +592,7 @@ export class TrialScene extends Scene {
       lost: this.lost,
       boss: boss ? { name: boss.type.name ?? '', share: clamp(boss.hp / boss.maxHp, 0, 1), sealed: isSealed(world, boss), big: boss.boss } : null,
       intro: phase === 'intro' && known ? { name: known.name, title: known.title, special: known.tier === 'special', shown: world.phaseT > (known.tier === 'special' ? 168 : 96) } : null,
-      music: plan.boss === 'shadow' && boss && boss.phase > 0 ? `shadow-loop-${boss.phase + 1}` : musicFor(run.level),
+      music: plan.boss === 'shadow' && boss && boss.phase > 0 ? `shadow-loop-${boss.phase + 1}` : plan.boss && !isBossLevel(run.level) ? 'boss-loop' : musicFor(run.level),
       phase,
       realm: this.clock < this.called.until ? this.called.name : null,
     })
@@ -730,7 +734,7 @@ export class TrialScene extends Scene {
   /** The sound of gathering, which is at its height just as the charge is full. */
   private gather() {
     const { player: p, run } = this.world
-    const left = ((chargeOf(run.blade, slashLevel(run.grade), run.evo).ticks - p.charge) * TICK) / (hastened(this.world) ? 2 : 1)
+    const left = ((chargeOf(run.blade, slashLevel(run.grade), run.evo).ticks - p.charge) * TICK) / (hastened(this.world) ? 2 : (this.options.coach?.gathers() ?? 1))
     this.hush()
     this.gathered = p.charge
     this.gathers = left > 1.6 ? 'charge-gather' : left > 0.75 ? 'charge-gather-quick' : 'charge-gather-snap'

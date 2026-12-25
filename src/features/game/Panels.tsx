@@ -222,7 +222,16 @@ export function SettingsRow({ choice, fitting, onChoice, muted, onMuted }: Omit<
   )
 }
 
-export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings: Settings; onResume: () => void; onQuit: () => void }) {
+interface PauseProps {
+  run: Run
+  settings: Settings
+  /** The tutorial says what leaving it means, in place of a run's words. */
+  tutorial?: string
+  onResume: () => void
+  onQuit: () => void
+}
+
+export function Pause({ run, settings, tutorial, onResume, onQuit }: PauseProps) {
   const stats = statIds.filter((id) => run.stats[id] > 0)
   const slash = slashLevel(run.grade)
   return (
@@ -234,10 +243,10 @@ export function Pause({ run, settings, onResume, onQuit }: { run: Run; settings:
         </button>
         <button type="button" className="button" onClick={onQuit}>
           <Sign id="leave" />
-          Leave the trial
+          {tutorial ? 'Leave the tutorial' : 'Leave the trial'}
         </button>
       </div>
-      <p className="mt-3 text-sm text-muted">Playing on {difficulties[run.difficulty].name}. If you leave, you can continue later from the start of level {run.level}.</p>
+      <p className="mt-3 text-sm text-muted">{tutorial ?? `Playing on ${difficulties[run.difficulty].name}. If you leave, you can continue later from the start of level ${run.level}.`}</p>
       <div className="mt-5 grid gap-x-12 gap-y-6 md:grid-cols-2">
         <Controls blade={run.blade} keys={settings.keys} onKeys={settings.onKeys} />
         <div>

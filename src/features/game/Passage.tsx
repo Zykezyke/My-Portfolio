@@ -21,6 +21,9 @@ const EARLY = 0.12
 
 interface Props {
   level: number
+  /** Said instead of the level, and what is said under it. */
+  title?: string
+  note?: string
   blade: Blade
   motion: Motion
   /** Nothing of the old level shows any more. */
@@ -35,7 +38,7 @@ const ease = (k: number) => k * k * (3 - 2 * k)
 /** Where one side of the stroke is at this height: it leans, and wavers like a hand's. */
 const side = (at: number, y: number, h: number, seed: number) => at + (0.5 - y / h) * h * 0.34 + Math.sin(y * 0.009 + seed) * h * 0.035 + Math.sin(y * 0.031 + seed * 2) * h * 0.012
 
-export function Passage({ level, blade, motion, onCovered, onOpening, onDone }: Props) {
+export function Passage({ level, title, note = isBossLevel(level) ? 'A boss is waiting' : undefined, blade, motion, onCovered, onOpening, onDone }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const calls = useRef({ onCovered, onOpening, onDone })
   useEffect(() => {
@@ -148,8 +151,8 @@ export function Passage({ level, blade, motion, onCovered, onOpening, onDone }: 
     <div className="trial-passage">
       <canvas ref={ref} aria-hidden="true" />
       <p role="status" style={{ '--shut': `${SHUT * 700}ms`, '--open': `${(SHUT + COVERED) * 1000}ms` } as React.CSSProperties}>
-        Level {level}
-        {isBossLevel(level) && <span>A boss is waiting</span>}
+        {title ?? `Level ${level}`}
+        {note && <span>{note}</span>}
       </p>
     </div>
   )
