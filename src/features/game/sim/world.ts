@@ -2,7 +2,7 @@ import type { Blade } from '../../../content/sections.ts'
 import { dealAgain, deriveStats, extrasOf, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, type Card, type TechniqueCardId } from '../rules/cards.ts'
 import type { Difficulty } from '../rules/difficulty.ts'
 import { CARD_CAP, skillsAt } from '../rules/growth.ts'
-import { isBossLevel, planLevel, STAGE } from '../rules/levels.ts'
+import { exitOf, isBossLevel, planLevel, STAGE } from '../rules/levels.ts'
 import { POOL_START } from '../rules/pool.ts'
 import { forgedGift } from '../rules/forged.ts'
 import { foes, type FoeId } from '../rules/foes.ts'
@@ -21,6 +21,10 @@ const BUTTONS = [JUMP, SLASH, PRIMARY, SECONDARY, SPECIAL, DASH, PARRY, LEFT, RI
 /** Ticks a boss's introduction takes, and the longer one of the Shadow. Any button but the directions cuts it short. */
 export const INTRO = 190
 export const SHADOW_INTRO = 330
+/** Ticks to run on through the gate. */
+const THROUGH = 24
+/** Ticks to take in the fall of a boss. */
+const FALLEN = 75
 const SKIPS = JUMP | SLASH | PRIMARY | SECONDARY | SPECIAL | DASH | PARRY
 
 export const startRun = (blade: Blade, seed: number, forged = false, difficulty: Difficulty = 'steady'): Run => {
@@ -138,10 +142,7 @@ const direct = (w: World) => {
   }
   const stretch = w.plan.stretches[w.stretch]!
   // Nobody to fight here, only a way through
-  if (w.plan.kind === 'meadow') {
-    if (w.phase === 'fight') go(w, 'open')
-    if (w.phase === 'open' && w.player.x > w.plan.wide - 150) go(w, 'clear')
-  }
+  if (w.plan.kind === 'meadow' && w.phase === 'fight') go(w, 'open')
   // The next wave doesn't wait for the last few
   const few = w.wave + 1 < stretch.waves.length && w.wave >= 0 ? Math.floor(w.sent * 0.25) : 0
   if (w.phase === 'fight' && living(w).length <= few && w.phaseT > BREATH) {
@@ -149,16 +150,18 @@ const direct = (w: World) => {
       w.wave++
       w.phaseT = 0
       sendWave(w)
-    } else if (w.stretch + 1 < w.plan.stretches.length) go(w, 'open')
-    else {
-      go(w, 'clear')
+    } else {
+      // Only a boss's fall ends a level by itself. Every other one is left on foot
+      go(w, w.plan.boss ? 'clear' : 'open')
       w.shots = w.shots.filter((shot) => shot.mine)
     }
-  } else if (w.phase === 'open' && w.plan.kind !== 'meadow' && w.player.x > (w.stretch + 1) * w.plan.wide + 90) {
+  } else if (w.phase === 'open' && w.stretch + 1 === w.plan.stretches.length) {
+    if (w.player.x > exitOf(w.plan)) go(w, 'clear')
+  } else if (w.phase === 'open' && w.player.x > (w.stretch + 1) * w.plan.wide + 90) {
     w.stretch++
     w.wave = -1
     go(w, 'fight')
-  } else if (w.phase === 'clear' && w.phaseT > 75) {
+  } else if (w.phase === 'clear' && w.phaseT > (w.plan.boss ? FALLEN : THROUGH)) {
     earn(w, levelBonus(w))
     w.run.combo = w.combo
     // Its price is paid before the next level

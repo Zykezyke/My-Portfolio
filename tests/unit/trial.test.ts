@@ -614,7 +614,7 @@ describe('the fight', () => {
       w.foes = []
       w.stretch = w.plan.stretches.length - 1
       w.wave = 9
-      for (let i = 0; i < 200 && w.phase !== 'won'; i++) step(w, 0)
+      for (let i = 0; i < 600 && w.phase !== 'won'; i++) step(w, RIGHT)
       expect(w.phase).toBe('won')
       expect(run.hp).toBeCloseTo(60 + w.stats.maxHp * w.stats.mend)
     })
@@ -709,6 +709,32 @@ describe('the fight', () => {
     expect(w.stretch).toBe(1)
     expect(w.phase).toBe('fight')
     expect(w.foes.length).toBeGreaterThan(0)
+  })
+
+  it('ends a normal level only once the player has run to its right end', () => {
+    const w = createWorld(startRun('enten', 3))
+    // Not before everyone is beaten
+    w.player.x = w.plan.wide - 20
+    wait(w, 60)
+    expect(w.phase).toBe('fight')
+    w.player.x = 300
+    w.wave = 9
+    w.foes = []
+    wait(w, 1200)
+    expect(w.phase).toBe('open')
+    for (let i = 0; i < 600 && w.phase === 'open'; i++) step(w, RIGHT)
+    expect(w.phase).toBe('clear')
+    expect(w.player.x).toBeGreaterThan(w.plan.wide)
+    wait(w, 40, RIGHT)
+    expect(w.phase).toBe('won')
+  })
+
+  it('ends a boss level as soon as the boss is beaten', () => {
+    const w = createWorld(Object.assign(startRun('enten', 3), { level: 10 }))
+    wait(w, 400)
+    w.foes = []
+    wait(w, 120)
+    expect(w.phase).toBe('won')
   })
 })
 

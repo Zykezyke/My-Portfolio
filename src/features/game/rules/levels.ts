@@ -216,6 +216,12 @@ const placeOf = (level: number) => {
   return { scene: journey[leg % journey.length]!, mood: moods[(leg + Math.floor(leg / journey.length)) % moods.length]! }
 }
 
+/** Past the right end of a normal level: how far off its gate stands, and how much ground there is in all. */
+const GATE = 160
+export const YARD = 300
+/** Where the level is left on foot: at the gate, or at the end of the empty field. Bosses have no such place. */
+export const exitOf = ({ kind, stretches, wide }: LevelPlan) => stretches.length * wide + (kind === 'meadow' ? -150 : GATE)
+
 export const planLevel = (rng: Rng, level: number): LevelPlan => {
   const kind = levelKind(level)
   const boss = bossFor(level)

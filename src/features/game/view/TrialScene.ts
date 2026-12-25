@@ -1,6 +1,6 @@
 import type { GameObjects, Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, breathing, card, clamp, comboLasts, floorAt, footing, isSealed, parryLasts, realm, tall, varied } from '../sim/combat'
+import { alive, breathing, card, clamp, comboLasts, floorAt, footing, gateOpen, isSealed, parryLasts, realm, tall, varied } from '../sim/combat'
 import { caught, covered, crawl } from '../sim/ground'
 import { haste, risesFor } from '../sim/foes'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
@@ -13,9 +13,10 @@ import { POISE } from '../rules/parry'
 import { DRAW, hastened, HEAVY } from '../sim/player'
 import { castTimes } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
-import { musicFor, STAGE, type LevelPlan } from '../rules/levels'
+import { exitOf, musicFor, STAGE, YARD, type LevelPlan } from '../rules/levels'
 import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
 import { hours, ledgeLook, PROPS } from './places'
+import { drawGate, lightGate } from './gate'
 import { drawWeather } from './weather'
 import { detailOf, drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, drawThing, FIELD, FRAME, LAYER, tallOf, toNumber, type Sheet } from './art'
 import { createEffects, type Effects } from './effects'
@@ -192,6 +193,9 @@ export class TrialScene extends Scene {
   private zoneImages = new Map<number, GameObjects.Image[]>()
   private shelves!: GameObjects.Graphics
   private props!: GameObjects.TileSprite
+  /** The gate at the end of a level, and how far it has opened. */
+  private gate!: GameObjects.Graphics
+  private opened = 0
   private sky!: GameObjects.Image
   private gifts = new Map<number, GameObjects.Image>()
   /** Danger on the ground, under the fighters. */
@@ -292,6 +296,7 @@ export class TrialScene extends Scene {
     this.near = this.add.tileSprite(0, 0, 100, LAYER.h, 'sun').setDepth(2).setOrigin(0.5, 1)
     this.ground = this.add.graphics().setDepth(3)
     this.props = this.add.tileSprite(0, 0, 100, PROPS.h, 'sun').setDepth(3.1).setOrigin(0.5, 1)
+    this.gate = this.add.graphics().setDepth(4.4)
     this.shelves = this.add.graphics().setDepth(4.5)
     this.below = this.add.graphics().setDepth(5.8)
     this.air = this.add.graphics().setDepth(3.6)
@@ -335,6 +340,9 @@ export class TrialScene extends Scene {
     this.gifts.clear()
     this.felt.clear()
     this.drawShelves(plan)
+    this.opened = 0
+    this.gate.clear()
+    if (plan.kind === 'normal') drawGate(this.gate, exitOf(plan))
     // The size of the screen decides how finely they are drawn
     this.resize()
     this.prepareCast()
@@ -523,6 +531,10 @@ export class TrialScene extends Scene {
     this.drawGifts()
     this.follow(dt)
     guide(w, this.below, this.above, options.motion === 'none' ? 0.2 : this.clock, this.cameras.main.worldView)
+    if (w.plan.kind === 'normal') {
+      this.opened = gateOpen(w) ? (options.motion === 'none' ? 1 : Math.min(1, this.opened + dt * 2.2)) : 0
+      lightGate(this.below, this.above, exitOf(w.plan), this.opened, options.motion === 'none' ? 0.2 : this.clock, toNumber(palettes[w.run.blade].accent))
+    }
     this.air.clear()
     if (this.density > 0) drawWeather(this.air, w.plan.mood, w.plan.scene === 7 && !this.meadow, this.clock, this.cameras.main.worldView, this.density)
     this.fx.update(dt)
@@ -534,7 +546,8 @@ export class TrialScene extends Scene {
       const { phase } = w
       this.told = phase
       this.report()
-      if (phase === 'clear') options.sound.play('clear')
+      // Where a gate opens, that is the moment the level is won
+      if (phase === (w.plan.kind === 'normal' ? 'open' : 'clear') && (w.plan.kind !== 'normal' || gateOpen(w))) options.sound.play('clear')
       if (phase === 'won') options.onWon()
       if (phase === 'over') {
         options.sound.playFile('defeat')
@@ -1380,7 +1393,7 @@ export class TrialScene extends Scene {
     camera.setZoom(this.zoom * (1 + this.punch + this.close))
     const [w, h] = [camera.width / camera.zoom, camera.height / camera.zoom]
     const { wide } = this.world.plan
-    const [from, to] = [stretch * wide, (stretch + (phase === 'open' && this.world.plan.stretches.length > stretch + 1 ? 2 : 1)) * wide]
+    const [from, to] = [stretch * wide, (stretch + (phase === 'open' && this.world.plan.stretches.length > stretch + 1 ? 2 : 1)) * wide + (gateOpen(this.world) ? YARD : 0)]
     // Past the ends of the field too, so the player never stands at the edge of the screen or under the touch buttons
     const [before, after] = matchMedia('(hover: none) and (pointer: coarse)').matches ? [w * 0.26, w * 0.4] : [w * 0.16, w * 0.16]
     const left = from - before + w / 2

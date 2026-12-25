@@ -1354,6 +1354,10 @@
   }
 }
 @media (hover: none) and (pointer: coarse) {
+  /* Clear of the buttons */
+  .trial-go {
+    top: 30%;
+  }
   .trial-plain {
     display: none;
   }
