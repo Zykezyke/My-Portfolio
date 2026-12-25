@@ -180,7 +180,7 @@ How it behaves:
 - Autosave on a live post goes to `post_drafts`. Visitors see the change only after **Update post**.
 - All files are in private buckets. Visitors get signed addresses that last an hour, and only for files that
   a published post uses. After a post is unpublished, an address already handed out works until it expires.
-- A file in use can't be deleted. Deleting a category, tag or section takes it off its posts and keeps the posts.
+- A file in use can't be deleted. Deleting a category or tag takes it off its posts and keeps the posts.
 - Limits: images 10 MB, audio 30 MB, video 50 MB. To change them, add a migration that updates `storage.buckets`,
   and edit `src/lib/validation/media.ts` to match.
 
@@ -288,6 +288,8 @@ every check passes.
 - **Techniques in the game are its own versions** of the series' ones, and the page says so. Kumeyuri's third is
   unrevealed in the series, so its special, Last Call, is this site's own.
 - **Supabase comes with the blog and the leaderboard**, not before The Forge, because nothing earlier needed it.
+- **Posts have categories and tags, but no sections**, at the owner's request: sections did the same job as categories. The
+  `sections` tables stay in the database, and the editor saves a post's old sections back unchanged.
 - **The blog was built alongside The Forge and the game**, at the owner's request.
 - **Motion is constant and flashy** at the owner's request (section 3.6 of the specification). It
   has three modes: full, reduced (40% of the particles, half the frame rate, lower resolution)

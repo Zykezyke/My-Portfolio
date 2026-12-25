@@ -24,6 +24,7 @@ export interface PostContent {
   published_at: string | null
   category_ids: string[]
   tag_ids: string[]
+  /** Sections are no longer shown anywhere. Kept because `save_post` clears a post's sections when they are left out. */
   section_ids: string[]
 }
 export interface SavedPost {
@@ -55,7 +56,7 @@ export interface LibraryItem extends Media {
   created_at: string
   posts: { id: string; title: string }[]
 }
-export type LabelTable = 'categories' | 'tags' | 'sections'
+export type LabelTable = 'categories' | 'tags'
 export interface LabelRow {
   id: string
   name: string
@@ -242,17 +243,17 @@ export const deleteMedia = async (item: LibraryItem) => {
   await removeFile(item.bucket, item.path)
 }
 
-// ---------------------------------------------------------------- Categories, tags, sections
+// ---------------------------------------------------------------- Categories and tags
 
-const junctions = { categories: 'post_categories', tags: 'post_tags', sections: 'post_sections' } as const
+const junctions = { categories: 'post_categories', tags: 'post_tags' } as const
 
 export const listLabelRows = async (table: LabelTable): Promise<LabelRow[]> => {
   const rows = must(await supabase.from(table).select(`id, name, slug, uses:${junctions[table]}(count)`).order('name')) as unknown as (Omit<LabelRow, 'uses'> & { uses: { count: number }[] })[]
   return rows.map((row) => ({ ...row, uses: row.uses[0]?.count ?? 0 }))
 }
 export const listEveryLabel = async () => {
-  const [categories, tags, sections] = await Promise.all([listLabelRows('categories'), listLabelRows('tags'), listLabelRows('sections')])
-  return { categories, tags, sections }
+  const [categories, tags] = await Promise.all([listLabelRows('categories'), listLabelRows('tags')])
+  return { categories, tags }
 }
 export const addLabel = async (table: LabelTable, name: string, slug: string) =>
   must(await supabase.from(table).insert({ name, slug }).select('id').single()).id

@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { guards } from '../../components/blades/Guard'
 import type { Blade } from '../../content/sections'
 import { useLoad } from '../../hooks/useLoad'
-import { loadPost, type Label, type Media, type Post } from './api'
+import { loadPost, type Label, type LabelKind, type Media, type Post } from './api'
 import { longDate } from './dates'
 import { Hero } from './Hero'
 import { MediaView } from './MediaView'
@@ -20,7 +20,7 @@ function EndMark({ blade }: { blade: Blade }) {
   )
 }
 
-function Labels({ kind, title, labels }: { kind: 'category' | 'tag' | 'section'; title: string; labels: readonly Label[] }) {
+function Labels({ kind, title, labels }: { kind: LabelKind; title: string; labels: readonly Label[] }) {
   if (labels.length === 0) return null
   return (
     <p>
@@ -104,7 +104,6 @@ export function PostPage() {
             </article>
             <div className="mt-12 space-y-1 text-base">
               <Labels kind="category" title="Filed under" labels={post.categories} />
-              <Labels kind="section" title="Part of" labels={post.sections} />
               <Labels kind="tag" title="Tags" labels={post.tags} />
             </div>
             <nav aria-label="More posts" className="mt-12 grid gap-8 border-t border-divider pt-8 sm:grid-cols-2">

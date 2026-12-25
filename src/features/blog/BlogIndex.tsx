@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useLoad } from '../../hooks/useLoad'
-import { listLabels, listPosts, PAGE_SIZE, type LabelKind, type PostSummary } from './api'
+import { listCategories, listPosts, PAGE_SIZE, type LabelKind, type PostSummary } from './api'
 import { longDate } from './dates'
 import { Hero } from './Hero'
 import { LoadFailed } from './Notice'
@@ -12,7 +12,7 @@ import { usePageTitle } from './Shell'
 /** Milliseconds the opening waits for the newest post, whose blade it belongs to. */
 const WAITS = 4000
 
-const labelKinds = ['category', 'section', 'tag'] as const
+const labelKinds = ['category', 'tag'] as const
 
 function Meta({ post }: { post: PostSummary }) {
   return (
@@ -61,8 +61,8 @@ export function BlogIndex() {
 
   // The newest post leads the page, whatever the list below is filtered to
   const lead = useLoad('lead', async () => {
-    const [{ posts }, labels] = await Promise.all([listPosts(1), listLabels()])
-    return { newest: posts[0], labels }
+    const [{ posts }, categories] = await Promise.all([listPosts(1), listCategories()])
+    return { newest: posts[0], categories }
   })
   const list = useLoad(`${kind} ${slug} ${pages}`, () => listPosts(pages, filter))
 
@@ -74,13 +74,12 @@ export function BlogIndex() {
   }, [lead.data])
 
   if (lead.failed) return <LoadFailed what="The blog" onRetry={lead.reload} />
-  const { newest, labels = { categories: [], sections: [] } } = lead.data ?? {}
+  const { newest, categories = [] } = lead.data ?? {}
 
   const showAll = (next: Record<string, string>) => setParams(next, { preventScrollReset: true, replace: true })
   const chips = [
     { text: 'All posts', to: {}, on: !filter },
-    ...labels.categories.map((c) => ({ text: c.name, to: { category: c.slug }, on: filter?.kind === 'category' && filter.slug === c.slug })),
-    ...labels.sections.map((s) => ({ text: s.name, to: { section: s.slug }, on: filter?.kind === 'section' && filter.slug === s.slug })),
+    ...categories.map((c) => ({ text: c.name, to: { category: c.slug }, on: filter?.kind === 'category' && filter.slug === c.slug })),
   ]
 
   return (

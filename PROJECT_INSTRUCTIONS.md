@@ -309,9 +309,9 @@ The CMS is a complete content-management system for the owner, not a password-ga
 
 ### Public blog
 
-- A front page listing published posts, newest first, filtered by category, section, or tag.
+- A front page listing published posts, newest first, filtered by category or tag.
 - A page per post, with its cover, media, labels, and links to the posts before and after it.
-- Visitors can read published posts, the categories, tags, and sections those posts use, and the media those posts use. Nothing else.
+- Visitors can read published posts, the categories and tags those posts use, and the media those posts use. Nothing else.
 - Themed like the portfolio: same ink style, swords, and three motion modes.
 
 ### Access
@@ -324,7 +324,7 @@ The CMS is a complete content-management system for the owner, not a password-ga
 
 - Overview of published posts and drafts.
 - Post list with status, category, and date; search, sorting, filtering.
-- Management of categories, tags, and custom sections/collections.
+- Management of categories and tags.
 - Media library.
 - Create, edit, preview, publish/unpublish, delete, and archive if supported.
 - Session and account controls.
@@ -355,8 +355,8 @@ The CMS is a complete content-management system for the owner, not a password-ga
 
 ### Organization and data model
 
-- The owner can create, rename, and remove categories, tags, and custom sections. Example starting categories (not mandatory, not hard-coded): Technical Notes, Personal Writing, Development Logs, Cybersecurity, Tutorials, Reflections.
-- Normalized tables: `posts`, `media`, `categories`, `tags`, `post_categories`, `post_tags`, and optional `sections` with junction tables.
+- The owner can create, rename, and remove categories and tags. Example starting categories (not mandatory, not hard-coded): Technical Notes, Personal Writing, Development Logs, Cybersecurity, Tutorials, Reflections.
+- Normalized tables: `posts`, `media`, `categories`, `tags`, `post_categories`, `post_tags`. The `sections` tables exist but are no longer used.
 - Foreign keys, unique constraints, timestamps, indexes, ownership and status fields.
 - Define deletion behavior deliberately; never silently cascade-delete referenced media.
 
