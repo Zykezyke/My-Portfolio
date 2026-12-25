@@ -1,8 +1,8 @@
 import type { GameObjects } from 'phaser'
-import { arrows, SAFE } from './signs'
+import { canvasOf } from './art'
 
 /* The gate past the right end of a level. A rope closes it while there is still someone to fight. After
-   that it fills with light, and running through it leads to the next level. */
+   that it fills with light, and whoever runs into it is gone, on to the next level. */
 
 type G = GameObjects.Graphics
 type Point = readonly [x: number, y: number]
@@ -40,7 +40,7 @@ export const drawGate = (g: G, x: number) => {
   shape(g, x, [[-HALF - 52, -244], [-HALF - 42, -220], [-40, -214], [40, -214], [HALF + 42, -220], [HALF + 52, -244], [40, -230], [-40, -230]], TOP)
 }
 
-/** The rope across it, which falls away as it opens, and the light behind. `opened` is 0 to 1. */
+/** The rope across it, which falls away as it opens, and the sparks after that. `opened` is 0 to 1. */
 export const lightGate = (below: G, above: G, x: number, opened: number, clock: number, light: number) => {
   if (opened < 1) {
     const left = 1 - opened
@@ -62,9 +62,35 @@ export const lightGate = (below: G, above: G, x: number, opened: number, clock: 
     }
   }
   if (opened === 0) return
-  const glow = 0.85 + 0.15 * Math.sin(clock * 3)
-  for (const [half, high, alpha] of [[HALF - 4, BEAM - 2, 0.2], [HALF - 20, BEAM - 26, 0.2], [HALF - 36, BEAM - 54, 0.24]] as const)
-    below.fillStyle(light, alpha * opened * glow).fillRect(x - half, -high, half * 2, high)
-  below.fillStyle(light, 0.3 * opened * glow).fillEllipse(x, 1, HALF * 3.2, 20)
-  arrows(above, x + 14, -78, 1, 0, SAFE, clock, opened, 15)
+  // Sparks drift up out of the light
+  for (let n = 0; n < 9; n++) {
+    const k = (clock * (0.16 + (n % 4) * 0.035) + n * 0.37) % 1
+    const px = x + (((n * 53) % 100) / 50 - 1) * 74 + Math.sin(clock * 1.4 + n * 2) * 10
+    above.fillStyle(n % 3 ? light : PAPER, Math.sin(k * Math.PI) * 0.8 * opened).fillCircle(px, -14 - k * 190, 1.4 + (n % 3) * 0.7)
+  }
 }
+
+export const GATE_LIGHT = { w: 460, h: 380, floor: 300 } as const
+
+/** Light that is strongest between the posts and has no edge anywhere. */
+export const drawGateLight = (accent: string) =>
+  canvasOf(GATE_LIGHT.w, GATE_LIGHT.h, (ctx) => {
+    const glow = (color: string, y: number, wide: number, tall: number, alpha: number) => {
+      ctx.save()
+      ctx.translate(GATE_LIGHT.w / 2, y)
+      ctx.scale(wide, tall)
+      const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+      // Falls off like a bell, so that no ring shows
+      for (let i = 0; i <= 10; i++) fade.addColorStop(i / 10, withAlpha(color, alpha * Math.cos((i / 20) * Math.PI) ** 2.6))
+      ctx.fillStyle = fade
+      ctx.fillRect(-1, -1, 2, 2)
+      ctx.restore()
+    }
+    const { floor } = GATE_LIGHT
+    glow(accent, floor - 100, 225, 195, 0.45)
+    glow(accent, floor - 84, 118, 150, 0.8)
+    glow('#fff6e6', floor - 74, 84, 128, 0.95)
+    glow(accent, floor, 210, 26, 0.5)
+  }, 1)
+
+const withAlpha = (hex: string, alpha: number) => `rgba(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(',')},${alpha})`

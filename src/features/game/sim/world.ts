@@ -9,7 +9,7 @@ import { foes, type FoeId } from '../rules/foes.ts'
 import { kitWith } from '../rules/realms.ts'
 import { roll } from '../rules/rng.ts'
 import { burnOut, sustain } from './abilities.ts'
-import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, has, heal, living, loseCombo } from './combat.ts'
+import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, entering, has, heal, living, loseCombo } from './combat.ts'
 import { addFoe, moveFoes, moveShots } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
@@ -21,7 +21,10 @@ const BUTTONS = [JUMP, SLASH, PRIMARY, SECONDARY, SPECIAL, DASH, PARRY, LEFT, RI
 /** Ticks a boss's introduction takes, and the longer one of the Shadow. Any button but the directions cuts it short. */
 export const INTRO = 190
 export const SHADOW_INTRO = 330
-/** Ticks to run on through the gate. */
+/** How close to the middle of the gate it draws the player in, and ticks for vanishing into its light. */
+const DRAWN = 60
+export const ENTERS = 50
+/** Ticks to run on at the end of the empty field. */
 const THROUGH = 24
 /** Ticks to take in the fall of a boss. */
 const FALLEN = 75
@@ -156,12 +159,12 @@ const direct = (w: World) => {
       w.shots = w.shots.filter((shot) => shot.mine)
     }
   } else if (w.phase === 'open' && w.stretch + 1 === w.plan.stretches.length) {
-    if (w.player.x > exitOf(w.plan)) go(w, 'clear')
+    if (w.player.x > exitOf(w.plan) - (w.plan.kind === 'normal' ? DRAWN : 0)) go(w, 'clear')
   } else if (w.phase === 'open' && w.player.x > (w.stretch + 1) * w.plan.wide + 90) {
     w.stretch++
     w.wave = -1
     go(w, 'fight')
-  } else if (w.phase === 'clear' && w.phaseT > (w.plan.boss ? FALLEN : THROUGH)) {
+  } else if (w.phase === 'clear' && w.phaseT > (w.plan.boss ? FALLEN : entering(w) ? ENTERS : THROUGH)) {
     earn(w, levelBonus(w))
     w.run.combo = w.combo
     // Its price is paid before the next level
@@ -194,6 +197,7 @@ const findGifts = (w: World) => {
 /** One tick. `held` is the buttons held down now. */
 export const step = (w: World, held: number) => {
   w.events = []
+  if (entering(w)) held = RIGHT
   for (const button of BUTTONS) {
     if (held & button && !(w.held & button)) w.pressed[button] = 0
     else w.pressed[button] = (w.pressed[button] ?? 99) + (w.hold > 0 ? 0 : 1)

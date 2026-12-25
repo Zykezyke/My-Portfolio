@@ -4,12 +4,12 @@ import { deriveStats, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, statId
 import { difficultyIds } from '../../src/features/game/rules/difficulty'
 import { CARD_CAP, SKILL_CAP, skillsAt, SLASH_CAP, slashGrowth, slashLevel } from '../../src/features/game/rules/growth'
 import { bosses } from '../../src/features/game/rules/foes'
-import { bossFor, levelKind, musicFor, planLevel } from '../../src/features/game/rules/levels'
+import { bossFor, exitOf, levelKind, musicFor, planLevel } from '../../src/features/game/rules/levels'
 import { realmCard, realmsLeft, realmsOf } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe, CRAWLS } from '../../src/features/game/sim/foes'
 import { addShot, hurtFoe, hurtPlayer, parryLasts } from '../../src/features/game/sim/combat'
-import { DASH, DOWN, JUMP, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type World } from '../../src/features/game/sim/types'
+import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type World } from '../../src/features/game/sim/types'
 import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
 import { crawl, spread } from '../../src/features/game/sim/ground'
 import { chargeOf, chargeText, FLASH_FROM } from '../../src/features/game/rules/charge'
@@ -725,8 +725,10 @@ describe('the fight', () => {
     for (let i = 0; i < 600 && w.phase === 'open'; i++) step(w, RIGHT)
     expect(w.phase).toBe('clear')
     expect(w.player.x).toBeGreaterThan(w.plan.wide)
-    wait(w, 40, RIGHT)
+    // The gate takes the player in, whatever is pressed
+    wait(w, 60, LEFT)
     expect(w.phase).toBe('won')
+    expect(w.player.x).toBeCloseTo(exitOf(w.plan), 0)
   })
 
   it('ends a boss level as soon as the boss is beaten', () => {

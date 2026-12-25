@@ -1,4 +1,4 @@
-import { YARD } from '../rules/levels.ts'
+import { exitOf, YARD } from '../rules/levels.ts'
 import type { Blade } from '../../../content/sections.ts'
 import { deriveStats, extrasOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
@@ -40,10 +40,14 @@ export const emit = (w: World, event: GameEvent) => void w.events.push(event)
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 /** Whether everyone on a normal level is beaten, so that the gate at its right end stands open. */
 export const gateOpen = ({ plan, stretch, phase }: World) => plan.kind === 'normal' && stretch + 1 === plan.stretches.length && phase !== 'fight'
+/** Whether the player is on the way into the gate. Nobody steers them any more. */
+export const entering = ({ plan, phase }: World) => plan.kind === 'normal' && (phase === 'clear' || phase === 'won')
 /** The sides of the stretch being fought over. The right one moves on once it is clear. */
 export const bounds = (w: World) => {
   const { plan, stretch, phase } = w
   const next = phase === 'open' && stretch + 1 < plan.stretches.length ? 2 : 1
+  // No further than the middle of the gate
+  if (entering(w)) return { left: stretch * plan.wide, right: exitOf(plan) + 24 }
   return { left: stretch * plan.wide, right: (stretch + next) * plan.wide + (gateOpen(w) ? YARD : 0) }
 }
 

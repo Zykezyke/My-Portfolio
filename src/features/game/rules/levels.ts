@@ -217,8 +217,8 @@ const placeOf = (level: number) => {
 }
 
 /** Past the right end of a normal level: how far off its gate stands, and how much ground there is in all. */
-const GATE = 160
-export const YARD = 300
+const GATE = 420
+export const YARD = 760
 /** Where the level is left on foot: at the gate, or at the end of the empty field. Bosses have no such place. */
 export const exitOf = ({ kind, stretches, wide }: LevelPlan) => stretches.length * wide + (kind === 'meadow' ? -150 : GATE)
 
