@@ -14,10 +14,12 @@ export const PER_BOSS = 5_000
 /** How much more a kill is worth in a combo: half as much again at 60 hits, and no more than that. */
 export const comboLife = (combo: number) => 1 + Math.min(0.5, combo / 120)
 /** Health it gives back each second at each stage. The final form heals twice as fast as its stage would. */
-export const MENDS = [0.5, 1, 1.5, 4] as const
-/** Life for one point of health, and what the open garden takes each second. */
-export const PER_HEALTH = 50
-export const PER_SECOND = 100
+export const MENDS = [1.5, 2, 2.5, 5] as const
+/** The less health is left, the faster it comes back: up to three times as fast. */
+export const mendsAt = (evo: Evo, left: number) => MENDS[evo] * (1 + 2 * (1 - Math.min(1, Math.max(0, left))))
+/** Life for one point of health, and what the open garden takes each second, at each stage. From 100,000 on it is far hungrier, or it would be fully grown too soon. */
+export const PER_HEALTH = [50, 50, 150, 150] as const
+export const PER_SECOND = [100, 100, 800, 800] as const
 /** What a full point of the gauge is worth to a blade that has none. */
 export const PER_CHARGE = 60
 

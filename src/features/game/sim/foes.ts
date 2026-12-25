@@ -4,7 +4,7 @@ import { attackers, pace, toughness } from '../rules/levels.ts'
 import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
 import { TIDE_WARNS } from './abilities.ts'
-import { addShot, addZone, afflict, alive, bounds, clamp, emit, FIRM, floorAt, height, hostile, hurtFoe, hurtPlayer, ledgeUnder, living, might, tall, touches, varied, wide, ZAPS } from './combat.ts'
+import { addShot, addZone, afflict, alive, bounds, chill, clamp, emit, FIRM, floorAt, height, hostile, hurtFoe, hurtPlayer, ice, ledgeUnder, living, might, tall, touches, varied, wide, ZAPS } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
@@ -43,7 +43,7 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
     key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
     hp: maxHp, maxHp, strength: tough.damage * hard.damage * (id === 'shadow' ? 0.88 * shadowMight(w.run.level) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
-    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, climb: 0, leaps: 0, drop: 0, brace: 0,
+    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0,
     shield: type.shield ?? 0, seals, phase: 0, sealed: 0, line: [], bag: [], last: -1,
     status: Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>,
   }
@@ -307,6 +307,8 @@ const follow = (w: World, foe: Foe, distance: number) => {
   if (!foe.line.length) {
     const { sets, late } = phaseOf(w, foe)
     const open = foe.hp < foe.maxHp / 2 ? [...sets, ...late] : sets
+    // One that heals back over half its health forgets its late strings
+    foe.bag = foe.bag.filter((i) => i < open.length)
     if (!foe.bag.length) {
       foe.bag = draw(w.run.rng, open.map((_, i) => i), open.length)
       if (foe.bag[0] === foe.last && foe.bag.length > 1) foe.bag.push(foe.bag.shift()!)
@@ -386,14 +388,15 @@ const moveFoe = (w: World, foe: Foe) => {
   const p = w.player
   const { status, type } = foe
   const { left, right } = bounds(w)
-  if (status.burning > 0 && status.burning % 30 === 0) hurtFoe(w, foe, { damage: 3, quiet: true })
+  if (status.burning > 0 && status.burning % 30 === 0) hurtFoe(w, foe, { damage: 3, quiet: true, ail: true })
   const jolted = status.zapped > 0 && status.zapped % ZAPS.every === 0
   if (jolted && alive(foe)) {
     emit(w, { type: 'burst', kind: 'zap', x: foe.x, y: foe.y + tall(foe) / 2, face: foe.face, r: 30 })
-    hurtFoe(w, foe, { damage: ZAPS.damage, quiet: true })
+    hurtFoe(w, foe, { damage: ZAPS.damage * (status.drenched > 0 ? ZAPS.drenched : 1), quiet: true, ail: true })
   }
   if (!alive(foe)) return
   for (const s of statuses) if (status[s] > 0) status[s]--
+  if (foe.settles > 0) foe.settles--
   if (jolted) status.stunned = Math.max(status.stunned, ZAPS.halts)
   if (status.frozen > 0 || status.stunned > 0) {
     foe.vx = 0
@@ -401,7 +404,7 @@ const moveFoe = (w: World, foe: Foe) => {
     return
   }
   // Slowed ones skip ticks, so everything they do takes longer
-  if (status.slowed > 0 && w.tick % 5 < 2 && foe.state !== 'flinch') return
+  if ((status.slowed > 0 || status.drenched > 0) && w.tick % 5 < 2 && foe.state !== 'flinch') return
   if (foe.shaken > 0) foe.shaken = Math.max(0, foe.shaken - type.poise / 240)
   if (foe.rest > 0) foe.rest--
   if (foe.drop > 0) foe.drop--
@@ -548,6 +551,9 @@ const strays = (w: World, shot: Shot) => {
   return hit
 }
 
+/** How high above Frostlock's ice the cold still stops what flies. */
+const CHILLS = 190
+
 /** Half the height of the centipede that runs along the ground. */
 export const CRAWLS = 16
 
@@ -559,6 +565,12 @@ export const moveShots = (w: World) => {
     if (!shot.mine && (p.night > 0 || (p.hush > 0 && w.tick % 3))) continue
     if (shot.wait > 0) {
       shot.wait--
+      continue
+    }
+    if (shot.iced) {
+      if (--shot.iced > 0) continue
+      shot.life = 0
+      emit(w, { type: 'burst', kind: 'shatter', x: shot.x, y: shot.y, face: 1, r: 26 })
       continue
     }
     w.from = shot.from
@@ -594,6 +606,7 @@ export const moveShots = (w: World) => {
     // Ice that is only there to be seen
     if (shot.mine && shot.kind === 'spike' && shot.damage === 0) continue
     if (shot.mine) {
+      if (shot.kind === 'spike') for (const other of w.shots) if (Math.abs(other.x - shot.x) < shot.w + 12 && other.y > shot.y - 60 && other.y < shot.y + CHILLS) ice(other)
       for (const foe of living(w)) {
         if (shot.life <= 0 || shot.struck.includes(foe.key) || !touches(foe, shot.x, shot.y, shot.w, shot.h)) continue
         shot.struck.push(foe.key)
@@ -601,8 +614,8 @@ export const moveShots = (w: World) => {
         const wet = foe.status.soaked > 0
         if (shot.kind === 'dragonfly' && shot.stage !== 0) foe.ward = 0
         hurtFoe(w, foe, { damage: shot.damage, push: way * (shot.kind === 'flood' ? 11 : 4), lift: shot.kind === 'flood' ? 6 : 2 })
-        if (shot.kind === 'spike') afflict(foe, 'frozen', wet ? 170 : 105)
-        if (shot.kind === 'flood') afflict(foe, 'soaked', 540)
+        if (shot.kind === 'spike') chill(w, foe, wet ? 170 : 105)
+        if (shot.kind === 'flood') afflict(foe, 'drenched', 540)
         if (shot.kind === 'dragonfly' && (shot.stage === 2 || varied(w, 'magatsumi', 0))) afflict(foe, 'stunned', varied(w, 'magatsumi', 0) ? 75 : 40)
         if (!shot.pierce) shot.life = 0
       }

@@ -11,6 +11,8 @@ import { stand } from './poses'
 /** In front of the fighters. */
 const FRONT = 12.6
 const TILE = { w: 1024, h: 130 } as const
+/** The strip in front goes on this far down, so its foot is never in view, whatever shape the screen has. */
+const FOOT = 260
 const petals = ['#efe9dc', '#e58f8a', '#d9a7dc', '#f0c667', '#a9c4ec'] as const
 
 const flower = (ctx: Ctx, x: number, tall: number, bend: number, kind: number, color: string, stem: string, size: number) => {
@@ -37,7 +39,7 @@ const flower = (ctx: Ctx, x: number, tall: number, bend: number, kind: number, c
 
 /** A strip of flowers and grass that repeats sideways. Dried up, it has lost its color and hangs its heads. */
 const blooms = (dry: boolean, near: boolean) =>
-  canvasOf(TILE.w, TILE.h, (ctx) => {
+  canvasOf(TILE.w, TILE.h + (near ? FOOT : 0), (ctx) => {
     const rand = seeded(near ? 31 : 14)
     const stem = dry ? '#4a4450' : '#5f7a52'
     const draw = (x: number, make: () => void) => {
@@ -52,6 +54,24 @@ const blooms = (dry: boolean, near: boolean) =>
       const [tall, bend, kind, tone, size] = [(near ? 22 : 34) + rand() * (near ? 26 : 62), (rand() - 0.5) * 30, Math.floor(rand() * 3), Math.floor(rand() * petals.length), 0.75 + rand() * 0.5]
       const color = dry ? mixColor(petals[tone]!, '#2a2630', 0.22) : near ? mixColor(petals[tone]!, INK, 0.72) : petals[tone]!
       draw(x, () => flower(ctx, x, dry ? tall * 0.72 : tall, dry ? bend * 2.2 : bend, kind, color, stem, dry ? size * 0.75 : size))
+    }
+    if (!near) return
+    // Row after row of grass closer to the eye, each darker than the last, with a few flowers in it
+    for (let row = 0; row < 7; row++) {
+      const foot = TILE.h + 6 + row * 34
+      const shade = mixColor(stem, '#0e0f12', 0.62 - row * 0.075)
+      ctx.fillStyle = shade
+      ctx.fillRect(0, foot - 4, TILE.w, FOOT)
+      for (let i = 0; i < 64; i++) {
+        const [x, tall, bend] = [((i + rand()) / 64) * TILE.w, 16 + rand() * 26, (rand() - 0.5) * 26]
+        draw(x, () => paint(ctx, new Path2D(`M${x - 9} ${foot} Q${x - 1} ${foot - tall * 0.6} ${x + bend} ${foot - tall} Q${x + 5} ${foot - tall * 0.5} ${x + 9} ${foot}z`), shade, 'rgba(8,8,11,.55)', 1))
+      }
+      for (let i = 0; i < 9; i++) {
+        const x = ((i + rand() * 0.9) / 9) * TILE.w
+        const [tall, bend, kind, tone, size] = [24 + rand() * 20, (rand() - 0.5) * 26, Math.floor(rand() * 3), Math.floor(rand() * petals.length), 0.8 + rand() * 0.45]
+        const color = mixColor(dry ? mixColor(petals[tone]!, '#2a2630', 0.22) : petals[tone]!, INK, 0.62 - row * 0.05)
+        draw(x, () => at(ctx, 0, foot - TILE.h, 0, 1, () => flower(ctx, x, dry ? tall * 0.72 : tall, dry ? bend * 2.2 : bend, kind, color, shade, dry ? size * 0.75 : size)))
+      }
     }
   }, 1.5)
 
@@ -127,7 +147,7 @@ interface Creature {
 export const createMeadow = (scene: Scene, wide: number, alive: boolean) => {
   const strip = (key: string, depth: number) => scene.add.tileSprite(0, 6, 100, TILE.h, key).setOrigin(0.5, 1).setDepth(depth).setTileScale(1 / 1.5)
   const strips = [strip('md-back', 3.4), strip('md-back-dry', 3.41).setAlpha(0), strip('md-front', FRONT), strip('md-front-dry', FRONT + 0.01).setAlpha(0)]
-  for (const near of strips.slice(2)) near.setY(34)
+  for (const near of strips.slice(2)) near.setY(34 + FOOT)
   const creatures: Creature[] = []
   // None where the player starts
   const bodies = Array.from({ length: Math.floor((wide - 620) / 300) }, (_, i) =>
@@ -151,7 +171,7 @@ export const createMeadow = (scene: Scene, wide: number, alive: boolean) => {
       for (const [i, tile] of strips.entries()) {
         // The strip in front passes a little faster than the ground
         const speed = i < 2 ? 1 : 1.12
-        tile.setPosition(view.x, tile.y).setSize(view.w + 8, TILE.h).setTilePosition((view.x * speed - view.w / 2) * 1.5, 0)
+        tile.setPosition(view.x, tile.y).setSize(view.w + 8, TILE.h + (i < 2 ? 0 : FOOT)).setTilePosition((view.x * speed - view.w / 2) * 1.5, 0)
         tile.setAlpha(i % 2 ? dry : 1 - dry).setVisible(i % 2 ? dry > 0 : dry < 1)
       }
       const time = still ? 0 : clock

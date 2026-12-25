@@ -19,7 +19,8 @@ const lose = async (page: Page, name: string) => {
   // Without a graphics card a large picture slows the fight down several times over, so it is fought small
   const size = page.viewportSize()!
   await page.setViewportSize({ width: 480, height: 270 })
-  await page.goto('/trial')
+  // Stormcoil falls soonest when it only stands there. Inkwater takes a minute and a half
+  await page.goto('/trial?blade=stormcoil')
   await page.getByLabel('Pick a username').fill(name)
   await page.getByRole('button', { name: /Start with/ }).click()
   await expect(page.getByRole('progressbar', { name: 'Health', exact: true })).toBeVisible({ timeout: 20_000 })
@@ -52,10 +53,10 @@ test('a run played in the browser is replayed to the same score, and posted', as
   await expect(page.locator('.trial-places')).toContainText('Highest score1st')
 
   await page.getByRole('button', { name: 'Choose another blade' }).click()
-  await expect(page.getByRole('row', { name: new RegExp(`1 ${name} Inkwater ${score}`) })).toBeVisible()
+  await expect(page.getByRole('row', { name: new RegExp(`1 ${name} Stormcoil ${score}`) })).toBeVisible()
   await page.getByRole('button', { name: 'Most damage' }).click()
   await expect(page.getByRole('columnheader', { name: 'Most damage' })).toBeVisible()
-  await expect(page.getByRole('row', { name: new RegExp(`1 ${name} Inkwater`) })).toBeVisible()
+  await expect(page.getByRole('row', { name: new RegExp(`1 ${name} Stormcoil`) })).toBeVisible()
   // Already posted, so it isn't offered again
   await expect(page.getByRole('button', { name: 'Post to the leaderboard' })).toHaveCount(0)
   expect(await violations(page)).toEqual([])

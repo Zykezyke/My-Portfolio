@@ -42,7 +42,7 @@ export const kits: Record<Blade, Kit> = {
   enten: {
     style: 'Balanced',
     passive: { name: 'Goldfish Wake', does: 'After any technique, your next two slashes each send a small black goldfish flying on.' },
-    damage: 1.25,
+    damage: 1.42,
     reach: 1,
     speed: 1,
     abilities: [
@@ -53,20 +53,20 @@ export const kits: Record<Blade, Kit> = {
   },
   kuregumo: {
     style: 'Control the field',
-    passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer.' },
-    damage: 1.12,
+    passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer. Soaked, drenched, zapped and frozen enemies hit you half as hard.' },
+    damage: 0.92,
     reach: 1,
     speed: 1,
     abilities: [
-      { name: kuregumo.mei, sound: 'mei', does: 'Lightning strikes the three nearest enemies ahead and jumps between soaked ones. It leaves them zapped: hurt again and again, and halted each time.', cooldown: 190, windup: 12, lasts: 26 },
-      { name: kuregumo.yui, sound: 'yui', does: 'Ice runs along the ground and freezes what it reaches. Soaked enemies stay frozen longer.', cooldown: 330, windup: 10, lasts: 26 },
-      { name: kuregumo.kou, sound: 'kou', does: 'Two walls of water rush out, one each way, and soak everyone they hit.', cooldown: 0, windup: 14, lasts: 34 },
+      { name: kuregumo.mei, sound: 'mei', does: 'Lightning strikes the three nearest enemies around you, and one more with each level. It jumps between soaked ones and leaves them zapped: hurt again and again, and halted each time. In a frozen enemy it shatters the ice: a hard blow, cuts for everyone close, and 25% more damage taken for 5 seconds.', cooldown: 190, windup: 12, lasts: 26 },
+      { name: kuregumo.yui, sound: 'yui', does: 'Ice runs along the ground, freezing enemies, and arrows and spells in the air above it. It runs further with each level, and both ways from level 5. On a zapped enemy it shatters at once.', cooldown: 330, windup: 10, lasts: 26 },
+      { name: kuregumo.kou, sound: 'kou', does: 'Two walls of water rush across the field and leave everyone drenched, for only half the gauge: slowed, and hurt 50% more by every other effect. The drenched stay frozen longer. Zaps do two and a half times as much to them, and make hits on them spread to those close by.', cooldown: 0, windup: 14, lasts: 34 },
     ],
   },
   tobimune: {
     style: 'Fast and slippery',
     passive: { name: 'Tailwind', does: 'For a second after a dash, your slashes hit 40% harder.' },
-    damage: .93,
+    damage: 1.02,
     reach: 0.95,
     speed: 1.1,
     abilities: [
@@ -77,7 +77,7 @@ export const kits: Record<Blade, Kit> = {
   },
   magatsumi: {
     style: 'Weak at first',
-    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you slowly, 50 life for each point of health. Every 1,000 in it adds 1% damage, and every 2,000 takes 1% off what hits you, up to 75%.' },
+    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you slowly, up to three times as fast the more you are hurt, for 50 life a point, or 150 once it evolves at 100,000. Every 1,000 in it adds 1% damage, and every 2,000 takes 1% off what hits you, up to 75%.' },
     // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
     damage: 0.8,
     reach: 1.05,
@@ -85,32 +85,32 @@ export const kits: Record<Blade, Kit> = {
     abilities: [
       { name: magatsumi.tonbo, sound: 'tonbo', does: 'A small dragonfly darts ahead. After 50,000 life, two pierce everyone and break wards. After 100,000, three great ones stun, for 1,000 life.', cooldown: 170, windup: 9, lasts: 24 },
       { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it closes in around you, drags everyone along and bursts, for 2,500 life.', cooldown: 390, windup: 12, lasts: 30 },
-      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near. It takes 100 life a second, and every enemy you beat gives some back, more at every stage. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
+      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near. It takes 100 life a second, 800 from the third stage on, and every enemy you beat gives some back, more at every stage. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },
   koyoi: {
     style: 'Short, but strong',
     passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
     // Its blade is short: it reaches half as far as the others, and makes up for that up close
-    damage: 1.18,
+    damage: 0.92,
     reach: 0.5,
     speed: 1.18,
     abilities: [
-      { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies creeps out from your feet, cutting up and slowing everyone caught in it.', cooldown: 300, windup: 6, lasts: 22 },
+      { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies creeps out from your feet, cutting up and slowing everyone caught in it. It grows wider with each level.', cooldown: 300, windup: 6, lasts: 22 },
       { name: koyoi.mimosa, sound: 'mimosa', does: 'Mimosa flowers burst ahead and blind enemies, so they can’t attack. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
-      { name: koyoi['yuri-type-0'], sound: 'yuri-type-0', does: 'White Requiem fully unleashed: a giant lily strikes again and again, and shields you under it. It costs a tenth of your full health.', cooldown: 0, windup: 14, lasts: 30 },
+      { name: koyoi['yuri-type-0'], sound: 'yuri-type-0', does: 'White Requiem fully unleashed: a giant lily strikes again and again, and shields you under it. It blooms wider with each level, until it covers the whole field. It costs a tenth of your full health.', cooldown: 0, windup: 14, lasts: 30 },
     ],
   },
   kumeyuri: {
     style: 'Turn them on each other',
-    passive: { name: 'One More Cup', does: 'Drunk enemies take 20% more damage and hit you a third softer. When one falls, the two nearest get drunk.' },
-    damage: 1.25,
+    passive: { name: 'One More Cup', does: 'Drunk enemies take 20% more damage and hit you half as hard. When one falls, the two nearest get drunk.' },
+    damage: 1.2,
     reach: 1,
     speed: 1,
     abilities: [
-      { name: kumeyuri.en, sound: 'en', does: 'A banquet haze rolls out. Enemies in it get drunk: they strike out at random, and hit each other.', cooldown: 220, windup: 8, lasts: 24 },
-      { name: kumeyuri.yu, sound: 'yu', does: 'Everyone nearby is called to dance, stumbling into one spot in front of you. Nobody can hurt you as they come.', cooldown: 330, windup: 8, lasts: 24 },
-      { name: 'Last Call', sound: 'last-call', does: 'The whole field gets one last round. It hits drunk enemies hardest.', cooldown: 0, windup: 16, lasts: 36 },
+      { name: kumeyuri.en, sound: 'en', does: 'A banquet haze rolls out, further with each level until it fills the field. Enemies in it get drunk and hit each other, and each one heals you a little.', cooldown: 220, windup: 8, lasts: 24 },
+      { name: kumeyuri.yu, sound: 'yu', does: 'Everyone nearby, and in the end on the whole field, is called to dance and stumbles into one spot in front of you. Nobody can hurt you as they come.', cooldown: 330, windup: 8, lasts: 24 },
+      { name: 'Last Call', sound: 'last-call', does: 'The whole field gets one last round, hardest on the drunk. Copies of you join in for 9 seconds, each doing 15% of your damage. You take a fifth less while they stand.', cooldown: 0, windup: 16, lasts: 36 },
     ],
   },
 }

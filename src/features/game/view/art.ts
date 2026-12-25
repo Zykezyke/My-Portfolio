@@ -216,6 +216,13 @@ const icons: Record<string, (ctx: Ctx) => void> = {
   slowed: (ctx) => paint(ctx, new Path2D('M-7 -8 L0 -2 L7 -8 M-7 1 L0 7 L7 1'), undefined, PAPER, 3),
   burning: (ctx) => at(ctx, 0, 0, 0, 0.26, () => flame(ctx)),
   soaked: (ctx) => paint(ctx, new Path2D('M0 -10 C5 -2 8 2 7 6 C5 12 -5 12 -7 6 C-8 2 -5 -2 0 -10z'), '#8fc3ee', INK, 1.4),
+  drenched: (ctx) => {
+    for (const [x, y, k] of [[-5, 3, 0.75], [6, 4, 0.7], [0, -3, 0.95]] as const) at(ctx, x, y, 0, k, () => paint(ctx, new Path2D('M0 -10 C5 -2 8 2 7 6 C5 12 -5 12 -7 6 C-8 2 -5 -2 0 -10z'), '#4f93e0', INK, 1.6))
+  },
+  cracked: (ctx) => {
+    paint(ctx, new Path2D('M0 -11 L9 -5 L9 6 L0 12 L-9 6 L-9 -5z'), '#cfe9f2', INK, 1.6)
+    paint(ctx, new Path2D('M-2 -10 L2 -3 L-3 1 L2 5 L-1 11 M2 -3 L8 -2 M-3 1 L-8 3'), undefined, INK, 1.8)
+  },
   zapped: (ctx) => paint(ctx, new Path2D('M3 -11 L-7 2 H-1 L-4 12 L8 -3 H1z'), '#8fd0f5', INK, 1.6),
   drunk: (ctx) => paint(ctx, new Path2D('M1 1 C-3 -3 5 -7 7 0 C9 9 -7 10 -9 1 C-10 -8 2 -13 9 -8'), undefined, '#ea9f45', 2.6),
   marked: (ctx) => at(ctx, 0, 0, 0, 0.14, () => eye(ctx)),

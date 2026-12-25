@@ -6,7 +6,7 @@ import { castTimes } from '../rules/pool'
 import { slashLevel } from '../rules/growth'
 import type { Aim, Player, Run } from '../sim/types'
 import { castTrack } from './casts'
-import { ascendedSweeps, hovering } from './ascended'
+import { coiled, ascendedSweeps, hovering, rending } from './ascended'
 import { createBody } from './body'
 import { afloat, gathering, letGo } from './charge'
 import { blend, type Cloth, type Look, type Pose } from './figure'
@@ -127,7 +127,7 @@ const aim = (moment: Moment, going: Going): Pose => {
   if (p.state === 'charge' || p.state === 'draw') {
     const { style } = chargeOf(run.blade, slashLevel(run.grade), run.evo)
     const pose = p.state === 'charge' ? gathering(style, going.gathered, clock) : letGo(style, t, p.travel > 0 || p.t < p.step ? -1 : t - p.step)
-    if (run.evo === 3) return afloat(pose, 58 + Math.sin(clock * 2.3) * 3)
+    if (run.evo === 3) return p.state === 'charge' ? coiled(pose, going.gathered, clock) : rending(t, p.travel > 0 || p.t < p.step ? -1 : t - p.step)
     return aloft(p) ? afloat(pose, 48) : p.state === 'charge' ? carried(pose, p, going) : pose
   }
   if (run.evo === 3) return hovering(moment, rolled)

@@ -24,6 +24,8 @@ export interface Charge {
 
 /** The damage of the normal attack that the charged one is measured by: the last cut of a combo. */
 export const STRIKE = 20
+/** Magatsumi's final form cuts twice, each for this share of the damage. */
+export const REND = 0.75
 /** Ticks of holding below which letting go does nothing, so a slow tap isn't one. */
 export const LEAST = 10
 /** The level of Enten's normal attack from which it draws like lightning, too. */
@@ -62,6 +64,7 @@ export const chargeLine = (blade: Blade) => {
 /** What holding the button does, for the player. */
 export const chargeText = (blade: Blade, level: number, evo: Evo = 0) => {
   const { style, ticks, power } = chargeOf(blade, level, evo)
+  const twice = blade === 'magatsumi' && evo === 3
   const what = style === 'flash' ? 'Hold it to hold the sheathed sword out in front, and let go to pass through everyone in an instant.' : style === 'heavy' ? 'Hold it to wind up, and let go for one mighty swing that throws back everyone in front of you.' : 'Hold it to sheathe the sword and gather strength, and let go to dash forward with one cut.'
-  return `${what} Full after ${seconds(ticks)} seconds, for ${Math.round(power * 100)}% damage.${blade === 'enten' && level < FLASH_FROM ? ` From level ${FLASH_FROM} it takes less than a second and goes much further.` : ''}${blade === 'magatsumi' ? ' It gets faster every time your garden evolves.' : ''}`
+  return `${what} Full after ${seconds(ticks)} seconds, ${twice ? `for two cuts of ${Math.round(power * REND * 100)}%` : `for ${Math.round(power * 100)}%`} damage.${blade === 'enten' && level < FLASH_FROM ? ` From level ${FLASH_FROM} it takes less than a second and goes much further.` : ''}${blade === 'magatsumi' && !twice ? ' It gets faster every time your garden evolves, and in its final form cuts twice.' : ''}`
 }

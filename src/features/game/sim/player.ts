@@ -1,9 +1,9 @@
 import type { Slot } from '../rules/realms.ts'
 import { cast, closeGarden, unleash } from './abilities.ts'
 import { dashed, slashed } from './passives.ts'
-import { chargeOf, LEAST, STRIKE } from '../rules/charge.ts'
+import { chargeOf, LEAST, REND, STRIKE } from '../rules/charge.ts'
 import { PARRY as TIMING, POISE } from '../rules/parry.ts'
-import { skillCooldown, slashGrowth, slashLevel } from '../rules/growth.ts'
+import { gaugeOf, skillCooldown, slashGrowth, slashLevel } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
 import { ASCENDED, castTimes, GARDEN_REST } from '../rules/pool.ts'
 import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, small, touches, varied, zap } from './combat.ts'
@@ -41,6 +41,8 @@ const GATHER_PACE = 0.78
 /** The cut out of a charge: ticks until it sets off, how far ahead it cuts, and ticks after it arrives until the next thing can
     follow, a slash can, and it is over. */
 export const DRAW = { off: 3, ahead: 62, next: 5, again: 9, rests: 20 } as const
+/** Magatsumi's final form cuts twice: ticks after it arrives until the second cut takes everything on the way. */
+export const REND_AFTER = 7
 /** The heavy swing instead: how far ahead and how high it reaches, and what a full charge adds to that. */
 export const HEAVY = { ahead: 92, more: 88, tall: 74, push: 9, lift: 8 } as const
 
@@ -106,10 +108,10 @@ const tryAbility = (w: World) => {
         closeGarden(w)
         continue
       }
-    } else if (slot === 2 ? p.gauge < 100 : p.cooldowns[slot] > 0) continue
+    } else if (slot === 2 ? p.gauge < gaugeOf(w.run.blade) : p.cooldowns[slot] > 0) continue
     take(w, button)
     if (garden) p.gardenRest = GARDEN_REST
-    else if (slot === 2) p.gauge = 0
+    else if (slot === 2) p.gauge = gaugeOf(w.run.blade) < 100 ? p.gauge - gaugeOf(w.run.blade) : 0
     else p.cooldowns[slot] = Math.round(w.kit.abilities[slot].cooldown * w.stats.cooldown * skillCooldown(w.run.skills[slot]) * (slot === 1 ? 1 - card(w, 'open-sleeve') : w.run.blade === 'tobimune' && !w.kit.abilities[0].realm ? 1 - card(w, 'second-step') : 1))
     enter(p, 'cast', slot)
     return true
@@ -247,7 +249,7 @@ const throwOff = (w: World) => {
   if (!imbued(w, 'koyoi')) return
   const x = p.x + p.face * 70
   const black = varied(w, 'koyoi', 0)
-  const r = black ? 150 : 95
+  const r = (black ? 140 : 85) + 10 * w.run.skills[0]
   // Never the last of it
   if (black) w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.01)
   emit(w, { type: 'burst', kind: 'lily', x, y: p.y + 48, face: p.face, r })
@@ -258,22 +260,23 @@ const throwOff = (w: World) => {
 
 /** Awakened Skybreak: whoever a dash passes through is shocked. */
 const shocked = (w: World, foe: Foe) => {
-  zap(foe)
+  zap(w, foe)
   afflict(foe, 'stunned', varied(w, 'kuregumo', 0) ? 140 : 80)
   emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: w.player.face, r: 40 })
 }
 
 /** The cut out of a charge, on the tick it covers `along` units more. */
-const strike = (w: World, along: number) => {
+const strike = (w: World, along: number, again = false) => {
   const p = w.player
   const { power, style } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
   const heavy = style === 'heavy'
-  const [behind, before] = [p.x - p.face * 26, p.x + p.face * (along + (heavy ? HEAVY.ahead + HEAVY.more * p.force : DRAW.ahead))]
+  const y = again ? p.outY : p.y
+  const [behind, before] = [(again ? p.outX : p.x) - p.face * 26, p.x + p.face * (along + (heavy ? HEAVY.ahead + HEAVY.more * p.force : DRAW.ahead))]
   for (const foe of living(w)) {
-    if (p.struck.includes(foe.key) || !touches(foe, (behind + before) / 2, p.y + 46, Math.abs(before - behind) / 2, heavy ? HEAVY.tall : 52)) continue
+    if (p.struck.includes(foe.key) || !touches(foe, (behind + before) / 2, y + 46, Math.abs(before - behind) / 2, heavy ? HEAVY.tall : 52)) continue
     // In full, no shield is enough
     if (p.force === 1) foe.shield = Math.min(foe.shield, 2)
-    if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force), push: p.face * (heavy ? HEAVY.push : 5), lift: heavy ? HEAVY.lift : 5, slash: true, last: true })) continue
+    if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND : 1), push: p.face * (heavy ? HEAVY.push : 5), lift: heavy ? HEAVY.lift : 5, slash: true, last: true })) continue
     w.hold = Math.max(w.hold, p.struck.length ? 2 : p.force === 1 ? 8 : 5)
     p.struck.push(foe.key)
     if (imbued(w, 'kuregumo')) shocked(w, foe)
@@ -306,7 +309,7 @@ const swing = (w: World, { reach, damage, push, lift, from: low, to: high }: { r
 }
 
 /** How much harder normal attacks hit at their level. */
-const grown = (w: World) => slashGrowth(slashLevel(w.run.grade)) / 100
+export const grown = (w: World) => slashGrowth(slashLevel(w.run.grade)) / 100
 /** How many ticks of a slash pass in this one, which goes by the level of the normal attack. */
 const beats = (w: World) => {
   const p = w.player
@@ -588,10 +591,16 @@ export const movePlayer = (w: World) => {
       }
       // It is a dash, too, unless it is all swing
       if (p.t === p.step && chargeOf(w.run.blade, 0).style !== 'heavy') dashed(w, { x: p.outX, y: p.outY })
+      const twice = ascended(w)
       const rested = p.t - p.step
-      if (rested >= DRAW.next && (tryDash(w, grounded) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded))) break
+      if (twice && rested === REND_AFTER) {
+        p.struck = []
+        emit(w, { type: 'burst', kind: 'rend', x: p.outX, y: p.outY, face: p.face, r: p.force, toX: p.x, toY: p.y })
+        strike(w, 0, true)
+      }
+      if (rested >= (twice ? REND_AFTER + 2 : DRAW.next) && (tryDash(w, grounded) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded))) break
       if (rested >= DRAW.again && trySlash(w, grounded, 0)) break
-      if (rested >= DRAW.rests) enter(p, 'free')
+      if (rested >= DRAW.rests + (twice ? 6 : 0)) enter(p, 'free')
       break
     }
     case 'hurt':
