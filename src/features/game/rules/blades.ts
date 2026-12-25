@@ -54,7 +54,7 @@ export const kits: Record<Blade, Kit> = {
   kuregumo: {
     style: 'Control the field',
     passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer. Soaked, drenched, zapped and frozen enemies hit you half as hard.' },
-    damage: 1.18,
+    damage: 0.92,
     reach: 1,
     speed: 1,
     abilities: [
@@ -92,7 +92,7 @@ export const kits: Record<Blade, Kit> = {
     style: 'Short, but strong',
     passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
     // Its blade is short: it reaches half as far as the others, and makes up for that up close
-    damage: 1.1,
+    damage: 1,
     reach: 0.5,
     speed: 1.18,
     abilities: [
@@ -104,7 +104,7 @@ export const kits: Record<Blade, Kit> = {
   kumeyuri: {
     style: 'Turn them on each other',
     passive: { name: 'One More Cup', does: 'Drunk enemies take 20% more damage and hit you half as hard. When one falls, the two nearest get drunk.' },
-    damage: 1.25,
+    damage: 1.12,
     reach: 1,
     speed: 1,
     abilities: [

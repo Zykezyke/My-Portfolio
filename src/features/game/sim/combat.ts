@@ -101,7 +101,7 @@ export const ascended = ({ run }: Pick<World, 'run'>) => run.blade === 'magatsum
 
 export const afflict = (foe: Foe, status: Status, ticks: number) => {
   // Bosses shake things off sooner
-  const kept = foe.boss && status !== 'marked' && status !== 'soaked' && status !== 'drenched' && status !== 'cracked' ? ticks * (status === 'drunk' ? 0.6 : 0.3) : ticks
+  const kept = foe.boss && status !== 'marked' && status !== 'soaked' && status !== 'cracked' ? ticks * (status === 'drunk' ? 0.6 : status === 'drenched' ? 0.4 : 0.3) : ticks
   foe.status[status] = Math.max(foe.status[status], Math.round(kept))
 }
 
@@ -126,7 +126,7 @@ const react = (w: World, foe: Foe) => {
   if (alive(foe) && drenched > 0) foe.status.frozen = Math.round(frozen / 2)
 }
 /** That blow, what it does to everyone beside it, how much more someone with cracks takes, and for how long. */
-export const CRACKS = { damage: 58, beside: 24, more: 0.25, lasts: 300 } as const
+export const CRACKS = { damage: 50, beside: 20, more: 0.25, lasts: 300 } as const
 /** Ticks it lasts, ticks between two jolts, what each does, for how many ticks it halts them: a fiftieth of a second, and how much harder water makes it, on top of what it does to every effect. */
 /** How much more the drenched take from every other status effect: burning, jolts and breaking ice. */
 export const DRENCHED = 1.5

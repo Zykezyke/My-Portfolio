@@ -307,6 +307,8 @@ const follow = (w: World, foe: Foe, distance: number) => {
   if (!foe.line.length) {
     const { sets, late } = phaseOf(w, foe)
     const open = foe.hp < foe.maxHp / 2 ? [...sets, ...late] : sets
+    // One that heals back over half its health forgets its late strings
+    foe.bag = foe.bag.filter((i) => i < open.length)
     if (!foe.bag.length) {
       foe.bag = draw(w.run.rng, open.map((_, i) => i), open.length)
       if (foe.bag[0] === foe.last && foe.bag.length > 1) foe.bag.push(foe.bag.shift()!)

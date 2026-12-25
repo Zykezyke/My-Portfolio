@@ -2,25 +2,27 @@ import { describe, expect, it } from 'vitest'
 import { bladeNames, type Blade } from '../../src/content/sections'
 import { deriveStats, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, statIds, techniqueCardIds, type Owned } from '../../src/features/game/rules/cards'
 import { difficultyIds } from '../../src/features/game/rules/difficulty'
-import { CARD_CAP, SKILL_CAP, skillsAt, SLASH_CAP, slashGrowth, slashLevel } from '../../src/features/game/rules/growth'
+import { BOTH_WAYS, CARD_CAP, clonesAt, FIELD, gaugeOf, reachAt, regenAt, SKILL_CAP, SKILL_EVERY, skillsAt, SLASH_CAP, slashGrowth, slashLevel, strikesAt } from '../../src/features/game/rules/growth'
 import { bosses } from '../../src/features/game/rules/foes'
 import { bossFor, exitOf, levelKind, musicFor, planLevel } from '../../src/features/game/rules/levels'
 import { realmCard, realmsLeft, realmsOf, type RealmId } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe, CRAWLS } from '../../src/features/game/sim/foes'
-import { addShot, hurtFoe, hurtPlayer, parryLasts } from '../../src/features/game/sim/combat'
+import { addShot, afflict, chill, CONDUCTS, CRACKS, DRENCHED, hurtFoe, hurtPlayer, parryLasts, zap, ZAPS } from '../../src/features/game/sim/combat'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type World } from '../../src/features/game/sim/types'
 import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
 import { crawl, spread } from '../../src/features/game/sim/ground'
-import { chargeOf, chargeText, FLASH_FROM } from '../../src/features/game/rules/charge'
+import { chargeOf, chargeText, FLASH_FROM, REND } from '../../src/features/game/rules/charge'
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
-import { gardens, MENDS, PER_HEALTH, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
+import { gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { botInput } from '../support/bot'
 
 const blades = Object.keys(bladeNames) as Blade[]
 const wait = (w: World, ticks: number, held = 0) => {
   for (let i = 0; i < ticks; i++) step(w, held)
 }
+/** Gives a run its techniques at a level. */
+const trained = (run: ReturnType<typeof startRun>, level: number) => Object.assign(run, { grade: 1 + (level - 1) * SKILL_EVERY, skills: [level, level, level] })
 /** A fight against one enemy standing just ahead, ready to be hit. */
 const duel = (blade: Blade, change: (run: ReturnType<typeof startRun>) => void = () => {}) => {
   const run = startRun(blade, 7)
@@ -395,7 +397,8 @@ describe('the fight', () => {
       wait(w, 25, PARRY)
       arrow(w, -60)
       wait(w, 20, PARRY)
-      expect(run.hp).toBe(w.stats.maxHp - Math.round(20 * w.stats.taken))
+      // Half a second of its own healing at most
+      expect(run.hp).toBeCloseTo(w.stats.maxHp - Math.round(20 * w.stats.taken), 0)
     })
 
     it("can't be had by tapping all the time", () => {
@@ -520,10 +523,10 @@ describe('the fight', () => {
         hurtPlayer(w, 60, 0)
         return { might: w.player.might, dealt, lost: w.stats.maxHp - run.hp, w }
       }
-      expect(boosted(1)).toMatchObject({ might: 2, dealt: 25, lost: 25 })
-      expect(boosted(3)).toMatchObject({ might: 4, dealt: 50, lost: 13 })
+      expect(boosted(1)).toMatchObject({ might: 2, dealt: 26, lost: 20 })
+      expect(boosted(3)).toMatchObject({ might: 4, dealt: 53, lost: 10 })
       const { might, dealt, w } = boosted(30)
-      expect([might, dealt]).toEqual([10, 125])
+      expect([might, dealt]).toEqual([10, 132])
       wait(w, 500)
       expect([w.player.boost, w.player.might]).toEqual([0, 1])
       // Nothing swallowed, nothing gained
@@ -602,10 +605,13 @@ describe('the fight', () => {
       expect(w.player.state).not.toBe('dead')
       expect(run.hp).toBeLessThan(5)
       wait(w, 120)
-      expect(run.hp).toBeCloseTo(80)
+      // What it heals by itself comes on top
+      expect(run.hp).toBeGreaterThanOrEqual(80)
+      expect(run.hp).toBeLessThan(84)
       wait(w, 400)
       expect(w.player.flames).toBe(0)
-      expect(run.hp).toBeCloseTo(60)
+      expect(run.hp).toBeGreaterThan(60)
+      expect(run.hp).toBeLessThan(72)
     })
 
     it('Black Fire: is still paid for when the level ends first', () => {
@@ -616,7 +622,8 @@ describe('the fight', () => {
       w.wave = 9
       for (let i = 0; i < 600 && w.phase !== 'won'; i++) step(w, RIGHT)
       expect(w.phase).toBe('won')
-      expect(run.hp).toBeCloseTo(60 + w.stats.maxHp * w.stats.mend)
+      expect(run.hp).toBeGreaterThan(60 + w.stats.maxHp * w.stats.mend)
+      expect(run.hp).toBeLessThan(72 + w.stats.maxHp * w.stats.mend)
     })
 
     it('Mimosa: blinds everyone, and its clouds make the player stronger in every way', () => {
@@ -1026,7 +1033,7 @@ describe('how much a blade withstands', () => {
     run.hp -= 30
     takeCard(run, { type: 'realm', id: 'enten-0' })
     const { stats } = createWorld(run)
-    expect(stats.maxHp).toBe(168)
+    expect(stats.maxHp).toBe(196)
     expect(run.hp).toBe(stats.maxHp - 30)
   })
 
@@ -1037,7 +1044,8 @@ describe('how much a blade withstands', () => {
       w.player.gauge = 100
       wait(w, 1, SPECIAL)
       wait(w, 500)
-      return (run.hp - 10) / w.stats.maxHp
+      // Without what it heals by itself
+      return (run.hp - 10 - (regenAt(1) * 501) / 60) / w.stats.maxHp
     }
     expect(healed({})).toBeCloseTo(0.24)
     expect(healed({ realms: ['tobimune-2'] })).toBeCloseTo(0.42)
@@ -1084,21 +1092,27 @@ describe('the life pool', () => {
     foe.x += 5000
     run.hp = w.stats.maxHp - 20
     wait(w, 60)
-    expect(run.hp - (w.stats.maxHp - 20)).toBeCloseTo(MENDS[0], 5)
+    expect(run.hp - (w.stats.maxHp - 20)).toBeCloseTo(mendsAt(0, 1 - 20 / w.stats.maxHp), 0)
     wait(w, 60 * 41)
     expect(run.hp).toBeCloseTo(w.stats.maxHp, 5)
-    expect(20_000 - run.pool).toBeGreaterThanOrEqual(20 * PER_HEALTH)
-    expect(20_000 - run.pool).toBeLessThan(20 * PER_HEALTH * 1.05)
+    expect(20_000 - run.pool).toBeGreaterThanOrEqual(20 * PER_HEALTH[0])
+    expect(20_000 - run.pool).toBeLessThan(20 * PER_HEALTH[0] * 1.05)
   })
 
-  it('heals faster with every stage, and twice as fast again in the final form', () => {
-    const healed = (evo: number) => {
-      const { run, w, foe } = pool(180_000, evo, { hp: 20 })
+  it('heals faster with every stage, twice as fast again in the final form, and up to three times as fast the less health is left', () => {
+    const healed = (evo: number, left: number) => {
+      const { run, w, foe } = pool(180_000, evo)
       foe.x += 5000
-      wait(w, 60)
-      return run.hp - 20
+      const from = (run.hp = w.stats.maxHp * left)
+      // It comes back five times a second
+      wait(w, 12)
+      return (run.hp - from) * 5
     }
-    for (const [evo, rate] of [0.5, 1, 1.5, 4].entries()) expect(healed(evo)).toBeCloseTo(rate, 5)
+    for (const [evo, rate] of [1.5, 2, 2.5, 5].entries()) {
+      expect(healed(evo, 0.9)).toBeCloseTo(rate * 1.2, 1)
+      expect(healed(evo, 0.5)).toBeCloseTo(rate * 2, 1)
+      expect(healed(evo, 0.01)).toBeCloseTo(rate * 2.98, 1)
+    }
   })
 
   it('takes 1% off every hit for each 2,000 in it, up to three quarters', () => {
@@ -1149,7 +1163,10 @@ describe('the life pool', () => {
       return run.pool - 120_000
     }
     expect(taken(1)).toBe(-100)
-    expect(taken(2)).toBeGreaterThan(-100)
+    // Far hungrier from 100,000 on, but what it drinks makes up for some of it
+    expect(taken(2)).toBeGreaterThan(-PER_SECOND[2])
+    expect(PER_SECOND[2]).toBeGreaterThan(PER_SECOND[1] * 4)
+    expect(PER_HEALTH[2]).toBeGreaterThan(PER_HEALTH[1])
     for (const i of [1, 2, 3]) {
       expect(gardens[i]!.reach).toBeGreaterThan(gardens[i - 1]!.reach)
       expect(gardens[i]!.damage).toBeGreaterThan(gardens[i - 1]!.damage)
@@ -1230,6 +1247,107 @@ describe('debuffs', () => {
     }
     expect(jolts).toBe(5)
     expect(halts).toBe(5)
+  })
+
+  /** A sturdy enemy for Stormcoil, and what a hit takes from someone. */
+  const storm = () => {
+    const made = duel('kuregumo')
+    Object.assign(made.foe, { hp: 1e6, maxHp: 1e6 })
+    return made
+  }
+  const lost = (foe: { hp: number }, act: () => void) => {
+    const before = foe.hp
+    act()
+    return before - foe.hp
+  }
+
+  it('Drenched slows, and makes every other effect hurt more', () => {
+    const burnt = (drenched: number) => {
+      const { w, foe } = storm()
+      Object.assign(foe.status, { burning: 60, drenched })
+      return lost(foe, () => wait(w, 60))
+    }
+    expect(burnt(200)).toBeCloseTo(burnt(0) * DRENCHED, -1)
+    expect(burnt(200)).toBeGreaterThan(burnt(0))
+    const walked = (drenched: number) => {
+      const { w, foe } = storm()
+      foe.x = w.player.x + 900
+      foe.status.drenched = drenched
+      const { x } = foe
+      wait(w, 60)
+      return Math.abs(foe.x - x)
+    }
+    expect(walked(200)).toBeLessThan(walked(0) * 0.8)
+  })
+
+  it('a zap in ice shatters it harder and leaves cracks, which count for that very blow', () => {
+    for (const first of ['ice', 'zap']) {
+      const { w, foe } = storm()
+      const plain = lost(foe, () => hurtFoe(w, foe, { damage: CRACKS.damage, quiet: true }))
+      const took = lost(foe, () => {
+        if (first === 'ice') chill(w, foe, 100)
+        zap(w, foe)
+        if (first === 'zap') chill(w, foe, 100)
+      })
+      expect(took / plain).toBeCloseTo(1 + CRACKS.more, 1)
+      expect(foe.status.cracked).toBeGreaterThan(0)
+      expect(foe.status.frozen).toBe(0)
+      expect(lost(foe, () => hurtFoe(w, foe, { damage: 100, quiet: true }))).toBeGreaterThan(lost(storm().foe, () => {}) + 100)
+    }
+  })
+
+  it('Drenched keeps ice for longer, and it survives a zap', () => {
+    const { w, foe } = storm()
+    chill(w, foe, 100)
+    const dry = foe.status.frozen
+    foe.status.frozen = 0
+    afflict(foe, 'drenched', 300)
+    chill(w, foe, 100)
+    expect(foe.status.frozen).toBeGreaterThan(dry * 1.4)
+    zap(w, foe)
+    expect(foe.status.cracked).toBeGreaterThan(0)
+    expect(foe.status.frozen).toBeGreaterThan(0)
+    // Not again at once
+    expect(lost(foe, () => zap(w, foe))).toBe(0)
+  })
+
+  it('a zap in water hurts more, and spreads hits to those close by', () => {
+    const jolt = (drenched: number) => {
+      const { w, foe } = storm()
+      Object.assign(foe.status, { zapped: ZAPS.every, drenched })
+      return lost(foe, () => wait(w, 1))
+    }
+    expect(jolt(100)).toBeGreaterThan(jolt(0) * 2)
+    const shared = (statuses: object, away: number) => {
+      const { w, foe } = storm()
+      addFoe(w, 'brute', foe.x + away)
+      const other = w.foes[1]!
+      Object.assign(other, { state: 'walk', rest: 9999, hp: 1e6, maxHp: 1e6 })
+      Object.assign(foe.status, statuses)
+      return lost(other, () => hurtFoe(w, foe, { damage: 100 }))
+    }
+    expect(shared({ zapped: 50, drenched: 50 }, 100)).toBeGreaterThan(20)
+    expect(shared({ zapped: 50, drenched: 50 }, CONDUCTS.reach + 50)).toBe(0)
+    expect(shared({ zapped: 50 }, 100)).toBe(0)
+  })
+
+  it.each([['kuregumo', 'soaked'], ['kuregumo', 'drenched'], ['kuregumo', 'zapped'], ['kuregumo', 'frozen'], ['kumeyuri', 'drunk']] as const)('%s: %s enemies do half the damage', (blade, status) => {
+    const hurt = (ticks: number) => {
+      const { run, w, foe } = duel(blade)
+      foe.status[status] = ticks
+      return lost(run, () => hurtPlayer(w, 40, foe.x, foe))
+    }
+    expect(hurt(100)).toBeCloseTo(hurt(0) / 2, 0)
+  })
+
+  it('every blade but Thornswarm heals by itself, more with every third level', () => {
+    expect([1, 3, 6, 9].map(regenAt)).toEqual([1, 1.5, 2, 2.5])
+    for (const blade of blades) {
+      const { run, w, foe } = duel(blade, (it) => Object.assign(it, { hp: 20, pool: 0 }))
+      foe.x += 5000
+      wait(w, 60)
+      expect(run.hp - 20).toBeCloseTo(blade === 'magatsumi' ? 0 : 1, 1)
+    }
   })
 
   it('drunk enemies hit each other', () => {
@@ -1400,7 +1518,7 @@ describe('a charged attack', () => {
       return { took: 1e6 - foe.hp, pushed: foe.x - from - away, went: w.player.x - from }
     }
     const full = swung(ticks, 190)
-    expect(full.took).toBeGreaterThan(80)
+    expect(full.took).toBeGreaterThan(70)
     expect(full.pushed).toBeGreaterThan(5)
     expect(full.went).toBeLessThan(60)
     expect(swung(30, 190).took).toBe(0)
@@ -1435,6 +1553,27 @@ describe('a charged attack', () => {
       shadow ||= w.shots.some(({ kind }) => kind === 'wave')
     }
     expect(shadow).toBe(true)
+  })
+
+  it('Thornswarm cuts twice in its final form, each cut for three quarters', () => {
+    const cuts = (evo: 2 | 3) => {
+      const { ticks } = chargeOf('magatsumi', 0, evo)
+      const { w, foe } = duel('magatsumi', (run) => Object.assign(run, { evo, pool: 150_000 }))
+      foe.x = w.player.x + 3000
+      while (w.player.state !== 'charge') step(w, SLASH)
+      wait(w, ticks + 5, SLASH)
+      Object.assign(foe, { x: w.player.x + 110, y: 0, hp: 1e6, maxHp: 1e6, shield: 0 })
+      const took: number[] = []
+      for (let i = 0; i < 40; i++) {
+        step(w, 0)
+        for (const event of w.events) if (event.type === 'hit' && event.slash) took.push(event.amount)
+      }
+      return took
+    }
+    const [once, twice] = [cuts(2), cuts(3)]
+    expect(once).toHaveLength(1)
+    expect(twice).toHaveLength(2)
+    for (const cut of twice) expect(cut / once[0]!).toBeCloseTo(REND, 1)
   })
 
   it('keeps two thirds of its strength through a hit, and ends with a dash', () => {
@@ -1538,6 +1677,107 @@ describe('reworked techniques', () => {
     for (const one of w.foes) one.hp = one.maxHp = 5000
     for (let i = 0; i < 120; i++) step(w, i < 3 ? SPECIAL : 0)
     for (const one of w.foes) expect(one.hp).toBeLessThan(5000)
+  })
+
+  it('Floodwall: takes half the gauge, so a full one is worth two', () => {
+    expect(blades.filter((blade) => gaugeOf(blade) === 50)).toEqual(['kuregumo'])
+    const { w, foe } = duel('kuregumo', (run) => void (run.gauge = 60))
+    foe.x += 5000
+    wait(w, 3, SPECIAL)
+    expect(w.player.state).toBe('cast')
+    expect(w.player.gauge).toBe(10)
+    wait(w, 60)
+    wait(w, 3, SPECIAL)
+    expect(w.player.state).not.toBe('cast')
+  })
+
+  it('Frostlock: stops what flies above it, and runs both ways from level 5', () => {
+    const cast = (level: number) => {
+      const { w, foe } = duel('kuregumo', (run) => trained(run, level))
+      foe.x += 5000
+      addShot(w, { kind: 'arrow', x: w.player.x + 170, y: 60, vx: -1, vy: 0, w: 20, h: 6, damage: 20, life: 400, mine: false })
+      wait(w, 3, SECONDARY)
+      const { x } = w.player
+      wait(w, 30)
+      const spikes = w.shots.filter((shot) => shot.kind === 'spike')
+      return { behind: spikes.some((shot) => shot.x < x), far: Math.max(...spikes.map((shot) => shot.x - x)), arrow: w.shots.find((shot) => shot.kind === 'arrow'), w }
+    }
+    const first = cast(1)
+    expect(first.arrow!.iced).toBeGreaterThan(0)
+    const { x } = first.arrow!
+    wait(first.w, 30)
+    expect(first.arrow!.x).toBe(x)
+    wait(first.w, 120)
+    expect(first.w.shots.some((shot) => shot.kind === 'arrow')).toBe(false)
+    expect([cast(BOTH_WAYS - 1).behind, cast(BOTH_WAYS).behind]).toEqual([false, true])
+    expect(cast(9).far).toBeGreaterThan(first.far)
+  })
+
+  it('Skybreak: strikes one more enemy with each level, on every side', () => {
+    const struck = (level: number) => {
+      const { w } = duel('kuregumo', (run) => trained(run, level))
+      w.foes = []
+      for (let i = 0; i < 12; i++) addFoe(w, 'brute', w.player.x + (i % 2 ? 1 : -1) * (60 + 25 * i))
+      for (const one of w.foes) Object.assign(one, { state: 'walk', rest: 9999, hp: 5000, maxHp: 5000 })
+      const { x } = w.player
+      wait(w, 3, PRIMARY)
+      wait(w, 14)
+      const hit = w.foes.filter(({ status }) => status.zapped > 0)
+      return { count: hit.length, sides: new Set(hit.map((one) => Math.sign(one.x - x))).size }
+    }
+    expect(struck(1)).toEqual({ count: strikesAt(1), sides: 2 })
+    expect(struck(2)).toEqual({ count: strikesAt(2), sides: 2 })
+  })
+
+  it.each([['koyoi', SPECIAL], ['kumeyuri', PRIMARY], ['kumeyuri', SECONDARY]] as const)('%s, button %i: reaches further with each level, until it covers the whole field', (blade, button) => {
+    const touched = (level: number, away: number) => {
+      const { w, foe } = duel(blade, (run) => Object.assign(trained(run, level), { gauge: 100 }))
+      foe.x = w.player.x + away
+      Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
+      const alone = duel(blade)
+      alone.foe.x = alone.w.player.x + away
+      wait(w, 3, button)
+      wait(w, 60)
+      wait(alone.w, 63)
+      return foe.hp < 1e6 || Object.values(foe.status).some((left) => left > 0) || Math.abs(foe.x - alone.foe.x) > 5
+    }
+    expect(touched(1, 900)).toBe(false)
+    expect(touched(9, 900)).toBe(true)
+    expect(reachAt(200, 9)).toBe(FIELD)
+  })
+
+  it('Last Call: brings copies of the player that do 15% of their damage', () => {
+    const { w, foe } = duel('kumeyuri', (run) => void (run.gauge = 100))
+    Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
+    wait(w, 3, SPECIAL)
+    wait(w, 60)
+    expect(w.clones).toHaveLength(clonesAt(1))
+    expect(w.clones.every(({ share }) => share === 0.15)).toBe(true)
+    const before = foe.hp
+    // The player stands still, so all of this is theirs
+    wait(w, 120)
+    expect(foe.hp).toBeLessThan(before)
+    wait(w, 600)
+    expect(w.clones).toHaveLength(0)
+    expect(clonesAt(10)).toBeGreaterThan(clonesAt(1))
+  })
+
+  it('hurts enemies who are still on their way in from outside the view', () => {
+    const { w, foe } = duel('koyoi')
+    Object.assign(foe, { state: 'arrive', hp: 500, maxHp: 500 })
+    hurtFoe(w, foe, { damage: 20 })
+    expect(foe.hp).toBeLessThan(500)
+    expect(foe.state).toBe('arrive')
+  })
+
+  it('a boss that heals back over half its health goes on fighting', () => {
+    const { w } = duel('tobimune')
+    w.foes = []
+    addFoe(w, 'reed', w.player.x + 200)
+    const boss = w.foes[0]!
+    // Its bag still holds a string it only plays when it is hurt
+    Object.assign(boss, { state: 'walk', rest: 0, line: [], bag: [99], last: 0 })
+    expect(() => wait(w, 60)).not.toThrow()
   })
 
   it('Plumeshift: comes back sooner when it hits someone', () => {

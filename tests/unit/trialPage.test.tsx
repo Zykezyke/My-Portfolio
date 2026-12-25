@@ -125,7 +125,7 @@ it('shows what a card changes, in numbers, and deals a place again', async () =>
   }
   const run = { ...startRun('enten', 1), techniques: ['echo' as const], stacks: { echo: 2 }, rerolls: [2, 1] }
   render(<CardChoice run={run} cards={[{ type: 'stat', id: 'vigor' }, { type: 'technique', id: 'echo' }]} onTake={take} onReroll={again} />)
-  expect(screen.getByText(/^150 to \d+ health$/)).toBeInTheDocument()
+  expect(screen.getByText(/^175 to \d+ health$/)).toBeInTheDocument()
   expect(screen.getByText('Copy 3 of 5')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Deal Vigor again, 0 left' })).toBeDisabled()
   await userEvent.click(screen.getByRole('button', { name: 'Deal Echo again, 1 left' }))

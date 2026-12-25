@@ -35,14 +35,14 @@ export const needed = (grade: number) => 50 + 24 * (grade - 1)
 
 /** What a run starts with, and what each level of the player's own adds to it. */
 const usual = { health: 150, healthier: 0.035, stronger: 0.024, taken: 0.92 } as const
-/** Magatsumi's life pool makes up for a weaker start and slower growth. Koyoi has to stand closer than anyone and pays for its skills with health, so it has half as much again, and Kumeyuri stands close to the crowds it calls.
-    Enten and Kuregumo have nothing that heals them, so less of each attack gets through. */
+/** Magatsumi's life pool makes up for a weaker start and slower growth. Koyoi has to stand closer than anyone and pays for its skills with health, so it has half as much again.
+    Kumeyuri and Kuregumo have less, because whoever is under their effects hurts them half as much. Enten has nothing like that, so less of each attack gets through. */
 const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number; taken: number }>> = {
   magatsumi: { health: 95, healthier: 0.018, stronger: 0.014, taken: 1 },
-  koyoi: { ...usual, health: 225, healthier: 0.015, taken: 1 },
-  kumeyuri: { ...usual, health: 160 },
+  koyoi: { ...usual, health: 225, healthier: 0.006, taken: 1 },
+  kumeyuri: { ...usual, health: 120, taken: 1 },
   enten: { ...usual, health: 175, taken: 0.72 },
-  kuregumo: { ...usual, health: 160 },
+  kuregumo: { ...usual, health: 115, taken: 1 },
 }
 
 /** Health that every blade but Magatsumi gets back each second, more with every third level of the player's own. */
