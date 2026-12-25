@@ -214,7 +214,10 @@ recorded them under other version numbers than their files have. Before the firs
   contents. Doing that on the server needs an Edge Function, and only the owner can upload.
 - Pages are drawn in the browser, so links shared on social media show the site's general title and
   description, not the post's.
-- Pictures are served at the size they were uploaded.
+- A picture is made smaller in the browser before it's uploaded: at most 1920 pixels on its longest side, as WebP. Pictures that
+  are small already, or that move, are sent as they are. Pictures uploaded before this stay the size they were.
+- A page's opening waits until its fonts, first pictures, artwork and short sounds have loaded, for up to 6 seconds
+  (`src/powers/ready.ts`). Browsers allow no sound before a visitor's first tap, click or key, so its sound joins in then.
 
 ## CI/CD
 

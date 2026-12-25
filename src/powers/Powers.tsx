@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Place, startPowers } from './engine'
 import { SoundSets, SoundToggle } from '../sound/SoundToggle'
 import { startSoundWithSwipe } from '../sound/firstSwipe'
@@ -61,10 +61,13 @@ export function Powers({ places, end, waiting = false }: { places?: readonly Pla
 
   useEffect(() => (places ? undefined : startSoundWithSwipe()), [places])
 
+  // Before the first paint, or the page would show for a moment and then be covered
+  useLayoutEffect(() => {
+    document.documentElement.dataset.motion = motion
+  }, [motion])
   useEffect(() => {
     wanted.current = motion
     powers.current?.setMotion(motion)
-    document.documentElement.dataset.motion = motion
   }, [motion])
 
   useEffect(() => {
