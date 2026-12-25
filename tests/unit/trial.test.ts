@@ -1,0 +1,1306 @@
+import { describe, expect, it } from 'vitest'
+import { bladeNames, type Blade } from '../../src/content/sections'
+import { deriveStats, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, statIds, techniqueCardIds, type Owned } from '../../src/features/game/rules/cards'
+import { difficultyIds } from '../../src/features/game/rules/difficulty'
+import { CARD_CAP, SKILL_CAP, skillsAt, SLASH_CAP, slashGrowth, slashLevel } from '../../src/features/game/rules/growth'
+import { bosses } from '../../src/features/game/rules/foes'
+import { bossFor, levelKind, musicFor, planLevel } from '../../src/features/game/rules/levels'
+import { realmCard, realmsLeft, realmsOf } from '../../src/features/game/rules/realms'
+import { parseRun } from '../../src/features/game/saves'
+import { addFoe, CRAWLS } from '../../src/features/game/sim/foes'
+import { hurtFoe, hurtPlayer } from '../../src/features/game/sim/combat'
+import { DASH, DOWN, JUMP, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type World } from '../../src/features/game/sim/types'
+import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
+import { crawl, spread } from '../../src/features/game/sim/ground'
+import { chargeOf, chargeText, FLASH_FROM } from '../../src/features/game/rules/charge'
+import { gardens, MENDS, PER_HEALTH, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
+import { botInput } from '../support/bot'
+
+const blades = Object.keys(bladeNames) as Blade[]
+const wait = (w: World, ticks: number, held = 0) => {
+  for (let i = 0; i < ticks; i++) step(w, held)
+}
+/** A fight against one enemy standing just ahead, ready to be hit. */
+const duel = (blade: Blade, change: (run: ReturnType<typeof startRun>) => void = () => {}) => {
+  const run = startRun(blade, 7)
+  change(run)
+  const w = createWorld(run)
+  wait(w, 1)
+  w.wave = 0
+  addFoe(w, 'brute', w.player.x + 90)
+  const foe = w.foes[0]!
+  Object.assign(foe, { state: 'walk', rest: 9999 })
+  return { run, w, foe }
+}
+
+describe('levels', () => {
+  it('puts a boss every 10, and starts counting again after The Peerless One', () => {
+    const upTo = Array.from({ length: 160 }, (_, i) => i + 1)
+    expect(upTo.filter((l) => levelKind(l) === 'special')).toEqual([25, 75, 100, 125])
+    expect(upTo.filter((l) => levelKind(l) === 'boss')).toEqual([10, 20, 35, 45, 55, 65, 85, 95, 110, 120, 135, 145, 155])
+    // The one before him is an empty field
+    expect(upTo.filter((l) => levelKind(l) === 'meadow')).toEqual([24, 74, 99, 124])
+    for (const level of [25, 75, 100]) expect(bossFor(level)).toBe('shadow')
+  })
+
+  it('meets every boss before any comes back, each to music of its own', () => {
+    const ordinary = [10, 20, 35, 45, 55, 65, 85]
+    expect(new Set(ordinary.map(bossFor)).size).toBe(7)
+    expect(bossFor(95)).toBe(bossFor(10))
+    // The music of the levels in between changes after every boss, over four pieces
+    expect(new Set([1, 11, 21, 26].map(musicFor)).size).toBe(4)
+    expect(musicFor(9)).toBe(musicFor(1))
+    expect(['shadow-loop', 'meadow-loop']).toEqual([25, 24].map(musicFor))
+    expect(musicFor(10)).not.toBe(musicFor(9))
+  })
+
+  it('crowds the levels that lead up to a boss', () => {
+    const many = (level: number) => {
+      let count = 0
+      for (let seed = 0; seed < 40; seed++) count += planLevel({ state: seed * 977 }, level).stretches.flatMap(({ waves }) => waves.flat()).length
+      return count / 40
+    }
+    expect(many(9)).toBeGreaterThan(many(8) * 1.25)
+    expect(many(34)).toBeGreaterThan(many(33) * 1.25)
+    // The four before the field make up for it
+    for (const level of [21, 22, 23]) expect(many(level)).toBeGreaterThan(many(18))
+    expect(many(24)).toBe(0)
+    expect(many(40)).toBeGreaterThan(many(3) * 1.8)
+  })
+
+  it('has bosses that can’t be hurt until their helpers are gone, or that rise again, and only one with both', () => {
+    const ids = Object.keys(bosses) as (keyof typeof bosses)[]
+    const rises = ids.filter((id) => bosses[id].phases.length > 1)
+    const sealed = ids.filter((id) => bosses[id].phases.some(({ seals }) => seals.length))
+    expect(rises).toEqual(['reed', 'mask', 'shadow'])
+    expect(sealed.filter((id) => rises.includes(id))).toEqual(['shadow'])
+    expect(bosses.shadow.phases).toHaveLength(3)
+  })
+
+  it('sends enemies in every wave of a normal level', () => {
+    for (let level = 1; level < 130; level++) {
+      const plan = planLevel({ state: level * 31 }, level)
+      if (plan.boss || levelKind(level) === 'meadow') continue
+      for (const wave of plan.stretches.flatMap(({ waves }) => waves)) expect(wave.length, `level ${level}`).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('archers', () => {
+  it('are rare to begin with, and come more often later', () => {
+    const share = (level: number) => {
+      const all = Array.from({ length: 80 }, (_, seed) => planLevel({ state: seed * 977 }, level).stretches.flatMap(({ waves }) => waves)).flat()
+      expect(Math.max(...all.map((wave) => wave.filter(({ id }) => id === 'bow').length))).toBeLessThanOrEqual(level < 9 ? 1 : 3)
+      return all.flat().filter(({ id }) => id === 'bow').length / all.flat().length
+    }
+    expect(share(1)).toBe(0)
+    for (const level of [2, 4, 6, 8]) expect(share(level), `level ${level}`).toBeLessThan(0.18)
+    expect(share(18)).toBeGreaterThan(share(4))
+  })
+})
+
+describe('cards', () => {
+  it('gives less for each copy of a stat, and never passes its cap', () => {
+    const at = (edge: number) => deriveStats({ ...noStats(), edge }).damage
+    expect(at(1) - at(0)).toBeGreaterThan(at(2) - at(1))
+    expect(at(1000)).toBeLessThanOrEqual(2.3)
+    expect(deriveStats({ ...noStats(), guard: 1000, focus: 1000 })).toMatchObject({ taken: expect.closeTo(0.5), cooldown: expect.closeTo(0.58) })
+  })
+
+  const deal = (seed: number, owned: Partial<Owned>, afterBoss = false) => offerCards({ state: seed }, { blade: 'koyoi', techniques: [], realms: [], stacks: {}, latest: null, ...owned }, afterBoss)
+
+  it('offers five different cards, and always the next copy of the ability taken last', () => {
+    const techniques = techniqueCardIds.slice(0, 5)
+    for (let seed = 0; seed < 200; seed++) {
+      const cards = deal(seed, { techniques, latest: techniques[2]! }, seed % 2 === 0)
+      expect(new Set(cards.map(({ id }) => id)).size).toBe(5)
+      expect(cards[0]).toEqual({ type: 'technique', id: techniques[2] })
+      // Once it can't grow any more, it doesn't come up again
+      expect(deal(seed, { techniques, latest: techniques[2]!, stacks: { [techniques[2]!]: CARD_CAP } }).some(({ id }) => id === techniques[2])).toBe(false)
+    }
+  })
+
+  it('deals each place again twice, never to a card that is already there', () => {
+    const run = startRun('enten', 6)
+    const hand = [...offer(run)]
+    for (let at = 0; at < HAND; at++) {
+      for (let i = 0; i < REROLLS; i++) expect(reroll(run, at)).toBe(true)
+      expect(reroll(run, at)).toBe(false)
+      expect(new Set(offer(run).map(({ id }) => id)).size).toBe(HAND)
+    }
+    expect(offer(run)).not.toEqual(hand)
+    // Taking one clears the table for the next deal
+    takeCard(run, offer(run)[0]!, 0)
+    offer(run)
+    expect(reroll(run, 0)).toBe(true)
+  })
+
+  it('stacks copies of an ability up to a cap, and needs no room for them', () => {
+    const run = startRun('enten', 1)
+    run.techniques = techniqueCardIds.slice(0, MAX_TECHNIQUES)
+    const [first] = run.techniques
+    expect(needsRoom(run, { type: 'technique', id: first! })).toBe(false)
+    expect(needsRoom(run, { type: 'technique', id: techniqueCardIds[9]! })).toBe(true)
+    for (let i = 0; i < 9; i++) takeCard(run, { type: 'technique', id: first! })
+    expect(copiesOf(run, first!)).toBe(CARD_CAP)
+    expect(run.techniques).toHaveLength(MAX_TECHNIQUES)
+    expect(run.latest).toBe(first)
+    // Given up, its copies go too
+    takeCard(run, { type: 'technique', id: techniqueCardIds[9]! }, 0)
+    expect([copiesOf(run, first!), copiesOf(run, techniqueCardIds[9]!)]).toEqual([0, 1])
+  })
+
+  it('makes True Realms very rare, until the fifth ability card, which is sure to be one', () => {
+    const met = (techniques: Owned['techniques'], realms: Owned['realms'], afterBoss = false) => Array.from({ length: 2000 }, (_, seed) => deal(seed * 7919, { techniques, realms }, afterBoss))
+    const share = (...owned: Parameters<typeof met>) => met(...owned).filter((cards) => cards.some(({ type }) => type === 'realm')).length / 2000
+    const five = techniqueCardIds.slice(0, MAX_TECHNIQUES)
+    const four = five.slice(1)
+    expect(share([], [])).toBeLessThan(0.08)
+    expect(share([], [], true)).toBeLessThan(0.18)
+    expect(share(five.slice(2), [])).toBeLessThan(0.08)
+    // With four held, no other new ability can come fifth
+    for (const [cards, held] of [...met(four, []).map((c) => [c, four] as const), ...met(four.slice(1), ['koyoi-1-b']).map((c) => [c, four.slice(1)] as const)]) {
+      expect(cards.some(({ type }) => type === 'realm')).toBe(true)
+      expect(cards.every((card) => card.type !== 'technique' || held.includes(card.id))).toBe(true)
+    }
+    expect(share(four, ['koyoi-1'])).toBeLessThan(0.08)
+    // A run from before this rule
+    expect(share(five, [])).toBe(1)
+  })
+
+  it('gives each technique one True Realm at most, the first or its variant', () => {
+    expect(blades.flatMap(realmsOf)).toHaveLength(36)
+    expect(new Set(blades.flatMap(realmsOf).map((id) => realmCard(id).name)).size).toBe(36)
+    expect(realmsLeft('enten', ['enten-1-b'])).toEqual(['enten-0', 'enten-0-b', 'enten-2', 'enten-2-b'])
+    const all: ReturnType<typeof realmsOf> = ['koyoi-0', 'koyoi-1-b', 'koyoi-2']
+    expect(realmsLeft('koyoi', all)).toEqual([])
+    for (let seed = 0; seed < 300; seed++) expect(deal(seed, { techniques: techniqueCardIds.slice(0, 1), realms: all }, true).some(({ type }) => type === 'realm')).toBe(false)
+  })
+
+  it('keeps a True Realm outside the five technique slots', () => {
+    const run = startRun('kuregumo', 1)
+    run.techniques = techniqueCardIds.slice(0, MAX_TECHNIQUES)
+    takeCard(run, { type: 'realm', id: 'kuregumo-0' })
+    expect(run.techniques).toHaveLength(MAX_TECHNIQUES)
+    expect(run.realms).toEqual(['kuregumo-0'])
+    expect(createWorld(run).kit.abilities.map(({ realm }) => !!realm)).toEqual([true, false, false])
+  })
+
+  it('holds five techniques, then replaces or declines', () => {
+    const run = startRun('enten', 1)
+    run.techniques = techniqueCardIds.slice(0, MAX_TECHNIQUES)
+    const card = { type: 'technique', id: techniqueCardIds[9]! } as const
+    takeCard(run, card, 2)
+    expect(run.techniques).toHaveLength(MAX_TECHNIQUES)
+    expect(run.techniques[2]).toBe(card.id)
+    const before = [...run.techniques]
+    takeCard(run, null)
+    expect(run.techniques).toEqual(before)
+    nextLevel(run)
+    expect(run.level).toBe(2)
+  })
+})
+
+describe('the fight', () => {
+  it('plays out the same way every time for the same seed and buttons', () => {
+    const play = () => {
+      const run = startRun('tobimune', 99)
+      const w = createWorld(run)
+      for (let i = 0; i < 2500; i++) step(w, botInput(w, 0.6))
+      return JSON.stringify([run, w.player, w.foes, w.shots])
+    }
+    expect(play()).toBe(play())
+  })
+
+  it('lands a three-slash combo', () => {
+    const { w, foe } = duel('enten')
+    const before = foe.hp
+    for (let i = 0; i < 60; i++) step(w, i % 6 < 3 ? SLASH : 0)
+    expect(w.combo).toBeGreaterThanOrEqual(3)
+    expect(foe.hp).toBeLessThan(before - 35)
+    expect(w.player.gauge).toBeGreaterThan(0)
+  })
+
+  it('lets nothing hit a dashing player', () => {
+    const { run, w } = duel('enten')
+    step(w, DASH)
+    w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 60, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, from: null, struck: [] })
+    wait(w, 8)
+    expect(run.hp).toBe(w.stats.maxHp)
+  })
+
+  it.each(blades)('%s: all three techniques do something', (blade) => {
+    for (const button of [PRIMARY, SECONDARY, SPECIAL]) {
+      const { run, w, foe } = duel(blade, (r) => {
+        r.gauge = 100
+        r.hp = 50
+      })
+      const look = () => JSON.stringify([foe.hp, foe.status, blade !== 'magatsumi' && run.hp > 50, w.player.cloak > 0, w.player.guard > 0])
+      const before = look()
+      let changed = false
+      for (let i = 0; i < 90 && !changed; i++) {
+        step(w, i < 3 ? button : 0)
+        changed = look() !== before
+      }
+      expect(changed, `button ${button}`).toBe(true)
+      expect(button === SPECIAL ? (blade === 'magatsumi' ? run.open : w.player.gauge < 100) : w.player.cooldowns[button === PRIMARY ? 0 : 1] > 0).toBe(true)
+    }
+  })
+
+  describe('the parry', () => {
+    const arrow = (w: World, from = 60) =>
+      w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + from, y: 45, vx: from > 0 ? -8 : 8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, from: null, struck: [] })
+    /** Lets the enemy attack, pressing parry this many ticks before it lands. */
+    const attacked = (early: number, change?: Parameters<typeof duel>[1]) => {
+      const fight = duel('enten', change)
+      const { w, foe } = fight
+      foe.x = w.player.x + 60
+      Object.assign(foe, { state: 'windup', t: 0, move: 0, face: -1 })
+      const lands = foe.type.moves[0]!.windup
+      for (let i = 0; i < lands + 12; i++) step(w, i >= lands - early ? PARRY : 0)
+      return fight
+    }
+
+    it('turns away an attack and stuns whoever made it', () => {
+      const { run, w, foe } = attacked(4)
+      expect(run.hp).toBe(w.stats.maxHp)
+      expect(foe.status.stunned).toBeGreaterThan(0)
+      expect(w.player.gauge).toBeGreaterThanOrEqual(12)
+    })
+
+    it('only blocks when it is pressed too early', () => {
+      const { run, w, foe } = attacked(30)
+      expect(run.hp).toBeLessThan(w.stats.maxHp)
+      expect(run.hp).toBeGreaterThan(w.stats.maxHp - 15)
+      expect(foe.status.stunned).toBe(0)
+    })
+
+    it('sends an arrow back', () => {
+      const { run, w, foe } = duel('enten')
+      arrow(w)
+      wait(w, 40, PARRY)
+      expect(run.hp).toBe(w.stats.maxHp)
+      expect(foe.hp).toBeLessThan(foe.maxHp)
+    })
+
+    it("doesn't block from behind", () => {
+      const { run, w } = duel('enten')
+      wait(w, 25, PARRY)
+      arrow(w, -60)
+      wait(w, 20, PARRY)
+      expect(run.hp).toBe(w.stats.maxHp - 20)
+    })
+
+    it("can't be had by tapping all the time", () => {
+      const { w } = duel('enten')
+      let open = 0
+      for (let i = 0; i < 600; i++) {
+        step(w, i % 6 < 3 ? PARRY : 0)
+        if (w.player.state === 'block' && w.player.step === 1 && w.player.t <= 11) open++
+      }
+      expect(open / 600).toBeLessThan(0.45)
+    })
+
+    it('sets off its cards', () => {
+      const { run, w, foe } = attacked(4, (r) => {
+        r.hp = 50
+        r.techniques = ['mirror-edge', 'second-wind', 'riposte', 'still-water']
+      })
+      expect(run.hp).toBeGreaterThan(50)
+      expect(foe.hp).toBeLessThan(foe.maxHp)
+      expect(foe.status.slowed).toBeGreaterThan(0)
+      expect(w.player.riposte).toBeGreaterThan(0)
+      expect(attacked(13).foe.status.stunned).toBe(0)
+      expect(attacked(13, (r) => void (r.techniques = ['open-palm'])).foe.status.stunned).toBeGreaterThan(0)
+    })
+  })
+
+  it('stands back up once a level with Iron Will', () => {
+    const { run, w } = duel('enten', (r) => void (r.techniques = ['iron-will']))
+    const hit = () => {
+      w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 20, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 500, life: 50, wait: 0, pierce: false, from: null, struck: [] })
+      wait(w, 80)
+    }
+    hit()
+    expect(run.hp).toBeGreaterThanOrEqual(1)
+    hit()
+    expect(w.phase).toBe('over')
+  })
+
+  // These trade what this counts for something else, and are checked below: Golden Grove for strength, Divine Protection
+  // for a boost that has to be called on, Rime for being out of reach
+  const apart = ['koyoi-1-b', 'enten-1-b', 'kuregumo-1-b']
+  it.each(blades.flatMap(realmsOf).filter((id) => !apart.includes(id)))('True Realm %s does more than the technique it replaces', (id) => {
+    const slot = Number(id.split('-')[1])
+    const button = [PRIMARY, SECONDARY, SPECIAL][slot]!
+    const dealt = (owned: boolean) => {
+      const { run, w } = duel(id.split('-')[0] as Blade, (r) => {
+        r.gauge = 100
+        r.hp = 60
+        if (owned) r.realms = [id]
+      })
+      addFoe(w, 'brute', w.player.x + 420)
+      for (const foe of w.foes) Object.assign(foe, { state: 'walk', rest: 9999, hp: 5000, maxHp: 5000, x: w.player.x + (foe.x > w.player.x + 200 ? 420 : 90) })
+      const arrow = () => w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 90, y: 45, vx: -2, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 90, wait: 0, pierce: false, from: null, struck: [] })
+      let held = 0
+      for (let i = 0; i < 540; i++) {
+        if (slot === 1 && (i === 0 || i === 200)) arrow()
+        step(w, i < 3 ? button : i > 60 && i % 6 < 3 ? SLASH : 0)
+        held += w.foes.filter(({ status }) => status.frozen + status.stunned + status.blinded > 0).length
+      }
+      return held + w.foes.reduce((sum, foe) => sum + 5000 - foe.hp, 0) + run.hp * 2
+    }
+    expect(dealt(true)).toBeGreaterThan(dealt(false))
+  })
+
+  it('makes the player stronger with Golden Grove than with plain pollen, and heals', () => {
+    const after = (realms: ReturnType<typeof realmsOf>) => {
+      const { run, w, foe } = duel('koyoi', (r) => Object.assign(r, { realms, hp: 50 }))
+      Object.assign(foe, { hp: 5000, maxHp: 5000 })
+      // Clear of the smoke's own damage
+      wait(w, 60, SECONDARY)
+      const before = foe.hp
+      for (let i = 0; i < 90; i++) step(w, i % 6 < 3 ? SLASH : 0)
+      return { dealt: before - foe.hp, hp: run.hp }
+    }
+    const [grove, plain] = [after(['koyoi-1-b']), after([])]
+    expect(grove.dealt).toBeGreaterThan(plain.dealt)
+    expect(grove.hp).toBeGreaterThan(plain.hp)
+  })
+
+  describe('the reworked True Realms', () => {
+    const fight = (id: ReturnType<typeof realmsOf>[number], more: Partial<ReturnType<typeof startRun>> = {}) => {
+      const made = duel(id.split('-')[0] as Blade, (r) => Object.assign(r, { realms: [id], gauge: 100, ...more }))
+      Object.assign(made.foe, { hp: 5000, maxHp: 5000 })
+      return made
+    }
+    /** Another enemy that only stands there, so many steps to the right of the player. */
+    const join = (w: World, away: number) => {
+      addFoe(w, 'brute', w.player.x + away)
+      const foe = w.foes.at(-1)!
+      Object.assign(foe, { state: 'walk', rest: 9999, hp: 5000, maxHp: 5000 })
+      return foe
+    }
+
+    it('Deep Shoal: bursts all over the field, and hits the same enemy for half after the first', () => {
+      const { w, foe } = fight('enten-0-b')
+      const far = join(w, 700)
+      const hits: number[] = []
+      for (let i = 0; i < 90; i++) {
+        step(w, i < 3 ? PRIMARY : 0)
+        for (const event of w.events) if (event.type === 'hit' && event.key === foe.key) hits.push(event.amount)
+      }
+      expect(hits.length).toBeGreaterThanOrEqual(2)
+      expect(hits.slice(1).every((amount) => Math.abs(amount - hits[0]! / 2) <= 1)).toBe(true)
+      expect(far.hp).toBeLessThan(5000)
+    })
+
+    it('Divine Protection: keeps attacks until it is used again, then multiplies the player’s strength up to 10 times', () => {
+      const boosted = (attacks: number) => {
+        const { run, w, foe } = fight('enten-1-b')
+        wait(w, 10, SECONDARY)
+        for (let i = 0; i < attacks; i++) expect(hurtPlayer(w, 20, 0)).toBe(true)
+        wait(w, 200)
+        expect(run.hp).toBe(w.stats.maxHp)
+        expect(w.player.stored).toBe(Math.min(attacks, 9))
+        expect(w.player.boost).toBe(0)
+        wait(w, 3, SECONDARY)
+        const before = foe.hp
+        hurtFoe(w, foe, { damage: 10 })
+        const dealt = before - foe.hp
+        hurtPlayer(w, 60, 0)
+        return { might: w.player.might, dealt, lost: w.stats.maxHp - run.hp, w }
+      }
+      expect(boosted(1)).toMatchObject({ might: 2, dealt: 25, lost: 30 })
+      expect(boosted(3)).toMatchObject({ might: 4, dealt: 50, lost: 15 })
+      const { might, dealt, w } = boosted(30)
+      expect([might, dealt]).toEqual([10, 125])
+      wait(w, 500)
+      expect([w.player.boost, w.player.might]).toEqual([0, 1])
+      // Nothing swallowed, nothing gained
+      const empty = fight('enten-1-b').w
+      wait(empty, 10, SECONDARY)
+      wait(empty, 200)
+      wait(empty, 3, SECONDARY)
+      expect(empty.player.boost).toBe(0)
+    })
+
+    it('Yui: hurts while it lasts, and shatters once when the frozen enemy is hit', () => {
+      const { w, foe } = fight('kuregumo-1')
+      const beside = join(w, 170)
+      wait(w, 20, SECONDARY)
+      expect(foe.status.frozen).toBeGreaterThan(0)
+      const cold = foe.hp
+      wait(w, 65)
+      expect(foe.hp).toBeLessThan(cold)
+      const [before, near] = [foe.hp, beside.hp]
+      hurtFoe(w, foe, { damage: 1 })
+      expect(before - foe.hp).toBeGreaterThan(30)
+      expect(beside.hp).toBeLessThan(near)
+      expect(foe.status.frozen).toBe(0)
+      expect(beside.status.frozen).toBeGreaterThan(0)
+      const after = foe.hp
+      hurtFoe(w, foe, { damage: 1 })
+      expect(after - foe.hp).toBeLessThan(5)
+    })
+
+    it('Rime: lets nothing through, and comes back sooner for every attack it stops', () => {
+      const { run, w } = fight('kuregumo-1-b')
+      wait(w, 15, SECONDARY)
+      const full = w.player.cooldowns[1]
+      hurtPlayer(w, 500, 0)
+      hurtPlayer(w, 500, 0)
+      expect(run.hp).toBe(w.stats.maxHp)
+      expect(w.player.cooldowns[1]).toBe(full - 180)
+      for (let i = 0; i < 20; i++) hurtPlayer(w, 500, 0)
+      expect(w.player.cooldowns[1]).toBe(240)
+      wait(w, 400)
+      hurtPlayer(w, 20, 0)
+      expect(run.hp).toBeLessThan(100)
+    })
+
+    it('Kou: rains on everyone for 10 seconds', () => {
+      const { w, foe } = fight('kuregumo-2')
+      const far = join(w, 700)
+      wait(w, 60, SPECIAL)
+      expect(far.status.slowed).toBeGreaterThan(0)
+      const early = [foe.hp, far.hp]
+      wait(w, 400)
+      expect(foe.hp).toBeLessThan(early[0]!)
+      expect(far.hp).toBeLessThan(early[1]!)
+      wait(w, 200)
+      expect(w.player.rain).toBe(0)
+    })
+
+    it('Hunting Crows: nothing can touch the player until the feathers strike everyone at once', () => {
+      const { run, w, foe } = fight('tobimune-0-b')
+      const far = join(w, 700)
+      for (let i = 0; i < 70; i++) {
+        step(w, i < 3 ? PRIMARY : 0)
+        if (i > 6) expect(hurtPlayer(w, 50, 0)).toBe(false)
+      }
+      expect([run.hp, foe.hp]).toEqual([w.stats.maxHp, 5000])
+      wait(w, 30)
+      for (const one of [foe, far]) expect(5000 - one.hp).toBeGreaterThan(130)
+    })
+
+    it('Black Fire: grows back all damage, then takes a quarter of what is left', () => {
+      const { run, w } = fight('tobimune-2-b', { hp: 80 })
+      wait(w, 20, SPECIAL)
+      // The special itself is safe until it is out
+      w.player.safe = 0
+      hurtPlayer(w, 5000, 0)
+      expect(w.player.state).not.toBe('dead')
+      expect(run.hp).toBeLessThan(5)
+      wait(w, 120)
+      expect(run.hp).toBeCloseTo(80)
+      wait(w, 400)
+      expect(w.player.flames).toBe(0)
+      expect(run.hp).toBeCloseTo(60)
+    })
+
+    it('Black Fire: is still paid for when the level ends first', () => {
+      const { run, w } = fight('tobimune-2-b', { hp: 80 })
+      wait(w, 20, SPECIAL)
+      w.foes = []
+      w.stretch = w.plan.stretches.length - 1
+      w.wave = 9
+      for (let i = 0; i < 200 && w.phase !== 'won'; i++) step(w, 0)
+      expect(w.phase).toBe('won')
+      expect(run.hp).toBeCloseTo(60 + w.stats.maxHp * w.stats.mend)
+    })
+
+    it('Mimosa: blinds everyone, and its clouds make the player stronger in every way', () => {
+      const { w, foe } = fight('koyoi-1')
+      const far = join(w, 700)
+      const lost = () => {
+        const before = w.run.hp
+        w.player.safe = 0
+        hurtPlayer(w, 40, 0)
+        return before - w.run.hp
+      }
+      const plain = lost()
+      Object.assign(w.player, { state: 'free', safe: 0, t: 0 })
+      w.hold = 0
+      for (let i = 0; i < 30 && !w.zones.length; i++) step(w, i < 3 ? SECONDARY : 0)
+      for (const one of [foe, far]) expect(one.status.blinded).toBeGreaterThan(150)
+      expect(w.zones.filter(({ kind }) => kind === 'smoke')).toHaveLength(6)
+      w.player.x = w.zones[0]!.x
+      wait(w, 2)
+      expect(w.player.pollen).toBeGreaterThan(590)
+      expect(lost()).toBeLessThan(plain)
+    })
+  })
+
+  it('hides the player behind the mask, and stops the night for everyone else', () => {
+    const masked = duel('kumeyuri', (r) => Object.assign(r, { realms: ['kumeyuri-1-b'] }))
+    wait(masked.w, 20, SECONDARY)
+    expect(hurtPlayer(masked.w, 30, 0)).toBe(false)
+    const night = duel('tobimune', (r) => Object.assign(r, { realms: ['tobimune-1-b'] }))
+    wait(night.w, 12, SECONDARY)
+    Object.assign(night.foe, { rest: 0, state: 'walk' })
+    const at = night.foe.x
+    wait(night.w, 100)
+    expect(night.foe.x).toBe(at)
+  })
+
+  it('gives back what Aka swallowed', () => {
+    const { run, w, foe } = duel('enten')
+    foe.x = w.player.x + 300
+    for (let i = 0; i < 20; i++) step(w, i < 3 ? SECONDARY : 0)
+    w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 40, y: 45, vx: -8, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 50, wait: 0, pierce: false, from: null, struck: [] })
+    wait(w, 80)
+    expect(run.hp).toBe(w.stats.maxHp)
+    expect(foe.hp).toBeLessThan(foe.maxHp - 50)
+  })
+
+  it.each(blades)('%s: a plain player can clear the first levels, and no level ever gets stuck', (blade) => {
+    const run = startRun(blade, 4242)
+    for (;;) {
+      const w = createWorld(run)
+      let ticks = 0
+      while (w.phase !== 'won' && w.phase !== 'over' && ticks++ < 60 * 180) step(w, botInput(w, 0.8))
+      expect(['won', 'over'], `level ${run.level}`).toContain(w.phase)
+      if (w.phase === 'over' || run.level >= 16) break
+      takeCard(run, offer(run)[0]!, 0)
+      nextLevel(run)
+    }
+    expect(run.level).toBeGreaterThanOrEqual(5)
+  })
+
+  it('moves to the next stretch once the first is clear', () => {
+    const run = startRun('enten', 3)
+    run.level = 6
+    const w = createWorld(run)
+    w.wave = 9
+    wait(w, 40)
+    expect(w.phase).toBe('open')
+    wait(w, 400, RIGHT)
+    expect(w.stretch).toBe(1)
+    expect(w.phase).toBe('fight')
+    expect(w.foes.length).toBeGreaterThan(0)
+  })
+})
+
+describe('movement', () => {
+  /** Alone on a level, with a ledge overhead that the player stands under. */
+  const alone = (level = 1) => {
+    const w = createWorld(Object.assign(startRun('enten', 7), { level }))
+    wait(w, 1)
+    w.wave = 0
+    w.plan.stretches[0]!.ledges = [{ x: w.player.x, y: 130, w: 400 }]
+    const foe = () => {
+      addFoe(w, 'brute', w.player.x + 700)
+      Object.assign(w.foes.at(-1)!, { state: 'walk', rest: 9999 })
+    }
+    foe()
+    return w
+  }
+  const onLedge = () => {
+    const w = alone()
+    Object.assign(w.player, { y: 134, vy: 0 })
+    wait(w, 12)
+    expect(w.player.y).toBe(130)
+    return w
+  }
+
+  it('keeps running while it slashes', () => {
+    const w = alone()
+    wait(w, 20, RIGHT)
+    const from = w.player.x
+    for (let i = 0; i < 40; i++) step(w, RIGHT | (i % 8 < 4 ? SLASH : 0))
+    expect(w.player.x - from).toBeGreaterThan(100)
+  })
+
+  it('leaps with up and a slash, and slams down with down in the air', () => {
+    const w = alone()
+    wait(w, 2, UP | SLASH)
+    wait(w, 10, UP)
+    expect(w.player.y).toBeGreaterThan(60)
+    wait(w, 1)
+    const before = w.player.y
+    wait(w, 18, DOWN)
+    expect(w.player.y).toBeLessThan(before - 40)
+  })
+
+  it('crouches on the ground, slides from there, and drops through a ledge', () => {
+    const w = alone()
+    wait(w, 10, DOWN)
+    expect(w.player.state).toBe('crouch')
+    const from = w.player.x
+    wait(w, 2, DOWN | DASH)
+    expect(w.player.state).toBe('slide')
+    wait(w, 14, DOWN)
+    expect(w.player.x - from).toBeGreaterThan(80)
+    const high = onLedge()
+    wait(high, 40, DOWN)
+    expect(high.player.y).toBe(0)
+  })
+
+  it('jumps onto the first ledge without a second jump', () => {
+    const w = alone()
+    wait(w, 24, JUMP)
+    wait(w, 60)
+    expect(w.player.y).toBe(130)
+  })
+
+  describe('what grows on the ground', () => {
+    /** On a ledge that ends 100 units ahead. */
+    const above = (blade: Blade, change: (run: ReturnType<typeof startRun>) => void = () => {}) => {
+      const { run, w, foe } = duel(blade, change)
+      const edge = w.player.x + 100
+      w.plan.stretches[0]!.ledges = [{ x: edge - 208, y: 130, w: 400 }]
+      Object.assign(w.player, { y: 134, vy: 0 })
+      wait(w, 12)
+      expect(w.player.y).toBe(130)
+      Object.assign(foe, { x: edge + 60, y: 0 })
+      return { run, w, foe, edge }
+    }
+
+    it('starts on the ledge the player stands on, and creeps down to the ground from its end', () => {
+      const { w, edge } = above('koyoi')
+      const { x } = w.player
+      expect(spread(w, x, 130, 60)).toEqual([{ y: 130, from: x - 60, to: x + 60 }])
+      const wide = spread(w, x, 130, 220)
+      expect(wide.map(({ y }) => y)).toEqual([130, 0])
+      expect(wide[0]!.to).toBe(edge)
+      // It goes on both ways from the foot, and the way down costs some of its reach
+      expect(wide[1]!.from).toBeLessThan(edge)
+      expect(wide[1]!.to).toBeGreaterThan(edge + 60)
+      expect(wide[1]!.to).toBeLessThan(x + 220)
+      expect(crawl(w, x, 130, 50)).toMatchObject({ x: x + 50, y: 130, hangs: false })
+      expect(crawl(w, x, 130, 110)).toMatchObject({ hangs: true })
+      expect(crawl(w, x, 130, 200)).toMatchObject({ y: 0, hangs: false })
+    })
+
+    it.each([['koyoi', PRIMARY], ['kuregumo', SECONDARY], ['magatsumi', SECONDARY], ['magatsumi', SPECIAL]] as const)('%s reaches an enemy below the ledge (button %s)', (blade, button) => {
+      const { run, w, foe } = above(blade, (r) => blade === 'magatsumi' && button === SPECIAL && Object.assign(r, { pool: 60_000, evo: 1 }))
+      // Tall enough to be hit from the edge, so further away for what crawls all the way down
+      if (blade === 'magatsumi' && button === SECONDARY) foe.x += 80
+      const at = foe.x
+      const before = foe.hp
+      let lowest = Infinity
+      for (let i = 0; i < 160 && foe.hp === before; i++) {
+        step(w, i < 3 ? button : 0)
+        // It would jump up to the player
+        Object.assign(foe, { x: at, y: 0, vx: 0, vy: 0, state: 'walk', rest: 9999 })
+        for (const shot of w.shots) if (shot.kind === 'crawler') lowest = Math.min(lowest, shot.y)
+      }
+      expect(foe.hp).toBeLessThan(before)
+      if (run.blade === 'magatsumi' && button === SECONDARY) expect(lowest).toBe(CRAWLS)
+    })
+  })
+})
+
+describe('growth and difficulty', () => {
+  it('raises all three techniques together, up to a cap', () => {
+    expect(skillsAt(1)).toEqual([1, 1, 1])
+    for (let grade = 1; grade < 60; grade++) expect(new Set(skillsAt(grade)).size).toBe(1)
+    expect(skillsAt(200)).toEqual([SKILL_CAP, SKILL_CAP, SKILL_CAP])
+  })
+
+  it('gives enemies and bosses more health on every harder setting', () => {
+    const health = (level: number) =>
+      difficultyIds.map((difficulty) => {
+        const w = createWorld({ ...startRun('enten', 7, false, difficulty), level })
+        addFoe(w, 'blade', 900)
+        return w.foes.find(({ type }) => type === w.foes.at(-1)!.type)!.maxHp
+      })
+    const all = health(8)
+    expect([...all].sort((a, b) => a - b)).toEqual(all)
+    expect(all[3]!).toBeGreaterThan(all[0]!)
+  })
+})
+
+describe('a saved run', () => {
+  it('survives being stored', () => {
+    const run = startRun('koyoi', 12)
+    expect(parseRun(JSON.parse(JSON.stringify(run)))).toEqual(run)
+  })
+
+  it('still opens when it is from before True Realms', () => {
+    expect(parseRun({ ...startRun('koyoi', 12), realms: undefined })?.realms).toEqual([])
+  })
+
+  it('starts the life pool of a run from before there was one, and refuses one that can’t be', () => {
+    const run = { ...startRun('magatsumi', 12), pool: 120_000, evo: 2, open: true } as const
+    expect(parseRun(JSON.parse(JSON.stringify(run)))).toEqual(run)
+    expect(parseRun({ ...run, pool: undefined, evo: undefined, open: undefined })).toMatchObject({ pool: POOL_START, evo: 0, open: false })
+    for (const bad of [{ pool: POOL_CAP + 1 }, { pool: -1 }, { pool: 0.5 }, { evo: 4 }, { open: 1 }]) expect(parseRun({ ...run, ...bad })).toBeNull()
+    expect(parseRun({ ...startRun('koyoi', 12), pool: 5 })).toBeNull()
+  })
+
+  it('is refused when it is broken', () => {
+    const run = startRun('koyoi', 12)
+    for (const bad of [null, 5, {}, { ...run, v: 1 }, { ...run, v: 2 }, { ...run, difficulty: 'godlike' }, { ...run, stacks: { echo: 2 } }, { ...run, techniques: ['echo'], stacks: { echo: 99 } }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...startRun('enten', 1), realms: ['enten-0', 'enten-0-b'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])
+      expect(parseRun(bad)).toBeNull()
+    expect(statIds).toHaveLength(6)
+  })
+})
+
+describe('passives', () => {
+  /** What one slash at a time, or one technique, takes from an enemy. */
+  const damage = (setup: (d: ReturnType<typeof duel>) => void, blade: Blade) => {
+    const d = duel(blade)
+    setup(d)
+    const before = d.foe.hp
+    hurtFoe(d.w, d.foe, { damage: 100, slash: true })
+    return before - d.foe.hp
+  }
+
+  it('Enten: two slashes after a technique each send a goldfish, and the third doesn’t', () => {
+    const { w } = duel('enten')
+    const fish = () => w.shots.filter(({ kind, mine }) => kind === 'fish' && mine).length
+    wait(w, 1, PRIMARY)
+    wait(w, 40)
+    const seen: number[] = []
+    for (let i = 0; i < 3; i++) {
+      w.shots.length = 0
+      wait(w, 1, SLASH)
+      wait(w, 6)
+      seen.push(fish())
+      wait(w, 60)
+    }
+    expect(seen).toEqual([1, 1, 0])
+  })
+
+  it('Kuregumo: only the last slash of a combo soaks', () => {
+    const { w, foe } = duel('kuregumo')
+    foe.hp = foe.maxHp = 1e5
+    const soaked: boolean[] = []
+    for (let i = 0; i < 3; i++) {
+      foe.x = w.player.x + 70
+      wait(w, 1, SLASH)
+      wait(w, 17)
+      soaked.push(foe.status.soaked > 0)
+    }
+    expect(soaked).toEqual([false, false, true])
+  })
+
+  it('Tobimune: slashes hit harder for a moment after a dash', () => {
+    const { w, foe } = duel('tobimune')
+    foe.x = w.player.x + 2000
+    wait(w, 1, DASH)
+    expect(w.player.wind).toBeGreaterThan(60)
+    wait(w, 80)
+    expect(w.player.wind).toBe(0)
+    expect(damage(({ w: other }) => (other.player.wind = 5), 'tobimune')).toBeGreaterThan(damage(() => {}, 'tobimune') * 1.3)
+  })
+
+  it('Magatsumi: every 1,000 in the life pool adds 1% damage', () => {
+    const at = (pool: number) => damage(({ run }) => (run.pool = pool), 'magatsumi')
+    expect(at(100_000) / at(0)).toBeCloseTo(2, 1)
+    expect(at(POOL_CAP) / at(0)).toBeCloseTo(3, 1)
+  })
+
+  it('Koyoi: hits harder the less health is left', () => {
+    const at = (share: number) => damage(({ w, run }) => (run.hp = w.stats.maxHp * share), 'koyoi')
+    expect(at(0.1)).toBeGreaterThan(at(0.5))
+    expect(at(0.5)).toBeGreaterThan(at(1))
+  })
+
+  it('Kumeyuri: a drunk enemy passes it on to the two nearest as it falls', () => {
+    const { w, foe } = duel('kumeyuri')
+    for (const far of [100, 200, 300]) addFoe(w, 'brute', foe.x + far)
+    const [, ...others] = w.foes
+    for (const other of others) other.state = 'walk'
+    foe.status.drunk = 100
+    hurtFoe(w, foe, { damage: 1e6 })
+    expect(others.map(({ status }) => status.drunk > 0)).toEqual([true, true, false])
+  })
+})
+
+describe('Yuri', () => {
+  it('grows a bed that creeps outwards, slows and keeps cutting whoever is in it', () => {
+    const { w, foe } = duel('koyoi')
+    Object.assign(foe, { hp: 1e5, maxHp: 1e5, x: w.player.x + 60 })
+    addFoe(w, 'brute', w.player.x + 600)
+    const far = w.foes[1]!
+    Object.assign(far, { state: 'walk', rest: 9999, hp: 1e5, maxHp: 1e5 })
+    wait(w, 1, PRIMARY)
+    wait(w, 12)
+    const bed = w.zones.find(({ kind }) => kind === 'bed')!
+    const narrow = bed.w
+    const cuts = new Set<number>()
+    for (let i = 0; i < 200; i++) {
+      foe.x = w.player.x + 60
+      far.x = w.player.x + 600
+      step(w, 0)
+      cuts.add(foe.hp)
+    }
+    expect(bed.w).toBeGreaterThan(narrow * 3)
+    expect(cuts.size).toBeGreaterThan(6)
+    expect(foe.status.slowed).toBeGreaterThan(0)
+    expect(far.hp).toBe(1e5)
+    wait(w, 60)
+    expect(w.zones.some(({ kind }) => kind === 'bed')).toBe(false)
+  })
+})
+
+describe('the life pool', () => {
+  const pool = (life: number, evo = 0, change: Partial<ReturnType<typeof startRun>> = {}) => duel('magatsumi', (run) => Object.assign(run, { pool: life, evo, ...change }))
+
+  it('belongs to a blade that starts out weaker and grows more slowly', () => {
+    const at = (blade: Blade, grade: number) => deriveStats(noStats(), grade, {}, blade)
+    expect(startRun('magatsumi', 1)).toMatchObject({ pool: 10_000, evo: 0, open: false })
+    expect(startRun('enten', 1).pool).toBe(0)
+    expect(at('magatsumi', 1).maxHp).toBeLessThan(at('enten', 1).maxHp)
+    expect(at('magatsumi', 20).maxHp / at('magatsumi', 1).maxHp).toBeLessThan(at('enten', 20).maxHp / at('enten', 1).maxHp)
+    expect(at('magatsumi', 20).damage).toBeLessThan(at('enten', 20).damage)
+  })
+
+  it('opens and closes the garden, which takes 100 life a second', () => {
+    const { run, w, foe } = pool(20_000)
+    foe.x += 5000
+    wait(w, 40, SPECIAL)
+    expect(run.open).toBe(true)
+    wait(w, 1)
+    const before = run.pool
+    wait(w, 60)
+    expect(before - run.pool).toBe(100)
+    wait(w, 3, SPECIAL)
+    expect(run.open).toBe(false)
+    const closed = run.pool
+    wait(w, 60)
+    expect(run.pool).toBe(closed)
+  })
+
+  it('closes the garden once it is empty', () => {
+    const { run, w, foe } = pool(50, 0, { open: true })
+    foe.x += 5000
+    wait(w, 60)
+    expect(run).toMatchObject({ open: false, pool: 0 })
+  })
+
+  it('heals a hurt player, 50 life for each point of health, until they are well', () => {
+    const { run, w, foe } = pool(20_000)
+    foe.x += 5000
+    run.hp = w.stats.maxHp - 20
+    wait(w, 60)
+    expect(run.hp - (w.stats.maxHp - 20)).toBeCloseTo(MENDS[0], 5)
+    wait(w, 60 * 41)
+    expect(run.hp).toBeCloseTo(w.stats.maxHp, 5)
+    expect(20_000 - run.pool).toBeGreaterThanOrEqual(20 * PER_HEALTH)
+    expect(20_000 - run.pool).toBeLessThan(20 * PER_HEALTH * 1.05)
+  })
+
+  it('heals faster with every stage, and twice as fast again in the final form', () => {
+    const healed = (evo: number) => {
+      const { run, w, foe } = pool(180_000, evo, { hp: 20 })
+      foe.x += 5000
+      wait(w, 60)
+      return run.hp - 20
+    }
+    for (const [evo, rate] of [0.5, 1, 1.5, 4].entries()) expect(healed(evo)).toBeCloseTo(rate, 5)
+  })
+
+  it('takes 1% off every hit for each 2,000 in it, up to half', () => {
+    const lost = (life: number) => {
+      const { run, w } = pool(life, 0)
+      const before = run.hp
+      hurtPlayer(w, 40, w.player.x + 50)
+      return before - run.hp
+    }
+    expect(lost(0)).toBe(40)
+    expect(lost(20_000)).toBe(36)
+    expect(lost(100_000)).toBe(20)
+    expect(lost(POOL_CAP)).toBe(20)
+  })
+
+  it('takes life from an enemy beaten while the garden is open, more in a combo and at every stage', () => {
+    const gained = (open: boolean, combo: number, evo = 0) => {
+      const { run, w, foe } = pool(20_000, evo, { open })
+      w.combo = combo
+      hurtFoe(w, foe, { damage: 1e6, quiet: true })
+      return run.pool - 20_000
+    }
+    expect(gained(false, 0)).toBe(0)
+    expect([0, 1, 2].map((evo) => gained(true, 0, evo))).toEqual([500, 750, 1000])
+    expect(gained(true, 60)).toBe(750)
+    expect(gained(true, 600)).toBe(750)
+  })
+
+  it('evolves at 50,000, 100,000 and 200,000, stays that way, and never holds more', () => {
+    const { run, w, foe } = pool(49_500, 0, { open: true })
+    hurtFoe(w, foe, { damage: 1e6, quiet: true })
+    expect(run.evo).toBe(1)
+    run.pool = 30_000
+    wait(w, 1)
+    expect(run.evo).toBe(1)
+    const more = pool(199_900, 2, { open: true })
+    hurtFoe(more.w, more.foe, { damage: 1e6, quiet: true })
+    expect(more.run).toMatchObject({ evo: 3, pool: POOL_CAP, open: true })
+  })
+
+  it('drinks from living enemies from the third stage on, and reaches further with every one', () => {
+    const taken = (evo: number) => {
+      const { run, w, foe } = pool(120_000, evo, { open: true })
+      Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
+      wait(w, 60)
+      expect(foe.hp).toBeLessThan(1e6)
+      return run.pool - 120_000
+    }
+    expect(taken(1)).toBe(-100)
+    expect(taken(2)).toBeGreaterThan(-100)
+    for (const i of [1, 2, 3]) {
+      expect(gardens[i]!.reach).toBeGreaterThan(gardens[i - 1]!.reach)
+      expect(gardens[i]!.damage).toBeGreaterThan(gardens[i - 1]!.damage)
+    }
+  })
+
+  it('never falls below 150,000 in the final form, whose garden can’t be closed', () => {
+    const { run, w, foe } = pool(150_050, 3, { open: true, hp: 10 })
+    foe.x += 5000
+    wait(w, 200, SPECIAL)
+    expect(run).toMatchObject({ pool: POOL_FLOOR, open: true })
+  })
+
+  it('brings the player back once a level in the final form', () => {
+    const { run, w } = pool(180_000, 3, { open: true })
+    hurtPlayer(w, 1e6, w.player.x + 50)
+    expect(run.hp).toBe(Math.round(w.stats.maxHp * 0.5))
+    w.player.safe = 0
+    hurtPlayer(w, 1e6, w.player.x + 50)
+    expect(w.player.state).toBe('dead')
+  })
+
+  it('makes the final form faster', () => {
+    const far = (evo: number) => {
+      const { w, foe } = pool(180_000, evo)
+      foe.x += 5000
+      const from = w.player.x
+      wait(w, 60, RIGHT)
+      return w.player.x - from
+    }
+    expect(far(3)).toBeGreaterThan(far(2) * 1.2)
+    const slashes = (evo: number) => {
+      const { w, foe } = pool(180_000, evo)
+      foe.x += 5000
+      let count = 0
+      for (let i = 0; i < 300; i++) {
+        step(w, i % 4 < 2 ? SLASH : 0)
+        count += w.events.filter(({ type }) => type === 'slash').length
+      }
+      return count
+    }
+    expect(slashes(3)).toBeGreaterThan(slashes(2) * 1.2)
+  })
+
+  it('strengthens the other two techniques with every stage, and the last one costs life', () => {
+    for (const [button, cost] of [[PRIMARY, 1000], [SECONDARY, 2500]] as const) {
+      const used = (evo: number, life = 120_000) => {
+        const { run, w, foe } = pool(life, evo)
+        Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
+        for (let i = 0; i < 150; i++) step(w, i < 3 ? button : 0)
+        return { hurt: 1e6 - foe.hp, cost: life - run.pool }
+      }
+      const [weak, middle, full] = [used(0), used(1), used(2)]
+      expect(middle.hurt).toBeGreaterThan(weak.hurt)
+      expect(full.hurt).toBeGreaterThan(middle.hurt)
+      expect([weak.cost, middle.cost, full.cost]).toEqual([0, 0, cost])
+      // Too little life for the last stage: the one before has to do
+      expect(used(2, 500).cost).toBe(0)
+      expect(used(2, 500).hurt).toBeGreaterThan(0)
+    }
+  })
+})
+
+describe('debuffs', () => {
+  it('lightning zaps: it hurts again and again, and halts for a moment each time', () => {
+    const { w, foe } = duel('kuregumo')
+    Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
+    for (let i = 0; i < 40 && foe.status.zapped === 0; i++) step(w, i < 3 ? PRIMARY : 0)
+    expect(foe.status.zapped).toBeGreaterThan(0)
+    wait(w, 25)
+    let jolts = 0
+    let halts = 0
+    for (let i = 0; i < 90; i++) {
+      const before = foe.hp
+      step(w, 0)
+      if (foe.hp < before) jolts++
+      if (foe.status.stunned > 0) halts++
+    }
+    expect(jolts).toBe(5)
+    expect(halts).toBe(5)
+  })
+
+  it('drunk enemies hit each other', () => {
+    const { w, foe } = duel('kumeyuri')
+    w.player.x = foe.x - 600
+    addFoe(w, 'blade', foe.x + 50)
+    addFoe(w, 'blade', foe.x - 50)
+    for (const one of w.foes) Object.assign(one, { state: 'walk', rest: 5, hp: 5000, maxHp: 5000 })
+    const hurt = () => w.foes.some(({ hp }) => hp < 5000)
+    const played = (drunk: number) => {
+      for (let i = 0; i < 400 && !hurt(); i++) {
+        for (const one of w.foes) one.status.drunk = drunk
+        w.player.safe = 9
+        step(w, 0)
+      }
+      return hurt()
+    }
+    expect(played(0)).toBe(false)
+    expect(played(100)).toBe(true)
+  })
+
+  it.each(['drunk', 'zapped', 'blinded'] as const)('%s counts for the cards about helpless enemies', (status) => {
+    const taken = (on: boolean) => {
+      const { w, foe } = duel('koyoi', (run) => (run.techniques = ['shatter']))
+      if (on) foe.status[status] = 100
+      const before = foe.hp
+      hurtFoe(w, foe, { damage: 20 })
+      return before - foe.hp
+    }
+    expect(taken(true)).toBeGreaterThan(taken(false) * 1.2)
+  })
+})
+
+describe('what counts as a parry or a dash', () => {
+  it('a guard that stops an attack sets off the cards about parrying, but not for every arrow of a rain', () => {
+    const { run, w, foe } = duel('enten', (r) => (r.techniques = ['second-wind', 'still-water', 'riposte']))
+    run.hp = 20
+    w.player.guard = 40
+    hurtPlayer(w, 10, w.player.x + 50)
+    const after = run.hp
+    expect(after).toBeGreaterThan(20)
+    expect(foe.status.slowed).toBeGreaterThan(0)
+    expect(w.player.riposte).toBeGreaterThan(0)
+    hurtPlayer(w, 10, w.player.x + 50)
+    expect(run.hp).toBe(after)
+  })
+
+  it('so does the ice that lets nothing through', () => {
+    const { run, w } = duel('kuregumo', (r) => (r.techniques = ['second-wind']))
+    run.hp = 20
+    w.player.rime = 100
+    hurtPlayer(w, 10, w.player.x + 50)
+    expect(run.hp).toBeGreaterThan(20)
+  })
+
+  it('a technique that carries the player across sets off the cards about dashing', () => {
+    const { w } = duel('tobimune', (r) => (r.techniques = ['long-shadow']))
+    let shadow = false
+    for (let i = 0; i < 30; i++) {
+      step(w, i < 3 ? PRIMARY : 0)
+      shadow ||= w.shots.some(({ kind }) => kind === 'wave')
+    }
+    expect(shadow).toBe(true)
+    expect(w.player.wind).toBeGreaterThan(0)
+  })
+})
+
+describe('the normal attack', () => {
+  it('gets a level on every second one of the player’s, and is back to its usual strength at level 3', () => {
+    expect([1, 2, 3, 4, 6, 17, 18, 60].map(slashLevel)).toEqual([0, 1, 1, 2, 3, 8, SLASH_CAP, SLASH_CAP])
+    expect(slashGrowth(3)).toBe(100)
+    const taken = (grade: number) => {
+      const { w, foe } = duel('enten', (run) => void (run.grade = grade))
+      foe.hp = foe.maxHp = 1e6
+      let cuts = 0
+      for (let i = 0; i < 900; i++) {
+        foe.x = w.player.x + 70
+        step(w, i % 6 < 3 ? SLASH : 0)
+        cuts += w.events.filter(({ type }) => type === 'slash').length
+      }
+      return { cuts, damage: 1e6 - foe.hp }
+    }
+    const [early, late] = [taken(1), taken(18)]
+    expect(late.cuts).toBeGreaterThan(early.cuts * 1.2)
+    expect(late.damage).toBeGreaterThan(early.damage * 2)
+  })
+
+  it('charges 10% faster and hits 10% harder with every level', () => {
+    for (const blade of blades.filter((id) => id !== 'enten')) {
+      const [first, next] = [chargeOf(blade, 0), chargeOf(blade, 1)]
+      expect(next.ticks / first.ticks).toBeCloseTo(0.9, 1)
+      expect(next.power / first.power).toBeCloseTo(1.1)
+    }
+  })
+
+  it('lets go of its charge in the way that belongs to each blade', () => {
+    const at = (blade: Blade, level = 0) => {
+      const { style, ticks, power } = chargeOf(blade, level)
+      return [style, ticks / 60, power]
+    }
+    for (const blade of ['kuregumo', 'enten'] as const) expect(at(blade)).toEqual(['draw', 3.5, 3])
+    for (const blade of ['tobimune', 'kumeyuri'] as const) expect(at(blade)).toEqual(['flash', 1.5, 3.5])
+    expect(at('magatsumi')).toEqual(['draw', 1.5, 3.25])
+    // Palebloom's is one great swing: sooner than the slow ones, later than the quick ones
+    expect(at('koyoi')).toEqual(['heavy', 2.3, 4])
+    // Inkwater learns the special one, and Thornswarm gets faster with its garden
+    expect([FLASH_FROM - 1, FLASH_FROM].map((level) => chargeOf('enten', level).style)).toEqual(['draw', 'flash'])
+    const speeds = ([0, 1, 2, 3] as const).map((evo) => chargeOf('magatsumi', 0, evo).speed)
+    expect([...speeds].sort((a, b) => a - b)).toEqual(speeds)
+    expect(new Set(speeds).size).toBe(4)
+    expect(speeds[0]).toBeGreaterThan(chargeOf('kuregumo', 0).speed)
+    expect(chargeText('kuregumo', 0)).toContain('3.5 seconds, for 300% damage')
+  })
+})
+
+describe('a charged attack', () => {
+  it('hardly slows the player down while it gathers', () => {
+    const walks = (keys: number) => {
+      const w = createWorld(startRun('kuregumo', 1))
+      w.foes = []
+      let n = 0
+      if (keys & SLASH) while (w.player.state !== 'charge' && n++ < 120) step(w, SLASH)
+      const from = w.player.x
+      for (let i = 0; i < 60; i++) step(w, keys)
+      return w.player.x - from
+    }
+    const share = walks(RIGHT | SLASH) / walks(RIGHT)
+    expect(share).toBeGreaterThan(0.7)
+    expect(share).toBeLessThan(0.9)
+  })
+
+  /** Holds slash for this long once the charge has begun, then lets go and waits until it is over. */
+  const charged = (blade: Blade, held: number, after = 80) => {
+    const { run, w, foe } = duel(blade)
+    foe.x = w.player.x + 3000
+    let n = 0
+    while (w.player.state !== 'charge' && n++ < 120) step(w, SLASH)
+    expect(w.player.state).toBe('charge')
+    wait(w, held, SLASH)
+    const from = w.player.x
+    Object.assign(foe, { x: from + 95, y: 0, hp: 1e6, maxHp: 1e6, vx: 0 })
+    foe.shield = 0
+    step(w, 0)
+    const state = w.player.state
+    wait(w, after)
+    return { run, w, state, went: w.player.x - from, took: 1e6 - foe.hp }
+  }
+
+  it.each(blades)('%s: hits harder and goes further the longer it is held', (blade) => {
+    const { ticks } = chargeOf(blade, 0)
+    const [short, long] = [charged(blade, Math.round(ticks / 3)), charged(blade, ticks + 5)]
+    expect(short.state).toBe('draw')
+    expect(short.took).toBeGreaterThan(0)
+    expect(long.took).toBeGreaterThan(short.took * 1.4)
+    expect(long.went).toBeGreaterThan(short.went * 1.2)
+  })
+
+  it('Palebloom: hardly moves, but reaches further the longer it is held, and throws back everyone ahead', () => {
+    const { ticks } = chargeOf('koyoi', 0)
+    const swung = (held: number, away: number) => {
+      const { w, foe } = duel('koyoi')
+      foe.x = w.player.x + 3000
+      while (w.player.state !== 'charge') step(w, SLASH)
+      wait(w, held, SLASH)
+      const from = w.player.x
+      Object.assign(foe, { x: from + away, y: 0, hp: 1e6, maxHp: 1e6, shield: 0 })
+      wait(w, 60)
+      return { took: 1e6 - foe.hp, pushed: foe.x - from - away, went: w.player.x - from }
+    }
+    const full = swung(ticks, 190)
+    expect(full.took).toBeGreaterThan(80)
+    expect(full.pushed).toBeGreaterThan(5)
+    expect(full.went).toBeLessThan(60)
+    expect(swung(30, 190).took).toBe(0)
+  })
+
+  it('is nothing after a mere moment', () => {
+    const { state, took } = charged('kuregumo', 2)
+    expect(state).not.toBe('draw')
+    expect(took).toBe(0)
+  })
+
+  it('crosses its whole distance almost at once for Emberwing and Nightrevel, and slower than a dash for Stormcoil', () => {
+    for (const blade of ['tobimune', 'kumeyuri'] as const) expect(charged(blade, 90, 14).went).toBeGreaterThan(400)
+    const slow = charged('kuregumo', 210, 6).went
+    expect(slow).toBeLessThan(120)
+  })
+
+  it('counts as a dash: nothing hits on the way, and cards about dashing go off', () => {
+    const { run, w, foe } = duel('kuregumo', (r) => void (r.techniques = ['long-shadow']))
+    foe.x = w.player.x + 3000
+    while (w.player.state !== 'charge') step(w, SLASH)
+    wait(w, 100, SLASH)
+    Object.assign(foe, { x: w.player.x + 80 })
+    step(w, 0)
+    wait(w, 6)
+    expect(w.player.state).toBe('draw')
+    expect(hurtPlayer(w, 50, 0)).toBe(false)
+    expect(run.hp).toBe(w.stats.maxHp)
+    let shadow = false
+    for (let i = 0; i < 60; i++) {
+      step(w, 0)
+      shadow ||= w.shots.some(({ kind }) => kind === 'wave')
+    }
+    expect(shadow).toBe(true)
+  })
+
+  it('keeps two thirds of its strength through a hit, and ends with a dash', () => {
+    const { w, foe } = duel('kuregumo')
+    foe.x = w.player.x + 3000
+    while (w.player.state !== 'charge') step(w, SLASH)
+    wait(w, 90, SLASH)
+    const before = w.player.charge
+    expect(hurtPlayer(w, 10, 0)).toBe(true)
+    expect(w.player.state).toBe('charge')
+    expect(w.player.charge).toBeCloseTo((before * 2) / 3, -1)
+    wait(w, 12, SLASH)
+    step(w, SLASH | DASH)
+    expect(w.player.state).toBe('dash')
+  })
+})
+
+describe('reworked techniques', () => {
+  it.each(blades)('%s: a hit in the middle of a technique hurts, but doesn’t stop it', (blade) => {
+    const { run, w } = duel(blade)
+    wait(w, 1, SECONDARY)
+    expect(w.player.state).toBe('cast')
+    const before = run.hp
+    w.player.safe = w.player.guard = 0
+    expect(hurtPlayer(w, 10, 0)).toBe(true)
+    expect(run.hp).toBeLessThan(before)
+    expect(w.player.state).toBe('cast')
+    const seen: string[] = []
+    for (let i = 0; i < 20; i++) {
+      step(w, 0)
+      seen.push(...w.events.map(({ type }) => type))
+    }
+    expect(seen).toContain('cast')
+    // It still kills
+    w.player.safe = w.player.guard = 0
+    w.player.state = 'cast'
+    hurtPlayer(w, 1e6, 0)
+    expect(w.player.state).toBe('dead')
+  })
+
+  it('Thornswarm: the centipede is out in under half the time in its last stage', () => {
+    const until = (evo: 1 | 2 | 3) => {
+      const { w } = duel('magatsumi', (r) => Object.assign(r, { evo, pool: 200_000 }))
+      for (let i = 1; i < 90; i++) {
+        step(w, i < 3 ? SECONDARY : 0)
+        if (w.events.some((event) => event.type === 'burst' && event.kind === (evo === 1 ? 'mukade' : 'collapse'))) return i
+      }
+      return Infinity
+    }
+    // It used to take 58 ticks
+    expect(until(3)).toBeLessThan(32)
+    expect(until(2)).toBe(until(3))
+  })
+
+  it('Floodwall: sends a wave each way', () => {
+    const { w, foe } = duel('kuregumo', (run) => void (run.gauge = 100))
+    foe.x = w.player.x + 250
+    addFoe(w, 'brute', w.player.x - 250)
+    const behind = w.foes[1]!
+    Object.assign(behind, { state: 'walk', rest: 9999 })
+    for (const one of w.foes) one.hp = one.maxHp = 5000
+    for (let i = 0; i < 120; i++) step(w, i < 3 ? SPECIAL : 0)
+    for (const one of w.foes) expect(one.hp).toBeLessThan(5000)
+  })
+
+  it('Plumeshift: comes back sooner when it hits someone', () => {
+    const left = (away: number) => {
+      const { w, foe } = duel('tobimune')
+      foe.x = w.player.x + away
+      foe.hp = foe.maxHp = 5000
+      wait(w, 3, PRIMARY)
+      wait(w, 60)
+      return w.player.cooldowns[0]
+    }
+    expect(left(120)).toBeLessThan(left(3000) * 0.7)
+  })
+})

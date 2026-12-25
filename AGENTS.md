@@ -49,11 +49,12 @@ architecture, security, implementation phases, and acceptance criteria.
     random selection.
 -   The game must be a genuinely playable original experience, not a
     static mockup, and its combat presentation must remain non-graphic.
--   Blog administration and content are owner-only. Frontend route
-    guards are not sufficient: enforce authorization in backend logic
-    and Supabase RLS.
--   Keep private media in private storage and use authenticated access
-    or short-lived signed URLs.
+-   Published blog posts are public. Blog administration, drafts and the
+    media library are owner-only. Frontend route guards are not
+    sufficient: enforce authorization in backend logic and Supabase RLS.
+-   Keep all blog media in private storage and use authenticated access
+    or short-lived signed URLs. Visitors may only open media that a
+    published post uses.
 -   Never expose Supabase service-role keys, deployment tokens,
     passwords, or other secrets in client code or source control.
 -   Do not run destructive production database migrations automatically

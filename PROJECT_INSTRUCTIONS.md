@@ -56,9 +56,6 @@ Treat all employer and client information as confidential. Never include client 
 - Documentation: https://drive.google.com/drive/folders/1P7cqAZsqOy18Z12EvHArpiPtMJN7Jllb?usp=sharing
 - Screenshots: https://drive.google.com/drive/folders/1rFGsDXrmrk6ITXtFDcY2YoWNkk4ORVAn?usp=sharing
 
-**Save Sierra Madre Website (2023)**
-- Role: UI/UX Designer. UST CICS project.
-
 Before linking any shared document or folder publicly, the owner should confirm it contains no personal information about teammates, advisers, or validators.
 
 ### Skills and strengths
@@ -111,6 +108,7 @@ These are original design interpretations of each blade's themes, not official o
 | Kumeyuri | The Forge | Banquet and play | `#CC8BA6` plum rose | `#7DAEA6` silk teal | Soft ripple or sway as answers are chosen |
 
 - **Contact** returns to Enten to close the loop.
+- **Public blog:** each post wears one blade, chosen by the owner: its palette, sword, opening and power, kept to the top of the page so the text is read on a plain background. The blog's front page wears the newest post's blade.
 - **Blog admin** uses neutrals plus one calm accent (Kuregumo mist blue), with no motifs.
 - **Game** follows the equipped blade; enemy attacks and hazards must stay distinguishable from it by shape and motion, not only color.
 - **The Forge** uses Kumeyuri while asking questions, then switches to the palette of the resulting blade.
@@ -139,9 +137,49 @@ Dynamic means responsive and intentional, not constant.
 - No persistent particles, constant background effects, full-screen transitions between sections, or rapid flashing.
 - With reduced motion enabled, show the same content and colors without motion effects.
 
+### 3.6 Owner direction, 2026-12-23
+
+Where this differs from sections 3.1 to 3.5, this wins.
+
+- The powers are the main visual. The swords divide the sections: each section's own sword lies along the slanted border at its bottom, with its unique hilt in full view. Enten's is the first, under the intro.
+- One ink style everywhere: dark outlines, flat color and hatching. No blurs or soft glows, except Koyoi's smoke and Kumeyuri's drunken haze.
+- Keep the background calm. Openings can be flashy; what stays afterwards should not be noisy.
+- Each section has an opening that covers it and then reveals the content, like a scene transition. Until its opening starts, a section's content is completely hidden, by a cover that is part of the page and scrolls with it. The opening starts once the section fills most of the window (or the visitor stops on it) and the visitor slows down. Once started it plays to its end, even if the visitor scrolls away. It plays by itself only the first time, and again when the visitor clicks the hilt of the sword at the bottom of the section, an easter egg with no visible button. With motion off there are no covers, openings or replays. Sections out of sight are paused. The power then stays and keeps moving in that section only.
+- Three motion modes: none (one still picture per blade that best shows its power, no particles), reduced and full. The site picks one from the visitor's system and steps down if it struggles. Visitors can choose their own. The modes differ in the amount of particles as well as in motion.
+- Artwork stays fixed to the page while scrolling, in every mode.
+- The artwork reacts to the cursor: the koi avoid it, mimosa leaves close near it, the large butterfly comes to rest on it, the cloud dragon follows it, and it pushes the pagoda's pieces away.
+- Enten: the opening's black screen is a packed shoal of black fish. A cut parts them and they swim off, taking the dark with them; one stays. Three koi roam: one black, one red, one tricolor, with bulging eyes, slim bodies and long curling tails. The name is not cut.
+- Kuregumo: one inked line of lightning strikes, splitting only near its end, and the clouds part the moment it lands. The strike runs from the top of the section to its bottom. Then a prominent bank of clouds along the top, light rain, small sparks around the dragon, and now and then a strike from the clouds down to the bottom of the section; blue lightning, white smoke, frosty cyan ice. The dragon is a stream of outlined smoke.
+- Tobimune: black feathers cover the section. A flaming slash cuts across them, and its flames burn them away to both sides. An owl with yellow eyes stays in the sky. Black feathers fall slowly, and some are on fire and burn up on the way down. Suzaku itself is never shown: only small embers blown by the wind and the burning feathers hint at it.
+- Magatsumi: Centipede slashes the section open with a heavy impact. It is pressed flat along its path, leaving a bright slash that then splits the section, with no cracks. A bed of purple, white-lily and yellow flowers lines the bottom, petals rise from it, and the insects are pure black.
+- Koyoi: a pink mimosa pops into smoke to reveal the section, under a giant white lily. The guard is not symmetrical, and the sword is a slightly long wakizashi.
+- Kumeyuri: its wielder's strapped hat is sliced open. The banquet behind it is blurred and drifts slightly, then steadies into focus; it must not be dizzying. No confetti.
+- Links to other websites open in a new tab.
+- Sound: each opening has its own effects and each section a subtle ambience, all made in code. Off until the visitor turns it on, and the choice is remembered.
+- No "Inspired by" labels in the sections: the disclaimer in the footer covers it.
+- On mobile, FormFix's screenshots are a carousel that turns by itself and can be swiped, stepped through or paused.
+- The Forge has its own opening and background instead of Kumeyuri's, whose palette it keeps while asking: an ingot goes into a furnace, the view zooms in, then out to a hammer forging the hot ingot on an anvil, together with the content. Each blade is tied to at least three traits.
+- The hero photo is a plain square with a solid border.
+- Hilts are based on the owner's reference photos, redrawn from scratch rather than traced.
+
 ## 4. Kagurabachi inspiration and IP boundaries
 
 The inspiration guides visual and interaction direction. It does not permit reproducing protected work.
+
+### Names
+
+Owner decision, 2026-12-24: visitors read this site's own names, not the official ones or their usual English translations. The rest of this document, the code's ids, the sound files and the database keep the series' terms.
+
+| In code and in this document | What visitors read | Techniques, in the order of the canon list below |
+|---|---|---|
+| Enten | Inkwater | Inkstream, Scarlet Maw, Threefold Veil |
+| Kuregumo | Stormcoil | Skybreak, Frostlock, Floodwall |
+| Tobimune | Emberwing | Plumeshift, Golden Gaze, Pyre Mantle |
+| Kumeyuri | Nightrevel | Heady Haze, Puppet Waltz |
+| Magatsumi | Thornswarm | Snareweb, Needle Flight, Carapace Rush, Flutterfall, Devouring Garden |
+| Koyoi | Palebloom | White Requiem, White Requiem: Unbound, Blinding Blush, Blinding Blush: Unbound |
+
+True Realm reads as "Awakened". The special boss is The Nameless Shadow.
 
 ### Canon terms
 
@@ -149,7 +187,7 @@ The inspiration guides visual and interaction direction. It does not permit repr
 - **Kuregumo / Cloud Gouger:** Mei, Yui, Kou
 - **Tobimune:** Karasu, Fukuro, Suzaku
 - **Kumeyuri:** En, Yu; the third technique is unrevealed
-- **Magatsumi / Shin'uchi:** Kumo, Tonbo, Mukade, Chou, Hachi, Kodoku
+- **Magatsumi / Shin'uchi:** Kumo, Tonbo, Mukade, Chou, Kodoku
 - **Koyoi** (prototype blade): Yuri, Yuri: Type 0, Mimosa, Mimosa: Type 0
 - **True Realm / Honryō** terminology
 
@@ -193,12 +231,16 @@ Content must be scannable. Each project states its purpose, role, technologies, 
 
 A functional questionnaire that assigns a blade from the visitor's answers.
 
-- Deterministic, transparent, test-covered scoring; no randomness. Define a fixed tie-break rule.
+- Each round draws 10 questions from a pool of about 50. An answer raises three traits, or one or two by more, and no two answers to a question raise the same set.
+- Deterministic, transparent, test-covered scoring: only the draw is random. Define a fixed tie-break rule.
+- Optional switches show what each answer raises, and the visitor's traits as they change.
 - Trait dimensions: Precision, Adaptability, Aggression, Control, Resilience, Versatility, Instinct.
 - Map scores to a curated set of known blades/techniques. Where canon is insufficient, use a clearly labeled original concept or omit the result.
 - No sensitive, intrusive, or identifying questions.
 - Explain results in an entertaining, non-diagnostic way; make no claims about real personality or mental health.
 - Allow replay without an account.
+- Before the first round, ask for a username. No two visitors may have the same one, whatever its capitals. It stays with the visitor until they clear the site's data.
+- The Forge is connected to the game: see "Forged blade" in section 7.
 - Keyboard-accessible, responsive, and fully usable without motion.
 
 ## 7. The Endless Trial: playable game
@@ -214,38 +256,60 @@ An original, non-graphic 2D side-scrolling fantasy beat-'em-up, genuinely playab
 
 ### Controls
 
-- `A`/`D` or arrow keys: move. `Space`: jump. `J`, `K`, `L`, `I`: configured actions/techniques. `Esc`: pause/menu.
+- `A`/`D` or arrow keys: move. `Space`: jump. `J`, `K`, `L`, `I`: configured actions/techniques. `F`: parry, or block while held. `Shift`: dash. `Esc`: pause/menu.
+- Players can map their own keys. Two actions never share a key.
 - On-screen mobile controls with adequately sized touch targets.
 - In-game explanation of controls.
+- The game has its own sound switch, separate from the site's.
 
 ### Combat and progression
 
 - Each blade has three ability slots: primary, secondary, special. These are game classifications, not canon claims. Where a blade has fewer than three known techniques, fill the gap with a clearly labeled original ability.
 - **Technique cards:** equip up to five. They may modify cooldown, range, behavior, effects, or synergy. At capacity, the player replaces one or declines.
+- **True Realm cards:** very rare, but the fifth ability card is always one. Each changes one technique, and each technique can hold one of its two versions, so a run can have up to three.
+- **Card choice:** five cards on every fourth player level. Each place can be dealt again twice. Copies of an ability stack up to five, and its next copy is on offer right after one is taken. The blade's techniques level up by themselves.
+- **Difficulty:** Calm, Steady, Fierce or Peerless, picked on the menu and part of the recorded run.
+- **Movement:** attacks don't stop the player. Up and slash leaps, down slams from the air, crouches or drops from a ledge, and a dash from a crouch slides.
 - **Stat cards:** unlimited collection, with stat caps and diminishing returns. Example stats: HP, damage, speed, recovery, defense, cooldown.
 - **Enemies:** ranged, mid-range extended-melee, short-range basic, and rare high-HP heavies.
 - Mini-boss every 5 levels; major boss every 15 levels, which takes priority when both coincide.
 - Rotating pool of original bosses.
-- Level 100: a special boss inspired by Akemura Soga as an original fan interpretation, using no official art and implying no official canon. Repeat this milestone every 100 levels.
+- Level 50: a special boss inspired by Akemura Soga as an original fan interpretation, using no official art and implying no official canon. Repeat this milestone every 50 levels.
 - Scale difficulty through mechanics and encounter variety, not only HP.
 - Keep effects stylized and non-graphic; offer effect/motion settings where practical.
 
+### Forged blade
+
+- The blade a visitor forged in The Forge starts the game with bonus stats and a free ability card when they choose it.
+- The blade selection highlights the last forged blade as boosted.
+
 ### Scores and leaderboard
 
+- Runs are listed under the username picked in The Forge. The game asks for one only if The Forge hasn't set it.
+- The leaderboard is shown on the game's page.
 - Supabase-backed, pseudonymous; never expose emails or account identifiers.
 - Validate and rate-limit submissions server-side; never trust client scores. Server checks reduce cheating but cannot fully prevent it in a browser game, so document this limitation.
 - Local/offline mode when the backend is unavailable.
 - No paid loot boxes, gambling mechanics, or real-money rewards.
 - Explain what leaderboard data is stored and collect no more than necessary.
 
-## 8. Private owner-only blog CMS
+## 8. Blog: public posts, private CMS
 
-A complete content-management system for the owner, not a password-gated text box. All posts, drafts, categories, and media are private.
+Owner decision, 2026-12-24: published posts are public, on a Kagurabachi-themed blog at `/blog`. Drafts, scheduled and archived posts, the editor, and the media library stay visible only to the owner. This replaces the earlier rule that all posts are private.
+
+The CMS is a complete content-management system for the owner, not a password-gated text box.
+
+### Public blog
+
+- A front page listing published posts, newest first, filtered by category, section, or tag.
+- A page per post, with its cover, media, labels, and links to the posts before and after it.
+- Visitors can read published posts, the categories, tags, and sections those posts use, and the media those posts use. Nothing else.
+- Themed like the portfolio: same ink style, swords, and three motion modes.
 
 ### Access
 
 - Protected route such as `/admin/blog`; no public admin registration.
-- Only the authorized owner can access the interface and content.
+- Only the authorized owner can access the admin interface, drafts, and the media library.
 - Supabase Auth with an explicit owner allowlist or role, backend authorization, and RLS. Frontend route guards are not a security boundary.
 
 ### Dashboard
@@ -257,7 +321,7 @@ A complete content-management system for the owner, not a password-gated text bo
 - Create, edit, preview, publish/unpublish, delete, and archive if supported.
 - Session and account controls.
 
-"Published" is an editorial status only; it does not make a post publicly visible.
+"Published" makes a post public from its publication date. A later date schedules it. Edits to a published post stay private until the owner updates it.
 
 ### Editor
 
@@ -293,8 +357,8 @@ A complete content-management system for the owner, not a password-gated text bo
 Use Supabase PostgreSQL, Auth, Storage, Row Level Security, and Edge Functions where server logic is needed.
 
 - Enable and test RLS on every table holding private or user-associated data, for both authorized and unauthorized users.
-- Private storage buckets; authenticated access or short-lived signed URLs. No permanent public URLs for private content.
-- Anonymous users cannot read private posts, drafts, categories, or media.
+- Private storage buckets; authenticated access or short-lived signed URLs. No permanent public URLs, including for media in public posts.
+- Anonymous users can read published posts and the labels and media those posts use. They cannot read drafts, scheduled or archived posts, unused labels, or the rest of the library. Test both sides.
 - Never expose the service-role key or other secrets in frontend code, public environment variables, source control, or bundles.
 - The publishable/anon key is acceptable only with correct RLS.
 - Commit `.env.example` with placeholder values only.
@@ -308,7 +372,7 @@ React, TypeScript, Tailwind CSS, Phaser 3, Supabase, Vitest, React Testing Libra
 
 ### Modules
 
-Keep the portfolio, The Forge, The Endless Trial, and the blog admin as separate, independently maintainable modules in one React application, with clear interfaces, separate state and logic, and shared utilities only where they genuinely fit. Inspect and preserve useful existing code; adapt this layout rather than forcing a rewrite.
+Keep the portfolio, The Forge, The Endless Trial, the public blog, and the blog admin as separate, independently maintainable modules in one React application, with clear interfaces, separate state and logic, and shared utilities only where they genuinely fit. Inspect and preserve useful existing code; adapt this layout rather than forcing a rewrite.
 
 ```text
 /
@@ -320,6 +384,7 @@ Keep the portfolio, The Forge, The Endless Trial, and the blog admin as separate
 │   ├── features/
 │   │   ├── forge/
 │   │   ├── game/
+│   │   ├── blog/
 │   │   └── blog-admin/
 │   ├── hooks/
 │   ├── lib/
@@ -408,7 +473,7 @@ Inspect the repository first. Build in small, tested increments, resolving regre
 4. **The Forge:** scoring, results, tests.
 5. **Game foundation:** lazy-loaded Phaser and a playable core loop.
 6. **Endless progression:** schedules, cards, stats, milestones, scoring, validated leaderboard.
-7. **Private blog CMS:** auth, RLS, private media, editor, organization, CRUD.
+7. **Blog:** public pages, auth, RLS, private media, editor, organization, CRUD.
 8. **Security and optimization:** access-policy review, upload validation, responsive and accessibility testing, bundle and media optimization, deployment verification.
 
 ## 14. Acceptance criteria
@@ -434,9 +499,10 @@ A feature is complete only when it works, is tested, and is secure where applica
 - Progression and milestone schedules behave as specified.
 - Scores are validated server-side; combat is non-graphic.
 
-### Private blog
+### Blog
+- Visitors can read published posts and their media, and nothing else.
 - Only the owner can access admin routes and private content.
-- Full post management and private image, audio, and video attachments work.
+- Full post management and image, audio, and video attachments work.
 - Destructive actions are confirmed; referenced media is protected.
 
 ### Backend and security

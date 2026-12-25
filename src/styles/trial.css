@@ -1,0 +1,1835 @@
+/* The Endless Trial: its start page, and the frame around the fight. */
+
+.trial-heading {
+  font-size: clamp(2.5rem, 2rem + 2vw, 3.5rem);
+}
+
+/* Start page */
+.trial-hero {
+  position: relative;
+  background: var(--ground);
+}
+.trial-preview {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* Shown only while a blade's opening plays */
+.trial-transition {
+  display: none;
+}
+.trial-opening {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+}
+/* The whole screen, over the first gate, while the browser waits for a press to allow sound */
+.trial-begin {
+  position: fixed;
+  z-index: 41;
+  inset: 0;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 14svh;
+  cursor: pointer;
+
+  span {
+    padding: 0.75rem 1.5rem;
+    border-radius: 0.5rem;
+    background: rgb(11 11 14 / 0.8);
+    font-size: 1.125rem;
+  }
+}
+/* Its last picture is the page's own scenery, so this only brings in what belongs to the menu */
+.trial-opening[data-leaving] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 450ms ease-out;
+}
+.trial-menu {
+  position: relative;
+  display: grid;
+  gap: 1.5rem;
+  padding-block: 1.5rem 2rem;
+}
+.trial-intro {
+  h1 {
+    font-size: clamp(4rem, min(11vw, 14svh), 7.5rem);
+    line-height: 0.86;
+    max-width: 5.2em;
+    text-wrap: balance;
+  }
+  p {
+    text-shadow: 0 0 0.6em var(--ground), 0 0 0.3em var(--ground);
+  }
+}
+.trial-rack {
+  display: grid;
+  border-block: 2px solid var(--control-border);
+  background: var(--canvas);
+  label {
+    position: relative;
+    display: grid;
+    grid-template-columns: 6.5rem minmax(0, 1fr) 10.25rem;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: clamp(2.75rem, 6svh, 3.25rem);
+    padding-inline: 0.75rem;
+    cursor: pointer;
+    overflow: clip;
+    transition: background-color 150ms;
+    &:hover {
+      background: var(--raised);
+    }
+    &:has(:checked) {
+      background: var(--accent);
+      color: var(--canvas);
+    }
+    &:has(:focus-visible) {
+      outline: 2px solid var(--text);
+      outline-offset: -4px;
+    }
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+}
+.trial-rack-name {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1;
+  color: color-mix(in srgb, var(--accent) 72%, var(--text));
+  label:has(:checked) & {
+    color: inherit;
+  }
+}
+.trial-rack-sword {
+  /* The same lacquer as the blog's rack */
+  --saya: color-mix(in srgb, var(--accent) 24%, #121217);
+  --saya-line: color-mix(in srgb, var(--accent) 62%, #121217);
+  position: relative;
+  min-width: 0;
+  height: 3rem;
+  overflow: clip;
+  transition: translate 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .rack-saya {
+    position: absolute;
+    inset: 0;
+    transition:
+      translate 420ms cubic-bezier(0.3, 0.7, 0.2, 1),
+      opacity 200ms 180ms;
+  }
+  label:has(:checked) & {
+    translate: 0.75rem 0;
+    .rack-saya {
+      translate: 85% 0;
+      opacity: 0;
+    }
+  }
+}
+.trial-rack-note {
+  font-size: 0.95rem;
+  text-align: right;
+  color: var(--text-muted);
+  label:has(:checked) & {
+    color: inherit;
+    font-weight: 650;
+  }
+}
+.trial-rack [data-forged] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  .trial-rack-sword {
+    filter: drop-shadow(0 0 0.4rem var(--accent));
+  }
+  .trial-rack-note {
+    padding: 0.15rem 0.5rem;
+    justify-self: end;
+    white-space: nowrap;
+    font-size: 0.9rem;
+    background: var(--accent);
+    color: var(--canvas);
+    font-weight: 700;
+  }
+  &:has(:checked) .trial-rack-note {
+    background: var(--canvas);
+    color: var(--accent);
+  }
+}
+/* Difficulty, from green to red */
+.trial-odds {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem;
+  legend {
+    margin-bottom: 0.35rem;
+    font-weight: 700;
+  }
+  label {
+    --odds: #a3d6a0;
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: 2.75rem;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--odds) 20%, var(--canvas));
+    box-shadow: inset 0 -4px 0 var(--odds);
+    font-weight: 650;
+    cursor: pointer;
+    transition: background-color 150ms;
+    &[data-odds='steady'] {
+      --odds: #9dbdf0;
+    }
+    &[data-odds='fierce'] {
+      --odds: #f2ae6c;
+    }
+    &[data-odds='peerless'] {
+      --odds: #f0806e;
+    }
+    &:hover {
+      background: color-mix(in srgb, var(--odds) 36%, var(--canvas));
+    }
+    &:has(:checked) {
+      background: var(--odds);
+      color: #121217;
+    }
+    &:has(:focus-visible) {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
+    }
+  }
+  input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  p {
+    grid-column: 1 / -1;
+    text-shadow: 0 0 0.6em var(--ground), 0 0 0.3em var(--ground);
+  }
+}
+.trial-gift {
+  padding: 0.6rem 0.75rem;
+  border-left: 0.4rem solid var(--accent);
+  background: var(--canvas);
+}
+.trial-start {
+  .name-form {
+    max-width: none;
+    width: 100%;
+    padding: 1rem;
+    background: var(--canvas);
+  }
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+/* What the blade can do, on plain ground of its own right below the picture */
+.trial-band {
+  background: var(--ground);
+}
+.trial-kit {
+  display: grid;
+  gap: 1.25rem 2.5rem;
+  padding-block: 1.75rem 2rem;
+  @media (min-width: 42rem) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  /* The two that are always there above the three techniques */
+  @media (min-width: 64rem) {
+    grid-template-columns: repeat(6, 1fr);
+    > div {
+      grid-column: span 2;
+    }
+    > div:nth-child(-n + 2) {
+      grid-column: span 3;
+    }
+  }
+  dt {
+    font-weight: 700;
+    font-size: 1.125rem;
+  }
+  dd {
+    max-width: 52ch;
+    margin-top: 0.3rem;
+    line-height: 1.5;
+  }
+  kbd {
+    transition:
+      background 0.25s,
+      color 0.25s;
+  }
+  /* The technique the fighter is showing just now */
+  [data-showing] kbd {
+    border-color: var(--text);
+    background: var(--text);
+    color: var(--canvas);
+  }
+}
+.trial-always {
+  margin-right: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  background: var(--accent);
+  color: var(--canvas);
+  font-size: 0.875rem;
+}
+:is(.trial-kit, .trial-caption, .trial-skill) kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.6em;
+  height: 1.6em;
+  margin-right: 0.35rem;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  font-weight: 500;
+}
+@media (min-width: 56.25rem) {
+  .trial-hero {
+    /* On taller screens the start of the descriptions is in view, too */
+    min-height: max(min(100svh - 4rem, 41rem), 100svh - 4rem - 13rem);
+    display: grid;
+  }
+  .trial-menu {
+    grid-template-columns: minmax(0, 31rem) minmax(0, 1fr);
+    grid-template-rows: repeat(4, auto) 1fr;
+    column-gap: 4rem;
+    align-content: center;
+    row-gap: 1.25rem;
+    padding-block: 1.25rem;
+  }
+  .trial-intro,
+  .trial-rack,
+  .trial-gift,
+  .trial-odds,
+  .trial-start {
+    grid-column: 1;
+  }
+  /* On short screens the heading takes one line, so the start button is in view */
+  @media (max-height: 56rem) {
+    .trial-intro h1 {
+      max-width: none;
+      font-size: 4.6rem;
+      white-space: nowrap;
+    }
+    .trial-intro p {
+      font-size: 1.125rem;
+    }
+    .trial-rack label {
+      min-height: 2.4rem;
+    }
+    .trial-rack-sword {
+      height: 2.4rem;
+    }
+    .trial-menu {
+      row-gap: 0.9rem;
+    }
+  }
+  /* On the ground under the fighter, so nothing has to be read across the picture */
+  .trial-caption {
+    position: absolute;
+    /* Where the fighter stands: view/vista.ts */
+    left: 73%;
+    bottom: 1.6rem;
+    translate: -50%;
+    font-weight: 700;
+    font-size: 1.25rem;
+  }
+}
+@media (max-width: 56.24rem) {
+  .trial-caption {
+    display: none;
+  }
+}
+@media (max-width: 56.24rem) {
+  .trial-preview {
+    height: 27rem;
+  }
+  .trial-intro {
+    min-height: 24rem;
+    p {
+      --shade: color-mix(in srgb, var(--ground) 78%, transparent);
+      width: fit-content;
+      max-width: 17ch;
+      /* Keeps it readable while a technique passes behind it */
+      background: var(--shade);
+      box-shadow: 0 0 1rem 0.75rem var(--shade);
+    }
+  }
+  .trial-rack label {
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+  }
+  .trial-rack-note {
+    display: none;
+    [data-forged] & {
+      display: block;
+      grid-column: 1 / -1;
+      justify-self: start;
+      margin-bottom: 0.6rem;
+      margin-top: -0.4rem;
+    }
+  }
+}
+
+.trial-keys {
+  display: grid;
+  gap: 0.375rem;
+  margin-top: 1rem;
+  li {
+    display: grid;
+    grid-template-columns: 7.5rem 1fr;
+    align-items: center;
+    gap: 0.75rem;
+  }
+}
+.trial-key {
+  min-height: 2.75rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: var(--canvas);
+  font-family: var(--font-mono);
+  font-size: 0.95rem;
+  cursor: pointer;
+  transition: border-color 150ms;
+  &:hover {
+    border-color: var(--accent);
+  }
+  &[data-asking='true'] {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--canvas);
+  }
+}
+.trial-who {
+  flex-basis: 100%;
+}
+.trial-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  padding-inline: 0.9rem;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: var(--raised);
+  select {
+    min-height: 2.6rem;
+    background: var(--raised);
+    font-weight: 650;
+  }
+  input {
+    width: 1.2rem;
+    height: 1.2rem;
+    accent-color: var(--accent);
+  }
+  &:has(:disabled) {
+    color: var(--text-muted);
+  }
+}
+
+/* The fight */
+.trial {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+  overflow: hidden;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.trial-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.trial-canvas {
+  position: absolute;
+  inset: 0;
+  canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+  }
+}
+.trial-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.5rem;
+}
+.trial-hud {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(8rem, 21rem) 1fr auto auto;
+  align-items: start;
+  gap: 0.5rem 1rem;
+  padding: max(0.75rem, env(safe-area-inset-top)) max(0.75rem, env(safe-area-inset-right)) 0 max(0.75rem, env(safe-area-inset-left));
+}
+.trial :is(progress) {
+  display: block;
+  appearance: none;
+  width: 100%;
+  border: 0;
+  border-radius: 3px;
+  background: rgb(8 8 11 / 0.72);
+  color: var(--accent);
+  overflow: hidden;
+  &::-webkit-progress-bar {
+    background: transparent;
+  }
+  &::-webkit-progress-value {
+    background: currentColor;
+    border-radius: 3px;
+    transition: inline-size 160ms ease-out;
+  }
+  &::-moz-progress-bar {
+    background: currentColor;
+    border-radius: 3px;
+  }
+}
+/* One plate: a gold badge with the player's level at its head, and three bars of the same length in it */
+.trial-health {
+  --badge: 3.1rem;
+  display: grid;
+  gap: 0.5rem;
+  > .trial-grade,
+  > .trial-plate {
+    grid-area: 1 / 1;
+  }
+}
+.trial-plate {
+  display: grid;
+  gap: 3px;
+  margin-left: calc(var(--badge) / 2);
+  padding: 4px 4px 4px calc(var(--badge) / 2 + 0.3rem);
+  border: 2px solid #08080b;
+  border-radius: 7px;
+  background: #1b1b21;
+  box-shadow: 0 0 0 1px rgb(235 231 223 / 0.16);
+  progress {
+    background: rgb(235 231 223 / 0.13);
+  }
+}
+.trial-bar {
+  position: relative;
+  progress {
+    height: 1.4rem;
+    color: #e27a68;
+    &::-webkit-progress-value {
+      background: linear-gradient(#f3a08c 0 34%, #df705f 34%);
+    }
+    &::-moz-progress-bar {
+      background: linear-gradient(#f3a08c 0 34%, #df705f 34%);
+    }
+  }
+  span {
+    position: absolute;
+    right: 0.5rem;
+    top: 50%;
+    translate: 0 -50%;
+    font-size: 0.95rem;
+    font-weight: 750;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 3px #08080b, 0 0 5px #08080b, 0 1px 0 #08080b;
+  }
+}
+.trial .trial-gauge {
+  height: 0.6rem;
+  /* Quarters, so it is easy to see how much is missing */
+  mask: linear-gradient(90deg, #000 calc(100% - 2px), transparent 0) 0 / calc((100% + 2px) / 4);
+  &[data-full='true'] {
+    color: var(--accent-2);
+  }
+}
+/* Magatsumi's life pool: a notch where it evolves, and the number itself */
+.trial-life {
+  position: relative;
+  progress {
+    height: 1.05rem;
+    color: color-mix(in srgb, var(--accent) 72%, #2b2338);
+  }
+  &[data-open='true'] progress {
+    color: var(--accent);
+  }
+  &[data-evo='3'] progress {
+    color: var(--accent-2);
+  }
+  i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: rgb(235 231 223 / 0.55);
+    &[data-met='true'] {
+      background: #08080b;
+    }
+  }
+  span {
+    position: absolute;
+    right: 0.5rem;
+    top: 50%;
+    translate: 0 -50%;
+    font-size: 0.82rem;
+    font-weight: 750;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 3px #08080b, 0 0 5px #08080b, 0 1px 0 #08080b;
+  }
+}
+.trial .trial-skill[data-open] {
+  box-shadow: inset 0 0 0 2px var(--accent-2), 0 0 0 2px #08080b;
+  small {
+    margin-left: 0.4rem;
+    font-size: 0.78em;
+    font-weight: 750;
+    color: var(--accent-2);
+  }
+}
+.trial .trial-learned {
+  height: 0.25rem;
+  color: #f0d35e;
+}
+.trial-grade {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: var(--badge);
+  height: var(--badge);
+  margin-block: -0.5rem;
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-weight: 900;
+  color: #1a1509;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0.46rem;
+    rotate: 45deg;
+    border-radius: 5px;
+    background: linear-gradient(135deg, #f8e391, #e2b84a);
+    box-shadow: 0 0 0 2px #08080b, 0 0 0 4px #f0d35e, 0 0 0 6px #08080b;
+  }
+  span {
+    position: relative;
+  }
+}
+.trial-sign {
+  width: 1.5rem;
+  height: 1.5rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* One soft color for each kind of card */
+[data-tone] {
+  --tone: #ece6da;
+}
+[data-tone='red'] {
+  --tone: #f0907c;
+}
+[data-tone='orange'] {
+  --tone: #f2ae6c;
+}
+[data-tone='gold'] {
+  --tone: #f0d35e;
+}
+[data-tone='green'] {
+  --tone: #a3d6a0;
+}
+[data-tone='teal'] {
+  --tone: #86d2c4;
+}
+[data-tone='blue'] {
+  --tone: #9dbdf0;
+}
+[data-tone='violet'] {
+  --tone: #c6abf4;
+}
+/* The cards held so far */
+.trial-deck {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  li {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 1.65rem;
+    height: 1.65rem;
+    border: 2px solid #08080b;
+    border-radius: 5px;
+    background: var(--tone);
+    color: #121217;
+    &[data-type='stat'] {
+      background: #1b1b21;
+      color: var(--tone);
+    }
+  }
+  .trial-sign {
+    width: 1.1rem;
+    height: 1.1rem;
+    stroke-width: 2.4;
+  }
+  b {
+    position: absolute;
+    right: -0.25rem;
+    bottom: -0.3rem;
+    min-width: 0.95rem;
+    padding-inline: 0.15rem;
+    border-radius: 0.5rem;
+    background: #08080b;
+    color: #fff;
+    font-size: 0.75rem;
+    line-height: 0.95rem;
+    text-align: center;
+  }
+}
+.trial-level,
+.trial-score {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 1.6rem;
+  text-shadow: 0 0 6px var(--ground), 0 0 3px var(--ground);
+}
+.trial-tally {
+  justify-self: end;
+  display: grid;
+  gap: 0.2rem;
+  padding-top: 0.15rem;
+  text-align: right;
+}
+.trial-level {
+  font-size: 1.2rem;
+  line-height: 1.1rem;
+  color: #c9c3b6;
+}
+.trial-score {
+  font-variant-numeric: tabular-nums;
+}
+.trial-pause {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  margin-top: -0.25rem;
+  border-radius: 50%;
+  background: rgb(8 8 11 / 0.6);
+  color: var(--accent);
+  cursor: pointer;
+  transition: background-color 150ms, color 150ms;
+  &:hover {
+    background: var(--accent);
+    color: var(--canvas);
+  }
+  svg {
+    width: 1.25rem;
+  }
+}
+.trial-boss {
+  position: absolute;
+  top: 4.25rem;
+  left: 50%;
+  width: min(34rem, 90%);
+  translate: -50% 0;
+  text-align: center;
+  p {
+    font-family: var(--font-display);
+    font-size: 1.75rem;
+    font-weight: 800;
+    line-height: 1.2;
+    text-shadow: 0 0 6px var(--ground), 0 0 3px var(--ground);
+  }
+  progress {
+    height: 1rem;
+    box-shadow: 0 0 0 2px rgb(8 8 11 / 0.72);
+    color: #d5604f;
+  }
+}
+/* The rare strong ones have a thinner bar than bosses */
+.trial-boss[data-big='false'] {
+  width: min(20rem, 60%);
+  p {
+    font-size: 1.25rem;
+  }
+  progress {
+    height: 0.5rem;
+  }
+}
+.trial-boss[data-sealed='true'] progress {
+  color: #8a8478;
+  box-shadow: 0 0 0 2px #f0d35e;
+}
+.trial-boss .trial-sealed {
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: #f0d35e;
+}
+
+/* The combo: a rank that grows louder, the hits, and the time left for the next one */
+.trial-combo {
+  --rank: var(--text);
+  position: absolute;
+  top: 5.25rem;
+  right: max(1rem, env(safe-area-inset-right));
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  width: 10.5rem;
+  text-shadow: 0 0 8px var(--ground), 0 0 3px var(--ground);
+  &[data-rank='E'] {
+    --rank: #a9c4ec;
+  }
+  &[data-rank='D'] {
+    --rank: #93d3a8;
+  }
+  &[data-rank='C'] {
+    --rank: #f0d35e;
+  }
+  &[data-rank='B'] {
+    --rank: #f2954f;
+  }
+  &[data-rank='A'] {
+    --rank: #ff7a68;
+  }
+  progress {
+    grid-column: 1 / -1;
+    height: 0.4rem;
+    margin-top: 0.35rem;
+    border-width: 1px;
+    color: var(--rank);
+  }
+}
+.trial-rank {
+  grid-row: 1 / 3;
+  justify-self: end;
+  font-family: var(--font-display);
+  font-size: 5.5rem;
+  font-weight: 900;
+  line-height: 0.8;
+  color: var(--rank);
+  -webkit-text-stroke: 3px var(--canvas);
+  paint-order: stroke fill;
+}
+.trial-hits {
+  font-size: 1rem;
+  line-height: 1;
+  strong {
+    display: inline-block;
+    font-family: var(--font-display);
+    font-size: 2.25rem;
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.trial-times {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--rank);
+}
+.trial-lost,
+.trial-grown {
+  position: absolute;
+  font-family: var(--font-display);
+  font-weight: 800;
+  line-height: 1;
+  opacity: 0;
+  text-shadow: 0 0 8px var(--ground), 0 0 3px var(--ground);
+}
+.trial-lost {
+  top: 6rem;
+  right: max(1rem, env(safe-area-inset-right));
+  font-size: 1.75rem;
+  color: #f08a7c;
+}
+.trial-grown {
+  top: 5.75rem;
+  left: max(1rem, env(safe-area-inset-left));
+  font-size: 1.75rem;
+  color: #f0d35e;
+  span {
+    display: block;
+    margin-top: 0.15rem;
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    font-weight: 650;
+    color: var(--text);
+  }
+}
+.trial-lost,
+.trial-grown {
+  animation: trial-note 2.2s linear both;
+}
+@keyframes trial-note {
+  0%,
+  75% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='none']) {
+    .trial-rank {
+      animation: trial-stamp 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+    .trial-hits strong {
+      animation: trial-count 120ms ease-out;
+    }
+    .trial-combo[data-rank='A'] .trial-rank {
+      animation:
+        trial-stamp 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2),
+        trial-burn 700ms 260ms ease-in-out infinite alternate;
+    }
+    .trial-grown {
+      animation-name: trial-rise;
+    }
+  }
+}
+@keyframes trial-stamp {
+  from {
+    scale: 2.6;
+    rotate: -14deg;
+    opacity: 0;
+  }
+}
+@keyframes trial-count {
+  from {
+    scale: 1.35;
+  }
+}
+@keyframes trial-burn {
+  to {
+    scale: 1.08;
+    rotate: 2deg;
+  }
+}
+@keyframes trial-rise {
+  from {
+    opacity: 0;
+    translate: -1rem 0;
+  }
+  15%,
+  80% {
+    opacity: 1;
+    translate: 0 0;
+  }
+  to {
+    opacity: 0;
+    translate: 0 -0.5rem;
+  }
+}
+
+/* A boss is introduced between two bars of black, with nothing else over it */
+.trial:has(.trial-scene) :is(.trial-hud, .trial-boss, .trial-combo, .trial-controls) {
+  visibility: hidden;
+}
+.trial-by-touch {
+  display: none;
+}
+@media (pointer: coarse) {
+  .trial-by-key {
+    display: none;
+  }
+  .trial-by-touch {
+    display: inline;
+  }
+}
+/* The way from one level to the next */
+.trial-passage {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  canvas {
+    width: 100%;
+    height: 100%;
+  }
+  p {
+    position: absolute;
+    top: 11%;
+    left: 50%;
+    translate: -50% 0;
+    display: grid;
+    justify-items: center;
+    font-family: var(--font-display);
+    font-size: min(13vw, 25svh, 11rem);
+    font-weight: 900;
+    line-height: 0.9;
+    white-space: nowrap;
+    color: #ebe7df;
+    text-shadow: 0 0 18px #121217, 0 0 5px #121217;
+    animation:
+      trial-passes-in 420ms var(--shut) cubic-bezier(0.2, 0.9, 0.3, 1) backwards,
+      trial-passes-out 260ms var(--open) ease-in forwards;
+  }
+  span {
+    margin-top: 0.4em;
+    font-size: 0.26em;
+    font-weight: 700;
+  }
+}
+@keyframes trial-passes-in {
+  from {
+    opacity: 0;
+    transform: translateX(-3rem);
+  }
+}
+@keyframes trial-passes-out {
+  to {
+    opacity: 0;
+    transform: translateX(3rem);
+  }
+}
+.trial-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 12%;
+    background: #08080b;
+  }
+  &::after {
+    inset: auto 0 0;
+  }
+}
+.trial-title {
+  position: absolute;
+  bottom: max(1rem, 3.5%);
+  left: max(4%, env(safe-area-inset-left));
+  z-index: 1;
+  max-width: 88%;
+  font-family: var(--font-display);
+  font-size: clamp(2.5rem, 7vw, 5.5rem);
+  font-weight: 900;
+  line-height: 0.95;
+  text-shadow: 0 0 14px var(--ground), 0 0 5px var(--ground);
+  span {
+    display: block;
+    margin-bottom: 0.4rem;
+    font-size: 0.34em;
+    font-weight: 700;
+  }
+}
+.trial-scene[data-special='true'] .trial-title {
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  text-align: center;
+  font-size: clamp(3rem, 9vw, 7.5rem);
+}
+.trial-skip {
+  position: absolute;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(0.75rem, 3%);
+  z-index: 1;
+  font-size: 0.95rem;
+  color: var(--text-muted);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='none']) {
+    .trial-scene::before {
+      animation: trial-shut 400ms ease-out;
+    }
+    .trial-scene::after {
+      animation: trial-shut 400ms ease-out;
+      transform-origin: bottom;
+    }
+    .trial-title {
+      animation: trial-title 500ms cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+  }
+}
+.trial-scene::before {
+  transform-origin: top;
+}
+@keyframes trial-shut {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes trial-title {
+  from {
+    opacity: 0;
+    letter-spacing: 0.12em;
+  }
+}
+
+/* Phones held upright */
+.trial-turn {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  background: var(--ground);
+  text-align: center;
+  .font-display {
+    font-size: 2.75rem;
+    font-weight: 800;
+    line-height: 1;
+  }
+  svg {
+    width: 8rem;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+.trial-realm {
+  position: absolute;
+  top: 24%;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.3rem 2.5rem 0.45rem;
+  background: var(--text);
+  color: var(--canvas);
+  font-family: var(--font-display);
+  font-size: clamp(1.75rem, 6vw, 4.5rem);
+  font-weight: 900;
+  line-height: 1;
+  text-align: center;
+  width: max-content;
+  max-width: 96%;
+  text-wrap: balance;
+  clip-path: polygon(1.4rem 0, 100% 8%, calc(100% - 1.4rem) 100%, 0 92%);
+  span {
+    display: block;
+    font-size: 0.36em;
+    font-weight: 700;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='none']) .trial-realm {
+    animation: trial-realm 1.5s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
+}
+@keyframes trial-realm {
+  from {
+    opacity: 0;
+    scale: 1.5 0.2;
+  }
+  12%,
+  80% {
+    opacity: 1;
+    scale: 1;
+  }
+  to {
+    opacity: 0;
+    scale: 1.05 0.7;
+  }
+}
+.trial-go {
+  position: absolute;
+  top: 40%;
+  right: 1.5rem;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.4rem 1.75rem 0.4rem 1rem;
+  background: var(--accent);
+  color: var(--canvas);
+  font-family: var(--font-display);
+  font-size: 2rem;
+  font-weight: 800;
+  line-height: 1;
+  clip-path: polygon(0 0, calc(100% - 1.1rem) 0, 100% 50%, calc(100% - 1.1rem) 100%, 0 100%);
+}
+
+/* Techniques sit along the bottom with a keyboard, and become buttons on touch screens */
+.trial-controls {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 1rem 1rem;
+  pointer-events: none;
+}
+.trial-pad,
+.trial-acts {
+  display: none;
+}
+.trial-skills {
+  display: flex;
+  gap: 0.5rem;
+}
+.trial-skill {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 8.5rem;
+  min-height: 3rem;
+  padding: 0.2rem 0.75rem;
+  border-radius: 6px;
+  background: rgb(8 8 11 / 0.72);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 34%, #08080b);
+  font-weight: 650;
+  line-height: 1.1;
+  text-align: left;
+  color: var(--text-muted);
+  overflow: hidden;
+  transition: background-color 200ms, color 200ms;
+  progress {
+    position: absolute;
+    inset: auto 0 0;
+    height: 0.3rem;
+    border-radius: 0;
+  }
+  > b {
+    margin-left: auto;
+    padding-left: 0.6rem;
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    font-weight: 800;
+    color: var(--accent-2);
+  }
+  &[data-ready='true'] {
+    background: color-mix(in srgb, var(--accent) 30%, #101015);
+    box-shadow: inset 0 0 0 2px var(--accent);
+    color: var(--text);
+  }
+  &[data-realm] {
+    &[data-ready='true'] {
+      background: var(--text);
+      color: var(--canvas);
+      > b {
+        color: inherit;
+      }
+    }
+  }
+}
+.trial-plain {
+  order: -1;
+  .trial-skill {
+    min-width: 0;
+  }
+}
+@media (hover: none) and (pointer: coarse) {
+  .trial-plain {
+    display: none;
+  }
+  .trial-controls {
+    --k: 1;
+    align-items: end;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0 max(0.75rem, env(safe-area-inset-right)) max(0.75rem, env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-left));
+    button,
+    .trial-pad {
+      pointer-events: auto;
+      touch-action: none;
+    }
+    [data-down] {
+      background: var(--accent);
+      color: var(--canvas);
+    }
+  }
+  .trial-pad {
+    display: block;
+    flex: none;
+    width: 10rem;
+    height: 10rem;
+    svg {
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    .trial-way path:first-child {
+      fill: color-mix(in srgb, var(--accent) 16%, rgb(8 8 11 / 0.6));
+      stroke: color-mix(in srgb, var(--accent) 70%, #08080b);
+      stroke-width: 2;
+    }
+    .trial-way path:last-child {
+      fill: none;
+      stroke: var(--text);
+      stroke-width: 4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    &[data-up] .trial-way-up,
+    &[data-right] .trial-way-right,
+    &[data-down] .trial-way-down,
+    &[data-left] .trial-way-left {
+      path:first-child {
+        fill: var(--accent);
+      }
+      path:last-child {
+        stroke: var(--canvas);
+      }
+    }
+  }
+  /* Round buttons fanned out around the thumb: slash in the corner, moves next to it, techniques beyond */
+  .trial-skills,
+  .trial-acts {
+    display: contents;
+  }
+  .trial-acts button,
+  .trial-skill {
+    position: absolute;
+    display: grid;
+    place-content: center;
+    min-width: 0;
+    min-height: 0;
+    width: calc(var(--size) * var(--k));
+    height: calc(var(--size) * var(--k));
+    right: calc(max(0.75rem, env(safe-area-inset-right)) + var(--x) * var(--k));
+    bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + var(--y) * var(--k));
+    padding: 0.2rem;
+    border-radius: 50%;
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1;
+    text-align: center;
+    transition: scale 90ms ease-out, background-color 120ms;
+    &[data-down] {
+      scale: 0.93;
+    }
+  }
+  .trial-acts button {
+    --tone: #9dbdf0;
+    justify-items: center;
+    gap: 0.1rem;
+    background: color-mix(in srgb, var(--tone) 24%, rgb(8 8 11 / 0.62));
+    box-shadow: inset 0 0 0 2.5px var(--tone);
+    color: #fff;
+    .trial-sign {
+      color: var(--tone);
+    }
+    &[data-down] {
+      background: var(--tone);
+      color: var(--canvas);
+      .trial-sign {
+        color: inherit;
+      }
+    }
+  }
+  .trial-acts [data-act='slash'] {
+    --size: 5.75rem;
+    --x: 0rem;
+    --y: 0rem;
+    --tone: #f0907c;
+    font-size: 1.1rem;
+    b {
+      color: var(--tone);
+      font-family: var(--font-display);
+      font-size: 0.95rem;
+      line-height: 1;
+    }
+    .trial-sign {
+      width: 2.1rem;
+      height: 2.1rem;
+    }
+  }
+  .trial-acts [data-act='jump'] {
+    --size: 4.5rem;
+    --x: 6.25rem;
+    --y: 0rem;
+    --tone: #86d2c4;
+  }
+  .trial-acts [data-act='dash'] {
+    --size: 4rem;
+    --x: 5.1rem;
+    --y: 4.9rem;
+  }
+  .trial-acts [data-act='parry'] {
+    --size: 4rem;
+    --x: 0.6rem;
+    --y: 6.3rem;
+    --tone: #f0d35e;
+  }
+  .trial-skill {
+    --size: 4.1rem;
+    overflow: hidden;
+    font-size: 0.8rem;
+    font-weight: 650;
+    kbd {
+      display: none;
+    }
+    /* Fills up from below as it gets ready */
+    background: linear-gradient(to top, color-mix(in srgb, var(--accent) 52%, #101015) calc(var(--full) * 100%), rgb(8 8 11 / 0.66) 0);
+    &[data-slot='2'] {
+      background: linear-gradient(to top, color-mix(in srgb, var(--accent-2) 52%, #101015) calc(var(--full) * 100%), rgb(8 8 11 / 0.66) 0);
+      &[data-ready='true'] {
+        box-shadow: inset 0 0 0 3px var(--accent-2);
+      }
+    }
+    progress,
+    > b {
+      display: none;
+    }
+  }
+  .trial-skills li:nth-child(1) .trial-skill {
+    --x: 11.25rem;
+    --y: 0rem;
+  }
+  .trial-skills li:nth-child(2) .trial-skill {
+    --x: 9.6rem;
+    --y: 4.7rem;
+  }
+  .trial-skills li:nth-child(3) .trial-skill {
+    --x: 4.6rem;
+    --y: 9.3rem;
+  }
+  /* Short screens: a little smaller, so the fight stays in view */
+  @media (max-height: 26rem) {
+    .trial-controls {
+      --k: 0.84;
+    }
+    .trial-acts button {
+      font-size: 0.875rem;
+    }
+    .trial-skill {
+      font-size: 0.7rem;
+    }
+    .trial-pad {
+      width: 8.5rem;
+      height: 8.5rem;
+    }
+    .trial-combo {
+      top: 3.75rem;
+      scale: 0.8;
+      transform-origin: top right;
+    }
+    .trial-health {
+      --badge: 2.7rem;
+      gap: 0.4rem;
+    }
+    .trial-bar progress {
+      height: 1.15rem;
+    }
+    .trial .trial-gauge {
+      height: 0.5rem;
+    }
+    .trial-grade {
+      font-size: 1.35rem;
+    }
+    .trial-deck li {
+      width: 1.4rem;
+      height: 1.4rem;
+    }
+    .trial-grown {
+      top: 5rem;
+      font-size: 1.4rem;
+    }
+    /* The cards wrap before they get under a boss's bar */
+    .trial-deck {
+      max-width: 27vw;
+    }
+    .trial-boss {
+      top: 2.75rem;
+      width: min(24rem, 42%);
+      p {
+        font-size: 1.35rem;
+      }
+    }
+  }
+  /* Tablets: larger, since they are held further from the thumb */
+  @media (min-width: 48rem) and (min-height: 40rem) {
+    .trial-controls {
+      --k: 1.2;
+    }
+    .trial-pad {
+      width: 12rem;
+      height: 12rem;
+    }
+    .trial-skill {
+      font-size: 0.95rem;
+    }
+  }
+  /* A tablet held upright has room for the buttons under the fight */
+  @media (orientation: portrait) {
+    .trial-controls {
+      position: relative;
+      height: calc(14.25rem * var(--k));
+      padding-top: 0.75rem;
+      border-top: 2px solid var(--control-border);
+    }
+  }
+}
+@media (max-width: 40rem) {
+  .trial-hud {
+    grid-template-columns: 1fr auto auto auto;
+    column-gap: 0.75rem;
+  }
+}
+
+/* Dialogs */
+@media (hover: none) and (pointer: coarse) {
+  .trial-panel .trial-keys {
+    display: none;
+  }
+}
+.trial-panel {
+  margin: auto;
+  width: min(34rem, calc(100% - 1.5rem));
+  max-height: calc(100dvh - 1.5rem);
+  overflow-y: auto;
+  padding: clamp(1.25rem, 4vw, 2.25rem);
+  border: 0;
+  border-top: 5px solid var(--accent);
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--text);
+  touch-action: auto;
+  &[data-look='wide'] {
+    width: min(58rem, calc(100% - 1.5rem));
+  }
+  &::backdrop {
+    background: rgb(8 8 11 / 0.6);
+  }
+  h2 {
+    font-size: clamp(2.75rem, 2rem + 3vw, 4.25rem);
+  }
+}
+/* The cards come up over the fight itself, which stays in view behind them */
+.trial-panel[data-look='hand'] {
+  width: 100%;
+  max-width: 78rem;
+  max-height: 100dvh;
+  padding: 0.75rem max(0.75rem, env(safe-area-inset-right)) 0.75rem max(0.75rem, env(safe-area-inset-left));
+  border: 0;
+  background: none;
+  text-align: center;
+  &::backdrop {
+    background: linear-gradient(rgb(8 8 11 / 0.35), rgb(8 8 11 / 0.72) 40%, rgb(8 8 11 / 0.72));
+  }
+  h2 {
+    font-size: clamp(1.75rem, 7svh, 3rem);
+    line-height: 1;
+    text-shadow: 0 0 12px #08080b, 0 0 4px #08080b;
+  }
+}
+.trial-hand-note {
+  margin-top: 0.25rem;
+  text-shadow: 0 0 8px #08080b, 0 0 3px #08080b;
+}
+.trial-cards {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: clamp(0.5rem, 2.5svh, 1.25rem);
+  li {
+    display: grid;
+    grid-template-rows: 1fr auto;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+}
+.trial-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  padding: 0.75rem 0.8rem 0.8rem;
+  border-radius: 8px;
+  border-top: 6px solid var(--tone);
+  background: linear-gradient(color-mix(in srgb, var(--tone) 30%, #16161c), color-mix(in srgb, var(--tone) 9%, #16161c) 58%);
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    box-shadow 150ms,
+    translate 150ms;
+  /* A press that was still meant for the fight can't take one */
+  animation: trial-settle 350ms;
+  &:hover,
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--tone);
+    translate: 0 -5px;
+  }
+  &[data-type='realm'] {
+    background: linear-gradient(#fffaf0, #ded5c4);
+    border-color: var(--accent);
+    color: #121217;
+    .trial-card-head,
+    .trial-card-note {
+      color: inherit;
+    }
+  }
+}
+@keyframes trial-settle {
+  from,
+  99% {
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-motion='none']) .trial-card {
+    animation:
+      trial-settle 350ms,
+      trial-deal 320ms cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+  }
+}
+@keyframes trial-deal {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem) rotateY(35deg);
+  }
+}
+.trial-card-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--tone);
+}
+.trial-card-name {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  font-weight: 800;
+  line-height: 0.95;
+}
+.trial-card-note {
+  margin-top: auto;
+  padding-top: 0.2rem;
+  font-size: 0.9rem;
+  color: color-mix(in srgb, var(--tone) 55%, var(--text));
+}
+.trial-copies {
+  display: flex;
+  gap: 0.25rem;
+  margin-block: 0.2rem;
+  i {
+    flex: 1;
+    max-width: 1.8rem;
+    height: 0.45rem;
+    border-radius: 2px;
+    background: rgb(255 255 255 / 0.16);
+    &[data-gain='true'] {
+      box-shadow: 0 0 0 1.5px #f0d35e;
+    }
+    &[data-on='true'] {
+      background: var(--tone);
+    }
+    &[data-next='true'] {
+      background: #fff;
+    }
+  }
+}
+.trial-again {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  border-radius: 8px;
+  background: rgb(8 8 11 / 0.7);
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    background: #25262e;
+  }
+  &:disabled {
+    color: var(--text-muted);
+    cursor: default;
+  }
+  .trial-sign {
+    width: 1.25rem;
+    height: 1.25rem;
+  }
+  i {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    box-shadow: inset 0 0 0 1.5px currentColor;
+    &[data-on='true'] {
+      background: currentColor;
+    }
+  }
+}
+.trial-none {
+  min-height: 2.75rem;
+  margin-top: 0.35rem;
+  padding-inline: 1.5rem;
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  text-shadow: 0 0 8px #08080b, 0 0 3px #08080b;
+  cursor: pointer;
+}
+@media (min-width: 40rem) {
+  .trial-cards {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .trial-card {
+    min-height: min(17rem, 52svh);
+  }
+}
+/* A phone on its side: everything on one screen */
+@media (min-width: 40rem) and (max-height: 30rem) {
+  .trial-panel[data-look='hand'] {
+    padding-block: 0.4rem;
+  }
+  .trial-hand-note {
+    display: none;
+  }
+  .trial-cards {
+    gap: 0.4rem;
+  }
+  .trial-card {
+    gap: 0.2rem;
+    padding: 0.45rem 0.55rem 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.2;
+  }
+  .trial-card-head,
+  .trial-card-note {
+    font-size: 0.8rem;
+  }
+  .trial-card-name {
+    font-size: 1.35rem;
+  }
+  .trial-again {
+    min-height: 2.5rem;
+  }
+  .trial-none {
+    min-height: 2.25rem;
+    margin-top: 0;
+  }
+}
+@media (max-width: 39.99rem) {
+  .trial-cards li {
+    grid-template: auto / 1fr auto;
+  }
+  .trial-again {
+    padding-inline: 0.75rem;
+  }
+}
+.trial-row {
+  display: grid;
+  width: 100%;
+  padding: 0.6rem 0.9rem;
+  border-radius: 8px;
+  background: var(--canvas);
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  &:hover {
+    background: var(--tint);
+  }
+}
+.trial-totals {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem 2rem;
+  margin-top: 1.25rem;
+  dt {
+    color: var(--text-muted);
+  }
+  dd {
+    font-family: var(--font-display);
+    font-size: 2.75rem;
+    font-weight: 800;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Leaderboard */
+.trial-post {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--divider);
+  summary {
+    width: fit-content;
+    cursor: pointer;
+  }
+}
+.trial-places {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.35rem 1.5rem;
+  max-width: 34rem;
+  margin-top: 0.75rem;
+  div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 1px solid var(--divider);
+  }
+  dt {
+    color: var(--text-muted);
+  }
+  dd {
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.trial-board {
+  width: 100%;
+  max-width: 52rem;
+  margin-top: 1.25rem;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  th,
+  td {
+    padding: 0.6rem 1rem 0.6rem 0;
+    border-bottom: 1px solid var(--divider);
+    text-align: left;
+  }
+  thead th {
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+  tbody th {
+    font-weight: 700;
+  }
+  :is(th, td):nth-child(n + 4) {
+    padding-right: 0;
+    text-align: right;
+  }
+}
+@media (max-width: 30rem) {
+  .trial-board {
+    font-size: 0.95rem;
+    :is(th, td) {
+      padding-right: 0.5rem;
+    }
+    :is(th, td):last-child {
+      padding-left: 0.5rem;
+    }
+  }
+}

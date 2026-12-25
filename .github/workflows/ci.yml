@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Lint, types, unit tests, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+        env:
+          # The real project, for the build that gets deployed. Both are public by design. The browser
+          # tests below build without them, so they never touch it.
+          VITE_SUPABASE_URL: https://txtuahpxsrcuklkooshw.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_PCTScelOsZMmST6RofMB2Q_DbihLVmV
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          retention-days: 7
+
+  e2e:
+    name: End-to-end tests
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
+
+  blog:
+    name: Blog and leaderboard access rules and browser tests
+    needs: checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run db:start
+      - name: Check that the committed database types match the migrations
+        run: npm run --silent db:types && git diff --exit-code src/lib/supabase/database.types.ts
+      - run: npm run test:access
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run e2e:blog
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-report-blog
+          path: playwright-report
+          retention-days: 7
+
+  # Skipped until the CLOUDFLARE_PROJECT_NAME repository variable is set. See README.md.
+  deploy:
+    name: Deploy to Cloudflare Pages
+    needs: [checks, e2e, blog]
+    if: vars.CLOUDFLARE_PROJECT_NAME != '' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'push' && 'production' || 'preview' }}
+    permissions:
+      contents: read
+      deployments: write
+    env:
+      # Read from the environment, so a branch name can never be run as shell code
+      BRANCH: ${{ github.head_ref || github.ref_name }}
+      PROJECT: ${{ vars.CLOUDFLARE_PROJECT_NAME }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v7
+        with:
+          name: dist
+          path: dist
+      - run: npx wrangler pages deploy dist --project-name="$PROJECT" --branch="$BRANCH"

@@ -1,0 +1,2175 @@
+import type { GameObjects, Textures } from 'phaser'
+import type { Motion } from '../../../powers/motion'
+import { alive, breathing, card, clamp, comboLasts, floorAt, footing, isSealed, realm, tall, varied } from '../sim/combat'
+import { caught, covered, crawl } from '../sim/ground'
+import { haste, risesFor } from '../sim/foes'
+import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
+import { BED, BURROWS, GATHER } from '../sim/abilities'
+import { createWorld, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
+import { bosses, foes as kinds, type BossId, type FoeId, type MoveKind } from '../rules/foes'
+import { chargeOf, LEAST } from '../rules/charge'
+import { needed, slashLevel } from '../rules/growth'
+import { DRAW, hastened, HEAVY } from '../sim/player'
+import { castTimes } from '../rules/pool'
+import { rankOf, timesOf } from '../rules/combo'
+import { musicFor, STAGE, type LevelPlan } from '../rules/levels'
+import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
+import { hours, ledgeLook, PROPS } from './places'
+import { drawWeather } from './weather'
+import { detailOf, drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, drawThing, FIELD, FRAME, LAYER, toNumber, type Sheet } from './art'
+import { createEffects, type Effects } from './effects'
+import { foeLooks, palettes, playerLook } from './looks'
+import { beats, entrance, type Entrance } from './entrances'
+import { drawFigure, edgeOf, things, type Look, type Pair } from './figure'
+import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
+import { drawPeerless, peerlessDetail } from './peerless'
+import { drawFloating, drawWings } from './stagecraft'
+import { blowTrack, cutSweep, cutTrack, housedAt } from './charge'
+import { createMover, full, sweepOf } from './moves'
+import { arrival } from './arrivals'
+import { bossAct } from './bossMoves'
+import { createGarden, drawWreath } from './garden'
+import { actOf } from './foeMoves'
+import { actingOf, actPose, FALL, settling, type Act } from './acting'
+import { createBody } from './body'
+import type { Pose } from './figure'
+import { stand } from './poses'
+import { createSmears, floated, sample } from './smears'
+import { foeStrips } from './strips'
+import { Scale, Scene } from './phaser'
+import type { SoundKit } from './sound'
+import { castFile, lands, lingeringIn } from '../sounds'
+import { moments } from '../../../sound/moments'
+
+/** What the page shows around the fight. */
+export interface Hud {
+  hp: number
+  maxHp: number
+  gauge: number
+  /** How much of a charged attack is gathered, 0 to 1. */
+  charge: number
+  /** Magatsumi's life pool, how far it has evolved, and whether the garden is open. Null for every other blade. */
+  life: { pool: number; evo: number; open: boolean } | null
+  /** Share of each cooldown left, 0 when ready. */
+  cooldowns: [number, number]
+  score: number
+  level: number
+  combo: number
+  /** The combo's place in `ranks`, what it multiplies the score by, and the share of its time that is left. */
+  rank: number
+  times: number
+  comboLeft: number
+  /** The player's own level, and how far they are to the next, 0 to 1. */
+  grade: number
+  learned: number
+  /** Counts up with every level gained and every combo lost, so that both can be shown once. */
+  grown: number
+  lost: number
+  /** A boss, or one of the rare strong enemies. Sealed ones can't be hurt for now. */
+  boss: { name: string; share: number; sealed: boolean; big: boolean } | null
+  /** While a boss is being introduced. */
+  intro: { name: string; title: string; special: boolean; shown: boolean } | null
+  /** The loop that goes with this moment. */
+  music: string
+  phase: World['phase']
+  /** A True Realm that was just called on. */
+  realm: string | null
+}
+
+export interface SceneOptions {
+  run: Run
+  motion: Motion
+  sound: SoundKit
+  held: () => number
+  onHud: (hud: Hud) => void
+  /** The buttons for the tick about to be played, until the run ends. */
+  onTick: (held: number) => void
+  onWon: () => void
+  onOver: () => void
+  onStruggle: () => void
+  onFail: () => void
+}
+
+/** World units the view is tall, when the screen's shape allows it. */
+const VIEW_TALL = 540
+/** Where the ground sits in the view, from the top. */
+const GROUND_AT = 0.81
+
+/** How many kinds of fighters are kept drawn. Older ones are drawn again when they come back. */
+const KEPT_SHEETS = 9
+
+/** What an enemy's move sounds like as it is let go. */
+const voices: Partial<Record<MoveKind, string>> = { cut: 'foe-swing', rush: 'foe-rush', shoot: 'foe-shoot', wisp: 'foe-wisp', lob: 'foe-cast', rain: 'foe-cast', sigil: 'foe-cast', drum: 'foe-cast', split: 'foe-cast', pull: 'foe-cast' }
+/** The Peerless One's own. They start with the wind-up, so that both peak at once. */
+const powers: Partial<Record<MoveKind, string>> = { needle: 'shadow-needle', swarm: 'shadow-swarm', web: 'shadow-snare', sigil: 'shadow-flutter', garden: 'shadow-garden', gale: 'shadow-gale', storm: 'shadow-storm', stance: 'shadow-stance', harvest: 'shadow-harvest' }
+
+/** Tint for the black lily: dark, but still readable against the background. */
+const BLACK = 0x6f5587
+
+/** The most pixels a boss is drawn with for each one of the world. */
+const BOSS_FINE = 1.6
+/** Quick on their feet, so they run rather than walk. */
+const runs = (foe: Pick<Foe, 'type'>) => foe.type.speed >= 2.7 && foe.type.size < 1.3
+
+type Spot = { x: number; y: number }
+
+/** Lilies in Yuri's bed, and where each grows. */
+const BLOOMS = 30
+const bedSpot = (i: number) => {
+  const stray = (n: number) => ((i * n) % 31) / 31
+  return { off: ((i + 0.5) / BLOOMS - 0.5) * 2 * BED.to + (stray(17) - 0.5) * 12, high: 14 + stray(11) * 30, size: 0.3 + stray(7) * 0.2 }
+}
+
+/** What comes off each blade as it swings. */
+const sheds: Record<Run['blade'], { key: string; size: number; life: number; gravity: number; spin: number; tinted?: boolean }> = {
+  enten: { key: 'ink', size: 0.42, life: 0.45, gravity: 620, spin: 3 },
+  kuregumo: { key: 'drop', size: 0.8, life: 0.4, gravity: 700, spin: 0 },
+  tobimune: { key: 'feather', size: 0.62, life: 0.75, gravity: 120, spin: 4 },
+  magatsumi: { key: 'drop', size: 0.75, life: 0.55, gravity: 160, spin: 5, tinted: true },
+  koyoi: { key: 'petal', size: 0.7, life: 0.75, gravity: 190, spin: 6 },
+  kumeyuri: { key: 'dust', size: 0.13, life: 0.55, gravity: -60, spin: 1, tinted: true },
+}
+
+const giftTints: Record<GiftKind, number> = { heal: 0x9be0bd, gauge: 0xc3a8f2, might: 0xffb27a }
+
+export class TrialScene extends Scene {
+  private options: SceneOptions
+  private world!: World
+  private fx!: Effects
+  private player!: GameObjects.Image
+  /** The player is drawn afresh for every frame. The others are earlier moments of it, for a trail. */
+  private figure!: Textures.CanvasTexture
+  private echoes: Textures.CanvasTexture[] = []
+  private echo = 0
+  private echoAt = 0
+  private look!: Look
+  private mover!: ReturnType<typeof createMover>
+  /** Counts everything the player starts, and each time they leave the ground for a slash. */
+  private round = 0
+  private turn = 0
+  /** Where the player was last drawn. */
+  private stood: Spot = { x: 0, y: 0 }
+  /** A boss is drawn afresh for every frame too. */
+  private stage!: Textures.CanvasTexture
+  private bossBody: ReturnType<typeof createBody> | null = null
+  private bossRound = ''
+  private bossEcho = 0
+  /** How many attacks it has begun, so they can take turns, and what it did a frame ago. */
+  private bossTurn = 0
+  private bossWas = ''
+  /** The point of what it holds. */
+  private bossTip: Spot = { x: 0, y: 0 }
+  /** How much closer the view has moved, for whoever is being introduced. */
+  private close = 0
+  private smears!: ReturnType<typeof createSmears>
+  private garden!: ReturnType<typeof createGarden>
+  /** How long each enemy, and the player as 0, had been at what they do before the last step. */
+  private timed = new Map<number, { state: string; t: number }>()
+  /** How far the player is squashed (below 0) or stretched, and which way they have turned. */
+  private spring = 0
+  private turned = 1
+  private aloft = false
+  private ahead = 0
+  private punch = 0
+  private zoom = 1
+  /** Pixels the player is drawn with for each one of the world. No more than the screen shows, since it is sent to the graphics card every frame. */
+  private fine = 2
+  /** Seconds the phoenix has been out, up to one. */
+  private risen = 0
+  private shades: GameObjects.Image[] = []
+  private foeImages = new Map<number, GameObjects.Image>()
+  private shotImages = new Map<number, GameObjects.Image>()
+  private zoneImages = new Map<number, GameObjects.Image[]>()
+  private shelves!: GameObjects.Graphics
+  private props!: GameObjects.TileSprite
+  private sky!: GameObjects.Image
+  private gifts = new Map<number, GameObjects.Image>()
+  /** Danger on the ground, under the fighters. */
+  private below!: GameObjects.Graphics
+  /** Health bars, warnings and arrows, above every effect. */
+  private above!: GameObjects.Graphics
+  private air!: GameObjects.Graphics
+  /** How far each enemy is knocked back by the last hit, how long it flashes, and the health its bar still shows. */
+  private felt = new Map<number, { jar: number; flash: number; bar: number; sum: number; told: number }>()
+  private stepped = 0
+  private icons: GameObjects.Image[] = []
+  private lines!: GameObjects.Graphics
+  private ground!: GameObjects.Graphics
+  private sun!: GameObjects.Image
+  private far!: GameObjects.TileSprite
+  private near!: GameObjects.TileSprite
+  private sheets = new Map<string, Sheet>()
+  private details = new Map<string, number>()
+  private before = new Map<number, Spot>()
+  private behind = 0
+  private cameraX = 0
+  private shake = 0
+  private hudAt = 0
+  /** When the next bit of air is drawn into a charge, and the sound that is playing for it. */
+  private gatherAt = 0
+  private gathers = ''
+  private gathered = 0
+  private housed = false
+  private told: World['phase'] | null = null
+  private slow = 0
+  private clock = 0
+  private called = { name: '', until: 0 }
+  /** Until when a technique's own file stands for the sounds it sets off. */
+  private voiced = 0
+  /** The technique being drawn back, and its file if that has begun to play. */
+  private drawing: { t: number; file: string | null } | null = null
+  /** Whether the crows' last blow is already on its way. */
+  private closing = false
+  /** The tick of the bed's last cut that has been drawn. */
+  private cutAt = -1
+  private posed: Pose = stand
+  /** Where each centipede on the ground has been, so that its body follows its head. */
+  private trod = new Map<number, Spot[]>()
+  private backdrop = ''
+  private floor = 0
+  private meadow: Meadow | null = null
+  /** How far the flowers have dried up. */
+  private dry = 0
+  /** How far the great wings are open. */
+  private wings = 0
+  /** Height of the camera above where it rests. */
+  private lifted = 0
+  private introAt = 0
+  private grown = 0
+  private lost = 0
+  private flash!: GameObjects.Rectangle
+
+  constructor(options: SceneOptions) {
+    super('trial')
+    this.options = options
+  }
+
+  setMotion(motion: Motion) {
+    this.options.motion = motion
+  }
+
+  /** Share of the decorative particles to show. */
+  private get density() {
+    return { full: 1, reduced: 0.4, none: 0 }[this.options.motion]
+  }
+
+  create() {
+    try {
+      this.build()
+    } catch (error) {
+      console.error(error)
+      this.options.onFail()
+    }
+  }
+
+  private build() {
+    const { blade } = this.options.run
+    for (const [key, canvas] of Object.entries(drawArt(blade))) this.addArt(key, canvas, detailOf(key))
+    drawDigits().forEach((canvas, i) => this.addArt(`digit${i}`, canvas, 2))
+    this.addArt('sun', drawSun(blade), 1.5)
+
+    this.look = playerLook(blade)
+    this.mover = createMover(this.look)
+    this.figure = this.textures.createCanvas('who-player', FRAME.w * 2, FRAME.h * 2)!
+    this.stage = this.textures.createCanvas('who-boss', Math.ceil(FRAME.w * BOSS_FINE), Math.ceil(FRAME.h * BOSS_FINE))!
+    this.echoes = [0, 1, 2, 3, 4].map((i) => this.textures.createCanvas(`echo${i}`, FRAME.w, FRAME.h)!)
+    this.sky = this.add.image(0, 0, 'sun').setDepth(-1)
+    this.sun = this.add.image(0, 0, 'sun').setDepth(0).setScale(1 / 1.5)
+    this.far = this.add.tileSprite(0, 0, 100, LAYER.h, 'sun').setDepth(1).setOrigin(0.5, 1)
+    this.near = this.add.tileSprite(0, 0, 100, LAYER.h, 'sun').setDepth(2).setOrigin(0.5, 1)
+    this.ground = this.add.graphics().setDepth(3)
+    this.props = this.add.tileSprite(0, 0, 100, PROPS.h, 'sun').setDepth(3.1).setOrigin(0.5, 1)
+    this.shelves = this.add.graphics().setDepth(4.5)
+    this.below = this.add.graphics().setDepth(5.8)
+    this.air = this.add.graphics().setDepth(3.6)
+    this.above = this.add.graphics().setDepth(14.6)
+    this.lines = this.add.graphics().setDepth(12)
+    this.player = this.add.image(0, 0, 'who-player').setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11)
+    this.smears = createSmears(this.add.graphics().setDepth(12.9), this.add.graphics().setDepth(8.4))
+    this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
+    this.fx = createEffects(this, (key) => this.details.get(key) ?? 1)
+    this.garden = createGarden(this, this.fx, (key) => this.details.get(key) ?? 1)
+    this.scale.on(Scale.Events.RESIZE, this.resize, this)
+    this.play(this.options.run)
+  }
+
+  /** Starts the run's current level. */
+  play(run: Run) {
+    this.options.run = run
+    this.world = createWorld(run)
+    const { plan } = this.world
+    for (const map of [this.foeImages, this.shotImages]) {
+      for (const image of map.values()) image.destroy()
+      map.clear()
+    }
+    for (const images of this.zoneImages.values()) for (const image of images) image.destroy()
+    this.zoneImages.clear()
+    this.before.clear()
+    this.timed.clear()
+    this.bossBody = null
+    this.smears.clear()
+    this.garden.clear()
+    this.trod.clear()
+    this.fx.clear()
+    this.options.sound.linger({})
+    this.drawing = null
+    this.closing = false
+    this.behind = 0
+    this.told = null
+    this.introAt = 0
+    this.lifted = 0
+    for (const image of this.gifts.values()) image.destroy()
+    this.gifts.clear()
+    this.felt.clear()
+    this.drawShelves(plan)
+    // The size of the screen decides how finely they are drawn
+    this.resize()
+    this.prepareCast()
+    const field = plan.kind === 'meadow' || plan.kind === 'special'
+    const scene = field ? FIELD : plan.scene
+    const wide = plan.wide * plan.stretches.length
+    if (this.backdrop !== `${scene} ${plan.mood}` || wide > this.floor) this.setBackdrop(scene, plan.mood, wide)
+    this.props.setVisible(!field)
+    this.meadow?.destroy()
+    this.meadow = null
+    this.dry = this.wings = 0
+    if (field) {
+      if (!this.textures.exists('px-wing')) {
+        for (const [key, canvas] of Object.entries(drawPeerless())) this.addArt(key, canvas, peerlessDetail(key))
+        for (const [key, canvas] of Object.entries(drawMeadow())) this.addArt(key, canvas, meadowDetail(key))
+      }
+      this.meadow = createMeadow(this, wide, plan.kind === 'meadow')
+    }
+    this.cameraX = this.world.player.x
+    this.resize()
+    this.report()
+  }
+
+  /** Draws everyone who can come on this level before the fight starts, so nobody's arrival causes a hitch. */
+  private prepareCast() {
+    const { plan } = this.world
+    const detail = clamp(Math.ceil(this.zoom * 4) / 4, 1, 1.5)
+    const cast = new Set<string>()
+    const add = (id: FoeId) => {
+      if (cast.has(id)) return
+      cast.add(id)
+      for (const { who } of kinds[id].moves) for (const other of who ?? []) add(other)
+    }
+    for (const { waves } of plan.stretches) for (const wave of waves) for (const { id } of wave) add(id)
+    if (plan.boss) {
+      for (const { seals, moves } of bosses[plan.boss].phases) {
+        for (const { who } of seals) who.forEach(add)
+        for (const { who } of moves) who?.forEach(add)
+      }
+    }
+    for (const id of cast) {
+      const known = this.sheets.get(id)
+      // The ones used last stay
+      if (known) {
+        this.sheets.delete(id)
+        this.sheets.set(id, known)
+      } else if (id in things) this.addSheet(id, drawThing(id as keyof typeof things, detail))
+      else {
+        const { look, manner } = foeLooks[id as keyof typeof foeLooks]
+        const type = kinds[id as FoeId]
+        this.addSheet(id, drawSheet(look, foeStrips(look, manner, type.moves, runs({ type })), detail))
+      }
+    }
+    for (const id of [...this.sheets.keys()].slice(0, Math.max(0, this.sheets.size - Math.max(KEPT_SHEETS, cast.size)))) {
+      this.sheets.delete(id)
+      this.textures.remove(`who-${id}`)
+    }
+  }
+
+  private addArt(key: string, canvas: HTMLCanvasElement, detail: number) {
+    this.textures.addCanvas(key, canvas)
+    this.details.set(key, 1 / detail)
+  }
+
+  private addSheet(key: string, sheet: Sheet) {
+    const texture = this.textures.addCanvas(`who-${key}`, sheet.canvas)!
+    sheet.frames.forEach(({ x, y, w, h, dx, dy }, i) => texture.add(i, 0, x, y, w, h)?.setTrim(Math.round(FRAME.w * sheet.detail), Math.round(FRAME.h * sheet.detail), dx, dy, w, h))
+    this.sheets.set(key, sheet)
+  }
+
+  private setBackdrop(scene: number, mood: LevelPlan['mood'], wide: number) {
+    const { sky, above, ground, line, far, near, props } = drawBackdrop(this.options.run.blade, scene, mood)
+    this.cameras.main.setBackgroundColor(above)
+    const past = this.backdrop
+    this.backdrop = `${scene} ${mood}`
+    this.floor = wide
+    const layers = { sky, far, near, props }
+    for (const [key, canvas] of Object.entries(layers)) {
+      const name = `${key} ${this.backdrop}`
+      if (!this.textures.exists(name)) this.textures.addCanvas(name, canvas)
+      this[key as keyof typeof layers].setTexture(name)
+    }
+    // Only where it is more than one color and not under the ground: filling the screen once less is a fifth of the work of a frame
+    this.sky.setCrop(0, 115, 8, 98)
+    // Each place is drawn again when it comes back, rather than kept
+    if (past && past !== this.backdrop) for (const key of Object.keys(layers)) this.textures.remove(`${key} ${past}`)
+    const { sun } = hours[mood]
+    this.sun.setScale(sun.size / 1.5).setAlpha(sun.alpha).setTint(sun.tint)
+    const g = this.ground.clear()
+    const [from, to] = [-1200, wide + 1200]
+    g.fillStyle(toNumber(ground)).fillRect(from, 0, to - from, 700)
+    g.lineStyle(3, toNumber(line)).lineBetween(from, 0, to, 0)
+    // Short strokes of ink on the floor
+    g.lineStyle(1.5, toNumber(line), 0.4)
+    for (let x = from; x < to; x += 97) {
+      const y = 14 + ((x * 37) % 61 + 61) % 61
+      g.lineBetween(x, y, x + 34 + (((x * 13) % 40) + 40) % 40, y)
+    }
+  }
+
+  /** The ledges: a bright edge to land on, made of what the place is made of, and held up by posts or rock. */
+  private drawShelves({ stretches, wide, scene }: LevelPlan) {
+    const g = this.shelves.clear()
+    const { top, side, held } = ledgeLook(scene)
+    const [light, dark] = [toNumber(top), toNumber(side)]
+    for (const [i, { ledges }] of stretches.entries())
+      for (const ledge of [...ledges].sort((a, b) => b.y - a.y)) {
+        const [x, y, half] = [i * wide + ledge.x, -ledge.y, ledge.w / 2]
+        /** What a post comes down on. */
+        const under = (at: number) => Math.max(0, ...ledges.filter((other) => other.y < ledge.y && Math.abs(i * wide + other.x - at) < other.w / 2).map((other) => other.y))
+        if (held === 'posts') {
+          for (const way of [-1, 1]) {
+            const at = x + way * (half - 18)
+            const foot = -under(at)
+            g.fillStyle(0x0d0c10, 0.6).fillRect(at - 6, y, 12, foot - y)
+            g.fillStyle(dark, 0.75).fillRect(at - 4, y, 8, foot - y)
+            g.lineStyle(4, dark, 0.75).lineBetween(at, y + 38, at - way * 30, y + 10)
+          }
+        } else {
+          g.fillStyle(0x0d0c10, 0.6).fillTriangle(x - half + 4, y + 6, x + half - 4, y + 6, x + half * 0.12, y + 62)
+          g.fillStyle(dark, 0.8).fillTriangle(x - half + 12, y + 6, x + half - 12, y + 6, x + half * 0.1, y + 52)
+        }
+        g.fillStyle(0x0d0c10, 1).fillRoundedRect(x - half - 3, y - 3, ledge.w + 6, 21, 5)
+        g.fillStyle(dark, 1).fillRoundedRect(x - half, y, ledge.w, 15, 4)
+        g.fillStyle(light, 1).fillRoundedRect(x - half, y - 1, ledge.w, 6, 3)
+        g.lineStyle(1.6, 0x0d0c10, 0.5)
+        for (let at = -half + 26; at < half - 10; at += 34) g.lineBetween(x + at, y + 5, x + at - 3, y + 14)
+      }
+  }
+
+  private resize() {
+    const camera = this.cameras.main
+    const { width, height } = this.scale
+    camera.setSize(width, height)
+    this.zoom = Math.max(height / VIEW_TALL, width / STAGE)
+    camera.setZoom(this.zoom)
+    const fine = clamp(Math.ceil(this.zoom * 4) / 4, 1, 2)
+    if (fine === this.fine) return
+    this.fine = fine
+    this.figure.setSize(FRAME.w * fine, FRAME.h * fine)
+    this.player.setTexture('who-player')
+  }
+
+  override update(_: number, delta: number) {
+    const { options, world: w } = this
+    const dt = Math.min(delta / 1000, 0.1)
+    this.clock += dt
+    this.behind += dt
+    let steps = 0
+    while (this.behind >= TICK) {
+      this.behind -= TICK
+      // After a long stall, carry on from here rather than race to catch up
+      if (++steps > 5) {
+        this.behind = 0
+        break
+      }
+      this.before.clear()
+      this.before.set(0, { x: w.player.x, y: w.player.y })
+      for (const foe of w.foes) this.before.set(foe.key, { x: foe.x, y: foe.y })
+      for (const shot of w.shots) this.before.set(shot.key, { x: shot.x, y: shot.y })
+      this.timed.set(0, { state: this.doing(w.player), t: w.player.t })
+      for (const foe of w.foes) this.timed.set(foe.key, { state: `${foe.state}${foe.move}`, t: foe.t })
+      const held = options.held()
+      if (w.phase !== 'over' && w.phase !== 'won') options.onTick(held)
+      step(w, held)
+      const last = this.timed.get(0)!
+      if (last.state !== this.doing(w.player) || w.player.t < last.t) {
+        this.round++
+        if (w.player.state === 'air') this.turn++
+      }
+      this.announce()
+      for (const event of w.events) this.show(event)
+      if (w.phase === 'won' || w.phase === 'over') break
+    }
+    this.watchSpeed(delta)
+    this.risen = w.player.flames > 0 ? Math.min(1, this.risen + dt * 2.5) : 0
+    this.lines.clear()
+    this.below.clear()
+    this.above.clear()
+    this.introduce(dt)
+    this.drawPlayer(dt)
+    this.drawFoes(dt)
+    this.drawShots()
+    this.drawZones(dt)
+    this.drawGifts()
+    this.follow(dt)
+    guide(w, this.below, this.above, options.motion === 'none' ? 0.2 : this.clock, this.cameras.main.worldView)
+    this.air.clear()
+    if (this.density > 0) drawWeather(this.air, w.plan.mood, w.plan.scene === 7 && !this.meadow, this.clock, this.cameras.main.worldView, this.density)
+    this.fx.update(dt)
+    // They hang in the air with everything else while a blow lands
+    this.smears.update(dt * (w.hold > 0 ? 0.15 : 1))
+    options.sound.linger(lingeringIn(w))
+
+    if (w.phase !== this.told) {
+      const { phase } = w
+      this.told = phase
+      this.report()
+      if (phase === 'clear') options.sound.play('clear')
+      if (phase === 'won') options.onWon()
+      if (phase === 'over') {
+        options.sound.playFile('defeat')
+        options.onOver()
+      }
+    } else if ((this.hudAt += dt) > 0.08) this.report()
+  }
+
+  /** Asks for less when frames keep coming late. */
+  private watchSpeed(delta: number) {
+    // One long pause isn't a slow device
+    this.slow = delta > 26 ? this.slow + Math.min(delta, 100) : Math.max(0, this.slow - delta * 2)
+    if (this.slow < 3000) return
+    this.slow = -6000
+    this.options.onStruggle()
+  }
+
+  private report() {
+    this.hudAt = 0
+    const { world } = this
+    const { run, stats, player, kit, foes, phase, combo, plan } = world
+    const boss = foes.find((foe) => foe.boss) ?? foes.find((foe) => foe.type.name && alive(foe))
+    const known = plan.boss && bosses[plan.boss]
+    const left = (i: 0 | 1) => (i && player.stored > 0 && player.guard === 0 ? 0 : Math.min(1, player.cooldowns[i] / Math.max(1, kit.abilities[i].cooldown * stats.cooldown)))
+    this.options.onHud({
+      hp: Math.ceil(run.hp),
+      maxHp: stats.maxHp,
+      gauge: Math.floor(player.gauge),
+      charge: player.state === 'charge' ? Math.round(full({ p: player, run }) * 20) / 20 : 0,
+      life: run.blade === 'magatsumi' ? { pool: run.pool, evo: run.evo, open: run.open } : null,
+      cooldowns: [left(0), left(1)],
+      score: run.score,
+      level: run.level,
+      combo,
+      rank: rankOf(combo),
+      times: timesOf(combo, card(world, 'encore')),
+      comboLeft: clamp(world.comboT / comboLasts(world), 0, 1),
+      grade: run.grade,
+      learned: clamp(run.exp / needed(run.grade), 0, 1),
+      grown: this.grown,
+      lost: this.lost,
+      boss: boss ? { name: boss.type.name ?? '', share: clamp(boss.hp / boss.maxHp, 0, 1), sealed: isSealed(world, boss), big: boss.boss } : null,
+      intro: phase === 'intro' && known ? { name: known.name, title: known.title, special: known.tier === 'special', shown: world.phaseT > (known.tier === 'special' ? 168 : 96) } : null,
+      music: plan.boss === 'shadow' && boss && boss.phase > 0 ? `shadow-loop-${boss.phase + 1}` : musicFor(run.level),
+      phase,
+      realm: this.clock < this.called.until ? this.called.name : null,
+    })
+  }
+
+  private get between() {
+    return this.options.motion === 'none' ? 1 : this.behind / TICK
+  }
+  /** Where something is drawn: between its last two steps, so motion is even at any frame rate. */
+  private spot(key: number, x: number, y: number): Spot {
+    const last = this.before.get(key)
+    // Not between the two ends of a teleport
+    if (!last || Math.abs(last.x - x) > 60) return { x, y: -y }
+    const k = this.between
+    return { x: last.x + (x - last.x) * k, y: -(last.y + (y - last.y) * k) }
+  }
+
+  private doing({ state, step: which }: Player) {
+    // A drawn cut counts its way in `step`
+    return state === 'draw' ? state : `${state}${which}`
+  }
+  /** Ticks at what they are doing, even at any frame rate. It stands still while a blow lands. */
+  private since(key: number, state: string, t: number) {
+    const last = this.timed.get(key)
+    return last && last.state === state && last.t <= t && t - last.t < 4 ? last.t + (t - last.t) * this.between : t
+  }
+
+  /** Draws the player as they stand right now. */
+  private pose(p: Player, dt: number) {
+    const { run, kit, phase, foes } = this.world
+    const still = this.options.motion === 'none'
+    const { pose, cloth } = this.mover(
+      { p, run, kit, t: this.since(0, this.doing(p), p.t), turn: this.turn, round: this.round, clock: still ? 0 : this.clock, tense: phase === 'intro' || foes.some(alive) },
+      this.world.hold > 0 ? dt * 0.15 : dt, !still,
+    )
+    this.posed = pose
+    const { context } = this.figure
+    context.clearRect(0, 0, this.figure.width, this.figure.height)
+    context.save()
+    context.scale(this.fine, this.fine)
+    context.translate(FRAME.footX, FRAME.footY)
+    drawFigure(context, this.look, pose, cloth)
+    context.restore()
+    this.figure.refresh()
+  }
+
+  /** Leaves a fading outline of someone where they are now: the player in the blade's color, or a boss. */
+  private trail(x: number, y: number, face: number, alpha: number, { from = this.figure, color = palettes[this.world.run.blade].accent, size = 1 } = {}) {
+    this.echo = (this.echo + 1) % this.echoes.length
+    const echo = this.echoes[this.echo]!
+    const { context } = echo
+    context.save()
+    context.globalCompositeOperation = 'copy'
+    context.drawImage(from.canvas, 0, 0, FRAME.w, FRAME.h)
+    context.globalCompositeOperation = 'source-in'
+    context.fillStyle = color
+    context.fillRect(0, 0, FRAME.w, FRAME.h)
+    context.restore()
+    echo.refresh()
+    this.fx.add({ key: `echo${this.echo}`, x, y, life: 0.26, from: size, alpha, fade: 0, flip: face < 0, originX: face < 0 ? 1 - FRAME.footX / FRAME.w : FRAME.footX / FRAME.w, originY: FRAME.footY / FRAME.h, depth: from === this.figure ? 10 : 8.9 })
+  }
+
+  private drawPlayer(dt: number) {
+    const { player: p } = this.world
+    const { motion } = this.options
+    const { x, y } = this.spot(0, p.x, p.y)
+    const blink = p.safe > 0 && p.state !== 'dash' && p.state !== 'cast' && p.state !== 'draw' && Math.floor(this.clock * 14) % 2 === 0
+    this.stood = { x, y }
+    this.pose(p, dt)
+
+    // Gives a little when landing, stretches on the way up, and turns round rather than flipping
+    const aloft = p.y > 0 && Math.abs(p.vy) > 0.01
+    if (this.aloft && !aloft && p.state !== 'dead') {
+      this.spring = -0.17
+      if (this.density > 0) for (const way of [-1, 1]) this.fx.add({ key: 'dust', x: x + way * 14, y: y - 5, life: 0.3, from: 0.06, to: 0.2, tall: 0.6, alpha: 0.45, vx: way * 70, fade: 0, depth: 9 })
+    }
+    this.aloft = aloft
+    this.spring *= Math.exp(-dt * 13)
+    this.turned += (p.face - this.turned) * (1 - Math.exp(-dt * 34))
+    if (motion === 'none') [this.spring, this.turned] = [0, p.face]
+    const wide = Math.abs(this.turned) < 0.25 ? 0.25 * p.face : this.turned
+    this.player.setPosition(x, y).setScale((wide * (1 - this.spring * 0.8)) / this.fine, (1 + this.spring) / this.fine).setAlpha(p.mask > 0 ? 0.4 : blink && motion !== 'none' ? 0.55 : 1)
+    const fast = p.state === 'dash' || (p.state === 'draw' && p.travel > 0) || p.state === 'plunge' || (p.state === 'slash' && p.step === 2 && p.t < 14) || (p.sprint !== 0 && p.state === 'free') || (p.state === 'slide' && p.t < 18)
+    if (fast && motion !== 'none' && this.clock > this.echoAt) {
+      this.echoAt = this.clock + 0.04
+      this.trail(x, y, p.face, motion === 'full' ? 0.5 : 0.28)
+    }
+    this.shade(0, x, 1, floorAt(this.world, p.x, p.y))
+    this.kickUp(p, x, y)
+
+    this.drawRealms(p, x, y)
+    if (p.state === 'block' && p.step === 1 && p.t < 12) this.fx.add({ key: 'mark', x: x + p.face * 28, y: y - 62, life: 0, from: 0.7, fade: 1, rotate: this.clock * 6 })
+    if (p.guard > 0 && !p.coil) this.fx.add({ key: 'fishRed', x: x + p.face * 26, y: y - 50, life: 0, from: 0.62, fade: 1, rotate: (p.face > 0 ? -0.5 : 3.6) + Math.sin(this.clock * 9) * 0.2, depth: 12 })
+    if (p.cloak > 0) {
+      const a = this.clock * 4.4
+      this.fx.add({ key: Math.floor(this.clock * 8) % 2 ? 'fishMixed' : 'fishMixed2', x: x + Math.cos(a) * 58, y: y - 48 + Math.sin(a) * 20, life: 0, from: 0.46, fade: 1, rotate: a + Math.PI / 2, depth: Math.sin(a) > 0 ? 12 : 10 })
+    }
+    if (p.pollen > 0)
+      for (let i = 0; i < 4; i++) {
+        const a = this.clock * 2.2 + (i / 4) * Math.PI * 2
+        this.fx.add({ key: 'puff', x: x + Math.cos(a) * 34, y: y - 46 + Math.sin(a * 1.4) * 34, life: 0, from: 0.16, fade: 1, depth: Math.sin(a) > 0 ? 12 : 10 })
+      }
+    if (p.state === 'charge') this.drawCharge(p, x, y)
+    else this.hush()
+    if (p.flames > 0) this.drawPhoenix(p, x, y)
+    if (p.state === 'dash' && this.density > 0 && p.t % 3 === 1) this.fx.add({ key: 'dust', x: x - p.face * 20, y: y - 20, life: 0.35, from: 0.12, to: 0.4, alpha: 0.4, fade: 0, depth: 9 })
+  }
+
+  /** Strength gathering in the sheathed sword: the air is drawn in, the ground answers, and once it is full, it shows. */
+  private drawCharge(p: Player, x: number, y: number) {
+    const { accent, second } = palettes[this.world.run.blade]
+    const [main, other] = [toNumber(accent), toNumber(second)]
+    const k = full({ p, run: this.world.run })
+    const still = this.options.motion === 'none'
+    // A hit took part of it
+    if (p.charge < this.gathered) this.gather()
+    this.gathered = p.charge
+    // The hilt meets the scabbard
+    const housed = k >= housedAt[chargeOf(this.world.run.blade, slashLevel(this.world.run.grade), this.world.run.evo).style]
+    if (housed && !this.housed && k < 1) this.options.sound.playFile('charge-home')
+    this.housed = housed
+    // How full it is, under the feet
+    const [wide, low] = [58, y + 9]
+    this.above.fillStyle(0x08080b, 0.75).fillRect(x - wide / 2 - 1.5, low - 1.5, wide + 3, 6)
+    this.above.fillStyle(k === 1 ? 0xfbf6ec : main, 1).fillRect(x - wide / 2, low, wide * k, 3)
+    if (p.charge < LEAST) return
+    const pulse = still ? 0 : Math.sin(this.clock * (k === 1 ? 22 : 9)) * 0.04
+    this.fx.add({ key: 'halo', x, y: y + 2, life: 0, from: 0.2 + k * 0.34 + pulse, tall: 0.24, alpha: 0.3 + k * 0.5, fade: 1, tint: main, depth: 5.5 })
+    if (k === 1) this.fx.add({ key: 'mark', x: x + p.face * 20, y: y - 46, life: 0, from: 0.42 + pulse * 2, fade: 1, rotate: still ? 0 : this.clock * 3, depth: 12.6 })
+    if (still || this.clock < this.gatherAt) return
+    this.gatherAt = this.clock + 0.075 - k * 0.04
+    const a = Math.random() * Math.PI * 2
+    const far = 60 + Math.random() * 60
+    const life = 0.32
+    this.fx.add({ key: Math.random() < 0.4 ? 'mark' : 'streak', x: x + Math.cos(a) * far, y: y - 44 + Math.sin(a) * far * 0.8, life, from: 0.34 + k * 0.4, to: 0.1, vx: (-Math.cos(a) * far * 0.9) / life, vy: (-Math.sin(a) * far * 0.72) / life, rotate: a, tint: Math.random() < 0.5 ? main : other, fade: 0.7, depth: 12 })
+    if (k > 0.5 && this.density > 0 && Math.random() < 0.35) this.fx.add({ key: 'rock', x: x + (Math.random() - 0.5) * 90, y: y - 2, life: 0.55, from: 0.1, to: 0.05, vy: -60 - 60 * k, spin: 4, fade: 0.4, depth: 9 })
+  }
+
+  /** The sound of gathering, which is at its height just as the charge is full. */
+  private gather() {
+    const { player: p, run } = this.world
+    const left = ((chargeOf(run.blade, slashLevel(run.grade), run.evo).ticks - p.charge) * TICK) / (hastened(this.world) ? 2 : 1)
+    this.hush()
+    this.gathered = p.charge
+    this.gathers = left > 1.6 ? 'charge-gather' : left > 0.75 ? 'charge-gather-quick' : 'charge-gather-snap'
+    this.options.sound.playFile(this.gathers, 1, left)
+  }
+  /** The sound of gathering stops with it. */
+  private hush() {
+    if (!this.gathers) return
+    this.options.sound.silence(this.gathers)
+    this.gathers = ''
+  }
+
+  /** The cut that lets it all go. */
+  private drawnCut({ style, x, y, face, force, far }: Extract<GameEvent, { type: 'draw' }>) {
+    const { fx, round } = this
+    const { motion, sound } = this.options
+    const { blade } = this.world.run
+    const { player } = this.world
+    const [main, second] = [toNumber(palettes[blade].accent), toNumber(palettes[blade].second)]
+    const up = -y - 48
+    const flash = style === 'flash'
+    const heavy = style === 'heavy'
+    const waits = DRAW.off * TICK
+    this.hush()
+    sound.playFile(flash ? 'charge-flash' : 'charge-draw', 0.65 + force * 0.35, waits)
+    // One straight line through everyone on the way, thin and long
+    const lasts = flash ? 0.34 : 0.26 + force * 0.1
+    if (!heavy) for (const [i, thin] of (flash ? [0.75, 0.3] : [0.5]).entries()) fx.add({ key: 'streak', x: x + (face * far) / 2, y: up + 4, life: lasts + i * 0.12, delay: waits + 0.02, from: 1, wide: (far + 90) / 72, tall: thin * (1 + force), fade: 0.35, tint: i ? undefined : flash ? main : undefined, depth: 12.95 })
+    if (!flash) {
+      const plain = sample(this.look, heavy ? blowTrack : cutTrack, cutSweep.from, cutSweep.to, (heavy ? 1.9 : 1.1) + force * (heavy ? 1.1 : 0.3))
+        // The ground cuts it off
+        .map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
+      this.smears.add({ edges: plain, sweep: (cutSweep.to - cutSweep.from) * TICK, linger: 0.26 + force * 0.12, face, at: () => (this.round === round || player.state === 'draw' ? this.stood : null), shown: () => (player.state === 'draw' ? (this.since(0, 'draw', player.t) - cutSweep.from) * TICK : null), color: main, core: 0xfbf6ec, deep: 0.98 })
+    }
+    if (this.density > 0) for (let i = 0; i < 3; i++) fx.add({ key: 'dust', x: x - face * (10 + i * 16), y: -y - 6, life: 0.45, delay: waits, from: 0.12, to: 0.4 + force * 0.2, tall: 0.6, alpha: 0.55, vx: -face * (120 + i * 50), fade: 0, depth: 9 })
+    // The ground gives way under a swing like that
+    if (heavy) {
+      const hits = waits + 0.05
+      const reach = HEAVY.ahead + HEAVY.more * force
+      if (force > 0.5) sound.playFile('thud', 0.6 + force * 0.4, hits)
+      for (let i = 0; i < 2; i++) fx.add({ key: 'ring', x: x + face * reach * 0.6, y: -y - 6, life: 0.4 + i * 0.12, delay: hits + i * 0.05, from: 0.2, to: (0.9 + force * 1.3) * (1 - i * 0.3), tall: 0.3, tint: i ? main : undefined, fade: 0.2, depth: 9 })
+      for (let i = 0; i < Math.round((4 + force * 8) * this.density); i++) fx.add({ key: i % 3 ? 'rock' : 'dust', x: x + face * reach * (0.3 + 0.7 * ((i * 0.37) % 1)), y: -y - 4, delay: hits, life: 0.6, from: 0.14 + force * 0.1, to: 0.08, vx: face * (60 + ((i * 67) % 160)), vy: -120 - ((i * 53) % 150) * force, gravity: 760, spin: 5, fade: 0.4, depth: 9.2 })
+      if (motion !== 'none') this.punch = Math.max(this.punch, 0.015 + force * 0.03)
+    }
+    // The air breaks, once where it began and again where it ends
+    if (flash) {
+      for (let i = 0; i < 3; i++) fx.add({ key: 'halo', x: x + face * (24 + far * 0.3 * i), y: up, life: 0.3 + i * 0.05, delay: waits + i * 0.025, from: 0.12, to: 0.5 + force * 0.45 - i * 0.1, wide: 0.3, tint: i === 1 ? main : undefined, fade: 0.2, depth: 12 })
+      fx.add({ key: 'ring', x: x + face * far, y: up, life: 0.42, delay: waits + 0.06, from: 0.2, to: 0.8 + force * 0.8, fade: 0.2 })
+      if (motion !== 'none') for (let i = 0; i < 5; i++) this.trail(x + face * far * (i / 5), -y, face, 0.55 - i * 0.06)
+      if (motion === 'full' && force === 1) this.flash.setAlpha(0.22)
+      this.punch = Math.max(this.punch, 0.02 + force * 0.03)
+    }
+    const { key, size, life, gravity, spin, tinted } = sheds[blade]
+    const count = Math.round((6 + force * 12) * this.density)
+    for (let i = 0; i < count; i++) fx.add({ key, x: x + face * far * ((i + 0.5) / count), y: up + (((i * 37) % 11) - 5) * 7, delay: waits + (flash ? 0.05 : (i / count) * 0.3), life: life * (0.8 + (i % 4) * 0.2), from: size * (0.7 + (i % 3) * 0.3), to: size * 0.2, vx: face * (90 + ((i * 53) % 90)), vy: -70 + ((i * 29) % 90), gravity, rotate: i * 2.1, spin: spin * (i % 2 ? 1 : -1), tint: tinted ? (i % 2 ? main : second) : undefined, fade: 0.35, depth: 12.9 })
+    this.jolt(6 + force * (flash || heavy ? 14 : 8))
+  }
+
+  /** Suzaku: a phoenix of flame behind the player, its wings as wide as its fire reaches. */
+  private drawPhoenix(p: Player, x: number, y: number) {
+    const still = this.options.motion === 'none'
+    const beat = still ? 0 : Math.sin(this.clock * 5.2)
+    const black = varied(this.world, 'tobimune', 2)
+    const size = (black ? 1.45 : realm(this.world, 'tobimune', 2) ? 1.3 : 0.86) * Math.min(1, 0.3 + this.risen)
+    // Fades out as it ends, so nobody is caught out
+    const alpha = (black ? 0.95 : 0.72) * Math.min(1, p.flames / 40)
+    const up = y - 74 * size - 4 + beat * 4
+    // A second, larger and fainter one behind it is the glow
+    for (const [grow, faint, depth] of [[1.14, 0.3, 9.2], [1, 1, 9.4]] as const) {
+      const s = size * grow
+      for (const way of [-1, 1])
+        this.fx.add({ key: black ? 'wingBlack' : 'wing', x: x + way * 3 * s, y: up + 6, life: 0, from: s, tall: 1 + beat * 0.14, alpha: alpha * faint, fade: 1, rotate: way * (0.04 + beat * -0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth })
+      this.fx.add({ key: black ? 'phoenixBlack' : 'phoenix', x, y: up, life: 0, from: s, alpha: alpha * faint, fade: 1, rotate: (beat * 0.03 - 0.02) * p.face, flip: p.face < 0, depth: depth + 0.1 })
+    }
+    if (Math.random() < 0.35 * this.density) {
+      const side = (Math.random() - 0.5) * 2
+      this.fx.add({ key: black ? 'flameBlack' : 'flame', x: x + side * 130 * size, y: up - Math.abs(side) * 40 * size + 10, life: 0.6, from: 0.3, to: 0.08, vy: -70, vx: side * 20, depth: 9.6 })
+    }
+  }
+
+  /** Magatsumi's final form: four clear wings, a crown of motes, and nothing under the feet. */
+  private drawFinal(p: Player, x: number, y: number) {
+    const still = this.options.motion === 'none'
+    const quick = p.state === 'dash' || p.state === 'slash' || p.state === 'air'
+    const beat = still ? 0 : Math.sin(this.clock * (quick ? 46 : 17)) * 0.12
+    // They sit between the shoulders, however the body leans or turns over
+    const { shift, hip, lean, flip } = this.posed
+    const tilt = ((lean + flip) * Math.PI) / 180
+    const [sx, sy] = [x + p.face * (shift + Math.sin(tilt) * 25 - 3), y - hip - Math.cos(tilt) * 25]
+    for (const [turn, size, depth] of [[-0.62, 0.72, 9.6], [-0.12, 0.58, 9.5]] as const)
+      for (const way of [-1, 1]) {
+        const near = way === -p.face
+        this.fx.add({ key: 'gauze', x: sx, y: sy, life: 0, from: size * (near ? 1 : 0.72), tall: 1 - Math.abs(beat) * 2, rotate: way * (turn + beat) + p.face * tilt, flip: way < 0, originX: way < 0 ? 0.97 : 0.03, alpha: near ? 0.95 : 0.6, fade: 1, depth })
+      }
+    for (let i = 0; i < 5; i++) {
+      const a = this.clock * 1.4 + (i / 5) * Math.PI * 2
+      this.fx.add({ key: i % 2 ? 'mote' : 'petal', x: x + Math.cos(a) * 46, y: y - 62 + Math.sin(a) * 15, life: 0, from: 0.5, fade: 1, rotate: a + 1.6, tint: i % 2 ? 0xe6cc66 : 0xc9b6f2, depth: Math.sin(a) > 0 ? 12 : 9.4 })
+    }
+  }
+
+  /** What moves around the player while a True Realm lasts. */
+  private drawRealms(p: Player, x: number, y: number) {
+    const { blade } = this.world.run
+    if (this.world.run.evo === 3 && p.state !== 'dead') this.drawFinal(p, x, y)
+    const around = (keys: readonly string[], count: number, far: number, size: number, turns: number, facing = false, tint?: number) => {
+      for (let i = 0; i < count; i++) {
+        const a = this.clock * turns + (i / count) * Math.PI * 2
+        this.fx.add({ key: keys[i % keys.length]!, x: x + Math.cos(a) * far, y: y - 46 + Math.sin(a) * far * 0.34, life: 0, from: size, fade: 1, rotate: facing ? Math.atan2(Math.cos(a) * 0.34, -Math.sin(a)) : a, depth: Math.sin(a) > 0 ? 12 : 10, tint })
+      }
+    }
+    if (p.imbue > 0) {
+      // Blinks when it is about to run out
+      if (p.imbue < 70 && Math.floor(this.clock * 10) % 2) return
+      if (blade === 'enten') around([Math.floor(this.clock * 8) % 2 ? 'fishBlack' : 'fishBlack2'], 1, 66, 0.55, 3.6, true)
+      if (blade === 'koyoi') {
+        around(['petal'], 5, 60, 0.9, 2.4, false, varied(this.world, 'koyoi', 0) ? BLACK : undefined)
+        this.fx.add({ key: 'lily', x, y: y + 2, life: 0, from: 0.62, tall: 0.3, fade: 1, depth: 5.5, tint: varied(this.world, 'koyoi', 0) ? BLACK : undefined })
+      }
+      if (blade === 'kumeyuri') around(['cup', 'fan'], 4, 64, 0.5, 2)
+      if (blade === 'kuregumo') {
+        this.fx.add({ key: 'ring', x, y, life: 0, from: 0.42, tall: 0.26, fade: 1, spin: 20, rotate: this.clock * 5, depth: 5.5 })
+        const black = varied(this.world, 'kuregumo', 0)
+        if (Math.random() < (black ? 0.3 : 0.16) + 0.24 * this.density) {
+          const a = Math.random() * Math.PI * 2
+          this.fx.add({ key: this.bolt(), x: x + Math.cos(a) * 26, y: y - 48 + Math.sin(a) * 34, life: black ? 0.16 : 0.1, from: black ? 0.27 : 0.16, tall: 1.2, rotate: a, fade: 0.6 })
+        }
+      }
+    }
+    // Blinks when it is about to run out
+    const shown = (ticks: number) => ticks > 0 && (ticks > 70 || Math.floor(this.clock * 10) % 2 === 0)
+    if (shown(p.rime)) {
+      around(['spike'], 6, 74, 0.42, 1.2)
+      this.fx.add({ key: 'ring', x, y, life: 0, from: 1.15, tall: 0.2, alpha: 0.7, fade: 1, rotate: 0, depth: 5.5 })
+    }
+    if (p.crows > 0) this.drawFeathers(p)
+    if (p.rain > 0) this.drawRain(p)
+    if (shown(p.mask)) around(['fan'], 3, 52, 0.55, 3)
+    if (shown(p.share)) around(['cup'], 5, 74, 0.62, 1.6)
+    if (shown(p.venom)) around(['cup'], 2, 60, 0.6, 2, false, 0xb58cff)
+    if (p.stored > 0) around(['fishRed'], p.stored, 62, 0.3, 2.4, true)
+    if (shown(p.boost)) {
+      // Grows with the strength it gives
+      const size = 0.55 + p.might * 0.05
+      for (const way of [-1, 1]) this.fx.add({ key: 'halo', x, y: y - 46, life: 0, from: size + 0.04 * Math.sin(this.clock * 12), alpha: 0.75, fade: 1, rotate: way * this.clock * 5, depth: way < 0 ? 9.5 : 12, tint: way < 0 ? 0xff6a50 : 0xffd27a })
+      if (Math.random() < (0.25 + p.might * 0.06) * this.density) this.fx.add({ key: 'mark', x: x + (Math.random() - 0.5) * 70, y: y - Math.random() * 80, life: 0.45, from: 0.45, to: 0.1, vy: -110, tint: Math.random() < 0.5 ? 0xff6a50 : 0xffd27a })
+    }
+    if (shown(p.pollen) && breathing(this.world)) this.fx.add({ key: 'ring', x, y: y - 46, life: 0, from: 0.5 + 0.03 * Math.sin(this.clock * 6), alpha: 0.7, fade: 1, rotate: this.clock * 2, depth: 9.5 })
+    if (p.guard > 0 && varied(this.world, 'enten', 1)) this.fx.add({ key: 'halo', x, y: y - 46, life: 0, from: 0.7 + 0.08 * Math.sin(this.clock * 14), fade: 1, rotate: this.clock * 4, depth: 12, tint: 0xff8f80 })
+    if (p.cloak > 0 && varied(this.world, 'enten', 2)) {
+      this.fx.add({ key: 'halo', x, y: y - 46, life: 0, from: 0.5 + 0.05 * Math.sin(this.clock * 18), alpha: 0.8, fade: 1, rotate: -this.clock * 6, depth: 9.5, tint: 0xff5a4a })
+      if (Math.random() < 0.5 * this.density) this.fx.add({ key: 'mark', x: x + (Math.random() - 0.5) * 60, y: y - 20 - Math.random() * 60, life: 0.4, from: 0.4, to: 0.1, vy: -90, tint: Math.random() < 0.5 ? 0xff6a50 : 0xffd27a })
+    }
+    if (p.night > 0) {
+      const view = this.cameras.main.worldView
+      this.lines.fillStyle(0x08060c, 0.42 * Math.min(1, p.night / 20)).fillRect(view.x - 20, view.y - 20, view.width + 40, view.height + 40)
+    }
+    if (p.coil > 0)
+      for (let i = 0; i < 9; i++) {
+        const a = this.clock * 3 - i * 0.42
+        this.fx.add({ key: i ? 'segment' : 'segmentHead', x: x + Math.cos(a) * 62, y: y - 46 + Math.sin(a) * 26, life: 0, from: 0.95, fade: 1, rotate: Math.atan2(Math.cos(a) * 26, -Math.sin(a) * 62), depth: Math.sin(a) > 0 ? 12.5 : 10 })
+      }
+    if (p.hush > 0) this.fx.add({ key: 'eye', x: this.cameraX, y: this.cameras.main.worldView.y + this.cameras.main.worldView.height * 0.2, life: 0, from: 1.5 + 0.05 * Math.sin(this.clock * 2), alpha: Math.min(0.85, p.hush / 60), fade: 1, depth: 3.5 })
+  }
+
+  /** Hunting Crows: feathers fly in from every side until there is nothing else to see. */
+  private drawFeathers(p: Player) {
+    const view = this.cameras.main.worldView
+    const k = clamp(1 - (p.crows - this.between) / GATHER, 0, 1)
+    this.lines.fillStyle(0x08080b, 0.8 * k * k).fillRect(view.x - 20, view.y - 20, view.width + 40, view.height + 40)
+    const [columns, rows] = [12, 8]
+    for (let i = 0; i < columns * rows; i++) {
+      const stray = (n: number) => ((i * n) % 97) / 97
+      const start = stray(61) * 0.55
+      const near = clamp((k - start) / 0.4, 0, 1)
+      if (near === 0) continue
+      const [column, row] = [i % columns, Math.floor(i / columns)]
+      const x = view.x + ((column + stray(37)) / columns) * view.width
+      const y = view.y + ((row + stray(53)) / rows) * view.height
+      // Each comes from beyond the nearer side
+      const far = (1 - near) ** 2
+      this.fx.add({ key: 'plume', x: x + (column < columns / 2 ? -1 : 1) * far * view.width * 0.6, y: y - far * 160, life: 0, from: 1.15 + stray(29) * 0.5, alpha: Math.min(1, near * 2), fade: 1, rotate: stray(71) * 6.3 + far * 5, depth: 14 })
+    }
+  }
+
+  /** Kou's rain: slanting strokes over the whole view, under a darker sky. */
+  private drawRain(p: Player) {
+    const view = this.cameras.main.worldView
+    const alpha = Math.min(1, p.rain / 40, (600 - p.rain) / 20 + 0.1)
+    this.lines.fillStyle(0x0b1a2a, 0.3 * alpha).fillRect(view.x - 20, view.y - 20, view.width + 40, view.height + 40)
+    const count = this.options.motion === 'full' ? 110 : 60
+    const time = this.options.motion === 'none' ? 0 : this.clock
+    const floor = view.y + view.height * GROUND_AT
+    for (let i = 0; i < count; i++) {
+      const lane = ((i * 61) % 211) / 211
+      const fall = (time * (1.5 + (i % 5) * 0.2) + ((i * 83) % 197) / 197) % 1
+      const long = 26 + (i % 4) * 10
+      const x = view.x + lane * (view.width + 120) - fall * 90
+      const y = view.y - 40 + fall * (floor - view.y + 40 + (i % 6) * 9)
+      this.lines.lineStyle(i % 3 ? 1.6 : 2.6, i % 3 ? 0x8fc3ee : 0xeaf5fb, (i % 3 ? 0.45 : 0.7) * alpha).lineBetween(x, y, x - long * 0.17, y + long)
+      if (fall > 0.93) this.lines.lineStyle(1.6, 0xeaf5fb, 0.6 * alpha).strokeEllipse(x - 8, (i % 6) * 9, 18 * (fall - 0.9) * 10, 5)
+    }
+  }
+
+  /** Lightning, black while that True Realm runs. */
+  private bolt() {
+    return `${this.world.player.imbue > 0 && varied(this.world, 'kuregumo', 0) ? 'dark' : 'bolt'}${Math.floor(Math.random() * 3)}`
+  }
+
+  /** Dust from the feet: a puff with every other step, and a trail behind a slide. */
+  private kickUp(p: Player, x: number, y: number) {
+    if (this.density === 0 || (p.y > 0 && Math.abs(p.vy) > 0.01)) return
+    if (p.state === 'slide' && this.clock > this.stepped) {
+      this.stepped = this.clock + 0.035
+      this.fx.add({ key: 'dust', x: x - p.face * 26, y: y - 5, life: 0.42, from: 0.09, to: 0.3, tall: 0.65, alpha: 0.6, vx: -p.face * 50, vy: -26, fade: 0.1, depth: 9 })
+      this.fx.add({ key: 'streak', x: x + p.face * 6, y: y - 3, life: 0.12, from: 0.6, to: 0.2, vx: -p.face * 240, vy: -40, rotate: 0.2 * p.face, fade: 0.2, depth: 11.2 })
+    } else if (['free', 'slash'].includes(p.state) && Math.abs(p.vx) > 3.4 && this.clock > this.stepped) {
+      this.stepped = this.clock + (p.sprint ? 0.07 : 0.13)
+      const way = Math.sign(p.vx)
+      this.fx.add({ key: 'dust', x: x - way * 13, y: y - 4, life: 0.36, from: 0.045, to: p.sprint ? 0.2 : 0.14, tall: 0.7, alpha: 0.5, vx: -way * (30 + Math.random() * 30), vy: -14 - Math.random() * 16, fade: 0.1, depth: 9 })
+    }
+  }
+
+  private shade(i: number, x: number, size: number, floor = 0) {
+    const image = (this.shades[i] ??= this.add.image(0, 0, 'shade').setDepth(4))
+    image.setPosition(x, 3 - floor).setScale(size).setVisible(true)
+  }
+
+  private drawFoes(dt: number) {
+    const { foes } = this.world
+    let icon = 0
+    let shade = 1
+    for (const foe of foes) {
+      let image = this.foeImages.get(foe.key)
+      if (!image) {
+        image = this.add.image(0, 0, foe.boss ? 'who-boss' : `who-${foe.id}`).setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(foe.boss ? 9 : foe.type.still ? 8.8 : 10)
+        this.foeImages.set(foe.key, image)
+      }
+      const stood = this.spot(foe.key, foe.x, foe.y)
+      const coming = foe.state === 'intro' ? this.coming(foe) : null
+      const [x, y] = [stood.x + (coming?.dx ?? 0), stood.y - (coming?.dy ?? 0)]
+      const { size } = foe.type
+      const scale = size / (foe.boss ? BOSS_FINE : this.sheets.get(foe.id)!.detail)
+      const waiting = foe.state === 'windup'
+      const move = foe.moves[foe.move]!
+      // Trembles as it is about to strike
+      const windup = move.windup * haste(this.world, foe)
+      const near = waiting && foe.t > windup - 12
+      const felt = this.feel(foe)
+      felt.flash = Math.max(0, felt.flash - dt)
+      felt.jar *= Math.exp(-dt * 15)
+      felt.bar += (foe.hp - felt.bar) * (foe.hp > felt.bar ? 1 : 1 - Math.exp(-dt * 5))
+      const tremble = near && this.options.motion === 'full' ? Math.sin(this.clock * 90) * 1.6 : 0
+      // Structures come up out of the ground
+      const grown = foe.type.still && foe.state === 'arrive' ? clamp(foe.t / 16, 0.05, 1) : 1
+      const act = actingOf(foe, { t: this.since(foe.key, `${foe.state}${foe.move}`, foe.t), windup, rises: risesFor(foe), x, clock: foe.status.frozen > 0 || this.options.motion === 'none' ? 0 : this.clock, runs: runs(foe) })
+      if (foe.boss) this.poseBoss(foe, act, x, y, dt)
+      else image.setTexture(`who-${foe.id}`, this.foeFrame(foe, act))
+      image
+        .setPosition(x + tremble + felt.jar, y)
+        // Gives under a blow
+        .setScale(scale * foe.face * (1 - Math.min(0.14, Math.abs(felt.jar) * 0.012)), scale * grown * (1 + Math.min(0.1, Math.abs(felt.jar) * 0.008)))
+        // What stands in the ground sways instead
+        .setRotation(foe.type.still && this.options.motion !== 'none' ? felt.jar * 0.006 + (waiting ? Math.sin(this.clock * 26) * 0.03 : 0) : 0)
+        .setAlpha((foe.state === 'dead' ? 1 - clamp((foe.t - FALL + 6) / 16, 0, 1) : 1) * (coming?.alpha ?? 1) * (foe.id === 'shade' ? 0.82 : 1))
+      if (felt.flash > 0) image.setTintFill(0xebe7df)
+      else if (near && Math.floor(this.clock * 20) % 2 && this.options.motion !== 'none') image.setTint(0xffd9c0)
+      else if (foe.status.frozen > 0) image.setTint(0xa9d8ee)
+      else image.clearTint()
+      if (foe.id === 'shadow') this.drawPeerless(foe, x, y)
+      if (!alive(foe)) continue
+      if ((coming?.alpha ?? 1) > 0) this.shade(shade++, x, size, floorAt(this.world, foe.x, foe.y))
+      if (foe.state === 'intro') continue
+      if (foe.seals !== null) this.drawLink(foe, x, y)
+
+      const top = y - tall(foe) - 18
+      if (waiting) {
+        telegraph(this.world, this.below, this.above, foe, x, y, top)
+        this.fx.add({ key: 'mark', x, y: top - 24, life: 0, from: (foe.boss ? 0.62 : 0.4) * (near ? 1.35 : 1), fade: 1, rotate: near ? 0.785 : 0, depth: 14.7, tint: near ? 0xffffff : 0xffb08c })
+      }
+      if (foe.status.frozen > 0) this.icon(icon++, 'ice', x, y - 45 * size, size)
+      if (foe.ward > 0) this.icon(icon++, 'ward', x, y - 48 * size, size)
+      let slot = 0
+      for (const status of ['stunned', 'zapped', 'burning', 'soaked', 'drunk', 'marked', 'blinded', 'slowed'] as const) {
+        if (foe.status[status] <= 0 || slot > 3) continue
+        this.icon(icon++, `is-${status}`, x - 24 + slot++ * 18, top - 8, 0.8)
+      }
+      if (foe.status.burning > 0 && Math.random() < 0.12 * this.density) this.fx.add({ key: 'flame', x: x + (Math.random() - 0.5) * 30, y: y - Math.random() * 70, life: 0.4, from: 0.35, to: 0.1, vy: -60, depth: 11 })
+      if (this.world.rallied && !foe.type.rallies && !foe.type.still && foe.state !== 'arrive')
+        // Two strokes upwards: stronger while the flag stands
+        for (const up of [0, 6]) this.lines.lineStyle(2.4, 0xe2675c, 0.95).lineBetween(x + 26, top + 8 - up, x + 31, top + 3 - up).lineBetween(x + 31, top + 3 - up, x + 36, top + 8 - up)
+      if (foe.type.shield && foe.shield > 0) for (let i = 0; i < foe.type.shield; i++) this.above.fillStyle(i < foe.shield ? 0xd8c48c : 0x3a3840, 0.95).fillRect(x - 20 + i * 11, top - 8, 9, 4)
+      if (!foe.boss && !foe.type.name && foe.hp < foe.maxHp) {
+        const share = (hp: number) => 46 * clamp(hp / foe.maxHp, 0, 1)
+        this.above.fillStyle(0x08080b, 0.92).fillRect(x - 25, top - 1, 50, 9)
+        this.above.fillStyle(0xfff1e2).fillRect(x - 23, top + 1, share(felt.bar), 5)
+        this.above.fillStyle(foe.seals === null ? 0xe2604c : GOLD).fillRect(x - 23, top + 1, share(foe.hp), 5)
+      }
+    }
+    for (const [key, image] of this.foeImages)
+      if (!foes.some((foe) => foe.key === key)) {
+        image.destroy()
+        this.foeImages.delete(key)
+      }
+    for (const image of this.icons.slice(icon)) image.setVisible(false)
+    for (const image of this.shades.slice(shade)) image.setVisible(false)
+  }
+
+  private icon(i: number, key: string, x: number, y: number, size: number) {
+    const image = (this.icons[i] ??= this.add.image(0, 0, key).setDepth(14.5))
+    image.setTexture(key).setPosition(x, y).setScale(size / 2).setVisible(true)
+  }
+
+  /** How a boss looks. The Peerless One changes once he holds his blade. */
+  private guise(foe: Foe) {
+    return foeLooks[foe.id === 'shadow' && foe.phase === 2 && (foe.state !== 'rise' || foe.t > risesFor(foe) * 0.6) ? 'armed' : (foe.id as BossId)]
+  }
+
+  /** Draws a boss as it stands right now. */
+  private poseBoss(foe: Foe, act: Act, x: number, y: number, dt: number) {
+    const still = this.options.motion === 'none'
+    const { look, manner } = this.guise(foe)
+    if (foe.state === 'windup' && this.bossWas !== 'windup') this.bossTurn++
+    this.bossWas = foe.state
+    const comes = foe.state === 'intro' && !still
+    const target = comes ? arrival(foe.id as BossId, this.world.phaseT + this.between) : actPose(act, foe, manner, runs(foe), this.bossTurn)
+    const body = (this.bossBody ??= createBody(look))
+    const held = this.world.hold > 0 || foe.status.frozen > 0 ? 0.15 : 1
+    const drift: Pair = [-foe.vx * foe.face * 60, foe.vy * 42]
+    if (this.bossRound !== `${foe.face}`) {
+      body.mirror()
+      this.bossRound = `${foe.face}`
+    }
+    const pose = still ? target : body.follow(target, comes ? 'comes' : `${act.part}${manner}`, settling(act.part), dt * held)
+    const { context } = this.stage
+    context.clearRect(0, 0, this.stage.width, this.stage.height)
+    context.save()
+    context.scale(BOSS_FINE, BOSS_FINE)
+    context.translate(FRAME.footX, FRAME.footY)
+    drawFigure(context, look, pose, still ? undefined : body.dress(pose, dt * held, drift))
+    context.restore()
+    const { tip } = edgeOf(look, pose)
+    this.bossTip = { x: x + tip[0] * foe.face * foe.type.size, y: y + tip[1] * foe.type.size }
+    this.stage.refresh()
+    const kind = foe.moves[foe.move]?.kind
+    if (foe.state === 'strike' && (kind === 'rush' || kind === 'leap') && !still && this.clock > this.bossEcho) {
+      this.bossEcho = this.clock + 0.05
+      this.trail(x, y, foe.face, this.options.motion === 'full' ? 0.42 : 0.24, { from: this.stage, color: foe.id === 'shadow' ? '#8f78c4' : '#d9694a', size: foe.type.size })
+    }
+  }
+
+  private coming(foe: Foe): Entrance {
+    const { phaseT } = this.world
+    return this.options.motion === 'none' ? { dx: 0, dy: 0, alpha: 1 } : entrance(foe.id as BossId, phaseT + this.between)
+  }
+
+  private foeFrame(foe: Foe, { part, k }: Act) {
+    const { strips } = this.sheets.get(foe.id)!
+    const { at, count } = strips[part] ?? strips.idle!
+    // Loops never reach the end of their round, and everything else holds its last picture
+    return at + clamp(Math.floor(k * count), 0, count - 1)
+  }
+
+  /** What waits on the ledges, bobbing in its own light, with an arrow while the player hasn't found it. */
+  private drawGifts() {
+    const { gifts } = this.world
+    const time = this.options.motion === 'none' ? 0 : this.clock
+    for (const gift of gifts) {
+      let image = this.gifts.get(gift.key)
+      if (!image) this.gifts.set(gift.key, (image = this.add.image(0, 0, `gift-${gift.kind}`).setDepth(8.6).setScale(0.55)))
+      const y = -gift.y - 34 + Math.sin(time * 2.4 + gift.key) * 5
+      image.setPosition(gift.x, y).setVisible(gift.t >= 0)
+      if (gift.t < 0) continue
+      this.fx.add({ key: 'halo', x: gift.x, y, life: 0, from: 0.34 + 0.03 * Math.sin(time * 3), alpha: 0.8, fade: 1, rotate: time * 0.8, depth: 8.5, tint: giftTints[gift.kind] })
+      if (Math.abs(this.world.player.x - gift.x) < 380) arrows(this.above, gift.x, y - 30, 0, 1, giftTints[gift.kind], time, 0.85, 7)
+    }
+    for (const [key, image] of this.gifts)
+      if (!gifts.some((gift) => gift.key === key)) {
+        image.destroy()
+        this.gifts.delete(key)
+      }
+  }
+
+  private drawShots() {
+    const { shots } = this.world
+    for (const shot of shots) {
+      const { x, y } = this.spot(shot.key, shot.x, shot.y)
+      if (shot.wait > 0) {
+        this.warnShot(shot)
+        continue
+      }
+      let image = this.shotImages.get(shot.key)
+      if (!image) {
+        image = this.add.image(x, y, 'ink').setDepth(12)
+        this.shotImages.set(shot.key, image)
+        this.launch(shot, x)
+      }
+      this.dressShot(image, shot, x, y)
+    }
+    for (const [key, image] of this.shotImages)
+      if (!shots.some((shot) => shot.key === key)) {
+        image.destroy()
+        this.shotImages.delete(key)
+      }
+  }
+
+  private warnShot({ kind, mine, x, y, w, h, vx, wait }: Shot) {
+    if (mine) return
+    const g = this.below
+    if (kind === 'barb') {
+      // Something is coming up out of the ground here
+      const [k, floor] = [clamp(1 - wait / 45, 0, 1), Math.max(0, y - 24 > 60 ? y - 24 : 0)]
+      warnSpot(g, x, floor, w, h, k)
+      g.lineStyle(3, 0xffd9c0, 0.4 + k * 0.6)
+      for (const at of [-0.5, 0, 0.5]) g.lineBetween(x + at * w, -floor, x + at * w * 0.8, -floor - k * h * 0.6)
+      return
+    }
+    if (kind === 'needle' || kind === 'crescent') {
+      // The line it will take
+      const view = this.cameras.main.worldView
+      const k = clamp(1 - wait / 32, 0.15, 1)
+      const to = vx > 0 ? view.right : view.left
+      g.fillStyle(0xf0704f, 0.2 * k).fillRect(Math.min(x, to), -y - h, Math.abs(to - x), h * 2)
+      g.lineStyle(3, 0xffc2a6, 0.8 * k).lineBetween(x, -y, to, -y)
+      return
+    }
+    if (kind === 'drop') {
+      const k = clamp(1 - wait / 46, 0, 1)
+      // One from the sky comes down on whatever is under it
+      const floor = y > 400 ? floorAt(this.world, x, 340) : Math.max(0, y - 24)
+      warnSpot(g, x, floor, w * 1.15, y > 400 ? 26 : h, k)
+    } else if (kind === 'quake') g.lineStyle(5, 0xf0704f, 0.8).lineBetween(x - 24, 20 - y, x + 24, 20 - y)
+  }
+
+  /** The first moment of something that only lasts a few ticks, drawn for longer than it hurts. */
+  private launch({ kind, vx, vy, w, y }: Shot, x: number) {
+    const floor = y - 24
+    if (vx || vy) return
+    if (kind === 'barb') this.fx.add({ key: 'px-bramble', x, y: 8 - floor, life: 0.42, from: w / 62, tall: 1.2, originY: 0.97, fade: 0.45, depth: 12.3 })
+    if (kind === 'drop') this.fx.add({ key: 'flame', x, y: -floor - w * 0.5, life: 0.36, from: w / 30, to: w / 44, fade: 0.35, depth: 12.3 })
+  }
+
+  private dressShot(image: GameObjects.Image, shot: Shot, x: number, y: number) {
+    const { kind, vx, vy } = shot
+    const way = vx < 0 ? -1 : 1
+    const beat = Math.floor(this.clock * 12) % 2 === 0
+    const angle = Math.atan2(-vy, vx)
+    const set = (key: string, size: number, rotate = 0) => image.setTexture(key).setScale(size * (this.details.get(key) ?? 1)).setRotation(rotate)
+    image.setPosition(x, y)
+    switch (kind) {
+      case 'fish':
+        set(beat ? 'fishBlack' : 'fishBlack2', (shot.damage > 15 ? 1.05 : 0.7) * 0.9, angle)
+        this.fx.add({ key: 'slash', x: x + way * 26, y, life: 0, from: shot.damage > 15 ? 0.85 : 0.6, fade: 1, flip: way < 0, depth: 11 })
+        if (this.density > 0 && Math.random() < 0.3 * this.density) this.fx.add({ key: 'ink', x: x - way * 60, y: y + (Math.random() - 0.5) * 40, life: 0.5, from: 0.5, to: 0.1, vx: -way * 40, vy: 30 })
+        break
+      case 'shoal':
+        set(beat ? 'fishBlack' : 'fishBlack2', 0.72, angle)
+        // Swells just before it bursts
+        if (shot.life < 7) image.setScale(image.scaleX * (1 + (7 - shot.life) * 0.05)).setTint(0xffd9c0)
+        break
+      case 'return':
+        set('fishRed', 1.5, angle)
+        break
+      case 'wave':
+        set('slash2', 0.75).setFlipX(way < 0)
+        break
+      case 'dragonfly':
+        set(`dragonfly${shot.w > 40 ? 'Red' : ''}${beat ? '' : '2'}`, shot.w > 40 ? 1.5 : [0.32, 0.6, 0.95][shot.stage ?? 1]!, angle)
+        // The great ones carry a cut of air before them and leave motes behind
+        if (shot.stage === 2 && shot.w <= 40) {
+          this.fx.add({ key: 'slash2', x: x + way * 34, y, life: 0, from: 0.42, fade: 1, flip: way < 0, alpha: 0.85, depth: 11 })
+          this.fx.add({ key: 'streak', x: x - way * 60, y, life: 0.18, from: 1.3, to: 0.4, wide: 1.8, flip: way < 0, tint: 0xb096e6, fade: 0.2, depth: 11 })
+          if (Math.random() < 0.5 * this.density) this.fx.add({ key: 'mote', x: x - way * 40, y: y + (Math.random() - 0.5) * 40, life: 0.4, from: 0.7, to: 0.1, vx: -way * 60, rotate: angle, depth: 11 })
+        }
+        if (shot.w > 40) {
+          this.fx.add({ key: 'streak', x: x - way * 110, y, life: 0.2, from: 1.6, to: 0.6, wide: 2, flip: way < 0, fade: 0.2, depth: 11 })
+        }
+        break
+      case 'crawler': {
+        const wave = Math.sin(this.clock * 22) * 2
+        // Its tail follows the way it came: around the edge it has just climbed over, too
+        set('segmentHead', 1, angle).setPosition(x, y - 4 + wave)
+        if (!this.trod.has(shot.key)) this.trod.set(shot.key, [])
+        const trod = this.trod.get(shot.key)!
+        trod.push({ x, y: y - 4 })
+        if (trod.length > 60) trod.shift()
+        let [last, left] = [{ x, y: y - 4 }, 17]
+        let made = 0
+        for (let i = trod.length - 1; i >= 0 && made < 6; i--) {
+          const here = trod[i]!
+          const far = Math.hypot(here.x - last.x, here.y - last.y)
+          if (far > 60) break
+          if (far < left) continue
+          made++
+          this.fx.add({ key: 'segment', x: here.x, y: here.y + Math.sin(this.clock * 22 - made) * 2, life: 0, from: 0.95 - made * 0.05, fade: 1, rotate: Math.atan2(last.y - here.y, last.x - here.x), depth: 11 })
+          ;[last, left] = [here, 17]
+        }
+        if (Math.random() < 0.5 * this.density) this.fx.add({ key: 'dust', x: x - way * 20, y: y + 12, life: 0.4, from: 0.05, to: 0.2, vx: -way * 30, vy: -30, fade: 0.1, depth: 9 })
+        break
+      }
+      case 'segment':
+        set('segmentHead', 1.25, angle)
+        for (const i of [1, 2, 3]) this.fx.add({ key: 'segment', x: x - Math.cos(angle) * i * 24, y: y - Math.sin(angle) * i * 24, life: 0, from: 1.25, fade: 1, rotate: angle, depth: 11 })
+        break
+      case 'flood':
+        set('flood', 1.15).setFlipX(way < 0).setPosition(x, y - 28)
+        break
+      case 'spike': {
+        const grow = clamp((34 - shot.life) / 5, 0.2, 1) * clamp(shot.life / 6, 0, 1)
+        set('spike', 1).setPosition(x, y + 34 - 38 * grow)
+        image.scaleY *= grow
+        break
+      }
+      case 'arrow':
+        set('arrow', 1.1, angle)
+        break
+      case 'lantern':
+        set('lantern', 1, Math.sin(this.clock * 8) * 0.4)
+        break
+      case 'drop':
+        // The burst a cinder foe leaves has no falling part
+        if (vy === 0) set('flame', 2.2)
+        else set('rock', 0.95, this.clock * 5)
+        break
+      case 'wisp':
+        set('wisp', 0.8 + 0.06 * Math.sin(this.clock * 9 + shot.key), angle)
+        if (Math.random() < 0.3 * this.density) this.fx.add({ key: 'dust', x: x - vx * 4, y: y + vy * 4, life: 0.35, from: 0.09, to: 0.02, alpha: 0.6, tint: 0x9fd3cc, depth: 11 })
+        break
+      case 'needle':
+        set(this.textures.exists('px-needle') ? (beat ? 'px-needle' : 'px-needle2') : 'arrow', 0.95, angle)
+        if (this.density > 0) this.fx.add({ key: 'streak', x: x - way * 70, y, life: 0.12, from: 1.1, to: 0.4, wide: 1.6, alpha: 0.5, flip: way < 0, fade: 0.2, tint: 0xc9b8f0, depth: 11 })
+        break
+      case 'barb':
+        if (vx || vy) set('px-barb', 0.95, angle)
+        else image.setVisible(false)
+        break
+      case 'crescent':
+        set('px-crescent', (shot.h * 2.2) / 236).setFlipX(way < 0)
+        break
+      case 'quake':
+        set('quake', 0.95).setPosition(x, y - (beat ? 3 : 0)).setFlipX(way < 0)
+    }
+  }
+
+  private drawZones(dt: number) {
+    const { zones } = this.world
+    for (const zone of zones) {
+      let images = this.zoneImages.get(zone.key)
+      if (!images) {
+        images = this.dressZone(zone)
+        this.zoneImages.set(zone.key, images)
+      }
+      const opened = 1 - (1 - clamp(zone.t / 16, 0, 1)) ** 3
+      const alpha = Math.min(1, zone.life / 30)
+      images.forEach((image, i) => {
+        image.setAlpha(alpha * (zone.kind === 'smoke' ? 0.8 : 1))
+        if (zone.kind === 'bed') return
+        if (zone.kind === 'smoke') image.setScale((opened * Math.min(1, zone.w / 110) * (0.85 + 0.08 * Math.sin(this.clock * 1.6 + i * 2))) / 1.5).setX(zone.x + (i - 1) * 78 * Math.min(1, zone.w / 110) + Math.sin(this.clock * 0.9 + i) * 8)
+        else if (zone.kind === 'lily') image.setPosition(zone.x, -zone.y - (i ? 0 : 165)).setScale((opened * (i ? 0.5 : (2.3 * zone.w) / 210) * (1 + (zone.t % 34 > 28 ? 0.08 : 0))) / 2).setRotation(i ? this.clock + i : Math.sin(this.clock * 0.7) * 0.06)
+        else if (zone.kind === 'pool') image.setScale(((zone.w / 300) * opened * (1 + 0.03 * Math.sin(this.clock * 5))) / 2, (1.2 * opened) / 2)
+        else if (zone.kind === 'garden') image.setScale(((zone.w / 210) * opened) / 2, (opened * (1 + 0.04 * Math.sin(this.clock * 4))) / 2)
+        else image.setScale(((zone.w / 146) * opened) / 2)
+      })
+      if (zone.kind === 'bed') this.drawBed(zone, images, alpha)
+      if (zone.kind === 'lily') for (const [i, image] of images.entries()) if (i) image.setPosition(zone.x + Math.cos(this.clock * 0.9 + i * 1.26) * zone.w, -zone.y - 26 - 20 * Math.sin(this.clock * 1.7 + i * 2))
+    }
+    for (const zone of zones)
+      if (zone.kind === 'garden' && Math.random() < 0.4 * this.density) this.fx.add({ key: 'px-flit', x: zone.x + (Math.random() - 0.5) * zone.w * 1.8, y: -zone.y, life: 0.9, from: 0.3, to: 0.12, vy: -110, vx: (Math.random() - 0.5) * 60, wide: 0.7, fade: 0.4, depth: 12 })
+    for (const zone of zones) if (zone.kind === 'wreath') drawWreath(this.fx, zone, this.stood, this.between, this.density)
+    if (this.world.run.blade === 'magatsumi') this.garden.update(this.world, { clock: this.clock, dt, still: this.options.motion === 'none', density: this.density, view: this.cameras.main.worldView, lines: this.below })
+    for (const zone of zones) {
+      if (zone.kind !== 'pool' || this.density === 0) continue
+      // Spray circling inwards
+      for (const i of [0, 1, 2]) {
+        const a = this.clock * 5 + i * 2.1
+        const far = zone.w * (0.95 - ((this.clock * 0.7 + i / 3) % 1) * 0.8)
+        this.fx.add({ key: 'drop', x: zone.x + Math.cos(a) * far, y: 4 - zone.y + Math.sin(a) * far * 0.17, life: 0.25, from: 1.1, to: 0.4, rotate: a + Math.PI / 2, vy: -30, depth: Math.sin(a) > 0 ? 12 : 6 })
+      }
+    }
+    for (const [key, images] of this.zoneImages)
+      if (!zones.some((zone) => zone.key === key)) {
+        for (const image of images) image.destroy()
+        this.zoneImages.delete(key)
+      }
+  }
+
+  /** Yuri: lilies open one after another as the bed creeps outwards, and snap at whoever stands in it. */
+  private drawBed(zone: Zone, images: GameObjects.Image[], alpha: number) {
+    const still = this.options.motion === 'none'
+    const t = zone.t + (still ? 0 : this.between)
+    const snap = Math.max(0, 1 - ((t + 1) % BED.every) / 7)
+    images.forEach((image, i) => {
+      const { off, high, size } = bedSpot(i)
+      // Ticks since the edge of the bed got here
+      const since = t - ((Math.abs(off) - BED.from) / (BED.to - BED.from)) * BED.creeps
+      const open = clamp(since / 12, 0, 1)
+      const grown = 1 - (1 - open) ** 3 + (still ? 0 : Math.sin(open * Math.PI) * 0.25)
+      const sway = still ? 0 : Math.sin(this.clock * 2.4 + i * 1.7)
+      const scale = (size * grown * (1 + snap * 0.22)) / 2
+      // Over the edge of a ledge they grow out of its side, and on along the ground below
+      const spot = crawl(this.world, zone.x, zone.y, off, true)
+      const out = spot.hangs ? high * 0.5 * spot.way : 0
+      image.setAlpha(alpha).setPosition(spot.x + out + sway * 3, -spot.y - (spot.hangs ? 0 : high * grown)).setScale(scale, scale * 0.72).setRotation(sway * 0.12 + (off / BED.to) * 0.5)
+      if (open > 0) this.lines.lineStyle(3, 0x5c7a52, alpha).lineBetween(spot.x, 2 - spot.y, image.x, image.y)
+      // The edge throws up petals as it creeps on
+      if (open > 0 && open < 0.4 && Math.random() < 0.3 * this.density) this.fx.add({ key: 'petal', x: image.x, y: image.y, life: 0.7, from: 0.8, to: 0.3, vx: Math.sign(off) * 90, vy: -170, gravity: 420, spin: 6, rotate: i })
+    })
+    if (snap < 0.9 || this.cutAt === zone.t) return
+    this.cutAt = zone.t
+    const patches = covered(this.world, zone)
+    for (const foe of this.world.foes)
+      if (alive(foe) && caught(patches, zone, foe))
+        for (const way of [-1, 1]) this.fx.add({ key: 'streak', x: foe.x, y: -foe.y - 34, life: 0.2, from: 1.5, to: 0.9, wide: 1.2, rotate: way * 0.8, vy: way * 60, fade: 0.4, depth: 13 })
+  }
+
+  private dressZone({ kind, x, y }: Zone): GameObjects.Image[] {
+    switch (kind) {
+      // Drawn in signs.ts, and the ring in garden.ts
+      case 'tide':
+      case 'haven':
+      case 'wreath':
+        return []
+      case 'garden':
+        return [this.add.image(x, 6 - y, 'px-garden').setDepth(3.8)]
+      case 'pool':
+        return [this.add.image(x, 5 - y, 'pool').setDepth(3.8)]
+      case 'snare':
+        return [this.add.image(x, 3 - y, 'snare').setDepth(6)]
+      case 'smoke':
+        return [0, 1, 2].map((i) => this.add.image(x + (i - 1) * 78, -y - 46 - (i % 2) * 26, 'smoke').setDepth(i === 1 ? 7 : 12))
+      case 'bed':
+        return Array.from({ length: BLOOMS }, (_, i) => this.add.image(x + bedSpot(i).off, 0, 'lily').setDepth(i % 3 ? 6 + i / 100 : 12).setTint(i % 4 === 2 ? 0xf6c3d6 : 0xffffff).setScale(0))
+      case 'lily':
+        return [this.add.image(x, -y - 165, 'lily').setDepth(6), ...[1, 2, 3, 4, 5].map(() => this.add.image(x, 0, 'petal').setDepth(12))]
+    }
+  }
+
+  private follow(dt: number) {
+    const camera = this.cameras.main
+    const { player, stretch, phase, phaseT, plan } = this.world
+    // Slowly closer while a boss makes its entrance, and back before the fight
+    const lasts = plan.boss === 'shadow' ? SHADOW_INTRO : INTRO
+    const watching = phase === 'intro' && phaseT > 14 && phaseT < lasts - 30
+    const nearer = watching && this.options.motion === 'full' ? 0.06 + 0.12 * (phaseT / lasts) : 0
+    this.close += (nearer - this.close) * (1 - Math.exp(-dt * (watching ? 1.8 : 6)))
+    this.punch = this.options.motion === 'full' ? this.punch * Math.exp(-dt * 11) : 0
+    camera.setZoom(this.zoom * (1 + this.punch + this.close))
+    const [w, h] = [camera.width / camera.zoom, camera.height / camera.zoom]
+    const { wide } = this.world.plan
+    const [from, to] = [stretch * wide, (stretch + (phase === 'open' && this.world.plan.stretches.length > stretch + 1 ? 2 : 1)) * wide]
+    // Past the ends of the field too, so the player never stands at the edge of the screen or under the touch buttons
+    const [before, after] = matchMedia('(hover: none) and (pointer: coarse)').matches ? [w * 0.26, w * 0.4] : [w * 0.16, w * 0.16]
+    const left = from - before + w / 2
+    const right = to + after - w / 2
+    if (phase === 'fight')
+      for (const edge of [from, to]) {
+        // Where the field ends
+        const near = 1 - clamp(Math.abs(player.x - edge) / 420, 0, 1)
+        this.below.fillStyle(0xebe7df, 0.12 + near * 0.3)
+        for (let y = -10; y > -330; y -= 26) this.below.fillRect(edge - 1.5, y - 14, 3, 14)
+      }
+    // Looks a little further ahead the faster the player goes, and turns round gently
+    const lead = player.face * 42 + clamp(player.vx, -8, 8) * 11
+    this.ahead += (lead - this.ahead) * (1 - Math.exp(-dt * 3.2))
+    const at = this.spot(0, player.x, player.y)
+    // Over to the boss while it is introduced, and back in time
+    const boss = phase === 'intro' ? this.world.foes[0] : undefined
+    const want = clamp(boss && watching ? boss.x - 40 : at.x + this.ahead, left, Math.max(left, right))
+    this.cameraX += (want - this.cameraX) * (1 - Math.exp(-dt * (phase === 'intro' ? 4.2 : 9)))
+    // Up with a player who has climbed near the top of the view
+    const top = h * GROUND_AT - 175
+    this.lifted += (Math.max(0, -at.y - top) - this.lifted) * (1 - Math.exp(-dt * 6))
+    this.shake = this.options.motion === 'full' ? Math.max(0, this.shake - dt * 28) : 0
+    const x = this.cameraX + (Math.random() - 0.5) * this.shake
+    const y = -(GROUND_AT - 0.5) * h - this.lifted + (Math.random() - 0.5) * this.shake
+    camera.centerOn(x, y)
+    const { sun } = hours[this.world.plan.mood]
+    this.sun.setPosition(x + w * sun.x - (this.cameraX - STAGE / 2) * 0.03, y + h * sun.y)
+    this.sky.setPosition(x, y).setDisplaySize(w + 40, h + 40)
+    this.props.setPosition(x, 6).setSize(w + 4, PROPS.h).setTilePosition(this.cameraX - w / 2, 0)
+    for (const [layer, speed] of [[this.far, 0.18], [this.near, 0.45]] as const) layer.setPosition(x, -this.lifted * (speed < 0.3 ? 0.8 : 0.5)).setSize(w + 4, LAYER.h).setTilePosition(this.cameraX * speed - w / 2 + 2048, 0)
+    this.meadow?.update(this.clock, dt, { x, w }, player.x, this.dry, this.options.motion === 'none')
+    // Points to enemies out of view, which matters most on a narrow screen
+    for (const foe of this.world.foes) {
+      if (phase === 'intro') break
+      const side = foe.x < x - w / 2 - 10 ? -1 : foe.x > x + w / 2 + 10 ? 1 : 0
+      if (!side || !alive(foe)) continue
+      const at = x + side * (w / 2 - 10)
+      this.above.fillStyle(foe.seals !== null ? GOLD : foe.state === 'windup' ? 0xf0704f : 0xebe7df, foe.state === 'windup' || foe.seals !== null ? 1 : 0.55).fillTriangle(at, -foe.y - 50, at - side * 16, -foe.y - 62, at - side * 16, -foe.y - 38)
+    }
+    this.flash.setPosition(x, y).setSize(w + 20, h + 20)
+    if (this.flash.alpha > 0) this.flash.alpha = Math.max(0, this.flash.alpha - dt * 2.4)
+  }
+
+  /** What happens around a boss as it comes on, and what is left of it afterwards. */
+  private introduce(dt: number) {
+    const { world: w, fx, options } = this
+    const boss = w.plan.boss
+    if (!boss) return
+    const foe = w.foes.find((one) => one.boss)
+    const peerless = boss === 'shadow'
+    if (peerless) {
+      const t = w.phase === 'intro' ? w.phaseT : SHADOW_INTRO
+      const [dry, open] = [clamp((t - 46) / 100, 0, 1), foe && w.phase === 'intro' && t >= 150 && t < SHADOW_INTRO - 44 ? 1 : 0]
+      this.dry += (dry - this.dry) * (1 - Math.exp(-dt * 9))
+      // Kept open in the last phase, when he uses everything at once
+      const kept = foe && alive(foe) && foe.phase === 2 && (foe.state !== 'rise' || foe.t > 60) ? 1 : foe && foe.state === 'rise' ? 0.8 : open
+      this.wings += (kept - this.wings) * (1 - Math.exp(-dt * (kept > this.wings ? 7 : 3)))
+      if (options.motion === 'none') [this.dry, this.wings] = [dry, kept]
+    }
+    if (w.phase !== 'intro' || !foe) {
+      this.introAt = 0
+      return
+    }
+    const [from, now] = [this.introAt, w.phaseT]
+    this.introAt = now
+    const passes = (at: number) => from < at && now >= at
+    // Each peaks with the last thing that happens on the way in
+    if (passes(1) && !options.sound.playFile(peerless ? 'shadow-intro' : 'boss-intro', 1, Math.max(1.2, beats[boss].at(-1)! * TICK))) options.sound.playFile('boss')
+    if (peerless && passes(beats.shadow[0]! - 28)) options.sound.playFile('shadow-butterfly', 1, 28 * TICK)
+    if (options.motion === 'none') return
+    const view = this.cameras.main.worldView
+    const { x } = foe
+    const night = (alpha: number) => this.lines.fillStyle(0x08080b, alpha).fillRect(view.x - 20, view.y - 20, view.width + 40, view.height + 40)
+    const land = (strength: number) => {
+      const { dx } = this.coming(foe)
+      this.jolt(strength)
+      for (const way of [-1, 1]) for (let i = 0; i < 3; i++) fx.add({ key: 'dust', x: x + dx + way * (30 + i * 46), y: -8, life: 0.6, from: 0.2, to: 0.6, vx: way * 150, fade: 0.1, depth: 12 })
+    }
+    const beat = beats[boss].some(passes)
+    switch (boss) {
+      case 'lantern': {
+        // Dark, until his light is lit
+        const lit = clamp((now - 66) / 30, 0, 1)
+        night(0.86 * (1 - lit))
+        const light = { x: this.bossTip.x, y: this.bossTip.y + 26 * foe.type.size }
+        if (now > 52 && now < 110) fx.add({ key: 'flame', ...light, life: 0, from: 0.3 + lit * 0.5 + Math.sin(this.clock * 21) * 0.05, fade: 1, depth: 14 })
+        if (beat) for (const size of [1.6, 3]) fx.add({ key: 'halo', ...light, life: 0.8, from: 0.2, to: size, tint: 0xffc766, fade: 0.2 })
+        // Embers follow it up
+        if (now > 72 && now < 170 && Math.random() < 0.5 * this.density) fx.add({ key: 'flame', x: light.x + (Math.random() - 0.5) * 22, y: light.y, life: 0.9, from: 0.2, to: 0.04, vx: (Math.random() - 0.5) * 50, vy: -70 - Math.random() * 50, depth: 14 })
+        break
+      }
+      case 'reed':
+        if (beat) {
+          this.jolt(9)
+          for (let i = 0; i < 6; i++) fx.add({ key: 'streak', x: x + 60 - i * 40, y: -28 - (i % 4) * 22, life: 0.35, from: 2.6, to: 1, wide: 1.8, fade: 0.2, depth: 12 })
+        }
+        // Dug in after the first pass, and a ring of dust from the turns
+        if (now > 58 && now < 70) fx.add({ key: 'dust', x: x + this.coming(foe).dx - 20, y: -8, life: 0.5, from: 0.1, to: 0.34, vx: 90, vy: -20, fade: 0.1 })
+        if (now > 86 && now < 110 && Math.floor(now) !== Math.floor(from) && Math.floor(now) % 4 === 0) for (const way of [-1, 1]) fx.add({ key: 'dust', x: x + way * 20, y: -6, life: 0.6, from: 0.06, to: 0.24, vx: way * 190, fade: 0.1, depth: 9 })
+        break
+      case 'bell':
+        if (beat) {
+          land(24)
+          for (const [i, size] of [0.8, 1.8, 3].entries()) fx.add({ key: 'halo', x, y: -70, life: 0.9, from: 0.2, to: size, delay: i * 0.16, tint: 0xc9a95e, fade: 0.3 })
+        }
+        if (passes(140)) {
+          this.jolt(12)
+          for (const [i, size] of [0.9, 1.9, 3.2].entries()) fx.add({ key: 'halo', x: this.bossTip.x, y: this.bossTip.y, life: 1, from: 0.1, to: size, delay: i * 0.14, tint: 0xe2c67c, fade: 0.3 })
+        }
+        break
+      case 'abbot':
+        if (now > 26 && now < 72)
+          for (let i = 0; i < 7; i++) {
+            const k = clamp((now - 26) / 46, 0, 1)
+            const a = i * 0.9 + k * 4
+            fx.add({ key: 'wisp', x: x + Math.cos(a) * 300 * (1 - k), y: -80 - Math.sin(a) * 150 * (1 - k), life: 0, from: 0.8, alpha: Math.min(1, k * 4), fade: 1, rotate: a + 2, depth: 12 })
+          }
+        if (beat) {
+          fx.add({ key: 'halo', x, y: -70, life: 0.8, from: 0.2, to: 2.2, tint: 0x9fd3cc, fade: 0.2 })
+          this.scatter('drop', 16, x, -60, 420, 1, 0.8, 700)
+          this.jolt(12)
+        }
+        if (passes(134)) {
+          // The foot of the staff on the bottom of the lake
+          this.jolt(14)
+          for (const [i, size] of [1.2, 2.2, 3.4].entries()) fx.add({ key: 'halo', x: x - 24, y: -2, life: 0.8, from: 0.2, to: size, tall: 0.22, delay: i * 0.12, tint: 0x9fd3cc, fade: 0.2, depth: 8 })
+          this.scatter('drop', 20, x - 24, -8, 460, 1, 0.9, 760)
+        }
+        break
+      case 'kite': {
+        const { dx, dy } = this.coming(foe)
+        // Hanging from strings that go up out of sight
+        this.lines.lineStyle(1.6, 0xebe7df, 0.6 * clamp((140 - now) / 26, 0, 1))
+        for (const i of [-1, 0, 1]) this.lines.lineBetween(x + dx + i * 22, -dy - 96, x + dx * 0.3 + i * 90, view.y - 20)
+        if (beat) land(8)
+        if (passes(136)) for (let i = 0; i < 5; i++) fx.add({ key: 'streak', x: x - 30, y: -80, life: 0.45, from: 0.6, to: 1.6, vx: foe.face * (260 + i * 30), vy: (i - 2) * 90, rotate: Math.atan2((i - 2) * 90, foe.face * 260), tint: 0xa9c0cc, fade: 0.2 })
+        break
+      }
+      case 'mask':
+        if (beat) {
+          const { dx } = this.coming(foe)
+          fx.add({ key: 'dust', x: x + dx, y: -50, life: 0.5, from: 0.3, to: 0.9, fade: 0.1 })
+          fx.add({ key: 'mark', x: x + dx, y: -60, life: 0.25, from: 3, to: 0.4, rotate: 0.4, spin: 3 })
+        }
+        // Three wooden clappers: up, down, and look
+        if (passes(125)) land(12)
+        if (passes(108) || passes(125)) fx.add({ key: 'halo', x, y: -80, life: 0.5, from: 0.3, to: 1.7, tint: 0xd9694a, fade: 0.2 })
+        break
+      case 'gate':
+        if (beat) land(15)
+        if (passes(124)) {
+          // Shut
+          land(26)
+          this.scatter('rock', 14, x - 60, -20, 420, 0.4, 0.9, 900)
+          fx.add({ key: 'halo', x: x - 50, y: 0, life: 0.7, from: 0.3, to: 3, tall: 0.2, tint: 0xc2b79c, fade: 0.2, depth: 8 })
+        }
+        break
+      case 'shadow':
+        // Petals blow away from him while the field dries up
+        if (now > 44 && now < 156 && Math.random() < 0.5 * this.density) fx.add({ key: 'ink', x: x + (Math.random() - 0.5) * 700, y: -10 - Math.random() * 40, life: 1.1, from: 0.3, to: 0.1, vx: (Math.random() - 0.5) * 120, vy: -60 - Math.random() * 90, spin: 4 })
+        night(0.34 * clamp((now - 60) / 80, 0, 1) * clamp((SHADOW_INTRO - now) / 40, 0, 1))
+        if (beat) {
+          // The great wings, all at once
+          this.jolt(26)
+          this.punch = 0.06
+          if (options.motion === 'full') this.flash.setAlpha(0.5)
+          this.scatter('ink', 44, x, -90, 760, 1.1, 1.5, 180)
+          for (const size of [2, 4.4]) fx.add({ key: 'halo', x, y: -90, life: 0.9, from: 0.3, to: size, tint: 0xb096e6, fade: 0.2 })
+        }
+        if (passes(294)) {
+          this.jolt(10)
+          for (const size of [0.9, 1.8]) fx.add({ key: 'halo', x: x + foe.face * 50, y: -72, life: 0.6, from: 0.1, to: size, tint: 0xb096e6, fade: 0.2 })
+        }
+        if (passes(SHADOW_INTRO - 44))
+          // They come apart into small ones that fly off
+          for (let i = 0; i < Math.round(26 * (0.3 + this.density * 0.7)); i++) {
+            const a = -Math.PI * ((i + 0.5) / 26)
+            fx.add({ key: 'px-flit', x: x + Math.cos(a) * 190, y: -90 + Math.sin(a) * 170, life: 1.2 + (i % 4) * 0.2, from: 0.75, to: 0.4, wide: 0.55 + (i % 3) * 0.2, vx: Math.cos(a) * 230, vy: Math.sin(a) * 190 - 40, spin: (i % 3) - 1, fade: 0.5, depth: 12 })
+          }
+    }
+  }
+
+  private peerless() {
+    return this.world.foes.find(({ id }) => id === 'shadow')
+  }
+
+  /** The Peerless One's wings, and his blade while it floats. */
+  private drawPeerless(foe: Foe, x: number, y: number) {
+    const clock = this.options.motion === 'none' ? 0 : this.clock
+    const still = this.world.phase === 'intro'
+    if (this.wings > 0.02) drawWings(this.fx, x, y - 74, this.wings, still ? 0.84 : 0.52, still ? Math.min(1, this.wings * 2) : 0.7 * this.wings, clock)
+    // It comes down out of the sky when he lifts a hand for it, and stops before it touches the ground
+    const t = still && this.options.motion !== 'none' ? this.world.phaseT + this.between : Infinity
+    if (t < 262) return
+    drawFloating(this.fx, foe, this.since(foe.key, `${foe.state}${foe.move}`, foe.t), x, y - 460 * (1 - clamp((t - 262) / 32, 0, 1)) ** 2, clock, risesFor(foe))
+  }
+
+  /** Ties whoever keeps a boss from being hurt to it, so it's clear what has to go first. */
+  private drawLink(foe: Foe, x: number, y: number) {
+    const boss = this.world.foes.find((other) => other.key === foe.seals)
+    if (!boss) return
+    const [fromX, fromY, toX, toY] = [x, y - tall(foe) * 0.7, boss.x, -boss.y - tall(boss) * 0.55]
+    const g = this.lines
+    g.lineStyle(2, 0xf0d35e, 0.35).lineBetween(fromX, fromY, toX, toY)
+    const k = this.options.motion === 'none' ? 0.5 : (this.clock * 0.9 + foe.key * 0.3) % 1
+    this.fx.add({ key: 'link', x: fromX + (toX - fromX) * k, y: fromY + (toY - fromY) * k, life: 0, from: 0.6, fade: 1, depth: 12, tint: 0xf0d35e })
+    this.fx.add({ key: 'halo', x: toX, y: toY, life: 0, from: 0.62 * boss.type.size, alpha: 0.5, fade: 1, rotate: this.clock * 1.4, depth: 9.5, tint: 0xf0d35e })
+  }
+
+  private jolt(amount: number) {
+    this.shake = Math.max(this.shake, amount)
+  }
+
+  private number(x: number, y: number, amount: number, strong: boolean, tint?: number, size = strong ? 1.1 : 0.8) {
+    const digits = String(amount)
+    const drift = (Math.random() - 0.5) * 60
+    for (const [i, digit] of [...digits].entries())
+      this.fx.add({ key: `digit${digit}`, x: x + (i - (digits.length - 1) / 2) * 15 * size, y: y - 20, life: 0.6, from: size * 1.3, to: size, vy: -110, vx: drift, gravity: 240, depth: 15, tint })
+  }
+
+  private scatter(key: string, count: number, x: number, y: number, speed: number, size: number, life = 0.6, gravity = 500) {
+    for (let i = 0; i < Math.round(count * this.density); i++) {
+      const a = Math.random() * Math.PI * 2
+      const v = speed * (0.4 + Math.random() * 0.6)
+      this.fx.add({ key, x, y, life: life * (0.6 + Math.random() * 0.4), from: size * (0.6 + Math.random() * 0.6), to: size * 0.2, vx: Math.cos(a) * v, vy: Math.sin(a) * v - speed * 0.4, gravity, spin: (Math.random() - 0.5) * 12, rotate: a })
+    }
+  }
+
+  private feel(foe: Foe) {
+    let felt = this.felt.get(foe.key)
+    if (!felt) this.felt.set(foe.key, (felt = { jar: 0, flash: 0, bar: foe.hp, sum: 0, told: -1 }))
+    return felt
+  }
+
+  /** How a hit looks. Damage that ticks away by itself only counts up, so it never buries the fight. Says whether it was a blow. */
+  private landed({ x, y, amount, strong, key, way, slash }: Extract<GameEvent, { type: 'hit' }>) {
+    const foe = this.world.foes.find((one) => one.key === key)
+    if (!foe) return false
+    const felt = this.feel(foe)
+    if (way === 0) {
+      felt.sum += amount
+      if (this.clock - felt.told < 0.45) return false
+      felt.told = this.clock
+      this.number(x, -y - 24, felt.sum, false, 0xd9cfc0, 0.55)
+      felt.sum = 0
+      return false
+    }
+    this.number(x, -y - 30, amount, strong)
+    felt.flash = strong ? 0.1 : 0.065
+    felt.jar = clamp(felt.jar + way * (strong ? 17 : 10) * (foe.boss ? 0.5 : 1), -22, 22)
+    // One clean line through the enemy, a glint where it lands, and ink thrown off the far side
+    if (slash) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 1.9 : 1.4, to: strong ? 2.4 : 1.8, tall: strong ? 0.85 : 0.65, rotate: way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
+    this.fx.add({ key: 'mark', x, y: -y, life: strong ? 0.18 : 0.12, from: strong ? 2 : 1.25, to: 0.3, rotate: 0.4 + (key % 3) * 0.3, depth: 13.5 })
+    this.scatter('ink', strong ? 6 : 3, x + way * 12, -y, 300, 0.42, 0.45)
+    this.sparks(x, -y, strong ? 8 : 4, strong ? 640 : 430)
+    return true
+  }
+
+  /** Streaks flying away from the player's side of a hit. */
+  private sparks(x: number, y: number, count: number, speed: number) {
+    const way = x < this.world.player.x ? Math.PI : 0
+    for (let i = 0; i < Math.round(count * this.density); i++) {
+      const a = way + (Math.random() - 0.5) * 2
+      const v = speed * (0.5 + Math.random() * 0.5)
+      this.fx.add({ key: 'streak', x: x + Math.cos(a) * 16, y: y + Math.sin(a) * 16, life: 0.16 + Math.random() * 0.1, from: 0.7, to: 0.2, vx: Math.cos(a) * v, vy: Math.sin(a) * v, rotate: a, fade: 0.4 })
+    }
+  }
+
+  /** Starts sounds ahead of what they belong to, so that both peak at once. */
+  private announce() {
+    const { sound } = this.options
+    const { player: p, kit } = this.world
+    if (p.state === 'cast') {
+      const { windup } = castTimes(this.world.run, kit, p.step as 0 | 1 | 2)
+      if (p.t < windup && (!this.drawing || p.t < this.drawing.t)) {
+        const file = castFile(this.world, p.step as 0 | 1 | 2)
+        // The centipede underground strikes sooner in its last stage
+        const after = file === 'magatsumi-mukade-undermine' && this.world.run.evo > 1 ? BURROWS.fast * TICK : (lands[file] ?? 0)
+        this.drawing = { t: p.t, file: sound.playFile(file, 1, (windup - p.t) * TICK + after) ? file : null }
+      } else if (this.drawing) this.drawing.t = p.t
+    } else if (this.drawing) {
+      // Struck before it took effect, so it isn't heard either
+      if (this.drawing.file) sound.silence(this.drawing.file)
+      this.drawing = null
+    }
+    const left = p.crows * TICK
+    if (left > 0 && left <= moments.feathers! && !this.closing) this.closing = sound.playFile('feathers', 1, left)
+  }
+
+  private show(event: GameEvent) {
+    const { fx, options } = this
+    const { sound } = options
+    switch (event.type) {
+      case 'slash': {
+        const { x, y, face, reach, step: which } = event
+        this.smear(event)
+        if (event.aim !== 'side') {
+          if (event.aim === 'low' && this.density > 0) for (const way of [-1, 1]) fx.add({ key: 'dust', x: x + way * 40, y: -y - 5, life: 0.3, from: 0.08, to: 0.24, tall: 0.6, alpha: 0.5, vx: way * 130, fade: 0, depth: 9 })
+          sound.play('slash', `slash-${event.aim === 'low' ? 3 : 1}`)
+          break
+        }
+        if (which === 2) for (let i = 0; i < Math.round(3 * this.density); i++) fx.add({ key: 'dust', x: x + face * (30 + i * 26), y: -y - 5, life: 0.35, from: 0.08, to: 0.26, tall: 0.6, alpha: 0.5, vx: face * (120 - i * 20), fade: 0, delay: 0.03 * i, depth: 9 })
+        if (this.world.player.wind > 0) this.scatter('feather', 4, x + face * Math.min(50, reach * 0.5), -y - 48, 200, 0.7, 0.7, 180)
+        // The third slash of a combo is the heavy one
+        sound.play('slash', `slash-${[1, 3, 2, 1][which]}`)
+        break
+      }
+      case 'charge': {
+        this.housed = false
+        this.gather()
+        break
+      }
+      case 'charged':
+        fx.add({ key: 'halo', x: event.x, y: -event.y - 46, life: 0.32, from: 0.55, to: 0.1, fade: 0.6 })
+        fx.add({ key: 'mark', x: event.x + this.world.player.face * 20, y: -event.y - 46, life: 0.24, from: 1.3, to: 0.4, rotate: 0.4, spin: 3 })
+        this.jolt(3)
+        // A click of the guard, but Koyoi's sword was never put away
+        if (this.world.run.blade !== 'koyoi') sound.playFile('charge-full')
+        break
+      case 'draw':
+        this.drawnCut(event)
+        break
+      case 'hit':
+        if (!this.landed(event)) break
+        if (event.strong) {
+          fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.22, from: 0.12, to: 0.5, alpha: 0.8, fade: 0.2 })
+          this.punch = Math.max(this.punch, 0.026)
+          this.jolt(9)
+        } else if (event.slash) this.jolt(3.5)
+        if (event.slash && this.world.player.state === 'draw') {
+          const heavy = this.world.run.blade === 'koyoi'
+          // It lands on someone instead of the ground
+          if (heavy) sound.silence('thud')
+          sound.play('heavy', heavy ? 'charge-thunk' : 'charge-slice', 0.65 + this.world.player.force * 0.35)
+        } else sound.play(event.strong ? 'heavy' : 'hit', 'hit')
+        break
+      case 'hurt':
+        this.number(event.x, -event.y - 40, event.amount, true, 0xff8f80)
+        this.scatter('ink', 8, event.x, -event.y, 300, 0.5)
+        this.jolt(12)
+        sound.play('hurt', 'hurt')
+        break
+      case 'heal':
+        fx.add({ key: 'ring', x: event.x, y: -event.y + 44, life: 0.4, from: 0.2, to: 0.5, alpha: 0.8 })
+        break
+      case 'clang':
+        fx.add({ key: 'mark', x: event.x, y: -event.y, life: 0.16, from: event.big ? 2.2 : 1.3, to: 0.4, rotate: 0.5 })
+        this.sparks(event.x, -event.y, event.big ? 9 : 5, 380)
+        this.jolt(event.big ? 8 : 3)
+        sound.play('block', 'shield-clang')
+        break
+      case 'strike': {
+        const foe = this.world.foes.find(({ key }) => key === event.key)
+        const kind = foe?.moves[foe.move]?.kind
+        if (foe && kind === 'cut') this.foeSmear(foe)
+        if (!foe || !kind || (foe.id === 'shadow' && powers[kind])) break
+        const file = voices[kind]
+        if (file) sound.playFile(file, foe.boss ? 1 : 0.7)
+        break
+      }
+      case 'sprint':
+        for (const i of [0, 1]) fx.add({ key: 'dust', x: event.x - this.world.player.face * i * 18, y: -event.y - 6, life: 0.35, from: 0.1, to: 0.34, tall: 0.6, alpha: 0.5, vx: -this.world.player.face * 90, fade: 0, depth: 9 })
+        sound.playFile('sprint')
+        break
+      case 'launch':
+        fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.24, from: 0.1, to: 0.46, tall: 0.3, depth: 9 })
+        for (const way of [-1, 1]) fx.add({ key: 'dust', x: event.x + way * 12, y: -event.y - 5, life: 0.3, from: 0.06, to: 0.22, tall: 0.6, alpha: 0.5, vx: way * 110, fade: 0, depth: 9 })
+        this.spring = 0.2
+        sound.playFile('pogo')
+        break
+      case 'slide':
+        this.spring = -0.12
+        sound.playFile('sprint')
+        break
+      case 'leap':
+        fx.add({ key: 'dust', x: event.x, y: -event.y - 5, life: 0.3, from: 0.06, to: 0.22, tall: 0.6, alpha: 0.4, fade: 0, depth: 8 })
+        break
+      case 'grown':
+        this.grown++
+        fx.add({ key: 'halo', x: event.x, y: -event.y - 46, life: 0.6, from: 0.2, to: 1.2, tint: 0xf0d35e, fade: 0.2 })
+        for (let i = 0; i < Math.round(12 * this.density); i++) fx.add({ key: 'streak', x: event.x + ((i * 37) % 80) - 40, y: -event.y - ((i * 23) % 60), life: 0.6, from: 0.7, to: 0.2, vy: -190 - (i % 4) * 40, rotate: Math.PI / 2, delay: (i % 4) * 0.04, tint: 0xffe6a0 })
+        sound.play('grown', 'level-up')
+        break
+      case 'rank':
+        fx.add({ key: 'ring', x: this.world.player.x, y: -this.world.player.y - 46, life: 0.4, from: 0.4, to: 0.9 + event.rank * 0.16, fade: 0.2 })
+        sound.play('rank', `rank-${'fedcba'[event.rank]}`)
+        break
+      case 'comboLost':
+        this.lost++
+        sound.playFile('combo-lost')
+        break
+      case 'ward':
+      case 'block':
+        fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.3, from: 0.25, to: 0.6 })
+        sound.play('block')
+        break
+      case 'warn': {
+        const foe = this.world.foes.find(({ key }) => key === event.key)
+        const move = foe?.moves[foe.move]
+        const file = foe?.id === 'shadow' && move ? powers[move.kind] : undefined
+        if (!file || !sound.playFile(file, 1, move!.windup * TICK)) sound.play('warn')
+        break
+      }
+      case 'jump':
+      case 'dash':
+        if (event.type === 'jump') this.spring = event.big ? 0.2 : 0.15
+        if (event.big) {
+          // The air itself gives under the second jump
+          for (const [i, size] of [0.62, 0.36].entries()) fx.add({ key: 'ring', x: event.x, y: -event.y - 2, life: 0.3, from: 0.08, to: size, tall: 0.26, alpha: 1 - i * 0.35, delay: i * 0.05, vy: 40, fade: 0.25, depth: 10.5 })
+          for (const way of [-1, 1]) fx.add({ key: 'streak', x: event.x + way * 14, y: -event.y, life: 0.18, from: 0.55, to: 0.25, vx: way * 210, vy: 50, rotate: way * 0.2, fade: 0.2, depth: 10.5 })
+          sound.play('jump', 'jump')
+          break
+        }
+        else if (this.density > 0) for (const high of [22, 48, 70]) fx.add({ key: 'streak', x: event.x - this.world.player.face * 20, y: -event.y - high, life: 0.24, from: 1.1, to: 0.7, wide: 1.8, alpha: 0.6, vx: -this.world.player.face * 160, fade: 0.2, depth: 9 })
+        fx.add({ key: 'dust', x: event.x, y: -event.y - 6, life: 0.4, from: 0.1, to: 0.42, tall: 0.6, alpha: 0.5, fade: 0, depth: 9 })
+        sound.play(event.type, event.type)
+        break
+      case 'blink':
+        fx.add({ key: 'dust', x: event.x, y: -event.y, life: 0.5, from: 0.3, to: 0.9, fade: 0.1 })
+        break
+      case 'arrive':
+        if (event.big && this.world.phase !== 'intro') {
+          this.jolt(10)
+          if (!sound.playFile('elite-arrive')) sound.playFile('boss')
+        }
+        break
+      case 'beaten':
+        // Defeated fighters go up in ink and smoke
+        fx.add({ key: 'dust', x: event.x, y: -event.y, life: 0.7, from: 0.3, to: event.big ? 2 : 0.95, fade: 0.1, delay: 0.15 })
+        fx.add({ key: 'mark', x: event.x, y: -event.y, life: 0.24, from: event.big ? 5 : 2.4, to: 0.3, rotate: 0.4, spin: 3, fade: 0.6 })
+        if (this.density > 0) fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.4, from: 0.15, to: event.big ? 1.6 : 0.7, alpha: 0.8, fade: 0.2 })
+        this.punch = Math.max(this.punch, event.big ? 0.05 : 0.02)
+        this.scatter('ink', event.big ? 26 : 9, event.x, -event.y, event.big ? 520 : 300, 0.8, 0.9)
+        if (event.big) {
+          this.jolt(22)
+          if (options.motion === 'full') this.flash.setAlpha(0.35)
+        }
+        sound.play('beaten')
+        break
+      case 'cast':
+        // Its file covers what the technique sets off right away
+        if (this.drawing?.file || sound.playFile(castFile(this.world, event.slot as 0 | 1 | 2))) this.voiced = this.clock + 0.3
+        this.drawing = null
+        break
+      case 'realm':
+        this.called = { name: this.world.kit.abilities[event.slot as 0 | 1 | 2].realm ?? '', until: this.clock + 1.5 }
+        fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.45, from: 0.2, to: 1.5, spin: 3 })
+        this.scatter('ink', 16, event.x, -event.y, 460, 0.7, 0.8)
+        if (options.motion === 'full') this.flash.setAlpha(0.3)
+        this.jolt(16)
+        if (this.clock >= this.voiced) sound.play('realm')
+        break
+      case 'burst':
+        this.burst(event)
+    }
+  }
+
+  /** The trail of one of the player's slashes, as far as it really reaches. */
+  private smear({ aim, step: which, face, reach }: Extract<GameEvent, { type: 'slash' }>) {
+    const { run: { blade }, player } = this.world
+    const sweep = sweepOf(aim, which, this.turn, this.world.run.evo === 3)
+    if (!sweep) {
+      // A slam falls faster than the blade turns: long strokes above it instead
+      for (const [i, off] of [-16, 4, 20].entries()) this.fx.add({ key: 'streak', x: this.stood.x + off, y: this.stood.y - 70 - (i % 2) * 20, life: 0.22, from: 1.6, to: 2.2, tall: 0.7, rotate: Math.PI / 2, vy: 320, fade: 0.2, depth: 10.4 })
+      return
+    }
+    const plain = sample(this.look, sweep.track, sweep.from, sweep.to, 1)
+    const far = aim === 'up' ? Math.max(...plain.map(({ y }) => -y - 52)) / (reach + 18) : Math.max(...plain.map(({ x }) => x)) / reach
+    const size = clamp(1 / far, 0.8, 2.4)
+    const edges = size === 1 ? plain : sample(this.look, sweep.track, sweep.from, sweep.to, size)
+    const { round } = this
+    const { accent, second } = palettes[blade]
+    const heavy = aim === 'side' && which === 2
+    const lasts = (sweep.to - sweep.from) * TICK
+    this.smears.add({ edges, sweep: lasts, linger: heavy ? 0.2 : 0.14, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round ? (this.since(0, this.doing(player), player.t) - sweep.from) * TICK : null), color: toNumber(accent), core: 0xfbf6ec, deep: heavy ? 0.95 : 0.8 })
+    // What each blade sheds along the way
+    const shed = sheds[blade]
+    const count = Math.round((heavy ? 9 : 5) * this.density)
+    for (let i = 0; i < count; i++) {
+      const k = (i + 0.6) / count
+      const n = Math.min(edges.length - 2, Math.floor(k * (edges.length - 1)))
+      const [a, b] = [edges[n]!, edges[n + 1]!]
+      const [dx, dy] = [(b.x - a.x) * face, b.y - a.y]
+      const v = (120 + ((i * 53) % 90)) / (Math.hypot(dx, dy) || 1)
+      this.fx.add({
+        key: shed.key, x: this.stood.x + a.x * face, y: this.stood.y + a.y, delay: k * lasts, life: shed.life * (0.7 + ((i * 37) % 10) / 16), from: shed.size * (0.7 + ((i * 29) % 10) / 14), to: shed.size * 0.25,
+        vx: dx * v, vy: dy * v, gravity: shed.gravity, rotate: i * 2.1, spin: shed.spin * (i % 2 ? 1 : -1), tint: shed.tinted ? toNumber(i % 2 ? accent : second) : undefined, fade: 0.3, depth: 12.95,
+      })
+    }
+  }
+
+  /** The same for an enemy's blow. A thrust leaves a straight stroke instead. */
+  private foeSmear(foe: Foe) {
+    const move = foe.moves[foe.move]!
+    const reach = move.reach ?? 110
+    const dark = foe.id === 'shadow' || foe.id === 'shade'
+    const [color, core] = dark ? [0x8f78c4, 0xf4effc] : [0xd9694a, 0xfff1e2]
+    const at = () => (foe.state === 'strike' || (foe.state === 'recover' && foe.t < 3) ? this.spot(foe.key, foe.x, foe.y) : null)
+    const lasts = Math.max(5, move.active) * TICK
+    const put = (edges: ReturnType<typeof sample>, deep = 0.75) => this.smears.add({ edges, sweep: lasts, linger: foe.boss ? 0.2 : 0.13, face: foe.face, at, shown: () => (foe.state === 'strike' ? (this.since(foe.key, `strike${foe.move}`, foe.t) / Math.max(1, move.active)) * lasts : null), color, core, deep })
+    if (foe.id === 'shadow' && foe.phase === 1) return put(floated(foe.move % 2 === 0, reach), 0.7)
+    const { look, manner } = foe.boss ? this.guise(foe) : foeLooks[foe.id as keyof typeof foeLooks]
+    const { hit } = foe.boss ? bossAct(foe.id, manner, foe.moves, foe.move, this.bossTurn) : actOf(manner, foe.moves, foe.move)
+    const plain = sample(look, hit, 0, 1, 1)
+    const [low, high] = [Math.min(...plain.map(({ y }) => y)), Math.max(...plain.map(({ y }) => y))]
+    if (look.weapon === 'none') {
+      // An open hand: the air itself is what strikes
+      for (const [i, size] of [0.34, 0.5].entries()) this.fx.add({ key: 'halo', x: foe.x + foe.face * (60 + i * 34), y: -foe.y - 66 * foe.type.size, life: 0.26, from: size * 0.4, to: size * 1.5, wide: 0.45, delay: i * 0.04, vx: foe.face * 260, tint: 0xb096e6, fade: 0.2 })
+      return
+    }
+    if (high - low < 46) {
+      const y = -foe.y - 50 * foe.type.size
+      for (const [i, off] of [0, -9, 8].entries()) this.fx.add({ key: 'streak', x: foe.x + foe.face * reach * (i ? 0.45 : 0.6), y: y + off, life: 0.2, from: i ? 1 : 1.7, to: i ? 0.6 : 1.2, wide: 1 + reach / 260, vx: foe.face * 200, flip: foe.face < 0, tint: i ? core : dark ? 0xb9a3ee : 0xffc2a6, fade: 0.3, depth: 12.9 })
+      return
+    }
+    const grow = foe.type.size
+    const size = clamp(reach / grow / Math.max(60, ...plain.map(({ x }) => x)), 0.9, 2.2)
+    put(sample(look, hit, 0, 1, size, { grow }))
+    if (look.weapon === 'twin') put(sample(look, hit, 0, 1, size, { grow, other: true }), 0.55)
+  }
+
+  private burst({ kind, x, y, face, r, toX, toY }: Extract<GameEvent, { type: 'burst' }>) {
+    const { fx, options } = this
+    const up = -y
+    const blow = (key: string, count: number, spread: number, size: number, life: number) => {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2 + 0.3
+        fx.add({ key, x: x + Math.cos(a) * spread * 0.3, y: up + Math.sin(a) * spread * 0.2, life: life * (0.8 + (i % 3) * 0.15), from: size * 0.3, to: size, vx: Math.cos(a) * spread, vy: Math.sin(a) * spread * 0.5, rotate: a, fade: 0.3 })
+      }
+    }
+    const some = (count: number) => Math.max(2, Math.round(count * (0.4 + this.density * 0.6)))
+    const own = kind === 'mimosa' ? 'bloom' : kind === 'flames' && this.world.run.realms.includes('tobimune-2-b') ? 'black-fire' : kind === 'shatter' || kind === 'feathers' ? kind : null
+    const layered = (own === 'feathers' && this.closing) || (own !== null && options.sound.playFile(own, this.clock < this.voiced ? 0.5 : 1))
+    if (own === 'feathers') this.closing = false
+    if (kind === 'parry') options.sound.play('parry', 'parry')
+    else if (files[kind]) {
+const peerless = kind === 'rise' ? this.peerless() : undefined
+      // As the blade leaves its sheath, as he takes hold of it, or as another boss is back on its feet
+      const [file, wait] = peerless ? (peerless.phase === 1 ? (['shadow-draw', 0.8] as const) : (['shadow-grasp', 1.3] as const)) : ([files[kind]!, kind === 'rise' ? 1.2 : 0] as const)
+      if (!options.sound.playFile(file, 1, wait)) options.sound.play('heavy')
+    } else if (!layered && this.clock >= this.voiced && !['sap', 'spark', 'swarm', 'harvest', 'shock', 'pull', 'life', 'zap'].includes(kind)) options.sound.play(['cloak', 'flames', 'call', 'mukade', 'garden', 'pool', 'wither', 'night', 'feathers', 'mimosa', 'boost'].includes(kind) ? 'special' : ['land', 'plunge', 'cinder', 'bolt', 'erupt', 'shatter', 'shoal', 'collapse'].includes(kind) ? 'heavy' : 'cast', kind === 'land' || kind === 'plunge' ? 'thud' : undefined)
+    switch (kind) {
+      case 'break':
+        for (let i = 0; i < some(8); i++) {
+          const a = (i / some(8)) * Math.PI * 2
+          fx.add({ key: 'splinter', x, y: up, life: 0.6, from: 1, to: 0.6, vx: Math.cos(a) * 260 + face * 120, vy: Math.sin(a) * 260 - 160, gravity: 1000, rotate: a, spin: 8 - i * 2, fade: 0.6 })
+        }
+        fx.add({ key: 'mark', x, y: up, life: 0.2, from: 2.4, to: 0.5, rotate: 0.4 })
+        this.jolt(10)
+        break
+      case 'seal':
+        for (const [i, size] of [1.6, 1].entries()) fx.add({ key: 'halo', x, y: up, life: 0.6, from: size * 1.6, to: size * 0.6, delay: i * 0.1, tint: 0xf0d35e, fade: 0.5 })
+        this.jolt(9)
+        break
+      case 'unseal':
+        fx.add({ key: 'mark', x, y: up, life: 0.3, from: 4, to: 0.6, rotate: 0.4, spin: 2, tint: 0xffe6a0 })
+        for (const size of [1.2, 2]) fx.add({ key: 'halo', x, y: up, life: 0.5, from: 0.4, to: size, tint: 0xf0d35e, fade: 0.2 })
+        this.scatter('mark', 10, x, up, 420, 0.5, 0.6)
+        this.jolt(16)
+        break
+      case 'rise':
+        fx.add({ key: 'dust', x, y: up, life: 1, from: 0.4, to: 1.8, fade: 0.1, depth: 8 })
+        for (const [i, size] of [1.4, 2.4].entries()) fx.add({ key: 'ring', x, y: up, life: 0.8, from: 0.3, to: size, delay: 0.3 + i * 0.2, fade: 0.2 })
+        this.scatter('ink', 26, x, up, 520, 0.9, 1.1, 200)
+        if (options.motion === 'full') this.flash.setAlpha(0.4)
+        this.jolt(20)
+        break
+      case 'rally':
+        for (const size of [1, 1.9]) fx.add({ key: 'halo', x, y: up, life: 0.6, from: 0.2, to: size, tint: 0xe2675c, fade: 0.2 })
+        break
+      case 'shock':
+        fx.add({ key: 'ring', x, y: up, life: 0.25, from: 0.2, to: r / 118 })
+        break
+      case 'pull':
+        if (toX === undefined || toY === undefined) break
+        fx.add({ key: 'streak', x: (x + toX) / 2, y: up, life: 0.26, from: 1, wide: Math.abs(toX - x) / 72, tall: 0.9, tint: 0xe2c4a8, fade: 0.4 })
+        break
+      case 'swarm':
+        fx.add({ key: 'halo', x, y: up, life: 0.35, from: 0.3, to: 1.2, tint: 0xb096e6, fade: 0.3 })
+        this.jolt(7)
+        break
+      case 'harvest':
+        fx.add({ key: 'streak', x, y: up - 60, life: 1, from: 1, wide: r / 36, tall: 1.4, tint: 0xb096e6, fade: 0.7 })
+        this.jolt(8)
+        break
+      case 'bolt':
+        fx.add({ key: this.bolt(), x, y: up + 6, life: 0.32, originY: 1, fade: 0.45, flip: Math.random() < 0.5 })
+        this.scatter('mark', 5, x, up - 10, 280, 0.35, 0.4)
+        this.jolt(8)
+        break
+      case 'crow':
+        for (let i = 0; i < some(4); i++) fx.add({ key: i % 2 ? 'crow' : 'crow2', x, y: up, life: 0.6, from: 0.42, to: 0.3, vx: (i % 2 ? 1 : -1) * (120 + i * 60), vy: -90 - i * 45, flip: i % 2 === 0, fade: 0.3 })
+        this.scatter('feather', 12, x, up, 260, 0.8, 1, 220)
+        break
+      case 'eyes': {
+        const camera = this.cameras.main
+        const sky = camera.worldView.y + camera.worldView.height * 0.22
+        for (const s of [-1, 1]) fx.add({ key: 'eye', x: this.cameraX + s * 130, y: sky, life: 1.5, from: 1.1, to: 1.3, flip: s < 0, fade: 0.6, depth: 3.5 })
+        break
+      }
+      case 'cloak':
+        blow('fishMixed', 3, 220, 0.6, 0.6)
+        fx.add({ key: 'ring', x, y: up, life: 0.5, from: 0.3, to: 1.3 })
+        this.jolt(8)
+        break
+      case 'aka':
+        fx.add({ key: 'ring', x, y: up, life: 0.4, from: 0.3, to: 1 })
+        break
+      case 'lily':
+        fx.add({ key: 'lily', x, y: up, life: 0.5, from: 0.3, to: r / 68, spin: face * 1.6, fade: 0.45, tint: this.world.player.imbue > 0 && varied(this.world, 'koyoi', 0) ? BLACK : undefined })
+        this.scatter('petal', 10, x, up, 320, 0.9, 0.9, 260)
+        break
+      case 'smoke':
+        fx.add({ key: 'puff', x, y: up - 20, life: 0.4, from: 0.5, to: 1.6, fade: 0.2 })
+        this.scatter('puff', 6, x, up, 240, 0.3, 0.8, 100)
+        break
+      case 'haze':
+        blow('haze', some(5), 130, 0.85, 0.75)
+        fx.add({ key: 'fan', x: x - face * 70, y: up, life: 0.35, from: 0.6, to: 0.9, rotate: face * 0.9, spin: face * 2 })
+        break
+      case 'dance':
+        for (let i = 0; i < 3; i++) fx.add({ key: 'fan', x: x + (i - 1) * 60, y: up - 30 - (i % 2) * 30, life: 0.8, from: 0.5, to: 0.75, rotate: i * 2, spin: 9 })
+        fx.add({ key: 'ring', x, y: up, life: 0.5, from: 1.6, to: 0.2 })
+        break
+      case 'call': {
+        const view = this.cameras.main.worldView
+        for (let i = 0; i < some(9); i++) fx.add({ key: i % 3 ? 'cup' : 'fan', x: view.x + ((i + 0.5) / some(9)) * view.width, y: view.y - 20, life: 0.85, from: 0.9, vy: 360, gravity: 700, spin: 5 - i, delay: (i % 4) * 0.05, fade: 0.8 })
+        blow('haze', some(6), 420, 1.5, 0.9)
+        this.jolt(16)
+        break
+      }
+      case 'steam':
+      case 'thorn':
+        blow('dust', some(5), 170, 0.6, 0.5)
+        fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.3, to: r / 118 })
+        break
+      case 'plunge':
+      case 'land':
+        for (const s of [-1, 1]) for (let i = 0; i < 2; i++) fx.add({ key: 'dust', x: x + s * (30 + i * 50), y: up - 8, life: 0.5, from: 0.2, to: 0.5, vx: s * 120, fade: 0.1, depth: 12 })
+        this.scatter('rock', 5, x, up - 10, 300, 0.3, 0.6, 900)
+        this.jolt(14)
+        break
+      case 'cinder':
+        fx.add({ key: 'flame', x, y: up - 24, life: 0.35, from: 0.8, to: 1.5, fade: 0.2 })
+        fx.add({ key: 'dust', x, y: up - 20, life: 0.5, from: 0.2, to: 0.6, fade: 0.1 })
+        break
+      case 'spark':
+        if (toX === undefined || toY === undefined) break
+        fx.add({ key: 'slash2', x: (x + toX) / 2, y: (up - toY) / 2, life: 0.18, from: 0.3, wide: 0.4, tall: Math.hypot(toX - x, toY - y) / 46, rotate: Math.atan2(-toY - up, toX - x) + Math.PI / 2 })
+        break
+      case 'flames':
+        for (let i = 0; i < some(12); i++) {
+          const side = (i / (some(12) - 1) - 0.5) * 2
+          fx.add({ key: 'flame', x: x + side * 60, y: up - 20, life: 0.5 + (i % 3) * 0.12, from: 0.75, to: 0.15, vx: side * 170, vy: -230 + Math.abs(side) * 130, gravity: 160, fade: 0.4 })
+        }
+        fx.add({ key: 'ring', x, y: up - 50, life: 0.45, from: 0.2, to: 1.3, fade: 0.2 })
+        this.punch = Math.max(this.punch, 0.04)
+        this.jolt(8)
+        break
+      case 'erupt':
+        for (let i = 0; i < 4; i++) fx.add({ key: i === 3 ? 'segmentHead' : 'segment', x, y: up + 6, life: 0.55, from: 1.2, vy: -300 - i * 70, gravity: 900, rotate: -Math.PI / 2, fade: 0.6, depth: 11 })
+        fx.add({ key: 'dust', x, y: up - 8, life: 0.45, from: 0.2, to: 0.7, fade: 0.1, depth: 12 })
+        this.jolt(9)
+        break
+      case 'pool':
+        fx.add({ key: 'ring', x, y: up, life: 0.6, from: 2.6, to: 0.3, tall: 0.3 })
+        this.jolt(10)
+        break
+      case 'night':
+        for (const s of [-1, 1]) fx.add({ key: 'eye', x: this.cameraX + s * 130, y: this.cameras.main.worldView.y + this.cameras.main.worldView.height * 0.22, life: 0.5, from: 1.2, tall: 0.12, flip: s < 0, fade: 0.3, depth: 3.5 })
+        this.jolt(8)
+        break
+      case 'wither': {
+        const view = this.cameras.main.worldView
+        fx.add({ key: 'lily', x, y: up, life: 0.9, from: 0.6, to: view.width / 130, spin: 0.8, alpha: 0.9, fade: 0.35, depth: 6 })
+        this.scatter('petal', 26, x, up, 700, 1.2, 1.3, 260)
+        this.punch = Math.max(this.punch, 0.06)
+        this.jolt(20)
+        break
+      }
+      case 'shoal':
+        // The goldfish bursts into a handful of small slashes
+        for (let i = 0; i < some(5); i++) {
+          const a = (i / some(5)) * Math.PI * 2 + x
+          fx.add({ key: i % 2 ? 'slash' : 'slash2', x: x + Math.cos(a) * r * 0.45, y: up + Math.sin(a) * r * 0.4, life: 0.26, from: 0.3, to: 0.62, wide: 0.7, vx: Math.cos(a) * 130, vy: Math.sin(a) * 110, rotate: a, spin: 3, delay: i * 0.018, fade: 0.35 })
+        }
+        this.scatter('ink', 6, x, up, 300, 0.6)
+        this.jolt(5)
+        break
+      case 'shatter':
+        fx.add({ key: 'mark', x, y: up, life: 0.22, from: 2.6, to: 0.5, rotate: 0.5, spin: 2 })
+        fx.add({ key: 'halo', x, y: up, life: 0.3, from: 0.2, to: r / 118, tint: 0xcfe9f2 })
+        for (let i = 0; i < some(9); i++) {
+          const a = (i / some(9)) * Math.PI * 2 + 0.4
+          const v = 260 + (i % 3) * 110
+          fx.add({ key: 'shard', x: x + Math.cos(a) * 18, y: up + Math.sin(a) * 26, life: 0.55, from: 1.3 - (i % 3) * 0.25, to: 0.5, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, gravity: 900, rotate: a, spin: 9 - (i % 4) * 5, fade: 0.6 })
+        }
+        this.jolt(8)
+        break
+      case 'feathers': {
+        const view = this.cameras.main.worldView
+        for (let i = 0; i < some(60); i++) {
+          const [across, down] = [((i * 61) % 97) / 97 - 0.5, ((i * 37) % 89) / 89 - 0.5]
+          const far = Math.hypot(across, down) + 0.08
+          fx.add({ key: 'plume', x: view.centerX + across * view.width, y: view.centerY + down * view.height, life: 0.7 + (i % 5) * 0.12, from: 1.3, to: 0.8, vx: (across / far) * 900, vy: (down / far) * 620, gravity: 260, rotate: i, spin: 7 - (i % 5) * 3, fade: 0.3, depth: 14 })
+        }
+        // One long cut through every enemy
+        for (const foe of this.world.foes) if (foe.state !== 'arrive') fx.add({ key: 'streak', x: foe.x, y: -foe.y - tall(foe) / 2, life: 0.4, from: 3, to: 2, wide: 1.7, rotate: -0.5 + (foe.key % 3) * 0.5, fade: 0.4, depth: 15 })
+        if (options.motion === 'full') this.flash.setAlpha(0.45)
+        this.punch = Math.max(this.punch, 0.06)
+        this.jolt(22)
+        break
+      }
+      case 'mimosa':
+        fx.add({ key: 'puff', x, y: up - 40, life: 0.5, from: 0.6, to: 4.4, spin: 0.6, fade: 0.55, depth: 12.5 })
+        for (const [i, size] of [2.6, 1.7].entries()) fx.add({ key: 'ring', x, y: up - 40, life: 0.6, from: 0.3, to: size, delay: 0.1 * i, fade: 0.3 })
+        for (let i = 0; i < some(22); i++) {
+          const a = (i / some(22)) * Math.PI * 2
+          const v = 420 + (i % 4) * 130
+          fx.add({ key: 'puff', x, y: up - 40, life: 1 + (i % 3) * 0.2, from: 0.4, to: 0.12, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.7, gravity: 260, delay: 0.32, spin: 3, fade: 0.6 })
+        }
+        this.punch = Math.max(this.punch, 0.05)
+        this.jolt(16)
+        break
+      case 'boost':
+        blow('fishRed', 3, 260, 0.6, 0.6)
+        fx.add({ key: 'halo', x, y: up, life: 0.5, from: 1.7, to: 0.3, tint: 0xffd27a })
+        this.punch = Math.max(this.punch, 0.05)
+        this.jolt(14)
+        break
+      case 'ashes':
+        this.scatter('flameBlack', 9, x, up, 200, 0.5, 0.8, 200)
+        fx.add({ key: 'dust', x, y: up, life: 0.7, from: 0.3, to: 0.9, fade: 0.1 })
+        this.jolt(9)
+        break
+      case 'mukade':
+        fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.3, to: 1.1 })
+        this.jolt(12)
+        break
+      case 'parry':
+        fx.add({ key: 'mark', x, y: up, life: 0.3, from: 3, to: 0.6, rotate: 0.4, spin: 2 })
+        fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.2, to: r / 105 })
+        this.scatter('drop', 9, x, up, 420, 0.7, 0.4, 700)
+        this.jolt(9)
+        break
+      case 'garden':
+        // The ground opens outwards from the player
+        for (const way of [-1, 1]) for (let i = 0; i < some(5); i++) fx.add({ key: i % 2 ? 'dust' : 'petal', x: x + way * i * (r / 6), y: up - 4, life: 0.5 + i * 0.05, from: i % 2 ? 0.08 : 0.5, to: i % 2 ? 0.26 : 0.9, vx: way * 120, vy: -90 - i * 18, gravity: 260, spin: way * 4, delay: i * 0.04, fade: 0.3, depth: 12 })
+        fx.add({ key: 'halo', x, y: up, life: 0.5, from: 0.2, to: Math.min(3, r / 100), tall: 0.2, tint: 0xb096e6, fade: 0.2, depth: 5.5 })
+        this.jolt(5 + this.world.run.evo * 2)
+        break
+      case 'wilt':
+        for (let i = 0; i < some(8); i++) fx.add({ key: 'petal', x: x + (i / 7 - 0.5) * r * 1.6, y: up - 30 - (i % 3) * 14, life: 0.8, from: 0.6, to: 0.2, vy: 34, vx: (i % 2 ? 1 : -1) * 22, spin: 3, rotate: i, tint: 0x8f86a4, fade: 0.3, depth: 12 })
+        break
+      case 'life':
+        // What an enemy leaves goes into the pool
+        for (let i = 0; i < Math.round(3 * r); i++) {
+          const from = { x: x + (i - 1) * 14, y: up - (i % 2) * 20 }
+          fx.add({ key: 'mote', ...from, life: 0.5, from: 0.95, to: 0.4, vx: ((toX ?? x) - from.x) / 0.5, vy: (-(toY ?? y) - from.y) / 0.5, rotate: Math.atan2(-(toY ?? y) - from.y, (toX ?? x) - from.x), delay: i * 0.05, tint: i % 2 ? 0xe6cc66 : undefined, fade: 0.85, depth: 12.8 })
+        }
+        break
+      case 'evolve': {
+        // Everything leans in, then opens: larger with every stage
+        const last = r === 3
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2
+          fx.add({ key: 'mote', x: x + Math.cos(a) * 190, y: up + Math.sin(a) * 120, life: 0.34, from: 1, to: 0.3, vx: -Math.cos(a) * 520, vy: -Math.sin(a) * 330, rotate: a + Math.PI, fade: 0.9 })
+          fx.add({ key: i % 3 ? 'petal' : 'dragonfly', x, y: up, life: 1, delay: 0.32, from: 0.5, to: 1 - (i % 3 ? 0 : 0.6), vx: Math.cos(a) * (210 + r * 50), vy: Math.sin(a) * (150 + r * 30), rotate: a, spin: i % 3 ? 5 : 0, tint: i % 3 ? (i % 2 ? 0xb096e6 : 0xe6cc66) : undefined, fade: 0.45 })
+        }
+        for (const i of [0, 1, 2].slice(0, r)) fx.add({ key: 'ring', x, y: up, life: 0.6, delay: 0.3 + i * 0.1, from: 0.2, to: 1.4 + i * 0.9 + r * 0.2, fade: 0.2 })
+        if (last) for (const way of [-1, 1]) for (const [turn, size] of [[-0.55, 1.5], [0.05, 1.15]] as const) fx.add({ key: 'gauze', x, y: up - 14, life: 1.1, delay: 0.34, from: size * 0.3, to: size, rotate: way * turn, flip: way < 0, originX: way < 0 ? 0.97 : 0.03, fade: 0.55, depth: 9.3 })
+        this.scatter('ink', some(12), x, up, 420, 0.7, 0.8)
+        this.jolt(12 + r * 5)
+        if (options.motion === 'full') this.flash.setAlpha(0.16 + r * 0.06)
+        break
+      }
+      case 'reborn':
+        for (let i = 0; i < 16; i++) {
+          const a = (i / 16) * Math.PI * 2
+          fx.add({ key: i % 4 ? 'petal' : 'iris', x: x + Math.cos(a) * 24, y: up + Math.sin(a) * 14, life: 1.1, from: 0.4, to: 1, vx: Math.cos(a) * 270, vy: Math.sin(a) * 190 - 40, gravity: 120, spin: 3, rotate: a, tint: i % 2 && i % 4 ? 0xb096e6 : undefined, fade: 0.4 })
+        }
+        for (const i of [0, 1, 2]) fx.add({ key: 'halo', x, y: up, life: 0.7, delay: i * 0.12, from: 0.2, to: r / 90 + i * 0.6, tint: i % 2 ? 0xe6cc66 : 0xb096e6, fade: 0.2 })
+        for (const way of [-1, 1]) for (const [turn, size] of [[-0.6, 1.7], [0, 1.3]] as const) fx.add({ key: 'gauze', x, y: up - 14, life: 1.2, from: size * 0.2, to: size, rotate: way * turn, flip: way < 0, originX: way < 0 ? 0.97 : 0.03, fade: 0.5, depth: 9.3 })
+        this.jolt(20)
+        if (options.motion === 'full') this.flash.setAlpha(0.4)
+        break
+      case 'collapse':
+        // It folds into one point, and out comes one round cut
+        for (let i = 0; i < 18; i++) {
+          const a = (i / 18) * Math.PI * 2
+          fx.add({ key: 'segment', x: x + Math.cos(a) * 30, y: up + Math.sin(a) * 16, life: 0.55, from: 1.4, to: 0.8, vx: Math.cos(a) * r * 2.4, vy: Math.sin(a) * r * 1.3, rotate: a, fade: 0.4, depth: 12.4 })
+        }
+        for (const [i, size] of [0.7, 1, 1.25].entries()) fx.add({ key: 'ring', x, y: up, life: 0.45 + i * 0.08, delay: i * 0.05, from: 0.15, to: (r / 105) * size, tall: 0.62, fade: 0.25, tint: i === 1 ? 0xffffff : undefined })
+        for (const way of [-1, 1]) for (const lift of [-0.12, 0.12]) fx.add({ key: 'slash2', x: x + way * 40, y: up + lift * 120, life: 0.34, from: 0.6, to: 1.7, vx: way * r * 2.2, flip: way < 0, fade: 0.35, depth: 13 })
+        this.scatter('rock', some(9), x, 6 - footing(this.world), 380, 0.3, 0.8, 900)
+        this.jolt(24)
+        if (options.motion === 'full') this.flash.setAlpha(0.26)
+        break
+      case 'zap':
+        for (const i of [0, 1]) fx.add({ key: this.bolt(), x: x + (i ? 9 : -9), y: up + (Math.random() - 0.5) * r, life: 0.14, from: 0.14, tall: 0.8, rotate: Math.random() * 6, fade: 0.5, depth: 12 })
+        break
+      case 'sap':
+        if (toX === undefined || toY === undefined) break
+        for (let i = 0; i < some(3); i++) {
+          const from = { x: x + (i - 1) * 16, y: up - (i % 2) * 18 }
+          // A boss can drain too, whichever blade is held
+          fx.add({ key: this.textures.exists('mote') ? 'mote' : 'drop', ...from, life: 0.45, from: 0.7, to: 0.35, vx: (toX - from.x) / 0.45, vy: (-toY - from.y) / 0.45, rotate: Math.atan2(-toY - from.y, toX - from.x), delay: i * 0.07, fade: 0.8 })
+        }
+        break
+      case 'ice':
+    }
+  }
+}
+
+/** Bursts with a sound file of their own. */
+const files: Partial<Record<Extract<GameEvent, { type: 'burst' }>['kind'], string>> = { break: 'shield-break', seal: 'seal-up', unseal: 'seal-break', rise: 'boss-rise', rally: 'banner', wilt: 'garden-close', evolve: 'garden-evolve', reborn: 'garden-reborn', zap: 'zap' }

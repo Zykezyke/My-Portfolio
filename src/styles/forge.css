@@ -1,0 +1,224 @@
+/* The Forge only. Colors come from blades.css and swords.css. */
+@reference './index.css';
+
+.forge-stage {
+  display: grid;
+  align-items: center;
+  gap: 1rem 2.5rem;
+  /* Leaves the sword along the lower border in view */
+  min-height: min(46rem, calc(100svh - 9rem - 4vw));
+  padding-block: 2rem;
+}
+@media (min-width: 64rem) {
+  .forge-stage {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+}
+.forge-figure {
+  height: 28rem;
+}
+.forge-figure[data-small='true'] {
+  margin-top: 4rem;
+  height: 19rem;
+}
+.forge-figure[data-figure='butterfly'] {
+  width: min(16rem, 100%);
+  height: 16rem;
+  margin-inline: auto;
+}
+@media (min-width: 64rem) {
+  .forge-figure[data-figure='lily'] {
+    translate: 5rem;
+  }
+}
+@media (max-width: 64rem) {
+  .forge-figure {
+    /* The artwork scales with the width, so a wide spot would push it up into the text */
+    width: min(26rem, 100%);
+    height: 17rem;
+    margin-inline: auto;
+  }
+  .forge-figure[data-figure='butterfly'] {
+    width: 11rem;
+    height: 11rem;
+  }
+}
+
+.forge-name {
+  font-size: clamp(5.5rem, 22vw, 12rem);
+  line-height: 0.88;
+  letter-spacing: -0.015em;
+}
+.question-title {
+  max-width: 18ch;
+  font-size: clamp(2.75rem, 1.75rem + 4vw, 5rem);
+  line-height: 1;
+  text-wrap: balance;
+}
+.forge-heading {
+  font-size: 3rem;
+  line-height: 1;
+  text-shadow: none;
+}
+
+.answer {
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: var(--ground);
+  text-align: left;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    translate 150ms;
+}
+.answer:hover {
+  border-color: var(--accent);
+  background: var(--tint);
+  translate: 6px 0;
+}
+.answer:active {
+  translate: 6px 1px;
+}
+.answer[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
+}
+
+/* Each question sways in, like everything else at the banquet */
+html:is([data-motion='full'], [data-motion='reduced']) .forge-question {
+  animation: sway-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes sway-in {
+  from {
+    opacity: 0;
+    transform: translateX(18px) rotate(0.6deg);
+  }
+}
+
+/* Plain ground under the cut: reading happens here */
+.forge-below {
+  background: var(--canvas);
+}
+
+/* The sword being forged. `--reach` is how far along the drawing the steel has come. */
+.blank {
+  width: max(103vw, 44rem);
+}
+.blank ~ .hilt {
+  --long: max(103vw, 44rem);
+}
+.blank svg {
+  display: block;
+  width: 100%;
+}
+.blank svg + svg {
+  position: absolute;
+  inset: 0;
+}
+.blank-plan {
+  fill: color-mix(in srgb, var(--accent) 10%, var(--canvas));
+  stroke: var(--text-muted);
+  stroke-width: 2.5;
+  stroke-dasharray: 13 9;
+}
+.blank-steel,
+.blank-hot {
+  --cut: 1%;
+  --from: calc(var(--reach) - var(--cut));
+  --to: var(--reach);
+  transition: clip-path 700ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.blank-steel {
+  clip-path: inset(0 calc(100% - var(--reach)) 0 0);
+}
+/* Each heat starts along a jagged line, and all end where the steel does */
+.blank-hot {
+  clip-path: polygon(
+    var(--from) 0,
+    var(--to) 0,
+    var(--to) 100%,
+    var(--from) 100%,
+    calc(var(--from) + 0.5rem) 56%,
+    calc(var(--from) - 0.6rem) 53.5%,
+    calc(var(--from) + 0.7rem) 51%,
+    calc(var(--from) - 0.4rem) 48.5%,
+    calc(var(--from) + 0.4rem) 46%,
+    calc(var(--from) - 0.5rem) 44%
+  );
+}
+.blank-red {
+  --cut: 8%;
+  fill: #a5341c;
+}
+.blank-orange {
+  --cut: 5.4%;
+  fill: #e0662f;
+}
+.blank-white {
+  --cut: 2.4%;
+  fill: #f6d38a;
+}
+
+.trait {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem 1rem;
+  color: var(--text-muted);
+}
+.trait[data-decides='true'] {
+  color: var(--text);
+  font-weight: 700;
+}
+.trait dd {
+  font-variant-numeric: tabular-nums;
+}
+.trait-track {
+  grid-column: 1 / -1;
+  height: 0.5rem;
+  background: var(--raised);
+}
+.trait-track > div {
+  height: 100%;
+  background: var(--control-border);
+  transform-origin: 0 50%;
+  transition: transform 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.trait[data-decides='true'] .trait-track > div {
+  background: var(--accent);
+}
+
+.gains {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+  font-size: 1rem;
+  font-weight: 500;
+}
+.gains b {
+  color: var(--accent);
+}
+
+.tracker {
+  padding: 1rem 1.25rem 1.25rem;
+  border: 1px solid var(--control-border);
+  border-radius: 4px;
+  background: var(--ground);
+}
+.tracker-bars {
+  gap: 0.375rem 1.5rem;
+  margin-top: 0.75rem;
+  font-size: 1rem;
+  line-height: 1.3;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tracker .trait-track {
+  height: 0.375rem;
+}

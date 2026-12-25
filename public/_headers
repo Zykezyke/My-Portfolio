@@ -1,0 +1,12 @@
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: SUPABASE_ORIGIN; media-src SUPABASE_ORIGIN blob:; font-src 'self' data:; connect-src 'self' SUPABASE_ORIGIN; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+/admin/*
+  X-Robots-Tag: noindex
+
+# These names change with their contents, so a browser never has to ask for one twice
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable

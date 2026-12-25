@@ -1,0 +1,82 @@
+/* Motion outside the powers canvas. Powers.tsx sets data-motion on <html> to full,
+   reduced or none. With none, nothing on the page animates, transitions included. */
+html[data-motion='none'] :is(*, ::before, ::after) {
+  animation: none !important;
+  transition: none !important;
+}
+/* The page scrolls for the first swipe itself, so that it can start sound. See firstSwipe.ts */
+html[data-first-swipe] {
+  touch-action: pan-x pinch-zoom;
+}
+html:is([data-motion='full'], [data-motion='reduced']) {
+  scroll-behavior: smooth;
+  transition:
+    --accent 400ms ease,
+    --accent-2 400ms ease;
+
+  /* Two quick taps skip an opening, so meanwhile they don't zoom in. See skip.ts */
+  &[data-skippable]:not([data-first-swipe]) {
+    touch-action: manipulation;
+  }
+
+  /* Gives up on its own if the artwork never loads */
+  .powers-front[data-waiting] {
+    background: #08080b;
+    animation: lift 300ms 1500ms forwards;
+  }
+
+  /* Until the engine has put covers over the sections. Gives up on its own too.
+     Only the portfolio has these: the game's main names a blade, and has no covers */
+  &:not([data-powers]) main:not([data-blade]) > section > * {
+    animation: wait 1500ms;
+  }
+  &[data-powers] .hilt {
+    display: flex;
+  }
+
+  .feather[data-seen] {
+    clip-path: inset(0 100% 0 0);
+  }
+  .feather[data-seen='true'] {
+    clip-path: inset(0);
+    transition: clip-path 800ms cubic-bezier(0.6, 0, 0.2, 1);
+  }
+  [data-seen] .petal {
+    translate: 10px -36px;
+    rotate: 70deg;
+    opacity: 0;
+  }
+  [data-seen='true'] .petal {
+    translate: 0 0;
+    rotate: 0deg;
+    opacity: 1;
+    transition:
+      translate 1100ms ease-out var(--delay, 0ms),
+      rotate 1100ms ease-out var(--delay, 0ms),
+      opacity 400ms ease-out var(--delay, 0ms);
+  }
+}
+
+@keyframes wait {
+  from,
+  to {
+    opacity: 0;
+  }
+}
+@keyframes lift {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Over the black screen before the first opening, under the header and the sound button */
+.begin {
+  position: fixed;
+  z-index: 11;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.25rem;
+  cursor: pointer;
+  touch-action: none;
+}

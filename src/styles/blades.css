@@ -1,0 +1,55 @@
+/* Shared neutrals and per-blade accents. See PROJECT_INSTRUCTIONS.md section 3. */
+
+/* Registered so the accent can cross-fade when the active section changes. */
+@property --accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #eb6f66;
+}
+@property --accent-2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #d9b45f;
+}
+
+:root {
+  --canvas: #141519;
+  --surface: #1c1d23;
+  --raised: #25262e;
+  --divider: #34353f;
+  --control-border: #74727f;
+  --text: #e6e3dd;
+  --text-muted: #a9a6ae;
+}
+
+[data-blade='enten'] {
+  --accent: #eb6f66;
+  --accent-2: #d9b45f;
+}
+[data-blade='kuregumo'] {
+  --accent: #8fc3ee;
+  --accent-2: #bfe5ea;
+}
+[data-blade='tobimune'] {
+  --accent: #f27f4b;
+  --accent-2: #ecc44a;
+}
+[data-blade='magatsumi'] {
+  --accent: #b096e6;
+  --accent-2: #e6cc66;
+}
+[data-blade='koyoi'] {
+  --accent: #f0a3c2;
+  --accent-2: #dcbb68;
+}
+[data-blade='kumeyuri'] {
+  --accent: #ea9f45;
+  --accent-2: #ee7f74;
+}
+
+[data-blade] {
+  --tint: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  /* Each section's own dark ground. Always darker than --tint, so text that is
+     readable on --tint is readable here too. */
+  --ground: color-mix(in srgb, var(--accent) 9%, var(--canvas));
+}
