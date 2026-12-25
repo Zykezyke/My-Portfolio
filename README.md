@@ -96,6 +96,19 @@ them the site builds and works, and has no blog link.
 - `index.html`: sends visitors of the site's old addresses, zyke-victoria.pages.dev and www.zrvictoria.com, to the same page on
   zrvictoria.com. Their username, forged blade and game progress go along, since browsers keep those apart for each address.
 
+## Search engines and link previews
+
+Neither can be relied on to run the site, so each page's title, description, picture and address are in its HTML.
+
+- `src/content/pages.ts` holds them, and what search engines get as [structured data](https://schema.org). The job title comes from the first
+  entry of `milestones` in `src/content/profile.ts`. The build writes `forge.html`, `trial.html` and `blog.html` beside `index.html`.
+- `functions/` holds three small programs that Cloudflare Pages runs by itself, on its free plan: `/blog/<address>` puts the post's own
+  details in the page and answers 404 when there is no such post, `/blog/<address>/cover` gives its cover a lasting address, and
+  `/sitemap.xml` lists every page and public post. They read as a visitor does. When Supabase doesn't answer, the page is served as it is.
+  `npm run preview` doesn't run them; `npx wrangler pages dev dist` does.
+- `public/share/` holds the preview pictures, 1200 by 630 pixels. `public/favicon.svg` is the logo; `favicon.ico` and
+  `apple-touch-icon.png` are made from it.
+
 ## How The Forge picks a blade
 
 Each round asks 10 questions drawn from the 50 in `questions.ts`, none of them from the round before.
@@ -245,8 +258,8 @@ recorded them under other version numbers than their files have. Before the firs
 
 - Storage enforces each file's size and declared type. Only the browser compares the type with the file's
   contents. Doing that on the server needs an Edge Function, and only the owner can upload.
-- Pages are drawn in the browser, so links shared on social media show the site's general title and
-  description, not the post's.
+- Link previews show a post's cover as a JPEG only if `public/share/covers/<media id>.jpg` exists. Other covers go out as they
+  were uploaded, mostly WebP, which LinkedIn doesn't name among the formats it shows.
 - A picture is made smaller in the browser before it's uploaded: at most 1920 pixels on its longest side, as WebP. Pictures that
   are small already, or that move, are sent as they are. Pictures uploaded before this stay the size they were.
 - A page's opening waits until its fonts, first pictures, artwork and short sounds have loaded, for up to 6 seconds

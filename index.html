@@ -3,12 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Zyke R. Victoria, IT professional</title>
-    <meta name="description" content="Portfolio of Zyke R. Victoria, an IT professional in Quezon City working in managed security services, with a background in UI/UX and application development." />
+    <!-- page -->
+    <!-- /page -->
     <meta name="theme-color" content="#141519" />
-    <meta property="og:title" content="Zyke R. Victoria, IT professional" />
-    <meta property="og:description" content="Projects, skills and experience in security, UI/UX and application development." />
-    <meta property="og:type" content="website" />
     <script>
       // The site moved to zrvictoria.com, and browsers keep usernames, forged blades and game progress apart for each address.
       // So the old addresses send visitors on with theirs, after the #, which never reaches a server. The admin's own data stays behind.
@@ -59,7 +56,9 @@
       const lost = (event) => event.target.matches?.('[src^="/assets/"], [href^="/assets/"]') && !document.getElementById('root')?.hasChildNodes()
       addEventListener('error', (event) => lost(event) && window.retryPage(), true)
     </script>
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>
   <body>
     <div id="root"></div>
