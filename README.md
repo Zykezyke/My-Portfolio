@@ -45,7 +45,7 @@ them the site builds and works, and has no blog link.
 - `src/sound/`: the site's sound. Only the files a visitor is about to need download by themselves; loops for other
   sections wait until sound has started, and longer still on a slow connection. A sound with a file in
   `src/sound/files/` plays that file, and any other is made in the browser as it plays. `files/README.md` says how to
-  add one. In the game, `src/features/game/sounds.ts` says which file goes with what. `sound.ts` is what the rest of the site uses:
+  add one. In the game, `src/features/game/sounds.ts` says which file goes with what, and nothing is made in the browser. `sound.ts` is what the rest of the site uses:
   `play(name)` for the short sounds in `cues.ts`, `setAmbience(blade)` for the quiet background in
   `ambience.ts`. `SoundToggle.tsx` is the button. The game has a switch of its own (`ownSwitch`), which starts on.
 - `src/powers/`: the moving artwork behind each section, plus the opening that covers and
