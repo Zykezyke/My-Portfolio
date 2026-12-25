@@ -16,7 +16,7 @@ import { musicFor, STAGE, type LevelPlan } from '../rules/levels'
 import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
 import { hours, ledgeLook, PROPS } from './places'
 import { drawWeather } from './weather'
-import { detailOf, drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, drawThing, FIELD, FRAME, LAYER, toNumber, type Sheet } from './art'
+import { detailOf, drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, drawThing, FIELD, FRAME, LAYER, tallOf, toNumber, type Sheet } from './art'
 import { createEffects, type Effects } from './effects'
 import { foeLooks, palettes, playerLook } from './looks'
 import { beats, entrance, type Entrance } from './entrances'
@@ -86,7 +86,9 @@ export interface SceneOptions {
   onTick: (held: number) => void
   onWon: () => void
   onOver: () => void
+  /** Frames have kept coming late, or have been on time for a good while. */
   onStruggle: () => void
+  onEase: () => void
   onFail: () => void
 }
 
@@ -94,6 +96,10 @@ export interface SceneOptions {
 const VIEW_TALL = 540
 /** Where the ground sits in the view, from the top. */
 const GROUND_AT = 0.81
+
+/** Milliseconds of late frames after which there is less to draw, and of good ones after which there may be more again. */
+const STRUGGLES = 1500
+const EASES = 12000
 
 /** How many kinds of fighters are kept drawn. Older ones are drawn again when they come back. */
 const KEPT_SHEETS = 9
@@ -212,6 +218,7 @@ export class TrialScene extends Scene {
   private housed = false
   private told: World['phase'] | null = null
   private slow = 0
+  private smooth = 0
   private clock = 0
   private called = { name: '', until: 0 }
   /** Until when a technique's own file stands for the sounds it sets off. */
@@ -226,6 +233,8 @@ export class TrialScene extends Scene {
   /** Where each centipede on the ground has been, so that its body follows its head. */
   private trod = new Map<number, Spot[]>()
   private backdrop = ''
+  /** How tall the far and near scenery is. What is empty above it isn't drawn. */
+  private talls = { far: LAYER.h as number, near: LAYER.h as number }
   private floor = 0
   private meadow: Meadow | null = null
   /** How far the flowers have dried up. */
@@ -395,6 +404,7 @@ export class TrialScene extends Scene {
   private setBackdrop(scene: number, mood: LevelPlan['mood'], wide: number) {
     const { sky, above, ground, line, far, near, props } = drawBackdrop(this.options.run.blade, scene, mood)
     this.cameras.main.setBackgroundColor(above)
+    this.talls = { far: tallOf(far), near: tallOf(near) }
     const past = this.backdrop
     this.backdrop = `${scene} ${mood}`
     this.floor = wide
@@ -532,9 +542,17 @@ export class TrialScene extends Scene {
   /** Asks for less when frames keep coming late. */
   private watchSpeed(delta: number) {
     // One long pause isn't a slow device
-    this.slow = delta > 26 ? this.slow + Math.min(delta, 100) : Math.max(0, this.slow - delta * 2)
-    if (this.slow < 3000) return
-    this.slow = -6000
+    const late = delta > 26
+    this.slow = late ? this.slow + Math.min(delta, 100) : Math.max(0, this.slow - delta * 2)
+    this.smooth = late ? Math.max(0, this.smooth - delta * 4) : this.smooth + delta
+    if (this.smooth > EASES) {
+      this.smooth = 0
+      this.options.onEase()
+    }
+    if (this.slow < STRUGGLES) return
+    // A moment to see whether it helped
+    this.slow = -STRUGGLES
+    this.smooth = 0
     this.options.onStruggle()
   }
 
@@ -1386,7 +1404,8 @@ export class TrialScene extends Scene {
     this.sun.setPosition(x + w * sun.x - (this.cameraX - STAGE / 2) * 0.03, y + h * sun.y)
     this.sky.setPosition(x, y).setDisplaySize(w + 40, h + 40)
     this.props.setPosition(x, 6).setSize(w + 4, PROPS.h).setTilePosition(this.cameraX - w / 2, 0)
-    for (const [layer, speed] of [[this.far, 0.18], [this.near, 0.45]] as const) layer.setPosition(x, -this.lifted * (speed < 0.3 ? 0.8 : 0.5)).setSize(w + 4, LAYER.h).setTilePosition(this.cameraX * speed - w / 2 + 2048, 0)
+    for (const [layer, speed, tall, rises] of [[this.far, 0.18, this.talls.far, 0.8], [this.near, 0.45, this.talls.near, 0.5]] as const)
+      layer.setPosition(x, -this.lifted * rises).setSize(w + 4, tall).setTilePosition(this.cameraX * speed - w / 2 + 2048, LAYER.h - tall)
     this.meadow?.update(this.clock, dt, { x, w }, player.x, this.dry, this.options.motion === 'none')
     // Points to enemies out of view, which matters most on a narrow screen
     for (const foe of this.world.foes) {
