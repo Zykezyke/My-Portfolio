@@ -72,12 +72,12 @@ export const kits: Record<Blade, Kit> = {
     abilities: [
       { name: tobimune.karasu, sound: 'karasu', does: 'Trade places with a feather behind the nearest enemy, and cut on arrival. If it lands, it comes back almost twice as soon.', cooldown: 170, windup: 5, lasts: 18 },
       { name: tobimune.fukuro, sound: 'fukuro', does: 'Owl eyes open in the sky. Enemies slow down and take more damage.', cooldown: 540, windup: 8, lasts: 20 },
-      { name: tobimune.suzaku, sound: 'suzaku', does: 'Flames circle you, burning enemies and healing you.', cooldown: 0, windup: 10, lasts: 26 },
+      { name: tobimune.suzaku, sound: 'suzaku', does: 'Flames circle you, burning enemies and healing you by a quarter of your health.', cooldown: 0, windup: 10, lasts: 26 },
     ],
   },
   magatsumi: {
     style: 'Weak at first',
-    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you slowly, 50 life for each point of health. Every 1,000 in it adds 1% damage, and every 2,000 takes 1% off what hits you, up to 50%.' },
+    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you slowly, 50 life for each point of health. Every 1,000 in it adds 1% damage, and every 2,000 takes 1% off what hits you, up to 75%.' },
     // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
     damage: 0.8,
     reach: 1.05,

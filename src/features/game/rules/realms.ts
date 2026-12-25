@@ -32,7 +32,7 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   tobimune: [
     realm('You become the flock. Strike five times in a row, from feather to feather, and nothing can touch you.', 420, 5, 14),
     realm('The owl sees everything. For 7 seconds enemies and their arrows crawl, even ones who arrive late, and every hit on them lands far harder.', 900, 8, 20),
-    realm('A far wider fire that burns for 7 seconds. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
+    realm('A far wider fire that burns for 7 seconds and heals you by two fifths of your health. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
   ],
   magatsumi: [
     realm('Five dragonflies in a row, each piercing the whole field in a blink. They hit harder with every stage of your life pool.', 330, 9, 30),

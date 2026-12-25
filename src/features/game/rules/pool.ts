@@ -45,8 +45,8 @@ export const tiers = [0.55, 1, 1.7] as const
 /** What the pool multiplies all damage by: 1% for every 1,000. */
 export const poolStrength = (pool: number) => 1 + pool / 100_000
 
-/** The share of every hit that the pool takes off: 1% for every 2,000, up to half. */
-export const poolShield = (pool: number) => Math.min(0.5, pool / 200_000)
+/** The share of every hit that the pool takes off: 1% for every 2,000, up to three quarters. */
+export const poolShield = (pool: number) => Math.min(0.75, pool / 200_000)
 
 /** The final form's pace. */
 export const ASCENDED = { speed: 1.28, revives: 0.5 } as const

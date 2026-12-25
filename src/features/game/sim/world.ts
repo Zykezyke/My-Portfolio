@@ -1,5 +1,5 @@
 import type { Blade } from '../../../content/sections.ts'
-import { dealAgain, deriveStats, extrasOf, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, type Card, type TechniqueCardId } from '../rules/cards.ts'
+import { dealAgain, deriveStats, extrasOf, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, statsOf, type Card, type TechniqueCardId } from '../rules/cards.ts'
 import type { Difficulty } from '../rules/difficulty.ts'
 import { CARD_CAP, skillsAt } from '../rules/growth.ts'
 import { exitOf, isBossLevel, planLevel, STAGE, type LevelPlan } from '../rules/levels.ts'
@@ -43,7 +43,7 @@ export const startRun = (blade: Blade, seed: number, forged = false, difficulty:
 /** Sets up the run's current level, or the place given instead, as the tutorial does. Changes the run as it is played. */
 export const createWorld = (run: Run, plan: LevelPlan = planLevel(run.rng, run.level)): World => {
   const extras = extrasOf(run.techniques, run.stacks)
-  const stats = deriveStats(run.stats, run.grade, extras, run.blade)
+  const stats = statsOf(run, extras)
   run.hp = Math.min(run.hp, stats.maxHp)
   const world: World = {
     run,
@@ -250,11 +250,8 @@ export const needsRoom = (run: Run, card: Card | null) => card?.type === 'techni
 export const takeCard = (run: Run, card: Card | null, replace?: number) => {
   run.cards = Math.max(0, run.cards - 1)
   run.hand = null
-  if (card?.type === 'stat') {
-    const before = deriveStats(run.stats, run.grade, {}, run.blade).maxHp
-    run.stats[card.id]++
-    run.hp += deriveStats(run.stats, run.grade, {}, run.blade).maxHp - before
-  }
+  const before = statsOf(run).maxHp
+  if (card?.type === 'stat') run.stats[card.id]++
   if (card?.type === 'technique') {
     if (run.techniques.includes(card.id)) run.stacks[card.id] = Math.min(CARD_CAP, copiesOf(run, card.id) + 1)
     else if (run.techniques.length < MAX_TECHNIQUES) run.techniques.push(card.id)
@@ -265,6 +262,8 @@ export const takeCard = (run: Run, card: Card | null, replace?: number) => {
     run.latest = card.id
   }
   if (card?.type === 'realm') run.realms.push(card.id)
+  // New health comes filled
+  run.hp += statsOf(run).maxHp - before
 }
 
 /** Moves on to the next level. */
