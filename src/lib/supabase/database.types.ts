@@ -263,11 +263,14 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "claim_name":
-{ Args: { "key": string,"name": string }; Returns: string
+            "blog_access":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
-"is_blog_owner":
-{ Args: Record<PropertyKey, never>; Returns: boolean
+"claim_name_for":
+{ Args: { "key": string,"name": string,"who": string }; Returns: string
+                           },
+"forget_device":
+{ Args: { "device": string }; Returns: undefined
                            },
 "save_post":
 { Args: { "content": Json,"expected"?: string,"post": string }; Returns: {
@@ -298,6 +301,20 @@ isOneToOne: false
                            },
 "trial_record":
 { Args: { "blade": string,"key": string,"name": string,"results": Json,"rules": number,"seed": number }; Returns: Json
+                           },
+"trust_device":
+{ Args: { "key": string,"name": string }; Returns: undefined
+                           },
+"trusted_devices":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "here": boolean,
+"id": string,
+"name": string,
+"used_at": string
+            }[]
+                           },
+"use_trusted_device":
+{ Args: { "key": string }; Returns: boolean
                            }
           }
           Enums: {

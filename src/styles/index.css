@@ -471,3 +471,25 @@
 .name-form p {
   margin-top: 0.5rem;
 }
+
+/* Cloudflare's bot check, see src/lib/botCheck.ts. Empty and out of the way unless it asks for a press */
+.bot-check {
+  position: fixed;
+  z-index: 50;
+  bottom: 0.625rem;
+  left: 50%;
+  width: 300px;
+  transform: translateX(-50%);
+  touch-action: auto;
+  &[data-asking] {
+    box-sizing: content-box;
+    padding: 0.625rem;
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
+    background: var(--surface);
+    max-width: calc(100vw - 20px);
+  }
+  & p:not(:empty) {
+    margin-bottom: 0.5rem;
+  }
+}

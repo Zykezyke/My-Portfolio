@@ -92,7 +92,7 @@ export function PostScore({ tape, onPosted }: { tape: Tape; onPosted?: () => voi
             <summary>What gets stored</summary>
             <p className="mt-2">
               Your browser sends your username and the buttons you held, and the server replays the fight to work out how you did. Each list on the leaderboard keeps your best result: username, blade, number, date and the fight’s random seed. There is no
-              account and no email. To stop floods of posts, a scrambled form of your IP address is kept too, and removed once it is over a day old and someone else posts.
+              account and no email. Cloudflare checks that you’re not a bot first. To stop floods of posts, a scrambled form of your IP address is kept too, and removed once it is over a day old and someone else posts.
             </p>
           </details>
         </>

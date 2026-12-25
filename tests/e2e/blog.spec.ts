@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import AxeBuilder from '@axe-core/playwright'
 import { expect, test, type Page } from '@playwright/test'
-import { configured, owner, png, resetBlog, signIn, stranger } from '../support/local'
+import { appCode, configured, owner, ownerDevice, png, resetBlog, signIn, stranger } from '../support/local'
 
 if (!configured) throw new Error('Start the local Supabase stack and build the site first: npm run db:start && npm run build')
 
@@ -22,8 +22,9 @@ const watch = (page: Page) => {
 const violations = async (page: Page) =>
   (await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(' | ')}`)
 
-const enter = async (page: Page, account = owner) => {
+const enter = async (page: Page, account = owner, device: string | null = ownerDevice) => {
   await page.goto('/admin/blog')
+  if (device) await page.evaluate((key) => localStorage.setItem('blog-device', key), device)
   await page.getByLabel('Email').fill(account.email)
   await page.getByLabel('Password').fill(account.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
@@ -158,6 +159,70 @@ test('only the owner gets into the admin', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Sign in to the blog' })).toBeVisible()
   await enter(page)
   await expect(page.getByRole('heading', { name: 'Posts' })).toBeVisible()
+})
+
+test('a new device needs a code once, and is remembered until it is removed', async ({ page, browser, baseURL }) => {
+  // The first time, the authenticator app is set up
+  await enter(page, owner, null)
+  await expect(page.getByRole('heading', { name: 'Protect your login' })).toBeVisible()
+  await page.getByRole('button', { name: 'Set it up' }).click()
+  await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible()
+  const key = await page.locator('code').innerText()
+  expect(await violations(page)).toEqual([])
+  await page.setViewportSize({ width: 320, height: 700 })
+  expect(await page.evaluate(() => (window.scrollTo(500, 0), window.scrollX))).toBe(0)
+  const code = page.getByLabel('Code from your authenticator app')
+  await code.fill(appCode(key, 20))
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByRole('alert')).toContainText('didn’t work')
+  await code.fill(appCode(key))
+  await page.getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByRole('heading', { name: 'Posts' })).toBeVisible()
+
+  // Signing out doesn't forget the device
+  await page.goto('/admin/blog/account')
+  await page.getByRole('button', { name: 'Sign out here' }).click()
+  await enter(page, owner, null)
+  await expect(page.getByRole('heading', { name: 'Posts' })).toBeVisible()
+
+  // Another device needs a code, and isn't remembered unless asked to
+  const other = await (await browser.newContext({ baseURL })).newPage()
+  await enter(other, owner, null)
+  await expect(other.getByRole('heading', { name: 'One more step' })).toBeVisible()
+  await other.getByLabel('Remember this device').uncheck()
+  await other.getByLabel('Code from your authenticator app').fill(appCode(key, 1))
+  await other.getByRole('button', { name: 'Continue' }).click()
+  await expect(other.getByRole('heading', { name: 'Posts' })).toBeVisible()
+  await other.goto('/admin/blog/account')
+  await expect(other.getByRole('listitem').filter({ hasText: 'Last signed in' })).toHaveCount(2)
+  expect(await violations(other)).toEqual([])
+
+  // Removed from there, the first device is out until it gets a code again
+  await other.getByRole('button', { name: /^Remove Chrome/ }).click()
+  await expect(other.getByRole('listitem').filter({ hasText: 'Last signed in' })).toHaveCount(1)
+  await page.evaluate(() => localStorage.removeItem('sb-127-auth-token'))
+  await enter(page, owner, null)
+  await expect(page.getByRole('heading', { name: 'One more step' })).toBeVisible()
+})
+
+test('a remembered device needs a code to change the password', async ({ page }) => {
+  const client = await signIn(owner)
+  const { data, error } = await client.auth.mfa.enroll({ factorType: 'totp' })
+  if (error) throw error
+  await client.auth.mfa.challengeAndVerify({ factorId: data.id, code: appCode(data.totp.secret) })
+  await enter(page)
+  await page.getByRole('link', { name: 'Account' }).click()
+  const fill = async (password: string) => {
+    await page.getByLabel('New password', { exact: true }).fill(password)
+    await page.getByLabel('New password again').fill(password)
+    await page.getByRole('button', { name: 'Change password' }).click()
+  }
+  await fill('another-long-password')
+  await expect(page.getByRole('alert')).toContainText('Enter a code')
+  await page.getByLabel('Code from your authenticator app').fill(appCode(data.totp.secret, 1))
+  await fill(owner.password)
+  // It got past the code, and only the password itself is refused
+  await expect(page.getByRole('alert')).toContainText('already your password')
 })
 
 test('the owner writes, previews, publishes, edits and takes down a post', async ({ page, browser, baseURL }) => {

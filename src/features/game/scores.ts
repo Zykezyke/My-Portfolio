@@ -1,5 +1,6 @@
 import type { Blade } from '../../content/sections'
 import { blogEnabled, supabaseKey, supabaseUrl } from '../../lib/supabase/config'
+import { passBotCheck } from '../../lib/botCheck'
 import type { Player } from '../../lib/player'
 import type { Category } from './sim/results'
 import { MAX_TICKS, ticksIn, type Tape } from './sim/tape'
@@ -30,6 +31,7 @@ const problems: Record<string, string> = {
   'too-long': 'This run is too long for the leaderboard to check.',
   'too-many': 'That’s a lot of posts. Try again in an hour.',
   'not-yours': 'That username belongs to someone else, so the run wasn’t posted.',
+  check: 'The check that you’re not a bot didn’t go through, so the run wasn’t posted. If you block scripts, allow challenges.cloudflare.com for this site.',
   mismatch: 'The leaderboard couldn’t replay this run, so it wasn’t posted.',
 }
 
@@ -40,17 +42,19 @@ export type Places = Partial<Record<Category, number>>
 
 /** Sends the run to be checked. Returns the player's places, or why it wasn't posted. */
 export const postRun = async ({ name, key }: Player, tape: Tape): Promise<{ places: Places } | { problem: string; again: boolean }> => {
+  const token = await passBotCheck().catch(() => null)
+  if (!token) return { problem: problems.check!, again: true }
   try {
     const response = await fetch(`${supabaseUrl}/functions/v1/trial-scores`, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, key, tape }),
+      body: JSON.stringify({ name, key, tape, token }),
       signal: AbortSignal.timeout(30_000),
     })
     const body = (await response.json()) as { places?: Places; error?: string }
     if (response.ok && body.places) return { places: body.places }
     const problem = problems[body.error ?? '']
-    if (problem) return { problem, again: body.error === 'too-many' }
+    if (problem) return { problem, again: body.error === 'too-many' || body.error === 'check' }
   } catch {
     // Offline, blocked or down. All of them read the same to the player
   }

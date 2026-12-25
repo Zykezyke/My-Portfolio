@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { categories, resultsOf, type Category } from '../../src/features/game/sim/results'
 import { playTape } from '../support/bot'
-import { configured, sql, visitor } from '../support/local'
+import { admin, callFunction, configured, passed, sql, visitor } from '../support/local'
 
 if (!configured) throw new Error('Start the local Supabase stack first: npm run db:start')
 
-const address = `${process.env.VITE_SUPABASE_URL}/functions/v1/trial-scores`
-const post = (body: unknown, method = 'POST') => fetch(address, { method, headers: { 'Content-Type': 'application/json' }, ...(method === 'POST' && { body: typeof body === 'string' ? body : JSON.stringify(body) }) })
+const post = (body: unknown, method?: string) => callFunction('trial-scores', body && typeof body === 'object' ? { ...passed, ...body } : body, method)
 const outcome = async (response: Response) => [response.status, await response.json()] as const
 
 // Seeds whose runs end well before the longest the function accepts
@@ -23,7 +22,7 @@ const fox = { name: 'Late_Fox', key: '2'.repeat(32) }
 describe('the leaderboard', () => {
   beforeEach(async () => {
     await sql('truncate public.trial_records, private.trial_posts, private.players, private.name_claims cascade')
-    for (const player of [heron, fox]) expect((await visitor().rpc('claim_name', player)).data).toBe('ok')
+    for (const player of [heron, fox]) expect((await admin().rpc('claim_name_for', { ...player, who: '00' })).data).toBe('ok')
   })
 
   it('keeps each player once on every list, with their best at it', async () => {
@@ -65,6 +64,12 @@ describe('the leaderboard', () => {
     expect(await outcome(await post('x'.repeat(1_600_000)))).toEqual([413, { error: 'too-long' }])
     expect((await post(null, 'GET')).status).toBe(405)
     expect(await board()).toEqual([])
+  })
+
+  it('refuses a visitor who hasn’t passed the bot check', async () => {
+    expect(await outcome(await callFunction('trial-scores', { ...heron, tape: good.tape }))).toEqual([403, { error: 'check' }])
+    expect(await board()).toEqual([])
+    expect(await sql('select 1 from private.trial_posts')).toEqual([])
   })
 
   it('stops after ten posts an hour, and keeps no address', async () => {

@@ -38,9 +38,9 @@ describe('who can read and change the blog', () => {
   })
 
   it('knows the owner from any other account, and lets nobody sign up', async () => {
-    expect((await mine.rpc('is_blog_owner')).data).toBe(true)
-    expect((await theirs.rpc('is_blog_owner')).data).toBe(false)
-    expect((await anyone.rpc('is_blog_owner')).error).toBeTruthy()
+    expect((await mine.rpc('blog_access')).data).toBe('owner')
+    expect((await theirs.rpc('blog_access')).data).toBe('none')
+    expect((await anyone.rpc('blog_access')).error).toBeTruthy()
     expect((await anyone.auth.signUp({ email: 'new@example.com', password: 'a-long-enough-password' })).error).toBeTruthy()
   })
 

@@ -126,13 +126,21 @@ account and no way to change it. It lasts until the visitor clears the site's da
 
 - `src/lib/player.ts` keeps `{ v, name, key, claimed }` in `localStorage` under `player`. The key is
   random and proves the name is theirs. The rules for names are in `src/lib/playerName.ts`.
-- `claim_name` in `supabase/migrations/` sets the name aside, whatever its capitals, and stores only a
+- The `claim-name` Edge Function (`supabase/functions/claim-name/`) checks that a person is asking (see below), then
+  `claim_name_for` in `supabase/migrations/` sets the name aside, whatever its capitals, and stores only a
   hash of the key. It allows 20 tries an hour for each visitor. `private.holds_name` lets other
   database functions check a name and key.
-- Without a Supabase project, or while it can't be reached, the name is kept unclaimed and duplicates
+- Without a Supabase project, or while it or the bot check can't be reached, the name is kept unclaimed and duplicates
   can't be noticed. It is claimed on a later visit. If someone was faster, the visitor picks another.
 - A cleared browser has lost its key, so its old name stays taken. To free one, delete its row from
   `private.players`. The word filter is short, so delete rude names there too.
+
+### Bot check
+
+Claiming a username and posting a run first pass [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/).
+`src/lib/botCheck.ts` runs it in the browser, only at that moment, and `passedCheck` in `supabase/functions/_shared/server.ts`
+asks Cloudflare whether it was passed. Most visitors never see it. Without its keys no name can be claimed and no run posted;
+the names wait in the browser. The local stack uses Cloudflare's public test keys, which always pass.
 
 ## The game's leaderboard
 
@@ -175,6 +183,23 @@ How it behaves:
 - Limits: images 10 MB, audio 30 MB, video 50 MB. To change them, add a migration that updates `storage.buckets`,
   and edit `src/lib/validation/media.ts` to match.
 
+### The owner's login
+
+After the password, a device needs a code from an authenticator app, once. It is then remembered: it keeps a random key in
+`localStorage` (`src/features/blog-admin/device.ts`), and the database keeps the key's hash. `private.is_owner()`
+(`supabase/migrations/20261225130000_trusted_devices.sql`) refuses a session without either, so the password alone opens nothing.
+
+- The first sign-in sets up the app. Do that right after connecting a project, since whoever signs in first does it.
+- The Account page lists the remembered devices. Removing one signs it out.
+- Supabase asks for a code again to change the password, and signs the other devices out when a code is entered. Remembered ones
+  come back with the password alone.
+- **Lost the app?** A remembered device still gets in. To set up a new app, remove the old one in the SQL editor, then sign in
+  on a device that isn't remembered:
+
+  ```sql
+  delete from auth.mfa_factors where user_id in (select user_id from private.blog_owners);
+  ```
+
 ### Local Supabase
 
 Needs Docker.
@@ -195,17 +220,19 @@ The tests refuse to run against anything but a local stack.
    the minimum password length to 12.
 2. Under **Authentication > URL Configuration**, set the Site URL to the site's address and add
    `https://<site>/admin/blog/account` as a redirect URL, for password resets.
-3. Review the migrations, then apply them: `npx supabase link`, then `npx supabase db push`. Deploy the leaderboard's
-   function with `npx supabase functions deploy trial-scores`, and again whenever `RULES` in
+3. Review the migrations, then apply them: `npx supabase link`, then `npx supabase db push`. Deploy the
+   functions with `npx supabase functions deploy claim-name trial-scores`, and the second again whenever `RULES` in
    `src/features/game/sim/tape.ts` changes. Until then the function turns new runs away.
+   For the bot check, add a Turnstile widget in Cloudflare for the site's address, in managed mode, and store its secret with
+   `npx supabase secrets set TURNSTILE_SECRET_KEY=...`.
 4. **Blog owner setup:** add your user under **Authentication > Users**, then run this in the SQL editor:
 
    ```sql
    insert into private.blog_owners (user_id) select id from auth.users where email = 'you@example.com';
    ```
 
-5. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` where the site is built. GitHub's build sets them in
-   `.github/workflows/ci.yml`. Both are public by design. Never use a secret key here. The build adds the project's
+5. Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` and `VITE_TURNSTILE_SITE_KEY` (the widget's site key) where the site
+   is built. GitHub's build sets the first two in `.github/workflows/ci.yml`. All are public by design. Never use a secret key here. The build adds the project's
    address to the Content-Security-Policy.
 
 The site's project is `txtuahpxsrcuklkooshw`. Its first three migrations were applied through Supabase's connector, which

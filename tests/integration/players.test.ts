@@ -1,18 +1,18 @@
 import { randomBytes } from 'node:crypto'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { configured, sql, visitor } from '../support/local'
+import { callFunction, configured, passed, sql, visitor } from '../support/local'
 
 if (!configured) throw new Error('Start the local Supabase stack first: npm run db:start')
 
 const newKey = () => randomBytes(16).toString('hex')
 const claim = async (name: string, key: string) => {
-  const { data, error } = await visitor().rpc('claim_name', { name, key })
-  if (error) throw error
-  return data
+  const response = await callFunction('claim-name', { ...passed, name, key })
+  if (!response.ok) throw new Error(`claim-name answered ${response.status}`)
+  return (await response.json()) as string
 }
 
 describe('usernames', () => {
-  beforeEach(() => sql('truncate public.trial_scores, public.trial_records, private.players, private.name_claims, private.name_salts'))
+  beforeEach(() => sql('truncate public.trial_scores, public.trial_records, private.players, private.name_claims'))
 
   it('gives each name to one visitor, whatever its capitals, and keeps it as typed', async () => {
     const [mine, theirs] = [newKey(), newKey()]
@@ -45,9 +45,23 @@ describe('usernames', () => {
     expect(kept).toEqual([{ who: expect.stringMatching(/^[0-9a-f]{64}$/) }])
   })
 
+  it('refuses a visitor who hasn’t passed the bot check, and any way around it', async () => {
+    const player = { name: 'Quiet_Heron', key: newKey() }
+    for (const extra of [{}, { token: '' }, { token: 7 }, { token: 'x'.repeat(3000) }]) {
+      const response = await callFunction('claim-name', { ...player, ...extra })
+      expect([response.status, await response.json()]).toEqual([403, { error: 'check' }])
+    }
+    expect((await visitor().rpc('claim_name_for', { ...player, who: '00' })).error).toBeTruthy()
+    expect((await visitor().rpc('claim_name' as 'claim_name_for', player as never)).error).toBeTruthy()
+    expect((await callFunction('claim-name', '{')).status).toBe(400)
+    expect((await callFunction('claim-name', 'x'.repeat(6000))).status).toBe(413)
+    expect((await callFunction('claim-name', null, 'GET')).status).toBe(405)
+    expect(await sql('select 1 from private.players')).toEqual([])
+  })
+
   it('hides everyone’s names and keys from visitors', async () => {
     const anyone = visitor().schema('private' as 'public')
     expect((await anyone.from('players' as 'posts').select('*')).error).toBeTruthy()
-    expect((await anyone.rpc('holds_name' as 'claim_name', { name: 'Quiet_Heron', key: newKey() })).error).toBeTruthy()
+    expect((await anyone.rpc('holds_name' as 'claim_name_for', { name: 'Quiet_Heron', key: newKey() } as never)).error).toBeTruthy()
   })
 })

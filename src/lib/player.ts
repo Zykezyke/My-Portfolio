@@ -1,3 +1,4 @@
+import { passBotCheck } from './botCheck'
 import { isName } from './playerName'
 import { supabaseKey, supabaseUrl } from './supabase/config'
 
@@ -53,20 +54,21 @@ const save = (player: Player | null) => {
 const newKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')
 
 const ask = async (name: string, key: string): Promise<unknown> => {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/claim_name`, {
+  const token = await passBotCheck()
+  const response = await fetch(`${supabaseUrl}/functions/v1/claim-name`, {
     method: 'POST',
     headers: { apikey: supabaseKey, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, key }),
+    body: JSON.stringify({ name, key, token }),
     signal: AbortSignal.timeout(8000),
   })
-  if (!response.ok) throw new Error(`claim_name answered ${response.status}`)
+  if (!response.ok) throw new Error(`claim-name answered ${response.status}`)
   return response.json()
 }
 
 export type Claim = 'ok' | 'taken' | 'invalid' | 'too-many'
 
 /**
- * Sets a name aside for this visitor and keeps it. When the server can't be asked, the name is kept
+ * Sets a name aside for this visitor and keeps it. When the server can't be asked or the bot check doesn't pass, the name is kept
  * unclaimed, to be claimed another time. A claimed name can't be changed.
  */
 export const claimName = async (name: string): Promise<Claim> => {
