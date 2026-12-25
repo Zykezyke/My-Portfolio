@@ -389,17 +389,6 @@ function Deck({ run }: { run: Run }) {
   )
 }
 
-/** On the small round buttons, only what comes after the colon of a longer name is shown. */
-function SkillName({ name }: { name: string }) {
-  const [first, rest] = name.split(': ')
-  return (
-    <span>
-      {rest ? <span className="trial-skill-of">{first}: </span> : first}
-      {rest}
-    </span>
-  )
-}
-
 /** The techniques with their cooldowns, which are also the buttons on touch screens. */
 function Buttons({ run, level, slash, hud, keys, touch }: { run: Run; level: number; slash: number; hud: Hud | null; keys: Keys; touch: Touch }) {
   const hold = (button: number) => ({
@@ -462,7 +451,7 @@ function Buttons({ run, level, slash, hud, keys, touch }: { run: Run; level: num
                 <progress aria-hidden="true" value={1 - left[i]!} max={1} />
                 <kbd>{key.label}</kbd>
                 <Sign id={techniqueSign(run.blade, i as Slot)} />
-                <SkillName name={ability.name} />
+                <span>{ability.name}</span>
                 {level > 1 && (
                   <b>
                     <span className="sr-only">level </span>
@@ -493,10 +482,10 @@ function Buttons({ run, level, slash, hud, keys, touch }: { run: Run; level: num
         </li>
       </ul>
       <div className="trial-acts" aria-hidden="true">
-        <button type="button" tabIndex={-1} data-act="parry" {...hold(PARRY)}><Sign id="parry" />Parry</button>
-        <button type="button" tabIndex={-1} data-act="dash" {...hold(DASH)}><Sign id="dash" />Dash</button>
-        <button type="button" tabIndex={-1} data-act="jump" {...hold(JUMP)}><Sign id="jump" />Jump</button>
-        <button type="button" tabIndex={-1} data-act="slash" {...hold(SLASH)}><Sign id="slash" />Slash{slash > 0 && <b>{slash}</b>}</button>
+        <button type="button" tabIndex={-1} data-act="parry" {...hold(PARRY)}><Sign id="parry" /></button>
+        <button type="button" tabIndex={-1} data-act="dash" {...hold(DASH)}><Sign id="dash" /></button>
+        <button type="button" tabIndex={-1} data-act="jump" {...hold(JUMP)}><Sign id="jump" /></button>
+        <button type="button" tabIndex={-1} data-act="slash" {...hold(SLASH)}><Sign id="slash" /></button>
       </div>
     </div>
   )

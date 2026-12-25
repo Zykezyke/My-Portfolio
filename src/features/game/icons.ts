@@ -27,12 +27,17 @@ const flame = 'M12.5 2.5c.5 4.5 6 6 6 11.5a6.5 6.5 0 0 1-13 0c0-3 2-4.5 2.5-7.5 
 const shield = 'M12 3l7.5 2.8v5.4c0 4.8-3 7.9-7.5 9.8-4.5-1.9-7.5-5-7.5-9.8V5.8z'
 const cloud = 'M7 12.5a4 4 0 0 1 .5-8 5 5 0 0 1 9.3 1 3.6 3.6 0 0 1 .2 7z'
 const turning = 'M4 10.5a8.3 8.3 0 0 1 14.5-4L20.5 8.5M20.5 4v4.5H16M20 13.5a8.3 8.3 0 0 1-14.5 4L3.5 15.5M3.5 20v-4.5H8'
-/** A drawn sword from the lower left to the upper right, and its hilt. */
-const blade = { solid: 'M8 13.5C12.5 10 17 6 21.5 2.5 19.5 8 15.5 12.5 10.5 16z', line: 'M6 11.5l6.5 6.5M8.7 15.3 3 21' }
+/** A katana from the lower left to the upper right: a long curved blade, a round guard and a wrapped hilt. */
+const blade = {
+  solid: 'M8.1 14.9Q16.2 10.2 22 2 17.6 11 9.2 16zM6.1 14.1a2.7.8 45 1 1 3.8 3.8a2.7.8 45 1 1-3.8-3.8zM6.4 16.1l1.5 1.5-4.5 4.5L1.9 20.6z',
+  cut: 'M4.9 17.3l1.7 1.7M3.2 19l1.7 1.7',
+}
+/** One lying down, as on a rack. */
+const lying = (y: number) => `M9 ${y - 0.7}Q17 ${y - 0.7} 22.5 ${y - 4} 17.5 ${y + 0.6} 9 ${y + 0.7}zM7 ${y - 2.3}h.7v4.6H7zM1.5 ${y - 0.9}h4.3v1.8H1.5z`
 
 const moves = {
   slash: blade,
-  parry: { solid: 'M12 8.5l3 3.5-3 3.5L9 12z', line: 'M4 4l5.5 6M14.5 14l5.5 6M20 4l-5.5 6M9.5 14 4 20M12 5V2.5M12 21.5V19' },
+  parry: { solid: 'M8.5 3l6.5 2.4v5.1c0 4.3-2.5 7.1-6.5 9-4-1.9-6.5-4.7-6.5-9V5.4z', cut: 'M8.5 7v8.5', line: 'M22 18 18 12.2l4-5.9M18.9 6H22.3v3.4' },
   dash: { solid: 'M9 5l8 7-8 7 3-7z', line: 'M2.5 8.5H6M2.5 12h5M2.5 15.5H6M17 5.5l5 6.5-5 6.5' },
   jump: { solid: 'M12 3l7.5 8.5h-4.5V16H9v-4.5H4.5z', line: 'M7 20.5h10' },
   left: { solid: 'M11.5 5v14L4 12z', line: 'M11.5 12H20' },
@@ -72,14 +77,14 @@ const abilities = {
   'long-cut': extras.reach,
   'third-wave': { solid: 'M15 3c7 4.5 7 13.5 0 18 3-6 3-12 0-18z', line: 'M4 7.5c2 3 2 6 0 9M9 5c3.5 4.5 3.5 9.5 0 14' },
   echo: { solid: oval(5.5, 12, 2.5), line: 'M10.5 8c2 2.5 2 5.5 0 8M14.5 5.5c3.5 4 3.5 9 0 13M18.5 3c5 5.5 5 12.5 0 18' },
-  'quick-sheath': { solid: 'M2.5 18.5 12 9l3 3-9.5 9.5z', line: 'M10.5 7.5l6 6M14.5 9.5l6.5-6.5M3 6h6M3 10h3.5M17.5 18H21M14 21.5h4.5' },
+  'quick-sheath': { solid: 'M2 20C7 17.7 11 14.5 13.8 11l1.7 1.7C12 16.5 8.5 19.7 3 22zM15.2 6.7a3 1.1 45 1 1 4.2 4.2a3 1.1 45 1 1-4.2-4.2zM18.4 6.6 21 3.7l1.6 1.6-2.8 2.7z', line: 'M15.3 11.2l1.2-1.3M3 6.5h7M3 10.5h4M16 19h5' },
   'falling-star': { solid: star(5, 15, 15, 2.9, 6.5), line: 'M2.5 2.5 9 9M9.5 2.5l4 4.5M2.5 9.5 7 13.5' },
   'ghost-step': { solid: 'M8.5 20.5V10a6 6 0 0 1 12 0v10.5l-2-1.7-2 1.7-2-1.7-2 1.7-2-1.7z', cut: 'M12.7 10v1M16.5 10v1', line: 'M2.5 9H5M2.5 13H5M2.5 17H5' },
   'second-step': { solid: oval(7.5, 7.5, 2.8, 4.5) + oval(7.5, 15.5, 2, 1.7) + oval(16.5, 11, 2.8, 4.5) + oval(16.5, 19, 2, 1.7) },
   'sky-step': { solid: 'M7 21a3 3 0 0 1 .2-6 5 5 0 0 1 9.5-.3A3.2 3.2 0 0 1 17 21z', line: 'M8 6.5l4-4 4 4M8 10.5l4-4 4 4' },
   'thorn-guard': { solid: 'M12 6l5.5 2v4c0 3.5-2.2 5.7-5.5 7-3.3-1.3-5.5-3.5-5.5-7V8z', line: 'M12 3.5v-2M12 22.5v-1.5M5 5.5 3.5 4M19 5.5 20.5 4M3.5 12h-2M20.5 12h2M6 18l-1.5 1.5M18 18l1.5 1.5' },
-  'ember-edge': { solid: 'M6.5 12.5 17.5 2.5h3v3L10 16zM17.5 11.5c.2 2.3 3 3.5 3 6.5a3.5 3.5 0 0 1-7 0c0-1.5 1-2.4 1.2-3.7.8.4 1.2 1 1.5 1.7.8-1.2 1.4-2.7 1.3-4.5z', line: 'M4.5 11l6.5 6.5M7 15.5 2.5 20' },
-  'frost-edge': { solid: 'M6.5 12.5 17.5 2.5h3v3L10 16z', line: `M4.5 11l6.5 6.5M7 15.5 2.5 20${rays(6, 17.5, 16.5, 0, 5)}` },
+  'ember-edge': { solid: `${blade.solid}M17.5 11.5c.2 2.3 3 3.5 3 6.5a3.5 3.5 0 0 1-7 0c0-1.5 1-2.4 1.2-3.7.8.4 1.2 1 1.5 1.7.8-1.2 1.4-2.7 1.3-4.5z`, cut: blade.cut },
+  'frost-edge': { ...blade, line: rays(6, 17.5, 17, 0, 4.5) },
   'steam-burst': { solid: 'M7 21a3.7 3.7 0 0 1 0-7.3 5.7 5.7 0 0 1 10.5-.5A4 4 0 0 1 17.5 21z', line: 'M7 9.5c-2-2 2-4 0-6.5M12 7.5c-1.7-2 1.7-3.5 0-6M17 9.5c-2-2 2-4 0-6.5' },
   'fifth-spark': { solid: 'M14 2.5 6 13.5h5L9.5 21.5l9-11.5h-5.5z', line: 'M2.5 5h2.5M2.5 9H4M20 15h1.5M19 19h2.5' },
   overflow: { solid: 'M5.5 10h13l-1.3 9.5a1.7 1.7 0 0 1-1.7 1.5h-7a1.7 1.7 0 0 1-1.7-1.5z', line: 'M5.5 10c0-3 3-4 5-2.5s3.5 1 4-.5 3-1 4 3M3 10.5c-1 2-1 4-.5 6M21 10.5c1 2 1 4 .5 6M12 4V2.5' },
@@ -176,7 +181,7 @@ const signs = {
   leave: { solid: 'M3.5 3h8v18h-8z', cut: 'M8.5 11.5v1', line: 'M15 12h6.5M18 8l4 4-4 4' },
   back: { solid: 'M10.5 5v14L3 12z', line: 'M10.5 12H21' },
   none: { line: 'M6 6l12 12M18 6 6 18' },
-  blades: { solid: 'M3 9C9.5 9 15.5 7.5 21 3.5 17.5 9.5 11 12 3 12zM3 18c6.5 0 12.5-1.5 18-5.5C17.5 18.5 11 21 3 21z' },
+  blades: { solid: lying(9) + lying(18.5) },
   post: { solid: 'M7 3h10v6a5 5 0 0 1-10 0z', line: 'M7 5H3c0 4 1.5 6 4.5 6M17 5h4c0 4-1.5 6-4.5 6M12 14v4M8 21h8M9.5 18h5' },
   score: { solid: star(5, 12, 12.7, 4.3, 10) },
   foe: { solid: 'M5 8 3 2l5.5 3.5h7L21 2l-2 6v6c0 4-3 7-7 7.5-4-.5-7-3.5-7-7.5z', cut: 'M8 11l3 1.5M16 11l-3 1.5M9 17h6' },
