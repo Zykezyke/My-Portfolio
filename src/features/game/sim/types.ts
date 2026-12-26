@@ -291,7 +291,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }

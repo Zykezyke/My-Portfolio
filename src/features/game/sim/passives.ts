@@ -54,12 +54,12 @@ export const charged = (w: World) => {
   if (w.run.blade !== 'tobimune') return
   if (p.hunt > 0) {
     w.from = 0
-    emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: 900 })
+    emit(w, { type: 'burst', kind: 'flutter', x: p.x, y: p.y + 45, face: p.face, r: 900 })
     for (const foe of living(w)) hurtFoe(w, foe, { damage: HUNT, push: 0, lift: 3 })
   }
   if (p.flames > 0 && realm(w, 'tobimune', 2)) {
     w.from = 2
-    emit(w, { type: 'burst', kind: 'flames', x: p.x, y: p.y, face: p.face, r: BLAZE.reach })
+    emit(w, { type: 'burst', kind: 'blaze', x: p.x, y: p.y, face: p.face, r: BLAZE.reach })
     for (const foe of living(w))
       if (touches(foe, p.x, p.y + 45, BLAZE.reach, 120)) {
         hurtFoe(w, foe, { damage: BLAZE.damage, lift: 4 })
