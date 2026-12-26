@@ -68,7 +68,8 @@ them the site builds and works, and has no blog link.
 - `src/features/game/`: The Endless Trial. `rules/` holds everything to tune: blades, cards, enemies, bosses and
   levels, as data, with the four difficulties in `difficulty.ts`. `sim/` is the fight itself, with no drawing: fixed steps of 1/60 second, driven only by the buttons
   held and seeded random numbers, so a run always replays the same (`ground.ts` spreads what grows on the ground
-  over the edges of ledges). Magatsumi has a life pool instead of the special gauge: its numbers are in `rules/pool.ts`, its garden
+  over the edges of ledges). Magatsumi has a life pool instead of the special gauge: its numbers are in `rules/pool.ts`, with
+  what each of the four stages gives its techniques and their Awakened versions. Its garden is drawn
   in `view/garden.ts` and its final form in `view/ascended.ts`. Holding slash charges an attack:
   each blade's time, strength and distance, and the cuts of Koyoi's flurry, are in `rules/charge.ts`, its poses in `view/charge.ts`, and the normal attack's own levels in
   `rules/growth.ts`. Each blade's health and toughness, and what Awakened and fully levelled

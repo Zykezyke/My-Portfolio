@@ -2,7 +2,7 @@ import type { Blade } from '../../content/sections'
 import type { Ability } from './rules/blades'
 import type { Card } from './rules/cards'
 import { isShadow, musicFor } from './rules/levels'
-import { costs, stageOf } from './rules/pool'
+import { costs } from './rules/pool'
 import { kitWith, type Slot } from './rules/realms'
 import { WREATH } from './sim/abilities'
 import { TICK } from './sim/world'
@@ -16,23 +16,26 @@ export const techniqueFile = (blade: Blade, { sound }: Pick<Ability, 'sound'>) =
 /** The same for the technique about to be used: Magatsumi's sound different at each stage. */
 export const castFile = ({ run, kit }: Pick<World, 'run' | 'kit'>, slot: Slot) => {
   const file = techniqueFile(run.blade, kit.abilities[slot])
-  if (run.blade !== 'magatsumi' || kit.abilities[slot].realm) return file
+  // Endless Coil is the centipede as it always sounds, only more of it
+  const plain = kit.abilities[slot].sound === ENDLESS_SOUND ? 'magatsumi-mukade' : kit.abilities[slot].realm ? null : file
+  if (run.blade !== 'magatsumi' || !plain) return file
   if (slot === 2) return run.evo === 0 ? 'garden-open' : file
-  const stage = stageOf(run.evo)
+  const stage = Math.min(2, run.evo)
   const paid = run.evo === 3 || run.pool >= costs[slot]
-  return stage === 1 || (stage === 2 && !paid) ? file : `${file}-${stage + 1}`
+  return stage === 1 || (stage === 2 && !paid) ? plain : `${plain}-${stage + 1}`
 }
+const ENDLESS_SOUND = 'mukade-3'
 /** What only Magatsumi's garden and its stages sound like. */
 const garden = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn']
 
 /** Seconds from a technique taking effect until what its sound is about: Aka giving back what it swallowed, the water reaching the player, the first eruption. */
-export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-undermine': 28 * TICK, 'magatsumi-mukade-3': WREATH.closes * TICK }
+export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-3': WREATH.closes * TICK }
 
 /** What is heard when something takes effect by itself, and how loud: something picked up, a card at work, or a technique that goes on after its own sound. */
 const effects: Partial<Record<Burst, readonly [file: string, gain?: number]>> = {
   land: ['thud'], plunge: ['thud'], tide: ['tide'], steam: ['steam'], thorn: ['thorn'], cinder: ['cinder'],
   shoal: ['enten-shoal', 0.5], boost: ['enten-unleash'], bolt: ['kuregumo-bolt'], crow: ['tobimune-crow'], flames: ['tobimune-rebirth'], ashes: ['tobimune-ashes'],
-  mukade: ['magatsumi-lash'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], call: ['kumeyuri-round'],
+  mukade: ['magatsumi-lash'], wreath: ['magatsumi-mukade-3'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], call: ['kumeyuri-round'],
   // Only Echo and its like bring the haze up again
   haze: ['kumeyuri-en', 0.5],
 }
@@ -83,7 +86,7 @@ export const lingeringIn = ({ run, player: p, zones, foes, phase }: World): Reco
       add('suzaku', p.flames)
       break
     case 'magatsumi':
-      add('mukade', Math.max(p.coil, p.burrow))
+      add('mukade', p.coil)
       add('kodoku', run.open ? FADES : 0)
       break
     case 'koyoi':

@@ -5,7 +5,7 @@ import type { DrawStyle } from '../rules/charge.ts'
 import type { Difficulty } from '../rules/difficulty.ts'
 import type { BossId, FoeId, FoeType, Move, Trait } from '../rules/foes.ts'
 import type { LevelPlan } from '../rules/levels.ts'
-import type { Evo } from '../rules/pool.ts'
+import type { Evo, Slash } from '../rules/pool.ts'
 import type { RealmId, Slot } from '../rules/realms.ts'
 import type { Rng } from '../rules/rng.ts'
 
@@ -42,7 +42,7 @@ export interface Body {
 }
 
 /** How far one of Magatsumi's techniques has evolved. */
-export type Stage = 0 | 1 | 2
+export type Stage = Evo
 
 export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'charge' | 'draw' | 'block' | 'hurt' | 'dead'
 
@@ -105,6 +105,8 @@ export interface Player extends Body {
   /** True Realms. Ticks left of: an imbued sword, the centipede's coil, the flock, the owl's hush, the dance, the extra rounds. */
   imbue: number
   coil: number
+  /** Hits taken on its shell since it wrapped around the player. */
+  grudge: number
   flock: number
   hush: number
   /** Ticks the ground stays frozen, from Awakened Frostlock. */
@@ -118,11 +120,12 @@ export interface Player extends Body {
   /** Ticks left of the rain. */
   rain: number
   /** Variants. Ticks left of: the frost, the crows gathering, the night in which only the player moves, the
-      centipede underground, the poison, the mask, the shared cup. */
+      poison, the mask, the shared cup. */
   rime: number
   crows: number
   night: number
-  burrow: number
+  /** Ticks until the centipede bursts out once more. */
+  burst: number
   venom: number
   mask: number
   share: number
@@ -260,6 +263,8 @@ export interface Zone {
   t: number
   damage: number
   from: Slot | null
+  /** What a wreath ends in. */
+  slash?: Slash
 }
 
 /** One of the copies of the player that Last Call brings along. */
@@ -291,7 +296,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }

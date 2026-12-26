@@ -6,7 +6,7 @@ import { difficulties } from '../rules/difficulty.ts'
 import { boltReach, CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
 import { PARRY, POISE } from '../rules/parry.ts'
 import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
-import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED } from '../rules/pool.ts'
+import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, IRON } from '../rules/pool.ts'
 import { rise } from './foes.ts'
 import { floorAt } from './ground.ts'
 import { fallen, soaking, strength } from './passives.ts'
@@ -565,8 +565,6 @@ const weakens: Partial<Record<Blade, readonly Status[]>> = { kumeyuri: ['drunk']
 /** Share of a charged attack that is left after a hit. */
 const CHARGE_KEPT = 2 / 3
 
-/** What is left of a hit under the shell of the coiled centipede. */
-const SHELL = 0.75
 /** How much more slashes hurt whoever is caught in Maelstrom. */
 const WHIRLED = 1.2
 
@@ -587,7 +585,11 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     return true
   }
   if (p.safe > 0 || p.mask > 0 || p.crows > 0) return false
-  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.72 : 1) * (p.coil > 0 ? SHELL : 1) * (1 - poolShield(w.run.pool)) * (1 - POISE.tough * p.poise)
+  if (p.coil > 0) {
+    p.grudge++
+    if (IRON[p.tier].heals) heal(w, w.stats.maxHp * IRON[p.tier].heals)
+  }
+  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.72 : 1) * (p.coil > 0 ? IRON[p.tier].shell : 1) * (1 - poolShield(w.run.pool)) * (1 - POISE.tough * p.poise)
   if (p.state === 'block') {
     if (p.step === 1 && p.t <= parryLasts(w)) {
       parry(w, by)

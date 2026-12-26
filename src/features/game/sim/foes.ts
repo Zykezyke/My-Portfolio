@@ -1,14 +1,31 @@
 import { bosses, foes, phasesOf, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
 import { difficulties } from '../rules/difficulty.ts'
 import { attackers, pace, toughness } from '../rules/levels.ts'
+import { DARTS, NEEDLES, WINGS } from '../rules/pool.ts'
 import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
 import { TIDE_WARNS } from './abilities.ts'
 import { INKED } from './passives.ts'
-import { addShot, addZone, afflict, alive, bounds, chill, clamp, emit, FIRM, floorAt, height, hostile, hurtFoe, hurtPlayer, ice, ledgeUnder, living, might, realm, tall, touches, varied, wide, ZAPS } from './combat.ts'
+import { addShot, addZone, afflict, alive, bounds, chill, clamp, emit, FIRM, floorAt, heal, height, hostile, hurtFoe, hurtPlayer, ice, ledgeUnder, living, might, realm, tall, touches, varied, wide, ZAPS } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
+
+/** What the dragonflies do to whoever they pierce, besides hurting them. */
+const pierced = (w: World, foe: Foe, { stage = 0 }: Shot) => {
+  const p = w.player
+  const needle = realm(w, 'magatsumi', 0) ? NEEDLES[stage] : null
+  const wings = varied(w, 'magatsumi', 0) ? WINGS[stage] : null
+  if (needle) afflict(foe, 'cracked', needle.cracks)
+  if (wings || stage >= 2) afflict(foe, 'stunned', wings?.stuns ?? 40)
+  if (wings?.gathers && foe.perch === null && !foe.type.still) foe.vx = clamp((p.x - foe.x) * 0.11, -40, 40) * (foe.boss ? 0.3 : 1)
+  const besides = needle?.besides ?? wings?.besides ?? (stage === 3 ? DARTS : null)
+  if (!besides) return
+  if (besides.blinds) afflict(foe, 'blinded', besides.blinds)
+  if (besides.slows) afflict(foe, 'slowed', besides.slows)
+  if (besides.heals) heal(w, w.stats.maxHp * besides.heals)
+  p.cooldowns[1] = Math.max(0, p.cooldowns[1] - besides.sooner)
+}
 const FLINCH = 22
 const ARRIVE = 14
 /** How fast they run in. */
@@ -618,10 +635,9 @@ export const moveShots = (w: World) => {
         if (shot.kind === 'dragonfly' && shot.stage !== 0) foe.ward = 0
         hurtFoe(w, foe, { damage: shot.damage, push: way * (shot.kind === 'flood' ? 11 : 4), lift: shot.kind === 'flood' ? 6 : 2 })
         if (shot.kind === 'spike') chill(w, foe, wet ? 170 : 105)
-        if (shot.kind === 'dragonfly' && realm(w, 'magatsumi', 0)) afflict(foe, 'cracked', 300)
+        if (shot.kind === 'dragonfly') pierced(w, foe, shot)
         if (shot.kind === 'fish') afflict(foe, 'slowed', INKED)
         if (shot.kind === 'flood') afflict(foe, 'drenched', 540)
-        if (shot.kind === 'dragonfly' && (shot.stage === 2 || varied(w, 'magatsumi', 0))) afflict(foe, 'stunned', varied(w, 'magatsumi', 0) ? 75 : 40)
         if (!shot.pierce) shot.life = 0
       }
       // A flying slash also cuts arrows out of the air

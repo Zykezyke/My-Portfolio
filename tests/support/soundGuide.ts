@@ -9,7 +9,7 @@ kuregumo-mei-black-lightning kuregumo-yui kuregumo-yui-tr kuregumo-yui-rime kure
 kuregumo-kou-maelstrom tobimune-karasu tobimune-karasu-tr tobimune-karasu-hunting-crows tobimune-fukuro
 tobimune-fukuro-tr tobimune-fukuro-moonless-night tobimune-suzaku tobimune-suzaku-tr
 tobimune-suzaku-black-fire magatsumi-tonbo magatsumi-tonbo-tr magatsumi-tonbo-crimson-wings magatsumi-mukade
-magatsumi-mukade-tr magatsumi-mukade-undermine magatsumi-kodoku magatsumi-kodoku-tr
+magatsumi-mukade-tr magatsumi-mukade-3 magatsumi-kodoku magatsumi-kodoku-tr
 magatsumi-kodoku-last-one-standing koyoi-yuri koyoi-yuri-tr koyoi-yuri-black-lily koyoi-mimosa koyoi-mimosa-tr
 koyoi-mimosa-golden-grove koyoi-yuri-type-0 koyoi-yuri-type-0-tr koyoi-yuri-type-0-full-wither kumeyuri-en
 kumeyuri-en-tr kumeyuri-en-poisoned-cup kumeyuri-yu kumeyuri-yu-tr kumeyuri-yu-masked-guest kumeyuri-last-call

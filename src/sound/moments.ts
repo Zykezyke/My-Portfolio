@@ -64,7 +64,6 @@ export const moments: Partial<Record<string, number>> = {
   'garden-open': 0.4,
   'garden-evolve': 0.1,
   'magatsumi-mukade-tr': 0.01,
-  'magatsumi-mukade-undermine': 0.48,
   'magatsumi-kodoku': 0.19,
   'magatsumi-kodoku-tr': 0.03,
   'magatsumi-kodoku-last-one-standing': 0.03,
