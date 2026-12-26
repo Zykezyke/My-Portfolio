@@ -97,7 +97,7 @@ export const kits: Record<Blade, Kit> = {
     speed: 1.18,
     abilities: [
       { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies spreads out ahead and slows everyone in it. Lilies grow on whoever steps there, then burst and hurt everyone near, much harder with nobody near to share it. It grows wider with each level.', cooldown: 300, windup: 6, lasts: 22 },
-      { name: koyoi.mimosa, sound: 'mimosa', does: 'Mimosa flowers burst ahead and blind enemies. They can’t tell where you are, and strike at nothing. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
+      { name: koyoi.mimosa, sound: 'mimosa', does: 'Mimosa flowers burst ahead and blind enemies. They can’t tell where you are and strike out blindly, which can still hit you. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
       { name: koyoi['yuri-type-0'], sound: 'yuri-type-0', does: 'White Requiem fully unleashed: a giant lily strikes again and again, and shields you under it. It blooms wider with each level, until it covers the whole field. It costs 6% of your full health.', cooldown: 0, windup: 14, lasts: 30 },
     ],
   },

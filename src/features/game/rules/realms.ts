@@ -56,7 +56,7 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   ],
   koyoi: [
     realm('Set and burst', ['heavy-hand', 'turning-tide'], 'Five petals fly out and stick in the first enemy they meet, eight at most. A charged attack, a parry, a slash that throws them up, your second technique or your special makes them all burst, hurting everyone near and healing you a little.', 300, 6, 18),
-    realm('Blinding', ['shatter', 'steam-burst'], 'One giant mimosa pops and blinds every enemy, so they strike at nothing, leaving clouds of pollen across the field. Touch one and for 10 seconds you hit harder, move faster, take less damage and recover sooner.', 960, 12, 28),
+    realm('Blinding', ['shatter', 'steam-burst'], 'One giant mimosa pops and blinds every enemy, so they strike out blindly, leaving clouds of pollen across the field. Touch one and for 10 seconds you hit harder, move faster, take less damage and recover sooner.', 960, 12, 28),
     realm('Whole field', ['overflow', 'first-breath'], 'The giant lily covers the whole field at once, lasts longer and follows you, and every strike that lands heals you. It costs 7% of your full health.', 0, 14, 30),
   ],
   kumeyuri: [
