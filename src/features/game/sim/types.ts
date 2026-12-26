@@ -109,6 +109,10 @@ export interface Player extends Body {
   hush: number
   /** Ticks the ground stays frozen, from Awakened Frostlock. */
   glaze: number
+  /** Ticks for which the hunting crows answer every full charge. */
+  hunt: number
+  /** The run's damage when Awakened Threefold Veil was put on. */
+  veil: number
   dance: number
   rounds: number
   /** Ticks left of the rain. */

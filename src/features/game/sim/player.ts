@@ -1,6 +1,6 @@
 import type { Slot } from '../rules/realms.ts'
 import { cast, closeGarden, unleash } from './abilities.ts'
-import { dashed, slashed } from './passives.ts'
+import { dashed, slashed, charged } from './passives.ts'
 import { chargeOf, FLURRY, LEAST, REND, STRIKE } from '../rules/charge.ts'
 import { PARRY as TIMING, POISE } from '../rules/parry.ts'
 import { gaugeOf, skillCooldown, slashGrowth, slashLevel } from '../rules/growth.ts'
@@ -67,7 +67,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, risen: false, ran: 0, drop: 0, above: 0, follow: 0, followT: 0, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
   guard: 0, fed: [], cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
-  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, flock: 0, glaze: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
+  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, flock: 0, glaze: 0, hunt: 0, veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, crows: 0, night: 0, burrow: 0, venom: 0, mask: 0, share: 0,
   rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, wind: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
@@ -284,6 +284,7 @@ const strike = (w: World, along: number, again = false) => {
     if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND : 1), push: p.face * 5, lift: 5, slash: true, last: true })) continue
     w.hold = Math.max(w.hold, p.struck.length ? 2 : p.force === 1 ? 8 : 5)
     p.struck.push(foe.key)
+    if (p.force === 1 && w.run.blade === 'kumeyuri') afflict(foe, 'drunk', 240)
     if (electric(w)) shocked(w, foe)
   }
 }
@@ -359,8 +360,8 @@ const beats = (w: World) => {
   return passed
 }
 
-/** Whether this tick of a slash passes twice, besides: always with lightning in the sword, golden pollen or a boost, and two in five in the final form. */
-export const hastened = (w: World) => imbued(w, 'kuregumo') || (w.player.pollen > 0 && varied(w, 'koyoi', 1)) || w.player.boost > 0 || (ascended(w) && w.tick % 5 < 2)
+/** Whether this tick of a slash passes twice, besides: always with lightning in the sword, golden pollen, torn scales or a boost, and two in five in the final form. */
+export const hastened = (w: World) => imbued(w, 'kuregumo') || (w.player.pollen > 0 && varied(w, 'koyoi', 1)) || w.player.boost > 0 || (w.player.cloak > 0 && varied(w, 'enten', 2)) || (ascended(w) && w.tick % 5 < 2)
 
 /** A second tap the same way starts a sprint, which lasts for as long as that way is held. */
 const trySprint = (w: World) => {
@@ -439,7 +440,7 @@ export const movePlayer = (w: World) => {
   if (p.slowed > 0) p.slowed--
   if (p.followT > 0) p.followT--
   p.ran = grounded && way !== 0 && way * p.vx > speed * 0.8 ? p.ran + 1 : p.state === 'slide' ? p.ran : 0
-  const recovers = p.cloak > 0 ? (realm(w, 'enten', 2) ? 2 : varied(w, 'enten', 2) ? 4 : 1) : blackFire(w) ? 2 : breathing(w) ? 1.5 : 1
+  const recovers = p.cloak > 0 ? (realm(w, 'enten', 2) ? 2 : varied(w, 'enten', 2) ? 4 : 1) : blackFire(w) ? 2 : breathing(w) ? (varied(w, 'koyoi', 1) ? 2 : 1.5) : 1
   p.cooldowns[0] = Math.max(0, p.cooldowns[0] - recovers * flow(w) * (p.boost > 0 ? p.might : 1))
   // A shield still up doesn't recover, and what it swallowed doesn't bring it back sooner
   if (p.guard === 0 && p.stored === 0 && p.rime === 0) p.cooldowns[1] = Math.max(0, p.cooldowns[1] - recovers * flow(w))
@@ -634,7 +635,10 @@ export const movePlayer = (w: World) => {
         break
       }
       // It is a dash, too
-      if (p.t === p.step) dashed(w, { x: p.outX, y: p.outY })
+      if (p.t === p.step) {
+        dashed(w, { x: p.outX, y: p.outY })
+        if (p.force === 1) charged(w)
+      }
       const twice = ascended(w)
       const rested = p.t - p.step
       if (twice && rested === REND_AFTER) {

@@ -45,6 +45,31 @@ export const dashed = (w: World, from?: { x: number; y: number }) => {
   shock(w)
 }
 
+/** What the crows and the phoenix add to a full charge. */
+const HUNT = 60
+const BLAZE = { damage: 55, reach: 260, heals: 0.03 } as const
+/** After a full charge has gone through everyone. */
+export const charged = (w: World) => {
+  const p = w.player
+  if (w.run.blade !== 'tobimune') return
+  if (p.hunt > 0) {
+    w.from = 0
+    emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: 900 })
+    for (const foe of living(w)) hurtFoe(w, foe, { damage: HUNT, push: 0, lift: 3 })
+  }
+  if (p.flames > 0 && realm(w, 'tobimune', 2)) {
+    w.from = 2
+    emit(w, { type: 'burst', kind: 'flames', x: p.x, y: p.y, face: p.face, r: BLAZE.reach })
+    for (const foe of living(w))
+      if (touches(foe, p.x, p.y + 45, BLAZE.reach, 120)) {
+        hurtFoe(w, foe, { damage: BLAZE.damage, lift: 4 })
+        afflict(foe, 'burning', 180)
+      }
+    heal(w, w.stats.maxHp * BLAZE.heals)
+  }
+  w.from = null
+}
+
 /** How many times harder the blade's passive makes a hit. */
 export const strength = (w: World, foe: Foe, slash: boolean) => {
   const p = w.player

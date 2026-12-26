@@ -44,14 +44,14 @@ const THORN_SPEEDS = [16, 20, 26, 36] as const
 export const chargeOf = (blade: Blade, level: number, evo: Evo = 0): Charge => {
   const own: Charge =
     blade === 'tobimune' || blade === 'kumeyuri' || (blade === 'enten' && level >= FLASH_FROM)
-      ? flash
+      ? blade === 'enten' ? { ...flash, power: 3.2 } : flash
       : blade === 'magatsumi'
         ? { ...draw, ticks: 90, power: 3.25, far: 400, speed: THORN_SPEEDS[evo] }
         : blade === 'koyoi'
           ? flurry
           : draw
   const grown = Math.min(SLASH_CAP, level)
-  return { ...own, ticks: Math.round(own.ticks * CHARGE_TIME[grown]!), power: own.power * (1 + 0.1 * grown) }
+  return { ...own, ticks: Math.round(own.ticks * CHARGE_TIME[grown]!), power: own.power * (1 + (own.style === 'flash' ? 0.06 : 0.1) * grown) }
 }
 
 /** A tenth less time with each level. Written out, since every machine has to agree on it. */

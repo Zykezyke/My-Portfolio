@@ -42,7 +42,7 @@ export const kits: Record<Blade, Kit> = {
   enten: {
     style: 'Even, with slowing ink',
     passive: { name: 'Goldfish Wake', does: 'After any technique, your next two slashes each send a small black goldfish flying on. Its ink slows everyone it swims through.' },
-    damage: 1.42,
+    damage: 1.3,
     reach: 1,
     speed: 1,
     abilities: [
@@ -54,7 +54,7 @@ export const kits: Record<Blade, Kit> = {
   kuregumo: {
     style: 'Control the field',
     passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer. Soaked, drenched, zapped and frozen enemies hit you half as hard.' },
-    damage: 0.86,
+    damage: 0.83,
     reach: 1,
     speed: 1,
     abilities: [
@@ -64,9 +64,9 @@ export const kits: Record<Blade, Kit> = {
     ],
   },
   tobimune: {
-    style: 'Fast and slippery',
+    style: 'Dash and charge',
     passive: { name: 'Tailwind', does: 'For a second after a dash, your slashes hit 40% harder, and each sends a feather flying on.' },
-    damage: 1.02,
+    damage: 0.98,
     reach: 0.95,
     speed: 1.1,
     abilities: [
@@ -102,9 +102,9 @@ export const kits: Record<Blade, Kit> = {
     ],
   },
   kumeyuri: {
-    style: 'Turn them on each other',
-    passive: { name: 'One More Cup', does: 'Drunk enemies take 20% more damage and hit you half as hard. When one falls, the two nearest get drunk. With nobody left to turn on, the last one takes 40% more instead.' },
-    damage: 1.2,
+    style: 'Drunk crowds, charged cuts',
+    passive: { name: 'One More Cup', does: 'Drunk enemies take 20% more damage and hit you half as hard. When one falls, the two nearest get drunk. With nobody left to turn on, the last one takes 40% more instead, and your techniques hit it 40% harder. A full charged attack makes everyone it passes drunk.' },
+    damage: 1.0,
     reach: 1,
     speed: 1,
     abilities: [

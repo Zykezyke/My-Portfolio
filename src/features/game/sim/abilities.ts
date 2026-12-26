@@ -108,6 +108,9 @@ const skybreak = (w: World, power: number) => {
   }
 }
 
+/** How much harder Kumeyuri's techniques hit when nobody else is there to drink. */
+const alone = (w: World) => (living(w).length === 1 ? 1.4 : 1)
+
 /** Heady Haze: rolls out ahead, and in the end over everyone. */
 const haze = (w: World, power: number) => {
   const p = w.player
@@ -115,7 +118,7 @@ const haze = (w: World, power: number) => {
   emit(w, { type: 'burst', kind: 'haze', x: p.x + p.face * 130, y: p.y + 50, face: p.face, r: reach })
   let hit = 0
   for (const foe of living(w))
-    if (touches(foe, p.x + p.face * 125, p.y + 50, reach, highOf(80, reach, 130)) && hurtFoe(w, foe, { damage: 30 * power, push: p.face * 3 })) {
+    if (touches(foe, p.x + p.face * 125, p.y + 50, reach, highOf(80, reach, 130)) && hurtFoe(w, foe, { damage: 30 * power * alone(w), push: p.face * 3 })) {
       hit++
       afflict(foe, 'drunk', 300)
     }
@@ -134,7 +137,7 @@ const lily = (w: World, reach: number, life: number, damage: number) => addZone(
 const round = (w: World, damage: number, drunkDamage: number) => {
   emit(w, { type: 'burst', kind: 'call', x: w.player.x, y: w.player.y + 60, face: w.player.face, r: 700 })
   for (const foe of living(w)) {
-    hurtFoe(w, foe, { damage: foe.status.drunk > 0 ? drunkDamage : damage, push: away(w, foe) * 6, lift: 7 })
+    hurtFoe(w, foe, { damage: (foe.status.drunk > 0 ? drunkDamage : damage) * alone(w), push: away(w, foe) * 6, lift: 7 })
     afflict(foe, 'drunk', 300)
   }
 }
@@ -266,7 +269,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       for (const foe of living(w)) {
         if (Math.abs(foe.x - spot) > reach) continue
         // Pushed just hard enough to end up at the spot
-        hurtFoe(w, foe, { damage: 26, push: clamp((spot - foe.x) * 0.11, -240, 240) * (foe.boss ? 0.4 : 1), lift: 5 })
+        hurtFoe(w, foe, { damage: 26 * alone(w), push: clamp((spot - foe.x) * 0.11, -240, 240) * (foe.boss ? 0.4 : 1), lift: 5 })
         afflict(foe, 'drunk', awake ? 300 : 180)
       }
     },
@@ -292,6 +295,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       effects.enten[2](w, 1)
       w.player.cloak = 720
+      w.player.veil = w.run.damage
     },
   ],
   kuregumo: [
@@ -383,7 +387,7 @@ export const NIGHT = 210
 const DAWN = 45
 
 /** Ticks the tailwind lasts after Hunting Flock. */
-const GUST = 300
+const GUST = 480
 /** Ticks the ground stays frozen after Awakened Frostlock, and how often it freezes everyone again. */
 const GLAZE = { lasts: 240, every: 60 } as const
 /** Ticks the feathers take to cover everything. */
@@ -476,7 +480,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       emit(w, { type: 'burst', kind: 'wither', x: w.player.x, y: w.player.y + 45, face: w.player.face, r: 900 })
       let hit = 0
       for (const foe of living(w)) {
-        if (hurtFoe(w, foe, { damage: 300, push: away(w, foe) * 5, lift: 9 })) hit++
+        if (hurtFoe(w, foe, { damage: 300 * (foe.hp < foe.maxHp / 2 ? 1.5 : 1), push: away(w, foe) * 5, lift: 9 })) hit++
         afflict(foe, 'cracked', 300)
         afflict(foe, 'stunned', 90)
       }
@@ -488,7 +492,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       w.player.venom = 480
       emit(w, { type: 'burst', kind: 'haze', x: w.player.x, y: w.player.y + 50, face: w.player.face, r: 500 })
       for (const foe of living(w)) {
-        hurtFoe(w, foe, { damage: 28 })
+        hurtFoe(w, foe, { damage: 28 * alone(w) })
         afflict(foe, 'drunk', 480)
       }
     },
@@ -576,7 +580,7 @@ const tend = (w: World) => {
   let drunk = 0
   w.from = 2
   for (const foe of within) {
-    if (!hurtFoe(w, foe, { damage: damage * focus * (last ? 1.25 : realm(w, 'magatsumi', 2) ? 0.8 : 1) * (run.skills[2] >= 9 ? 1.3 : 1), quiet: true })) continue
+    if (!hurtFoe(w, foe, { damage: damage * focus * (last ? 1.1 : realm(w, 'magatsumi', 2) ? 0.8 : 1) * (run.skills[2] >= 9 ? 1.3 : 1), quiet: true })) continue
     afflict(foe, 'slowed', 20)
     if (last) afflict(foe, 'drunk', 60)
     // It drinks from the living, too
@@ -625,6 +629,17 @@ export const burnOut = (w: World) => {
 /** Share of full health that each of the phoenix's pulses heals: twelve of them, or twenty-one once Awakened. */
 const EMBERS = 0.02
 
+/** The share of all damage done under Awakened Threefold Veil that comes again as it falls, among everyone left. */
+const UNVEILED = 0.3
+const unveil = (w: World) => {
+  const p = w.player
+  const foes = living(w)
+  if (!foes.length) return
+  emit(w, { type: 'burst', kind: 'cloak', x: p.x, y: p.y + 45, face: p.face, r: 700 })
+  const each = ((w.run.damage - p.veil) * UNVEILED) / foes.length
+  for (const foe of foes) hurtFoe(w, foe, { damage: each, exact: true, push: away(w, foe) * 6, lift: 6 })
+}
+
 /** Called every tick for the parts that last. */
 export const sustain = (w: World) => {
   const p = w.player
@@ -633,14 +648,15 @@ export const sustain = (w: World) => {
   if (w.run.blade !== 'magatsumi' && p.state !== 'dead' && w.tick % 12 === 0) w.run.hp = Math.min(w.stats.maxHp, w.run.hp + regenAt(w.run.grade) / 5)
   w.from = 1
   if (p.guard > 0 && --p.guard === 0) releaseAka(w)
-  if (p.cloak > 0) p.cloak--
-  if (p.pollen > 0 && --p.pollen % 60 === 0 && varied(w, 'koyoi', 1)) heal(w, w.stats.maxHp * 0.015)
+  if (p.hunt > 0) p.hunt--
+  if (p.cloak > 0 && --p.cloak === 0 && realm(w, 'enten', 2)) unveil(w)
+  if (p.pollen > 0 && --p.pollen % 60 === 0 && varied(w, 'koyoi', 1)) heal(w, w.stats.maxHp * 0.02)
   if (p.imbue > 0) p.imbue--
   if (p.coil > 0 && p.coil-- % 60 === 0) centipede(w, 0.75 * tiers[p.tier])
   w.from = 0
   if (p.flock > 0 && p.flock-- % 7 === 0) {
     const near = living(w)
-    if (near.length) swoop(w, near[(p.flock / 7 | 0) % near.length]!, 25)
+    if (near.length) swoop(w, near[(p.flock / 7 | 0) % near.length]!, 20)
     else p.flock = 0
   }
   w.from = 1
@@ -652,7 +668,11 @@ export const sustain = (w: World) => {
     }
   }
   if (p.mask > 0) p.mask--
-  if (p.share > 0) p.share--
+  if (p.share > 0) {
+    p.share--
+    // Not through `afflict`, as with the poisoned cup
+    for (const foe of living(w)) foe.status.drunk = Math.max(foe.status.drunk, 10)
+  }
   if (p.boost > 0 && --p.boost === 0) p.might = 1
   if (p.rime > 0) {
     const reach = 140 + 14 * w.run.skills[1]
@@ -676,15 +696,22 @@ export const sustain = (w: World) => {
       afflict(foe, 'drenched', 300)
       afflict(foe, 'slowed', 120)
     }
+  // And lightning out of it, at whoever has the most left
+  if (p.rain > 0 && p.rain % 60 === 0)
+    for (const foe of living(w).sort((a, b) => b.hp - a.hp).slice(0, 2)) {
+      emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: p.face, r: 40 })
+      hurtFoe(w, foe, { damage: 20, quiet: true })
+      zap(w, foe)
+    }
   w.from = 0
   if (p.crows > 0 && --p.crows === 0) {
     emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: 900 })
     for (const foe of living(w)) {
-      hurtFoe(w, foe, { damage: 290 * (foe.hp < foe.maxHp / 2 ? 1.75 : 1), push: away(w, foe) * 6, lift: 8 })
+      hurtFoe(w, foe, { damage: 270, push: away(w, foe) * 6, lift: 8 })
       afflict(foe, 'marked', 300)
     }
     // The gust of so many wings carries on
-    p.wind = GUST
+    p.wind = p.hunt = GUST
     w.hold = Math.max(w.hold, 8)
   }
   if (p.night > 0) {
@@ -699,6 +726,8 @@ export const sustain = (w: World) => {
     for (const foe of living(w).slice(0, 5)) {
       emit(w, { type: 'burst', kind: 'erupt', x: foe.x, y: floorAt(w, foe.x, foe.y), face: away(w, foe), r: 60 })
       hurtFoe(w, foe, { damage: 32 * tiers[p.tier], lift: 9 })
+      afflict(foe, 'stunned', 25)
+      absorb(w, 100)
     }
   w.from = 0
   if (p.venom > 0) {
@@ -706,12 +735,12 @@ export const sustain = (w: World) => {
     // Not through `afflict`, since bosses don't sober up from this one
     for (const foe of living(w)) foe.status.drunk = Math.max(foe.status.drunk, 10)
   }
-  if (p.venom > 0 && p.venom % 30 === 0) for (const foe of living(w)) hurtFoe(w, foe, { damage: 17 * (foe.status.burning > 0 || foe.status.slowed > 0 ? 1.5 : 1), quiet: true })
+  if (p.venom > 0 && p.venom % 30 === 0) for (const foe of living(w)) hurtFoe(w, foe, { damage: 17 * alone(w) * (foe.status.burning > 0 || foe.status.slowed > 0 ? 1.5 : 1), quiet: true })
   w.from = 1
   // Dazed once they have all stumbled over
   if (p.dance > 0 && --p.dance === 0)
     for (const foe of living(w)) {
-      hurtFoe(w, foe, { damage: 110, lift: 4 })
+      hurtFoe(w, foe, { damage: 110 * alone(w), lift: 4 })
       afflict(foe, 'stunned', 120)
     }
   w.from = 2

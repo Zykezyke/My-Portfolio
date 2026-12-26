@@ -155,6 +155,8 @@ export interface Hit {
   ail?: boolean
   /** Hit by another foe, so it earns no gauge. */
   stray?: boolean
+  /** Already the full amount: nothing makes it more or less. */
+  exact?: boolean
 }
 
 /** Adds to the score, times what the combo is worth. */
@@ -163,7 +165,7 @@ export const earn = (w: World, points: number) => {
 }
 
 /** The share of each hit that Shared Cup passes on. */
-const SHARED = 0.8
+const SHARED = 0.9
 /** Zapped and drenched at once: how far a hit runs on, to how many, and the share of it they take. */
 export const CONDUCTS = { reach: 220, most: 4, share: 0.3 } as const
 
@@ -283,7 +285,7 @@ const shatter = (w: World, foe: Foe, { damage, beside }: { damage: number; besid
   for (const near of living(w)) if (near === foe || touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: near === foe ? damage : beside, quiet: true, ail: true })
 }
 
-export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, ail = false, stray = false }: Hit) => {
+export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, ail = false, stray = false, exact = false }: Hit) => {
   if (!alive(foe) || foe.state === 'intro' || foe.state === 'rise') return false
   const at = { x: foe.x, y: foe.y + tall(foe) * 0.6 }
   if (isSealed(w, foe)) {
@@ -320,15 +322,15 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     }
   }
   let power = damage * w.stats.damage * w.kit.damage * behindShield
-  if (stray) power = damage
+  if (stray || exact) power = damage
   else {
     power *= strength(w, foe, slash)
     if (!slash && w.from !== null) power *= skillDamage(w.run.skills[w.from]) * (w.from === 2 ? 1 + card(w, 'grand-finale') * Math.min(1, w.combo / 100) : 1)
     if (p.zeal > 0) power *= 1.25
     power *= 1 + POISE.damage * p.poise
     if (w.rallied && !foe.type.rallies) power *= 0.8
-    if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.7 : 1.4
-    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.6 : breathing(w) ? 1.35 : 1.2
+    if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.2 : 1.4
+    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.8 : breathing(w) ? 1.35 : 1.2
     if (p.boost > 0) power *= p.might
     if (blackFire(w)) power *= 1.75
     if (p.night > 0) power *= 1.8
@@ -342,7 +344,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (p.y > 0) power *= 1 + card(w, 'swallow-cut') + card(w, 'sky-step')
       if (has(w, 'back-cut') && (p.x - foe.x) * foe.face < 0) power *= 1 + card(w, 'back-cut')
       if (has(w, 'riposte') && p.riposte > 0) power *= 1 + card(w, 'riposte')
-      if (imbued(w, 'kuregumo')) power *= varied(w, 'kuregumo', 0) ? 1.95 : 1.4
+      if (imbued(w, 'kuregumo')) power *= varied(w, 'kuregumo', 0) ? 1.75 : 1.25
       if (p.mask > 0) power *= 3
       if (w.zones.some((zone) => zone.kind === 'pool' && Math.abs(zone.x - foe.x) < zone.w && Math.abs(zone.y - foe.y) < zone.h)) power *= WHIRLED
       if (imbued(w, 'kumeyuri') && foe.status.drunk > 0) power *= 2

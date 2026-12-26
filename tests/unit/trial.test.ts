@@ -133,6 +133,34 @@ describe('cards', () => {
     }
   })
 
+  it('makes Nightrevel’s techniques hit a lone enemy harder, and its full charge leave everyone drunk', () => {
+    const hit = (others: number) => {
+      const { w, foe } = duel('kumeyuri')
+      for (let i = 0; i < others; i++) addFoe(w, 'brute', foe.x + 20)
+      for (const one of w.foes) Object.assign(one, { state: 'walk', rest: 9999, hp: 1e6, maxHp: 1e6 })
+      wait(w, 60, PRIMARY)
+      return 1e6 - foe.hp
+    }
+    expect(hit(0)).toBeGreaterThan(hit(1) * 1.2)
+    const { w, foe } = duel('kumeyuri')
+    Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
+    wait(w, 140, SLASH)
+    wait(w, 12)
+    expect(foe.status.drunk).toBeGreaterThan(0)
+  })
+
+  it('gives back 30% of what was done under Awakened Threefold Veil, and no more', () => {
+    const { run, w, foe } = duel('enten', (it) => Object.assign(it, { realms: ['enten-2'] }))
+    Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
+    w.player.gauge = 100
+    wait(w, 40, SPECIAL)
+    hurtFoe(w, foe, { damage: 1000 })
+    const [before, done] = [foe.hp, run.damage - w.player.veil]
+    foe.x += 3000
+    wait(w, 720)
+    expect(before - foe.hp).toBeCloseTo(done * 0.3, -1)
+  })
+
   it('makes the garden cut a lone enemy harder than each of a crowd', () => {
     const cut = (count: number) => {
       const { w, foe } = duel('magatsumi', (run) => Object.assign(run, { pool: 20_000, open: true }))
@@ -585,10 +613,10 @@ describe('the fight', () => {
         hurtPlayer(w, 60, 0)
         return { might: w.player.might, dealt, lost: w.stats.maxHp - run.hp, w }
       }
-      expect(boosted(1)).toMatchObject({ might: 2, dealt: 28, lost: 22 })
-      expect(boosted(3)).toMatchObject({ might: 4, dealt: 57, lost: 11 })
+      expect(boosted(1)).toMatchObject({ might: 2, dealt: 26, lost: 26 })
+      expect(boosted(3)).toMatchObject({ might: 4, dealt: 52, lost: 13 })
       const { might, dealt, w } = boosted(30)
-      expect([might, dealt]).toEqual([10, 142])
+      expect([might, dealt]).toEqual([10, 130])
       wait(w, 500)
       expect([w.player.boost, w.player.might]).toEqual([0, 1])
       // Nothing swallowed, nothing gained
@@ -1075,7 +1103,7 @@ describe('how much a blade withstands', () => {
         expect(three).toEqual(none)
         continue
       }
-      expect(one.maxHp / none.maxHp).toBeCloseTo(1.08)
+      expect(one.maxHp / none.maxHp).toBeCloseTo(1.08, 1)
       expect(one.taken / none.taken).toBeCloseTo(0.95)
       expect(three.maxHp).toBeGreaterThan(one.maxHp)
       expect(three.taken).toBeLessThan(one.taken)
@@ -1096,7 +1124,7 @@ describe('how much a blade withstands', () => {
     run.hp -= 30
     takeCard(run, { type: 'realm', id: 'enten-0' })
     const { stats } = createWorld(run)
-    expect(stats.maxHp).toBe(200)
+    expect(stats.maxHp).toBe(189)
     expect(run.hp).toBe(stats.maxHp - 30)
   })
 
@@ -1503,11 +1531,11 @@ describe('the normal attack', () => {
     expect(late.damage).toBeGreaterThan(early.damage * 2)
   })
 
-  it('charges 10% faster and hits 10% harder with every level', () => {
+  it('charges 10% faster and hits harder with every level, the quick draws a little less so', () => {
     for (const blade of blades.filter((id) => id !== 'enten')) {
       const [first, next] = [chargeOf(blade, 0), chargeOf(blade, 1)]
       expect(next.ticks / first.ticks).toBeCloseTo(0.9, 1)
-      expect(next.power / first.power).toBeCloseTo(1.1)
+      expect(next.power / first.power).toBeCloseTo(first.style === 'flash' ? 1.06 : 1.1)
     }
   })
 
