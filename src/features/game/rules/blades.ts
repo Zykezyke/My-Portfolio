@@ -72,39 +72,39 @@ export const kits: Record<Blade, Kit> = {
     abilities: [
       { name: tobimune.karasu, sound: 'karasu', does: 'Trade places with a feather behind the nearest enemy, and cut on arrival. If it lands, it comes back almost twice as soon.', cooldown: 170, windup: 5, lasts: 18 },
       { name: tobimune.fukuro, sound: 'fukuro', does: 'Owl eyes open in the sky. Enemies slow down and take more damage.', cooldown: 540, windup: 8, lasts: 20 },
-      { name: tobimune.suzaku, sound: 'suzaku', does: 'Flames circle you, burning enemies and healing you by a quarter of your health.', cooldown: 0, windup: 10, lasts: 26 },
+      { name: tobimune.suzaku, sound: 'suzaku', does: 'Flames circle you, burning enemies and healing you by a quarter of your health. Your slashes set enemies on fire, too.', cooldown: 0, windup: 10, lasts: 26 },
     ],
   },
   magatsumi: {
     style: 'Weak early, strongest late',
-    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you at every stage, up to three times as fast the more you are hurt, for 30 life a point, or 120 once it evolves at 100,000. Every 1,000 in it adds 1% damage, and every 2,000 takes 1% off what hits you, up to 75%.' },
+    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you at every stage, up to three times as fast the more you are hurt, for 18 life a point, and less with every evolution, down to 14. Your blade grows darker with each one, and hits harder. Every 1,000 in it adds 1% damage, and what hits you is 12% weaker, and 1% more for every 3,000, up to 60%.' },
     // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
-    damage: 0.68,
+    damage: 0.86,
     reach: 1.05,
     speed: 0.92,
     abilities: [
-      { name: magatsumi.tonbo, sound: 'tonbo', does: 'A small dragonfly darts ahead. After 50,000 life, two pierce everyone and break wards. After 100,000, three great ones stun, for 1,000 life. After 200,000 they blind too, and every hit heals you a little.', cooldown: 170, windup: 9, lasts: 24 },
-      { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it wraps around you, drags everyone along and lets go in one great slash all around, above and below too, for 2,500 life. After 200,000 it also breaks arrows and spells, and whoever the slash hits is slowed and takes 25% more damage.', cooldown: 390, windup: 12, lasts: 30 },
-      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near and drinks from them, harder with three or fewer to share it. It takes 100 life a second, 650 at the third stage and 800 fully grown, and every enemy you beat gives some back, more at every stage. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
+      { name: magatsumi.tonbo, sound: 'tonbo', does: 'A small dragonfly darts ahead. After 50,000 life, two pierce everyone and break wards. After 100,000, three great ones stun, for 350 life. After 200,000 they blind too, and every hit heals you a little.', cooldown: 170, windup: 9, lasts: 24 },
+      { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it wraps around you, drags everyone along and lets go in one great slash all around, above and below too, for 900 life. After 200,000 it also breaks arrows and spells, and whoever the slash hits is slowed and takes 25% more damage.', cooldown: 390, windup: 12, lasts: 30 },
+      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near and drinks from them, harder with three or fewer to share it. It takes 100 life a second, 750 at the third stage and 800 fully grown, and every enemy you beat gives some back, more at every stage. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },
   koyoi: {
     style: 'Short reach, heals the most',
     passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
     // Its blade is short: it reaches about two thirds as far as the others, and makes up for that up close
-    damage: 0.92,
+    damage: 1.06,
     reach: 0.7,
     speed: 1.18,
     abilities: [
-      { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies creeps out from your feet, cutting up and slowing everyone caught in it. It grows wider with each level.', cooldown: 300, windup: 6, lasts: 22 },
-      { name: koyoi.mimosa, sound: 'mimosa', does: 'Mimosa flowers burst ahead and blind enemies, so they can’t attack. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
+      { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies spreads out ahead and slows everyone in it. Lilies grow on whoever steps there, then burst and hurt everyone near, much harder with nobody near to share it. It grows wider with each level.', cooldown: 300, windup: 6, lasts: 22 },
+      { name: koyoi.mimosa, sound: 'mimosa', does: 'Mimosa flowers burst ahead and blind enemies. They can’t tell where you are, and strike at nothing. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
       { name: koyoi['yuri-type-0'], sound: 'yuri-type-0', does: 'White Requiem fully unleashed: a giant lily strikes again and again, and shields you under it. It blooms wider with each level, until it covers the whole field. It costs 6% of your full health.', cooldown: 0, windup: 14, lasts: 30 },
     ],
   },
   kumeyuri: {
     style: 'Drunk crowds, charged cuts',
     passive: { name: 'One More Cup', does: 'Drunk enemies take 20% more damage and hit you half as hard. When one falls, the two nearest get drunk. With nobody left to turn on, the last one takes 40% more instead, and your techniques hit it 40% harder. A full charged attack makes everyone it passes drunk.' },
-    damage: 1.0,
+    damage: 1.09,
     reach: 1,
     speed: 1,
     abilities: [

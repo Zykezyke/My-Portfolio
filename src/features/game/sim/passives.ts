@@ -1,5 +1,6 @@
 import { PER_BOSS, comboLife, PER_KILL, gardens, poolStrength, CHAOS, DEVOURS } from '../rules/pool.ts'
-import { blackFire, heal, paired, imbued, absorb, addShot, afflict, card, emit, has, hurtFoe, living, realm, shock, small, touches, varied } from './combat.ts'
+import { blackFire, heal, kindle, united, paired, imbued, absorb, addShot, afflict, card, emit, has, hurtFoe, living, realm, shock, small, touches, varied } from './combat.ts'
+import { UNITED } from '../rules/realms.ts'
 import type { Foe, World } from './types.ts'
 
 /* What each blade does all by itself. The words for it are in rules/blades.ts. */
@@ -63,7 +64,7 @@ export const charged = (w: World) => {
     for (const foe of living(w))
       if (touches(foe, p.x, p.y + 45, BLAZE.reach, 120)) {
         hurtFoe(w, foe, { damage: BLAZE.damage, lift: 4 })
-        afflict(foe, 'burning', 180)
+        kindle(w, foe, 180)
       }
     heal(w, w.stats.maxHp * BLAZE.heals)
   }
@@ -104,7 +105,7 @@ const spoils = (w: World) => {
   if (p.cloak > 0 && varied(w, 'enten', 2)) p.cloak = Math.max(p.cloak, Math.min(TORN.most, p.cloak + TORN.more))
   if (w.from === 0 && varied(w, 'tobimune', 0)) p.cooldowns[0] = Math.max(0, p.cooldowns[0] - HUNTED)
   if (blackFire(w)) p.spared++
-  if (w.from === 0 && imbued(w, 'koyoi') && varied(w, 'koyoi', 0)) heal(w, w.stats.maxHp * 0.03)
+  if (w.from === 0 && imbued(w, 'koyoi') && varied(w, 'koyoi', 0)) heal(w, w.stats.maxHp * 0.03 * (united(w) ? UNITED.share : 1))
 }
 
 /** After an enemy falls. */

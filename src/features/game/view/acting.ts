@@ -1,13 +1,14 @@
 import type { Foe } from '../sim/types'
 import { clamp } from '../../../powers/kit'
+import { RECOVERS } from '../rules/juggle'
 import { bossAct, bossGuard, bossIdle, bossRise, bossWalk, restsFor } from './bossMoves'
 import type { Pose } from './figure'
-import { downTrack, hurtTrack, type Manner } from './foeMoves'
+import { downTrack, hurtTrack, upTrack, type Manner } from './foeMoves'
 import { along } from './tracks'
 
 /* Which part of which move an enemy shows, from what it is doing in the fight. */
 
-export type Part = 'idle' | 'walk' | 'hurt' | 'down' | 'rise' | `${'wind' | 'hit' | 'rest'}${number}`
+export type Part = 'idle' | 'walk' | 'hurt' | 'down' | 'up' | 'rise' | `${'wind' | 'hit' | 'rest'}${number}`
 /** A part of a move and how far through it, 0 to 1. */
 export interface Act {
   part: Part
@@ -64,11 +65,14 @@ export const actingOf = (foe: Foe, { t, windup, rises, x, clock, runs, walks }: 
   const move = foe.moves[foe.move]
   const waits: Act = { part: 'idle', k: round(clock / restsFor(foe.id) + foe.key * 0.37) }
   const pace = (at: number) => round((at * foe.face) / (runs ? PACE.runs : PACE.walks) / foe.type.size)
-  if (foe.status.stunned > 0 && foe.state !== 'dead' && foe.state !== 'aloft') return { part: 'hurt', k: 0.35 }
+  if (foe.status.stunned > 0 && foe.state !== 'dead' && foe.state !== 'aloft' && foe.state !== 'land') return { part: 'hurt', k: 0.35 }
   switch (foe.state) {
     // Thrown back in the air, and struck again with each blow
     case 'aloft':
       return { part: 'hurt', k: 0.2 + 0.25 * Math.min(1, t / HURT) }
+    // Flat on the ground for a moment, but a boss comes down on one knee
+    case 'land':
+      return foe.boss ? { part: 'rise', k: 0.55 + 0.45 * clamp(t / RECOVERS) } : { part: 'up', k: clamp(t / RECOVERS) }
     case 'rise':
       return { part: 'rise', k: clamp(t / rises) }
     case 'windup':
@@ -97,6 +101,8 @@ export const actPose = ({ part, k }: Act, foe: Foe, manner: Manner, runs: boolea
       return along(hurtTrack(manner), k)
     case 'down':
       return along(downTrack, k)
+    case 'up':
+      return along(upTrack(manner), k)
     case 'rise':
       return along(bossRise(foe.id, manner), k)
   }

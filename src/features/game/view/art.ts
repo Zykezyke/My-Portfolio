@@ -2,7 +2,7 @@ import type { Blade } from '../../../content/sections'
 import { drawPuff } from '../../../powers/bloom'
 import { crow } from '../../../powers/birds'
 import { dragonfly, lilySprite, segmentSprites } from '../../../powers/garden'
-import { gauze, plants } from './plants'
+import { plants } from './plants'
 import { at, blob, brushed, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { drawKoi } from '../../../powers/koi'
 import { boltStrokes, inkBolt } from '../../../powers/storm'
@@ -226,6 +226,7 @@ const icons: Record<string, (ctx: Ctx) => void> = {
   drunk: (ctx) => paint(ctx, new Path2D('M1 1 C-3 -3 5 -7 7 0 C9 9 -7 10 -9 1 C-10 -8 2 -13 9 -8'), undefined, '#ea9f45', 2.6),
   marked: (ctx) => at(ctx, 0, 0, 0, 0.14, () => eye(ctx)),
   stunned: (ctx) => paint(ctx, new Path2D('M0 -11 L3 -3 L11 -3 L5 2 L7 10 L0 5 L-7 10 L-5 2 L-11 -3 L-3 -3z'), '#f0d35e', INK, 1.6),
+  charred: (ctx) => at(ctx, 0, 0, 0, 0.26, () => flame(ctx, BLACK_FLAME.deep, BLACK_FLAME.bright, BLACK_FLAME.edge)),
   blinded: (ctx) => paint(ctx, new Path2D('M-11 -3 C-6 5 6 5 11 -3 M-8 2 L-11 7 M-3 4 L-4 10 M3 4 L4 10 M8 2 L11 7'), undefined, '#f0a3c2', 2.4),
 }
 
@@ -395,7 +396,13 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
       )
       Object.assign(art, plants())
       art.petal = sprite(40, (ctx) => paint(ctx, new Path2D('M-15 0 C-6 -10 8 -9 15 0 C8 8 -6 9 -15 0z'), '#f3f0ea', 'rgba(60,40,50,.7)', 1.4))
-      art.gauze = canvasOf(210, 90, gauze)
+      // A shadow with frayed edges, and the ink that comes out of it
+      art.gloom = sprite(270, (ctx) => {
+        const edge = (r: number) => blob(Array.from({ length: 26 }, (_, i) => [Math.cos((i / 26) * TAU) * r * (1 - ((i * 7) % 5) * 0.045), Math.sin((i / 26) * TAU) * r * (1 - ((i * 11) % 6) * 0.04)] as const))
+        for (const [r, alpha] of [[126, 0.3], [108, 0.5], [84, 0.8]] as const) paint(ctx, edge(r), `rgba(5,4,8,${alpha})`)
+        paint(ctx, edge(124), undefined, 'rgba(176,150,230,.4)', 2)
+      }, 1)
+      art.blot = sprite(44, (ctx) => paint(ctx, blob([[-9, -1], [-5, -14], [3, -19], [6, -8], [13, 1], [5, 12], [-6, 10]]), '#060508', 'rgba(176,150,230,.42)', 1.4))
       art.mote = sprite(40, (ctx) => paint(ctx, new Path2D('M-16 0 C-6 -9 8 -8 15 0 C8 8 -6 9 -16 0z'), accent, INK, 2))
     },
     koyoi: () => {

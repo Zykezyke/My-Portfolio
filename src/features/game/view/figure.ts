@@ -58,6 +58,8 @@ export interface Look {
   weapon: Weapon
   /** One of the six swords, drawn in place of a plain weapon. */
   sword?: Blade
+  /** How far ink has taken over the blade, 0 to 3. */
+  ink?: number
   steel: string
   metal: string
   /** How wide the body is drawn. */
@@ -100,7 +102,7 @@ const drawWeapon = (ctx: Ctx, look: Look, hand: Point, angle: number, size: numb
         ctx.rect(-60, -40, 60 + shows, 80)
         ctx.clip()
       }
-      drawSword(ctx, look.sword)
+      drawSword(ctx, look.sword, look.ink)
       return
     }
     const { steel, metal } = look

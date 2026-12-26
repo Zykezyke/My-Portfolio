@@ -4,9 +4,17 @@ import { edgeOf, type Look } from './figure'
 import { along, type Track } from './tracks'
 
 /* The trail a blade leaves. It is made from where the blade really goes, so a slash and the arm behind
-   it are always one movement: broad and bright at the steel, thin where it began, and torn as it fades. */
+   it are always one movement: broad and bright at the steel, thin where it began, and torn as it fades.
+   What the blade is imbued with runs along that trail as a second, thinner layer. */
 
-interface Edge {
+/** What runs along a trail: lightning, flames that lick off its outer edge, or loose strands of ink. */
+export interface Vein {
+  kind: 'bolt' | 'fire' | 'ink'
+  color: number
+  core: number
+}
+
+export interface Edge {
   /** The point, and somewhere further in along the blade. */
   x: number
   y: number
@@ -34,6 +42,11 @@ export interface Smear {
   core: number
   /** 0 to 1: how much of the blade's length it fills. */
   deep: number
+  veins?: readonly Vein[]
+  /** Steel leaves the usual trail, light a thin glowing line that is thickest in the middle, and a brush bristles of ink with a pale rim. */
+  made?: 'steel' | 'light' | 'brush'
+  /** The brightest color of a brush's rim. */
+  rim?: number
 }
 
 const SAMPLES = 90
@@ -67,6 +80,23 @@ export const floated = (up: boolean, reach: number): Edge[] => {
   })
 }
 
+/** A flat ring round whoever swings, thin and wide, from behind the head past the front to behind the feet, or the other way round.
+    `tilt` turns it towards where they are going. */
+export const crescent = (wide: number, tall: number, tilt: number, back = false, { ahead = 0, high = -50, from = -2.5, to = 2.3 } = {}): Edge[] => {
+  const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)]
+  const place = (a: number, size: number) => {
+    const [x, y] = [ahead + Math.cos(a) * wide * size, Math.sin(a) * tall * size]
+    return [x * cos - y * sin, high + x * sin + y * cos] as const
+  }
+  return Array.from({ length: 64 }, (_, i) => {
+    const k = i / 63
+    const a = back ? to + (from - to) * k : from + (to - from) * k
+    const [x, y] = place(a, 1)
+    const [inX, inY] = place(a, 0.62)
+    return { x, y, inX, inY, near: Math.sin(a) > -0.55, k }
+  })
+}
+
 /** Uneven, but the same every time. */
 const rough = (i: number) => (((i * 7919 + 13) % 31) / 31)
 
@@ -93,19 +123,21 @@ export const createSmears = (front: Pen, behind: Pen) => {
     }
     const steps = Math.max(4, Math.ceil(head - tail))
     /** One strip along the swing, from `out` to `into` of its width, counted from the edge inwards. */
-    const strip = (color: number, alpha: number, out: number, into: number, swell = 0) => {
+    const strip = (color: number, alpha: number, out: number, into: number, swell = 0, dry = 0) => {
       let was: { ax: number; ay: number; bx: number; by: number; near: boolean; thick: number } | null = null
       for (let n = 0; n <= steps; n++) {
         const k = n / steps
         const at = point(tail + (head - tail) * k)
         const torn = over > 0.2 ? clamp(1 - ((over - 0.2) / 0.8) * (0.7 + rough(n) * 1.1)) : 1
-        const thick = s.deep * k ** 0.75 * (0.35 + 0.65 * Math.min(1, (1 - k) * 5 + (1 - over))) * (1 - over * 0.55) * torn
+        const shape = light ? Math.sin(Math.PI * Math.min(1, k * 0.96 + 0.02)) ** 1.3 : k ** 0.75 * (0.35 + 0.65 * Math.min(1, (1 - k) * 5 + (1 - over)))
+        const thick = s.deep * shape * (1 - over * (light ? 0.85 : 0.55)) * torn
         const [dx, dy] = [at.inX - at.x, at.inY - at.y]
         const long = Math.hypot(dx, dy) || 1
         const place = (share: number, extra: number) => [s.x + s.face * (at.x + dx * share + (dx / long) * extra), s.y + at.y + dy * share + (dy / long) * extra] as const
         const [ax, ay] = place(thick * out, -swell)
         const [bx, by] = place(thick * into, swell)
-        if (was && (thick > 0.015 || was.thick > 0.015)) {
+        // A dry bristle lifts off the paper here and there
+        if (was && (thick > 0.015 || was.thick > 0.015) && (dry === 0 || rough(n * 3 + dry) > 0.34)) {
           const g = at.near ? front : behind
           g.fillStyle(color, alpha)
           g.fillTriangle(was.ax, was.ay, ax, ay, bx, by)
@@ -115,12 +147,90 @@ export const createSmears = (front: Pen, behind: Pen) => {
       }
     }
     const seen = 1 - over ** 3
+    /** A line along the swing, moved off its course by `off`. */
+    const thread = (color: number, alpha: number, width: number, off: (n: number, k: number) => number) => {
+      let was: { x: number; y: number; near: boolean } | null = null
+      for (let n = 0; n <= steps; n++) {
+        const k = n / steps
+        const at = point(tail + (head - tail) * k)
+        const [dx, dy] = [at.inX - at.x, at.inY - at.y]
+        const share = off(n, k)
+        const now = { x: s.x + s.face * (at.x + dx * share), y: s.y + at.y + dy * share, near: at.near }
+        if (was) {
+          const [lx, ly] = [now.x - was.x, now.y - was.y]
+          const long = Math.hypot(lx, ly) || 1
+          const half = (width / 2) * Math.min(1, k * 4, (1 - k) * 8 + 0.4) * (1 - over * 0.5)
+          const [nx, ny] = [(-ly / long) * half, (lx / long) * half]
+          const g = now.near ? front : behind
+          g.fillStyle(color, alpha)
+          g.fillTriangle(was.x + nx, was.y + ny, was.x - nx, was.y - ny, now.x + nx, now.y + ny)
+          g.fillTriangle(was.x - nx, was.y - ny, now.x + nx, now.y + ny, now.x - nx, now.y - ny)
+        }
+        was = now
+      }
+    }
+    const beat = Math.floor(s.age * 26)
+    const vein = ({ kind, color, core }: Vein, i: number) => {
+      if (kind === 'ink') {
+        const sway = (n: number, k: number) => 0.06 + i * 0.15 + Math.sin(k * 7 + i * 2.1 + s.age * 9) * 0.05 + (rough(n + i * 5) - 0.5) * 0.03 - over * 0.08 * (i - 1)
+        thread(core, 0.75 * seen, 6.5 - i, sway)
+        thread(color, seen, 4.4 - i * 0.7, sway)
+      } else if (kind === 'bolt') {
+        // Another path every few frames, broken here and there
+        const jag = (n: number) => 0.2 + i * 0.22 + (rough(Math.floor(n / 2) * 11 + beat * 7 + i * 3) - 0.5) * (n % 2 ? 0.75 : 0.5)
+        thread(color, 0.85 * seen, 6, jag)
+        thread(core, seen, 2.4, jag)
+      } else
+        for (let n = 1; n < steps; n += 2) {
+          const k = n / steps
+          const at = point(tail + (head - tail) * k)
+          const back = point(Math.max(tail, tail + (head - tail) * k - 4.5))
+          const [dx, dy] = [at.x - at.inX, at.y - at.inY]
+          const long = Math.hypot(dx, dy) || 1
+          const licks = (7 + rough(n * 5 + beat * 3) * 19) * Math.sin(Math.PI * Math.min(1, k + 0.12)) * (1 - over * 0.6)
+          const g = at.near ? front : behind
+          const tongue = (size: number, tint: number, alpha: number, half: number) => {
+            const [tx, ty] = [back.x + (dx / long) * licks * size, back.y + (dy / long) * licks * size - licks * 0.3 * size]
+            const [ax, ay] = [at.x - (at.x - back.x) * half, at.y - (at.y - back.y) * half]
+            const [bx, by] = [at.x - (dx / long) * 9, at.y - (dy / long) * 9]
+            g.fillStyle(tint, alpha)
+            g.fillTriangle(s.x + s.face * at.x, s.y + at.y, s.x + s.face * tx, s.y + ty, s.x + s.face * bx, s.y + by)
+            g.fillTriangle(s.x + s.face * at.x, s.y + at.y, s.x + s.face * tx, s.y + ty, s.x + s.face * ax, s.y + ay)
+          }
+          tongue(1, color, 0.95 * seen, 1)
+          tongue(0.5, core, 0.95 * seen, 0.5)
+        }
+    }
+    const light = s.made === 'light'
+    if (light) {
+      // Thin and bright, with a soft glow of its color around it, and a second line running inside
+      strip(s.color, 0.1 * seen, 0, 1, 9)
+      strip(s.color, 0.2 * seen, 0, 0.7, 4)
+      strip(s.color, 0.85 * seen, 0, 0.52)
+      strip(s.core, seen, 0.05, 0.4)
+      strip(s.core, 0.75 * seen, 0.66, 0.78)
+      s.veins?.forEach(vein)
+      return
+    }
+    if (s.made === 'brush') {
+      // Bristles: a wet body, and strokes that run dry before the end
+      strip(s.rim ?? s.core, 0.85 * seen, 0, 0.72, 2.2)
+      strip(s.color, seen, 0, 0.7)
+      strip(s.color, 0.95 * seen, 0.74, 0.82, 0, 3)
+      strip(s.color, 0.9 * seen, 0.87, 0.92, 0, 8)
+      strip(s.color, 0.8 * seen, 0.96, 1, 0, 14)
+      strip(s.core, 0.7 * seen, 0.1, 0.17, 0, 5)
+      strip(s.core, 0.45 * seen, 0.36, 0.4, 0, 11)
+      s.veins?.forEach(vein)
+      return
+    }
     strip(0x08080b, 0.85 * seen, 0, 1, 2.4)
     strip(s.color, 0.96 * seen, 0, 1)
     strip(s.core, seen, 0.03, 0.46)
     // Where the brush ran dry
     strip(0x08080b, 0.4 * seen, 0.62, 0.68)
     strip(s.core, 0.8 * seen, 0.8, 0.85)
+    s.veins?.forEach(vein)
   }
   return {
     add: (smear: Omit<Smear, 'age' | 'x' | 'y'>) => {

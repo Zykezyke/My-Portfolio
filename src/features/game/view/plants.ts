@@ -92,13 +92,3 @@ const tendril = (ctx: Ctx) => {
 }
 
 export const plants = () => ({ sprout: rooted(sprout), fern: rooted(fern), bud: rooted(bud), iris: rooted(iris), briar: rooted(briar), spiderlily: rooted(spiderlily), tendril: rooted(tendril) })
-
-/** One of the four clear wings of the final form, joined at the left. */
-export const gauze = (ctx: Ctx) =>
-  at(ctx, 6, 45, 0, 1, () => {
-    const outline = new Path2D('M0 0 C40 -26 130 -44 190 -20 C206 -6 194 12 170 14 C110 20 40 14 0 0z')
-    paint(ctx, outline, 'rgba(176,150,230,.26)', 'rgba(20,14,30,.85)', 3.4)
-    paint(ctx, outline, undefined, 'rgba(226,214,250,.95)', 1.3)
-    paint(ctx, new Path2D('M4 0 C60 -10 130 -20 194 -10 M30 -8 C80 -26 130 -32 176 -26 M40 5 C90 10 140 10 180 6 M70 -17 L78 9 M100 -24 L108 12 M130 -29 L138 12 M158 -29 L164 10'), undefined, 'rgba(226,214,250,.6)', 1)
-    paint(ctx, new Path2D('M168 -26 h14 l2 5 h-15z'), 'rgba(230,204,102,.95)')
-  })

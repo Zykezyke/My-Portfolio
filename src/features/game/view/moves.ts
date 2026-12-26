@@ -1,7 +1,7 @@
 import type { Kit } from '../rules/blades'
 import type { Slot } from '../rules/realms'
 import type { Blade } from '../../../content/sections'
-import { aimedSlashes, airSlashes, slashes } from '../sim/player'
+import { aimedSlashes, airSlashes, DRAW, slashes } from '../sim/player'
 import { chargeOf } from '../rules/charge'
 import { castTimes } from '../rules/pool'
 import { slashLevel } from '../rules/growth'
@@ -137,13 +137,24 @@ const wait = (clock: number, tense: boolean, since: number): Pose => {
 
 const aloft = (p: Player) => p.y > 0 && Math.abs(p.vy) > 0.01
 
+/** The tick of a flurry's own track. It is wound up for as long as the dash before it goes on. */
+export const flurryAt = (p: Pick<Player, 'began' | 'lunge'>, t: number) => (p.began === 0 || p.lunge > 0 ? Math.min(t, DRAW.off - 1) : Math.max(0, t - p.began) + DRAW.off)
+
+/** Turned the way a charged attack goes, and upright again soon after. */
+const heading = (p: Player, pose: Pose, after: number): Pose => {
+  const up = (Math.atan2(p.aimY, Math.abs(p.aimX)) * 180) / Math.PI
+  return up === 0 ? pose : { ...pose, flip: pose.flip - up * 0.75 * (1 - share(after, 6, 16)) }
+}
+
 const aim = (moment: Moment, going: Going): Pose => {
   const { p, run, kit, t, turn, clock, tense } = moment
   const { since, rolled } = going
   if (p.state === 'charge' || p.state === 'draw') {
     const { style } = chargeOf(run.blade, slashLevel(run.grade), run.evo)
-    const pose = p.state === 'charge' ? gathering(style, going.gathered, clock) : letGo(style, t, p.travel > 0 || p.t < p.step ? -1 : t - p.step)
-    if (run.evo === 3) return p.state === 'charge' ? coiled(pose, going.gathered, clock) : rending(t, p.travel > 0 || p.t < p.step ? -1 : t - p.step)
+    const after = p.travel > 0 || p.t < p.step ? -1 : t - p.step
+    const pose = p.state === 'charge' ? gathering(style, going.gathered, clock) : letGo(style, style === 'flurry' ? flurryAt(p, t) : t, after)
+    if (run.evo === 3) return p.state === 'charge' ? coiled(pose, going.gathered, clock) : heading(p, rending(t, after), after)
+    if (p.state === 'draw' && p.aimY !== 0) return heading(p, afloat(pose, 48), after)
     return aloft(p) ? afloat(pose, 48) : p.state === 'charge' ? carried(pose, p, going) : pose
   }
   if (run.evo === 3) return hovering(moment, rolled)

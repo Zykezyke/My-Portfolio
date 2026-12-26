@@ -5,7 +5,7 @@ import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIA
 export const actions = {
   left: { name: 'Move left', does: 'Tap twice and hold to sprint', button: LEFT },
   right: { name: 'Move right', does: 'Tap twice and hold to sprint', button: RIGHT },
-  up: { name: 'Up', does: 'With a slash, you cut upwards', button: UP },
+  up: { name: 'Up', does: 'With a slash, you cut upwards. In the air too, with a jump', button: UP },
   down: { name: 'Down', does: 'Crouch, drop from a ledge, or slam down from the air. Slide with a dash, or while running', button: DOWN },
   jump: { name: 'Jump', does: 'Hold to go higher, press again in the air to jump twice', button: JUMP },
   slash: { name: 'Slash', does: 'You keep moving while you cut. Hold for a charged attack, and let go to strike', button: SLASH },

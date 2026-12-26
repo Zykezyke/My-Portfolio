@@ -44,7 +44,7 @@ export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 
 const effects: Partial<Record<Burst, readonly [file: string, gain?: number]>> = {
   land: ['thud'], plunge: ['thud'], tide: ['tide'], steam: ['steam'], thorn: ['thorn'], cinder: ['cinder'],
   shoal: ['enten-shoal', 0.5], boost: ['enten-unleash'], bolt: ['kuregumo-bolt'], crow: ['tobimune-crow'], flames: ['tobimune-rebirth'], ashes: ['tobimune-ashes'],
-  mukade: ['magatsumi-lash'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], call: ['kumeyuri-round'],
+  mukade: ['magatsumi-lash'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], petals: ['koyoi-petals'], bloom: ['koyoi-bloom', 0.8], union: ['koyoi-union'], call: ['kumeyuri-round'],
   // Only Echo and its like bring the haze up again
   haze: ['kumeyuri-en', 0.5],
 }
@@ -139,5 +139,5 @@ export const fightFiles = (run: Pick<Run, 'blade' | 'realms'> & { level?: number
   ...(isShadow(run.level ?? 1) || isShadow((run.level ?? 1) + 1) ? forShadow : []),
   ...kitWith(run.blade, run.realms).abilities.map((ability) => techniqueFile(run.blade, ability)),
   ...lingers.filter((name) => name.startsWith(run.blade)),
-  ...{ enten: ['enten-aka-parry', 'enten-shoal', 'enten-return', 'enten-unleash'], kuregumo: ['shatter', 'zap', 'kuregumo-bolt'], tobimune: ['feathers', 'black-fire', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes'], magatsumi: [...garden, 'magatsumi-lash', 'magatsumi-erupt'], koyoi: ['bloom', 'koyoi-lily'], kumeyuri: ['kumeyuri-round'] }[run.blade],
+  ...{ enten: ['enten-aka-parry', 'enten-shoal', 'enten-return', 'enten-unleash'], kuregumo: ['shatter', 'zap', 'kuregumo-bolt'], tobimune: ['feathers', 'black-fire', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes'], magatsumi: [...garden, 'magatsumi-lash', 'magatsumi-erupt'], koyoi: ['bloom', 'koyoi-lily', 'koyoi-petals', 'koyoi-bloom', 'koyoi-union'], kumeyuri: ['kumeyuri-round'] }[run.blade],
 ]

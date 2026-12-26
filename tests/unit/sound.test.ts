@@ -134,7 +134,7 @@ test('every file has a name the sound guide lists', async () => {
   // In place of what the game used to make in the browser, and for cards that shared one sound
   const last = [
     ...['jump', 'jump-air', 'ward', 'block', 'warn', 'beaten', 'beaten-boss', 'clear', 'gift-heal', 'gift-gauge', 'gift-might', 'tide', 'steam', 'thorn', 'cinder'],
-    ...['enten-shoal', 'enten-return', 'enten-unleash', 'kuregumo-bolt', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes', 'magatsumi-lash', 'magatsumi-erupt', 'koyoi-lily', 'kumeyuri-round'],
+    ...['enten-shoal', 'enten-return', 'enten-unleash', 'kuregumo-bolt', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes', 'magatsumi-lash', 'magatsumi-erupt', 'koyoi-lily', 'koyoi-petals', 'koyoi-bloom', 'koyoi-union', 'kumeyuri-round'],
     ...['vigor', 'edge', 'stride', 'mend', 'guard', 'focus', 'long-cut', 'echo', 'second-step', 'overflow', 'open-palm', 'swallow-cut', 'back-cut', 'open-sleeve'].map((card) => `card-${card}`),
   ]
   const later = [...lingers, 'trial-opening', ...fights, ...grown, ...last]

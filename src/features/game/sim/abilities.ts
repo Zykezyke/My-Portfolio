@@ -1,11 +1,11 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, ice, living, realm, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
+import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, ice, kindle, living, realm, united, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, techniqueUsed } from './passives.ts'
 import { costs, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_FLOOR, CHAOS, DEVOURS, ENDLESS, ENDLESS_ENDS, GRUDGE, IRON, NEEDLES, RUSH, TIGHTER, WINGS, type Slash } from '../rules/pool.ts'
 import { BOTH_WAYS, boltReach, CLONE_DAMAGE, clonesAt, FIELD, reachAt, regenAt, spikesAt, strikesAt } from '../rules/growth.ts'
 import { HOLDS } from '../rules/juggle.ts'
-import type { Slot } from '../rules/realms.ts'
+import { UNITED, type Slot } from '../rules/realms.ts'
 import { DOWN, UP, type Facing, type Foe, type Shot, type Stage, type World, type Zone } from './types.ts'
 
 /* What happens when a technique takes effect. `power` is below 1 for repeats of the Echo card. */
@@ -15,9 +15,14 @@ const SWOOPED = 0.45
 
 type Effect = (w: World, power: number) => void
 
-/** Yuri's bed of lilies: how wide it starts and ends on each side, what each level adds to that, in ticks how long it lasts and creeps, and how often it cuts. */
-export const BED = { from: 40, to: 230, more: 12, tall: 70, life: 240, creeps: 150, every: 24, damage: 6 } as const
+/** Yuri's bed of lilies: how far ahead it is, how wide it starts and ends on each side, what each level adds to that, and in ticks how long it lasts and creeps. */
+export const BED = { ahead: 130, from: 60, to: 230, more: 12, tall: 70, life: 240, creeps: 90 } as const
 export const bedReach = (level: number) => BED.to + BED.more * (level - 1)
+/** The lilies that grow on whoever steps in it: ticks until they burst, and until others can grow there. What they do to that one, how many
+    times as much with nobody else near, what they do to each of the others, and how far that goes. */
+export const BLOOMS = { grows: 54, rests: 16, damage: 32, alone: 1.7, beside: 11, reach: 130 } as const
+/** Petals sent out at once by the Awakened one, and what each does as it sticks. */
+const SENDS = { count: 5, damage: 4 } as const
 /** Ticks between two strikes of the great lily. */
 export const LILY = 34
 /** Ticks Frostlock's ice stands. */
@@ -246,7 +251,8 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
   koyoi: [
     (w, power) => {
-      addZone(w, { kind: 'bed', x: w.player.x, y: footing(w), w: BED.from, h: BED.tall, life: BED.life, damage: BED.damage * power })
+      const at = crawl(w, w.player.x, footing(w), w.player.face * BED.ahead)
+      addZone(w, { kind: 'bed', x: at.x, y: at.y, w: BED.from, h: BED.tall, life: BED.life, damage: BLOOMS.damage * power })
     },
     (w) => {
       const { face } = w.player
@@ -357,7 +363,10 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => openGarden(w),
   ],
   koyoi: [
-    imbue,
+    (w) => {
+      const { x, y, face } = w.player
+      for (let i = 0; i < SENDS.count; i++) addShot(w, aimed(w, { kind: 'petal', mine: true, x: x + face * 34, y: y + 50 + (((i * 2) % 5) - 2) * 7, vx: face * 19, w: 18, h: 22, damage: SENDS.damage, wait: i * 3, life: 42 }, 34))
+    },
     (w) => {
       const { left, right } = bounds(w)
       const { x, y, face } = w.player
@@ -400,7 +409,14 @@ const GUST = 480
 /** Ticks the ground stays frozen after Awakened Frostlock, and how often it freezes everyone again. */
 const GLAZE = { lasts: 240, every: 60 } as const
 /** Ticks the feathers take to cover everything. */
-export const GATHER = 75
+export const GATHER = 46
+
+/** Black Lily and Golden Grove at once, whichever was used. Neither comes back before both are over. */
+const unite = (w: World) => {
+  const p = w.player
+  p.imbue = p.pollen = UNITED.lasts
+  emit(w, { type: 'burst', kind: 'union', x: p.x, y: p.y + 45, face: p.face, r: 160 })
+}
 
 /** And with the variants. */
 const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
@@ -483,9 +499,11 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
   koyoi: [
     (w) => {
-      w.player.imbue = 360
+      if (varied(w, 'koyoi', 1)) return unite(w)
+      w.player.imbue = 600
     },
     (w) => {
+      if (varied(w, 'koyoi', 0)) return unite(w)
       w.player.pollen = 600
       emit(w, { type: 'burst', kind: 'smoke', x: w.player.x, y: w.player.y + 50, face: 1, r: 100 })
     },
@@ -685,7 +703,7 @@ export const sustain = (w: World) => {
   if (p.guard > 0 && --p.guard === 0) releaseAka(w)
   if (p.hunt > 0) p.hunt--
   if (p.cloak > 0 && --p.cloak === 0 && realm(w, 'enten', 2)) unveil(w)
-  if (p.pollen > 0 && --p.pollen % 60 === 0 && varied(w, 'koyoi', 1)) heal(w, w.stats.maxHp * 0.02)
+  if (p.pollen > 0 && --p.pollen % 60 === 0 && varied(w, 'koyoi', 1)) heal(w, w.stats.maxHp * 0.02 * (united(w) ? UNITED.share : 1))
   if (p.imbue > 0) p.imbue--
   if (p.coil > 0) {
     const { crawls, lashes, ends } = IRON[p.tier]
@@ -799,7 +817,7 @@ export const sustain = (w: World) => {
       for (const foe of living(w))
         if (touches(foe, p.x, p.y + 45, reach, 90)) {
           hurtFoe(w, foe, { damage: black ? 22 : 9, quiet: true })
-          afflict(foe, 'burning', 120)
+          kindle(w, foe, 120)
         }
     }
   }
@@ -859,18 +877,30 @@ export const sustain = (w: World) => {
         afflict(foe, 'drenched', 300)
         if (foe.perch === null) foe.x += clamp((zone.x - foe.x) * 0.04, -4.5, 4.5) * (foe.boss ? 0.3 : 1)
       }
-      if (zone.kind === 'bed') afflict(foe, 'slowed', 16)
-      const every = zone.kind === 'lily' ? LILY : zone.kind === 'bed' ? BED.every : 40
+      if (zone.kind === 'bed') {
+        afflict(foe, 'slowed', 16)
+        if (foe.lilies === 0) Object.assign(foe, { lilies: BLOOMS.grows + BLOOMS.rests, sown: zone.damage })
+        continue
+      }
+      const every = zone.kind === 'lily' ? LILY : 40
       if (zone.t % every !== every - 1) continue
-      // Every other cut of the bed is deep enough to flinch from
-      const quiet = zone.kind === 'bed' ? zone.t % (every * 2) !== every - 1 : zone.kind !== 'lily'
-      fed = hurtFoe(w, foe, { damage: zone.damage, quiet, lasting: true, push: 0, lift: zone.kind === 'lily' ? 2 : 0 }) || fed
+      fed = hurtFoe(w, foe, { damage: zone.damage, quiet: zone.kind !== 'lily', lasting: true, push: 0, lift: zone.kind === 'lily' ? 2 : 0 }) || fed
     }
     // Awakened, every strike of the great lily that lands gives some of its price back
     if (fed && zone.kind === 'lily' && realm(w, 'koyoi', 2)) heal(w, w.stats.maxHp * 0.0025)
   }
   w.from = null
   w.zones = w.zones.filter((zone) => zone.life > 0)
+}
+
+/** White Requiem's lilies on someone burst. */
+export const bloom = (w: World, foe: Foe) => {
+  const near = living(w).filter((other) => other !== foe && other.state !== 'arrive' && touches(other, foe.x, foe.y + 45, BLOOMS.reach, 90))
+  w.from = 0
+  emit(w, { type: 'burst', kind: 'bloom', x: foe.x, y: foe.y + tall(foe) * 0.55, face: 1, r: BLOOMS.reach * (near.length ? 1 : 0.7) })
+  hurtFoe(w, foe, { damage: foe.sown * (near.length ? 1 : BLOOMS.alone), lasting: true })
+  for (const other of near) hurtFoe(w, other, { damage: (BLOOMS.beside * foe.sown) / BLOOMS.damage, lasting: true, push: Math.sign(other.x - foe.x) * 2 })
+  w.from = null
 }
 
 /** What the first technique does besides, from level 3 on. The words are in rules/growth.ts. */
@@ -924,7 +954,7 @@ export const cast = (w: World, slot: Slot) => {
   if (slot === 1) {
     if (level >= 3) heal(w, w.stats.maxHp * 0.04)
     if (level >= 6) p.safe = Math.max(p.safe, 40)
-    if (level >= 9) p.cooldowns[0] = 0
+    if (level >= 9 && !united(w)) p.cooldowns[0] = 0
   }
   // The garden's own are in `tend`
   if (slot === 2 && blade !== 'magatsumi') {

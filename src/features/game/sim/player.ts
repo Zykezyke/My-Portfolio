@@ -1,13 +1,14 @@
 import type { Slot } from '../rules/realms.ts'
 import { cast, closeGarden, unleash } from './abilities.ts'
+import { UNITED } from '../rules/realms.ts'
 import { dashed, slashed, charged } from './passives.ts'
 import { BREAKS, chargeOf, FLURRY, LEAST, REND, STRIKE } from '../rules/charge.ts'
-import { HOLDS, PAST, popOf } from '../rules/juggle.ts'
+import { HANGS, HOLDS, PAST, popOf, QUICKENS, RISES_AGAIN } from '../rules/juggle.ts'
 import { PARRY as TIMING, POISE } from '../rules/parry.ts'
-import { gaugeOf, skillCooldown, slashGrowth, slashLevel } from '../rules/growth.ts'
+import { gaugeOf, slashGrowth, slashLevel } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
-import { ASCENDED, castTimes, GARDEN_REST } from '../rules/pool.ts'
-import { addShot, afflict, ascended, blackFire, heal, paired, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, small, touches, varied, wide, zap } from './combat.ts'
+import { ASCENDED, castTimes, GARDEN_REST, INKS } from '../rules/pool.ts'
+import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, grove, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, restOf, small, tall, touches, united, varied, wide, zap } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Foe, type Player, type World } from './types.ts'
 
 const RUN = 5
@@ -45,7 +46,7 @@ export const DRAW = { off: 3, ahead: 62, next: 5, again: 9, rests: 20 } as const
 /** Magatsumi's final form cuts twice: ticks after it arrives until the second cut takes everything on the way. */
 export const REND_AFTER = 7
 /** Each cut of a flurry: how far it reaches behind, ahead and up, how hard it pushes, and how hard the last one does.
-    It stops `room` before whoever is in the way, so every cut lands. */
+    The dash before it stops `room` before whoever is in the way, so every cut lands. */
 export const RUSH = { behind: 40, ahead: 112, tall: 60, push: 2, throws: 9, lift: 7, room: 34 } as const
 
 /** The three slashes: when they start and stop hitting, when they end, and what they do. */
@@ -57,8 +58,8 @@ export const slashes = [
 /** Slashes aimed another way than ahead. Rising with the player, down with a slam, and low on both sides at once. */
 export const aimedSlashes = {
   up: { from: 3, to: 13, end: 22, reach: 112, damage: 13, push: 1, lift: 12 },
-  /** The same with both feet on the ground: wider and higher, and quick to repeat. */
-  launch: { from: 4, to: 10, next: 14, end: 24, reach: 148, damage: 12, push: 1, lift: 12 },
+  /** The same with both feet on the ground, which throws enemies up. */
+  launch: { from: 4, to: 10, next: 14, end: 24, reach: 106, damage: 12, push: 1, lift: 12 },
   plunge: { from: 5, to: 999, end: 999, reach: 84, damage: 11, push: 1, lift: -6 },
   sweep: { from: 5, to: 9, end: 23, reach: 92, damage: 9, push: 6, lift: 5 },
 } as const
@@ -69,8 +70,15 @@ export const airSlashes = [
   { from: 3, to: 8, next: 12, end: 19, reach: 102, damage: 10, push: 2, lift: 3 },
   { from: 6, to: 12, next: 19, end: 26, reach: 116, damage: 17, push: 7, lift: 4 },
 ] as const
-/** What Koyoi's short blade does about it: every slash in the air carries the player this much further ahead each tick. */
-const LUNGE = 3.4
+/** Magatsumi's fully grown, on the ground: straight ahead, quick and hard, each one a long step after whoever it throws back. */
+export const finalSlashes = [
+  { from: 3, to: 7, next: 9, end: 17, reach: 112, damage: 12, push: 3, lift: 0, step: 6 },
+  { from: 3, to: 7, next: 9, end: 17, reach: 116, damage: 13, push: 3, lift: 0, step: 6.5 },
+  { from: 5, to: 10, next: 16, end: 24, reach: 146, damage: 24, push: 8, lift: 6, step: 10 },
+] as const
+export const slashesOf = (w: Pick<World, 'run'>) => (ascended(w) ? finalSlashes : slashes)
+/** Every slash in the air carries the player this much further ahead each tick, after whoever it knocks back. Koyoi's short blade needs more of it. */
+const FOLLOWS = { usual: 2.5, koyoi: 3.4 } as const
 /** How much further every swing reaches for someone in the air, sideways, and up and down. */
 const STRETCH = { x: 16, y: 46 } as const
 
@@ -83,7 +91,8 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   rime: 0, crows: 0, night: 0, venom: 0, mask: 0, share: 0,
   rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, wind: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
-  beat: 0, charge: 0, force: 0, travel: 0, outX: 0, outY: 0,
+  beat: 0, charge: 0, force: 0, travel: 0, outX: 0, outY: 0, aimX: 1, aimY: 0, lock: null, lunge: 0, began: 0,
+  rising: 0, hang: 0, elan: 0, elanT: 0, quick: 'no',
 })
 
 const enter = (p: Player, state: Player['state'], step = 0) => {
@@ -125,7 +134,7 @@ const tryAbility = (w: World) => {
     take(w, button)
     if (garden) p.gardenRest = GARDEN_REST
     else if (slot === 2) p.gauge = gaugeOf(w.run.blade) < 100 ? p.gauge - gaugeOf(w.run.blade) : 0
-    else p.cooldowns[slot] = Math.round(w.kit.abilities[slot].cooldown * w.stats.cooldown * skillCooldown(w.run.skills[slot]) * (1 - paired(w, slot)) * (slot === 1 ? 1 - card(w, 'open-sleeve') : w.run.blade === 'tobimune' && !w.kit.abilities[0].realm ? 1 - card(w, 'second-step') : 1))
+    else p.cooldowns[slot] = restOf(w, slot)
     enter(p, 'cast', slot)
     return true
   }
@@ -202,20 +211,54 @@ const tryCharge = (w: World) => {
   return true
 }
 
+/** From how far away a charged cut goes for someone in the air, and what being on the side nobody steers to counts for. */
+const LOCKS = { reach: 460, aside: 260 } as const
+/** Where the middle of someone is, from the middle of the player. */
+const from = (p: Player, foe: Foe) => {
+  const [x, y] = [foe.x - p.x, foe.y + tall(foe) / 2 - p.y - 46]
+  return { x, y, far: Math.sqrt(x * x + y * y) }
+}
+/** Whoever a charged cut would go straight at if it were let go now: the nearest enemy in the air. */
+export const lockOf = (w: World) => {
+  const p = w.player
+  const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
+  let best: { foe: Foe; far: number } | null = null
+  for (const foe of living(w)) {
+    if (foe.state !== 'aloft') continue
+    const { x, far } = from(p, foe)
+    const counts = far + (way * x < 0 ? LOCKS.aside : 0)
+    if (far <= LOCKS.reach && (!best || counts < best.far)) best = { foe, far: counts }
+  }
+  return best?.foe
+}
+
 /** Lets go of what was gathered. */
 const release = (w: World) => {
   const p = w.player
   const { style, ticks, near, far } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
+  const lock = lockOf(w)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
   if (way) p.face = way as Facing
   p.force = Math.min(1, p.charge / ticks)
   p.travel = near + (far - near) * p.force
   p.outX = p.x
   p.outY = p.y
+  p.aimX = p.face
+  p.aimY = 0
+  p.lock = lock?.key ?? null
+  if (lock) {
+    const to = from(p, lock)
+    if (to.far > 8) [p.aimX, p.aimY] = [to.x / to.far, to.y / to.far]
+    if (Math.abs(to.x) > 4) p.face = to.x < 0 ? -1 : 1
+    p.travel = to.far + PAST
+  }
+  p.began = 0
+  p.lunge = style === 'flurry' ? p.travel : 0
+  if (p.quick === 'ready') p.quick = 'used'
   enter(p, 'draw')
   p.vx = p.vy = 0
   p.safe = Math.max(p.safe, DRAW.off + 1)
-  emit(w, { type: 'draw', style, x: p.x, y: p.y, face: p.face, force: p.force, far: p.travel })
+  emit(w, { type: 'draw', style, x: p.x, y: p.y, face: p.face, force: p.force, far: p.travel, aimX: p.aimX, aimY: p.aimY })
 }
 
 /** Throws the player up along with a rising slash. */
@@ -235,9 +278,11 @@ const trySlash = (w: World, grounded: boolean, step = w.player.followT > 0 ? w.p
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
   if (way) p.face = way as Facing
   if (w.held & UP && (grounded || !p.risen)) {
-    // With both feet on the ground, unless jump is held too: then the player leaves it with the blade
-    enter(p, 'up', grounded ? 1 : 0)
-    if (!grounded) lift(p, Math.max(p.vy, AIR_RISE))
+    // With both feet on the ground, unless jump is held too: then the player leaves it with the blade. Again right after, it only goes up after them
+    const planted = grounded && p.rising === 0
+    enter(p, 'up', planted ? 1 : 0)
+    if (planted) p.rising = RISES_AGAIN
+    if (!planted) lift(p, grounded ? RISE : Math.max(p.vy, AIR_RISE))
     else if (w.held & JUMP) {
       take(w, JUMP)
       lift(p, RISE)
@@ -254,7 +299,7 @@ const trySlash = (w: World, grounded: boolean, step = w.player.followT > 0 ? w.p
 const covers = (p: Player, aim: Aim, far: number) => {
   switch (aim) {
     case 'up':
-      return { x: p.x + p.face * 8, y: p.y + 70 + far / 2, w: p.step === 1 ? 86 : 62, h: far / 2 + 14 }
+      return { x: p.x + p.face * 8, y: p.y + 70 + far / 2, w: p.step === 1 ? 58 : 62, h: far / 2 + 14 }
     case 'down':
       return { x: p.x + p.face * 4, y: p.y + 24 - far / 2, w: 50, h: far / 2 + 14 }
     case 'low':
@@ -273,15 +318,13 @@ const throwOff = (w: World) => {
   slashed(w)
   if (!imbued(w, 'koyoi')) return
   const x = p.x + p.face * 70
-  const black = varied(w, 'koyoi', 0)
-  const r = (black ? 140 : 85) + 10 * w.run.skills[0]
+  const share = united(w) ? UNITED.share : 1
+  const r = 140 + 10 * w.run.skills[0]
   // Never the last of it
-  if (black) w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.003)
+  w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.003 * share)
   emit(w, { type: 'burst', kind: 'lily', x, y: p.y + 48, face: p.face, r })
   w.from = 0
-  let landed = false
-  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) landed = hurtFoe(w, foe, { damage: black ? 40 : 11, push: p.face * 2 }) || landed
-  if (landed && !black) heal(w, w.stats.maxHp * 0.003)
+  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) hurtFoe(w, foe, { damage: 40 * share, push: p.face * 2 })
   w.from = null
 }
 
@@ -302,17 +345,27 @@ const sunder = (w: World, x: number, y: number, halfW: number, halfH: number) =>
   }
 }
 
+/** Whether someone is on the straight line between two places, or as close to it as `thick` allows. They are measured from the middle of a body. */
+const crossed = (foe: Foe, a: { x: number; y: number }, b: { x: number; y: number }, thick: number, aimY: number) => {
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const middle = foe.y + tall(foe) / 2
+  const along = clamp(((foe.x - a.x) * dx + (middle - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+  // Ahead it is as thick as a slash is high, and the same to the sides the steeper it goes
+  return Math.abs(foe.x - a.x - along * dx) <= wide(foe) + thick * Math.abs(aimY) && Math.abs(middle - a.y - along * dy) <= tall(foe) / 2 + thick + (foe.state === 'aloft' ? STRETCH.y : 0)
+}
+/** How far up and down a charged cut reaches from its line. */
+const THICK = 52
+
 /** The cut out of a charge, on the tick it covers `along` units more. */
 const strike = (w: World, along: number, again = false) => {
   const p = w.player
   const { power } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
-  const y = again ? p.outY : p.y
-  const [behind, before] = [(again ? p.outX : p.x) - p.face * 26, p.x + p.face * (along + DRAW.ahead)]
-  const [middle, half] = [(behind + before) / 2, Math.abs(before - behind) / 2]
-  sunder(w, middle, y + 46, half, 60)
+  const [x, y] = again ? [p.outX, p.outY] : [p.x, p.y]
+  const a = { x: x - p.aimX * 26, y: y + 46 - p.aimY * 26 }
+  const b = { x: p.x + p.aimX * (along + DRAW.ahead), y: p.y + 46 + p.aimY * (along + DRAW.ahead) }
+  sunder(w, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2 + 60)
   for (const foe of living(w)) {
-    const aloft = foe.state === 'aloft'
-    if (p.struck.includes(foe.key) || !touches(foe, middle, y + 46, half, aloft ? 52 + STRETCH.y : 52)) continue
+    if (p.struck.includes(foe.key) || !crossed(foe, a, b, THICK, p.aimY)) continue
     // In full, no shield is enough
     if (p.force === 1) foe.shield = Math.min(foe.shield, 2)
     if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND : 1), push: p.face * 5, lift: 5, slash: true, drawn: true, last: true })) continue
@@ -323,50 +376,77 @@ const strike = (w: World, along: number, again = false) => {
   }
 }
 
-/** How far a cut as quick as lightning goes: just past the last enemy on its way, or all of it with nobody there. */
-const carries = (w: World) => {
+/** How far away along the line of a charged cut everyone on it stands. */
+const onTheWay = (w: World, far: number) => {
   const p = w.player
-  const met = living(w).filter((foe) => {
-    const away = (foe.x - p.x) * p.face
-    return away > -wide(foe) && away <= p.travel && touches(foe, foe.x, p.y + 46, 1, foe.state === 'aloft' ? 52 + STRETCH.y : 52)
-  })
-  return met.length ? Math.max(...met.map((foe) => (foe.x - p.x) * p.face + wide(foe) + PAST)) : p.travel
+  const [a, b] = [{ x: p.x, y: p.y + 46 }, { x: p.x + p.aimX * far, y: p.y + 46 + p.aimY * far }]
+  return living(w)
+    .filter((foe) => foe.state !== 'intro' && foe.state !== 'rise' && crossed(foe, a, b, THICK, p.aimY))
+    .map((foe) => ({ key: foe.key, away: (foe.x - p.x) * p.aimX + (foe.y + tall(foe) / 2 - p.y - 46) * p.aimY, half: wide(foe) }))
+    .filter(({ away, half }) => away > -half && away <= far)
+}
+/** How far a charged cut goes: just past the last enemy on its way, or all of it with nobody there. */
+const carries = (w: World) => {
+  const met = onTheWay(w, w.player.travel)
+  return met.length ? Math.max(...met.map(({ away, half }) => away + half + PAST)) : w.player.travel
 }
 
-/** The flurry out of a charge: cut after cut on the way forward, up to whoever is there. */
+/** The dash before a flurry, up to the first enemy on its way. */
+const close = (w: World) => {
+  const p = w.player
+  const { speed } = chargeOf(w.run.blade, 0)
+  // Past everyone else, if it is after someone in the air
+  const room = Math.min(p.lunge, ...onTheWay(w, p.lunge).filter(({ key }) => p.lock === null || key === p.lock).map(({ away, half }) => away - half - RUSH.room))
+  const along = Math.max(0, Math.min(room, speed))
+  p.safe = Math.max(p.safe, 4)
+  p.vx = p.aimX * along
+  p.y = Math.max(0, p.y + p.aimY * along)
+  p.lunge -= along
+  p.step = p.t
+  if (room > speed) return
+  p.lunge = 0
+  p.began = p.t + 1
+}
+
+/** The flurry out of a charge: cut after cut, stepping after whoever is there. */
 const rush = (w: World) => {
   const p = w.player
-  const { power, near, far } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
-  const { cuts, every, finish } = FLURRY
-  const t = p.t - DRAW.off
+  const { power } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
+  const { cuts, every, finish, steps } = FLURRY
+  const t = p.t - p.began
   p.safe = Math.max(p.safe, 4)
+  // Keeps its point on whoever it went for
+  const lock = p.lock === null ? undefined : living(w).find((foe) => foe.key === p.lock && foe.state === 'aloft')
+  if (lock) {
+    const to = from(p, lock)
+    if (to.far > 20) [p.aimX, p.aimY] = [to.x / to.far, to.y / to.far]
+    if (Math.abs(to.x) > 4) p.face = to.x < 0 ? -1 : 1
+  }
   if (t === 0) throwOff(w)
   if (t % every === 0) {
     const n = t / every
     const last = n === cuts - 1
     const each = (STRIKE * (1 + (power - 1) * p.force)) / (cuts - 1 + finish)
-    // Only the first and the last cut keep someone in the air
-    const light = n > 0 && !last
-    const [middle, half] = [p.x + (p.face * (RUSH.ahead - RUSH.behind)) / 2, (RUSH.ahead + RUSH.behind) / 2]
-    emit(w, { type: 'cut', n, x: p.x, y: p.y, face: p.face, reach: RUSH.ahead })
-    sunder(w, middle, p.y + 46, half, RUSH.tall)
+    const a = { x: p.x - p.aimX * RUSH.behind, y: p.y + 46 - p.aimY * RUSH.behind }
+    const b = { x: p.x + p.aimX * RUSH.ahead, y: p.y + 46 + p.aimY * RUSH.ahead }
+    emit(w, { type: 'cut', n, x: p.x, y: p.y, face: p.face, reach: RUSH.ahead, aimX: p.aimX, aimY: p.aimY })
+    sunder(w, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2 + RUSH.tall)
     for (const foe of living(w)) {
-      if (!touches(foe, middle, p.y + 46, half, RUSH.tall + (foe.state === 'aloft' ? STRETCH.y : 0))) continue
+      if (!crossed(foe, a, b, RUSH.tall, p.aimY)) continue
       // In full, no shield outlasts the first cut
       if (p.force === 1) foe.shield = Math.min(foe.shield, 1)
-      if (!hurtFoe(w, foe, { damage: each * (last ? finish : 1), push: p.face * (last ? RUSH.throws : RUSH.push), lift: last ? RUSH.lift : 0, slash: true, drawn: true, last, light })) continue
+      if (!hurtFoe(w, foe, { damage: each * (last ? finish : 1), push: p.face * (last ? RUSH.throws : RUSH.push), lift: last ? RUSH.lift : 0, slash: true, drawn: true, last, light: !last })) continue
       w.hold = Math.max(w.hold, last ? 5 : 1)
       if (last && electric(w)) shocked(w, foe)
     }
   }
-  const met = living(w).some((foe) => {
-    const away = (foe.x - p.x) * p.face
-    return away > 0 && away < wide(foe) + RUSH.room && touches(foe, foe.x, p.y + 46, 1, 40)
-  })
-  p.vx = met ? 0 : (p.face * (near + (far - near) * p.force)) / (cuts * every)
+  const met = onTheWay(w, 120).some(({ away, half }) => away > 0 && away < half + RUSH.room)
+  p.vx = met ? 0 : p.aimX * steps
+  p.y = Math.max(0, p.y + (met ? 0 : p.aimY * steps))
   p.step = p.t
   if (t < cuts * every - 1) return
   p.travel = 0
+  if (p.y > 0) p.vy = HOLDS
   // Counts from where it arrives
   p.step = p.t + 1
 }
@@ -386,7 +466,11 @@ const swing = (w: World, { reach, damage, push, lift, from: low, to: high }: { r
     if (p.struck.includes(foe.key) || !touches(foe, area.x, area.y, area.w + (aloft ? STRETCH.x : 0), area.h + (aloft ? STRETCH.y : 0))) continue
     p.struck.push(foe.key)
     // Both stay up there for as long as the blows go on
-    if (aloft && p.coyote > 0 && aim !== 'down') p.vy = Math.max(p.vy, HOLDS * (popOf(foe.juggled) / popOf(0)))
+    if (aloft && p.coyote > 0 && aim !== 'down') {
+      const share = popOf(foe.juggled) / popOf(0)
+      p.vy = Math.max(p.vy, HOLDS * share)
+      p.hang = Math.max(p.hang, Math.round(HANGS.ticks * share))
+    }
     const way = aim === 'low' ? Math.sign(foe.x - p.x) || 1 : p.face
     if (!hurtFoe(w, foe, { damage: damage * grown(w) * (running ? 1.3 : 1), push: way * push, lift, slash: true, launch, last: (p.state === 'slash' || p.state === 'air') && p.step === 2 })) continue
     w.hold = Math.max(w.hold, damage >= 18 ? 7 : aim === 'side' ? 4 : 3)
@@ -400,7 +484,7 @@ const swing = (w: World, { reach, damage, push, lift, from: low, to: high }: { r
 }
 
 /** How much harder normal attacks hit at their level. */
-export const grown = (w: World) => slashGrowth(slashLevel(w.run.grade)) / 100
+export const grown = (w: World) => (slashGrowth(slashLevel(w.run.grade)) / 100) * (w.run.blade === 'magatsumi' ? INKS[w.run.evo] : 1)
 /** How many ticks of a slash pass in this one, which goes by the level of the normal attack. */
 const beats = (w: World) => {
   const p = w.player
@@ -410,8 +494,11 @@ const beats = (w: World) => {
   return passed
 }
 
-/** Whether this tick of a slash passes twice, besides: always with lightning in the sword, golden pollen, torn scales or a boost, and two in five in the final form. */
-export const hastened = (w: World) => imbued(w, 'kuregumo') || (w.player.pollen > 0 && varied(w, 'koyoi', 1)) || w.player.boost > 0 || (w.player.cloak > 0 && varied(w, 'enten', 2)) || (ascended(w) && w.tick % 5 < 2)
+/** Whether this tick of a slash passes twice, besides: always with lightning in the sword, golden pollen, torn scales or a boost, and two in five in the final form. Under the pollen of a black lily, every other one. */
+export const hastened = (w: World) => imbued(w, 'kuregumo') || (grove(w) && (!united(w) || w.tick % 2 === 0)) || w.player.boost > 0 || (w.player.cloak > 0 && varied(w, 'enten', 2)) || (ascended(w) && w.tick % 5 < 2)
+
+/** How much a tick of holding adds to a charge. */
+export const gathersBy = (w: World) => (hastened(w) ? 2 : 1) * (w.player.quick === 'ready' ? QUICKENS.times : 1)
 
 /** A second tap the same way starts a sprint, which lasts for as long as that way is held. */
 const trySprint = (w: World) => {
@@ -478,7 +565,7 @@ export const movePlayer = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   const grounded = p.y <= 0 || standing(w)
-  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : realm(w, 'koyoi', 1) ? 1.3 : 1.18) : electric(w) ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.boost > 0 ? Math.min(p.might, TOP_PACE) : 1) * (blackFire(w) ? 1.3 : ascended(w) ? ASCENDED.speed : 1) * (p.slowed > 0 ? 0.45 : 1) * (1 + POISE.speed * p.poise) * flow(w)
+  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (united(w) ? 1.2 : varied(w, 'koyoi', 1) ? 1.4 : realm(w, 'koyoi', 1) ? 1.3 : 1.18) : electric(w) ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.boost > 0 ? Math.min(p.might, TOP_PACE) : 1) * (blackFire(w) ? 1.3 : ascended(w) ? ASCENDED.speed : 1) * (p.slowed > 0 ? 0.45 : 1) * (1 + POISE.speed * p.poise) * flow(w)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
 
   trySprint(w)
@@ -492,10 +579,14 @@ export const movePlayer = (w: World) => {
   if (p.followT > 0) p.followT--
   p.ran = grounded && way !== 0 && way * p.vx > speed * 0.8 ? p.ran + 1 : p.state === 'slide' ? p.ran : 0
   const recovers = p.cloak > 0 ? (realm(w, 'enten', 2) ? 2 : varied(w, 'enten', 2) ? 4 : 1) : blackFire(w) ? 2 : breathing(w) ? (varied(w, 'koyoi', 1) ? 2 : 1.5) : 1
-  p.cooldowns[0] = Math.max(0, p.cooldowns[0] - recovers * flow(w) * (p.boost > 0 ? p.might : 1))
+  if (united(w)) p.cooldowns = [restOf(w, 0), restOf(w, 1)]
+  else p.cooldowns[0] = Math.max(0, p.cooldowns[0] - recovers * flow(w) * (p.boost > 0 ? p.might : 1))
   // A shield still up doesn't recover, and what it swallowed doesn't bring it back sooner
-  if (p.guard === 0 && p.stored === 0 && p.rime === 0) p.cooldowns[1] = Math.max(0, p.cooldowns[1] - recovers * flow(w))
+  if (p.guard === 0 && p.stored === 0 && p.rime === 0 && !united(w)) p.cooldowns[1] = Math.max(0, p.cooldowns[1] - recovers * flow(w))
   if (p.parryRest > 0) p.parryRest--
+  if (p.rising > 0) p.rising--
+  if (p.hang > 0) p.hang--
+  if (p.elanT > 0 && --p.elanT === 0) Object.assign(p, { elan: 0, quick: 'no' })
   if (p.riposte > 0) p.riposte--
   if (p.poiseT > 0 && --p.poiseT === 0) p.poise = 0
   if (p.countered > 0) p.countered--
@@ -507,6 +598,7 @@ export const movePlayer = (w: World) => {
     p.airJumps = 0
     p.aerial = 0
     p.risen = false
+    p.hang = 0
   } else p.coyote++
 
   let gravity = true
@@ -539,7 +631,7 @@ export const movePlayer = (w: World) => {
       if (p.t >= SLIDE.ticks || way === -p.face || (p.t > 10 && !(w.held & DOWN) && p.step === 0)) enter(p, w.held & DOWN ? 'crouch' : 'free')
       break
     case 'slash': {
-      const s = slashes[p.step]!
+      const s = slashesOf(w)[p.step]!
       // The feet carry on under the blade. Standing still, each cut takes a step
       if (way) steer(p, way * pace * (p.step === 2 ? 0.7 : 0.88), grounded)
       else if (p.t < s.to) p.vx += (p.face * s.step - p.vx) * 0.5
@@ -569,7 +661,7 @@ export const movePlayer = (w: World) => {
     }
     case 'air': {
       const s = airSlashes[p.step]!
-      steer(p, w.run.blade === 'koyoi' && p.t < s.to && way !== -p.face ? p.face * Math.max(pace * Math.abs(way), LUNGE) : way * pace, grounded)
+      steer(p, p.t < s.to && way !== -p.face ? p.face * Math.max(pace * Math.abs(way), w.run.blade === 'koyoi' ? FOLLOWS.koyoi : FOLLOWS.usual) : way * pace, grounded)
       // Hangs for the length of the cut
       if (p.t < s.to && p.vy < -2) p.vy = -2
       p.t--
@@ -604,11 +696,11 @@ export const movePlayer = (w: World) => {
       p.t--
       for (let i = beats(w); i > 0; i--) {
         p.t++
-        swing(w, s, aims[kind], p.state === 'up')
+        swing(w, s, aims[kind], planted)
       }
       if (ascended(w) && hastened(w)) {
         p.t++
-        swing(w, s, aims[kind], p.state === 'up')
+        swing(w, s, aims[kind], planted)
       }
       // Quick to follow up, whichever way is held next
       if (p.t > s.to && (tryDash(w, grounded) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded) || trySlam(w, grounded) || (p.t >= next && (trySlash(w, grounded) || tryCharge(w))))) break
@@ -671,7 +763,7 @@ export const movePlayer = (w: World) => {
       if (way) p.face = way as Facing
       const { ticks } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
       const before = p.charge
-      p.charge = Math.min(ticks, p.charge + (hastened(w) ? 2 : 1))
+      p.charge = Math.min(ticks, p.charge + gathersBy(w))
       if (before < ticks && p.charge === ticks) emit(w, { type: 'charged', x: p.x, y: p.y })
       if (tryDash(w, grounded) || tryBlock(w) || tryAbility(w)) break
       if (w.held & SLASH) tryJump(w, grounded)
@@ -684,18 +776,22 @@ export const movePlayer = (w: World) => {
       gravity = p.travel === 0
       if (p.t < DRAW.off) break
       if (p.travel > 0 && chargeOf(w.run.blade, 0).style === 'flurry') {
-        rush(w)
+        if (p.began === 0) close(w)
+        else rush(w)
         break
       }
       if (p.travel > 0) {
-        const { speed: pace, style } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
-        if (p.t === DRAW.off && style === 'flash') p.travel = carries(w)
+        const { speed: pace } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
+        // Whoever it has locked onto is as far as it goes
+        if (p.t === DRAW.off && p.lock === null) p.travel = carries(w)
         const along = Math.min(p.travel, pace)
         p.safe = Math.max(p.safe, 4)
         if (p.t === DRAW.off) throwOff(w)
         strike(w, along)
-        p.vx = p.face * along
+        p.vx = p.aimX * along
+        if (p.aimY) p.y = Math.max(p.aimY < 0 ? floorAt(w, p.x, p.y) : 0, p.y + p.aimY * along)
         p.travel -= along
+        if (p.travel <= 0 && p.y > 0) p.vy = HOLDS
         // Counts from where it arrives
         if (p.travel > 0) p.step = p.t
         else p.step = p.t + 1
@@ -705,6 +801,13 @@ export const movePlayer = (w: World) => {
       if (p.t === p.step) {
         dashed(w, { x: p.outX, y: p.outY })
         if (p.force === 1) charged(w)
+        // Ready to go on with whoever it was
+        const lock = p.lock === null ? undefined : living(w).find(({ key }) => key === p.lock)
+        if (lock) p.hang = Math.max(p.hang, HANGS.ticks)
+      }
+      if (p.t === p.step + DRAW.next && p.lock !== null && !way) {
+        const lock = living(w).find(({ key }) => key === p.lock)
+        if (lock) p.face = lock.x < p.x ? -1 : 1
       }
       const twice = ascended(w)
       const rested = p.t - p.step
@@ -736,7 +839,7 @@ export const movePlayer = (w: World) => {
     const cut = p.vy > 3 && !(w.held & JUMP) && p.state === 'free' && !p.risen ? 2.2 : 1
     // A moment of float at the top while the button is held, to aim from
     const float = w.held & JUMP && Math.abs(p.vy) < 1.8 ? 0.55 : 1
-    p.vy = Math.max(p.vy - GRAVITY * cut * float, -21)
+    p.vy = Math.max(p.vy - GRAVITY * cut * float * (p.hang > 0 && p.state !== 'plunge' ? HANGS.weight : 1), -21)
     p.y += p.vy
   }
   if (p.vy <= 0 && p.drop === 0) {

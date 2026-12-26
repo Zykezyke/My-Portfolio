@@ -1,20 +1,22 @@
 import { describe, expect, it } from 'vitest'
 import type { Blade } from '../../src/content/sections'
-import { chargeOf } from '../../src/features/game/rules/charge'
+import { chargeOf, FLURRY } from '../../src/features/game/rules/charge'
 import type { Difficulty } from '../../src/features/game/rules/difficulty'
 import type { BossId, FoeId } from '../../src/features/game/rules/foes'
-import { exposed, PAST } from '../../src/features/game/rules/juggle'
-import { addShot, hurtFoe, wide } from '../../src/features/game/sim/combat'
+import { elanOf, PAST, RECOVERS, RISES_AGAIN } from '../../src/features/game/rules/juggle'
+import { INKS } from '../../src/features/game/rules/pool'
+import type { RealmId } from '../../src/features/game/rules/realms'
+import { addShot, hurtFoe, hurtPlayer, PETALS, wide } from '../../src/features/game/sim/combat'
 import { addFoe } from '../../src/features/game/sim/foes'
-import { JUMP, SLASH, UP, type Foe, type Status, type World } from '../../src/features/game/sim/types'
+import { JUMP, PRIMARY, SECONDARY, SLASH, UP, type Foe, type Status, type World } from '../../src/features/game/sim/types'
 import { createWorld, startRun, step } from '../../src/features/game/sim/world'
 
 const wait = (w: World, ticks: number, held = 0) => {
   for (let i = 0; i < ticks; i++) step(w, held)
 }
 /** One enemy right in front of the player, with more health than anyone can take. */
-const against = (id: FoeId | BossId = 'brute', { blade = 'enten', difficulty = 'steady' }: { blade?: Blade; difficulty?: Difficulty } = {}) => {
-  const run = startRun(blade, 7, false, difficulty)
+const against = (id: FoeId | BossId = 'brute', { blade = 'enten', difficulty = 'steady', realms = [] }: { blade?: Blade; difficulty?: Difficulty; realms?: RealmId[] } = {}) => {
+  const run = Object.assign(startRun(blade, 7, false, difficulty), { realms })
   const w = createWorld(run)
   wait(w, 1)
   Object.assign(w, { wave: 0, foes: [], phase: 'fight' })
@@ -51,44 +53,74 @@ describe('throwing enemies up', () => {
     expect(high.w.player.y).toBeGreaterThan(40)
   })
 
-  it('keeps them up for six to nine blows, then stuns them for longer the more there were, and not again right away', () => {
+  it('throws them up once every second and a half, and takes the player up after them in between', () => {
+    const { w, foe } = against()
+    throwUp(w)
+    expect(foe.state).toBe('aloft')
+    wait(w, 8)
+    step(w, UP | SLASH)
+    wait(w, 6, UP)
+    expect(w.player.y).toBeGreaterThan(40)
+    expect(foe.juggled).toBeGreaterThan(0)
+    // Someone else on the ground stays there until it is ready again
+    const other = against()
+    other.w.player.rising = RISES_AGAIN
+    throwUp(other.w)
+    expect(other.foe.state).not.toBe('aloft')
+    wait(other.w, RISES_AGAIN)
+    throwUp(other.w)
+    expect(other.foe.state).toBe('aloft')
+  })
+
+  it('keeps them up for six to ten blows, and then they get up and go right on, neither hurt nor stunned by the fall', () => {
     const { w, foe } = against()
     throwUp(w)
     const blows = juggle(w, foe)
     expect(blows).toBeGreaterThanOrEqual(6)
-    expect(blows).toBeLessThanOrEqual(9)
-    expect(foe.y).toBe(0)
-    const long = foe.status.stunned
-    wait(w, 20)
-    throwUp(w)
-    expect(foe.state).not.toBe('aloft')
-    // Only being thrown is off the table
+    expect(blows).toBeLessThanOrEqual(10)
+    expect([foe.state, foe.y, foe.status.stunned]).toEqual(['land', 0, 0])
+    w.player.rising = 0
+    // Only being thrown up is off the table
     const before = foe.hp
-    wait(w, 20)
-    step(w, SLASH)
-    wait(w, 12)
+    hurtFoe(w, foe, { damage: 10, slash: true, launch: true })
     expect(foe.hp).toBeLessThan(before)
-    const short = against()
-    throwUp(short.w)
-    while (short.foe.state === 'aloft') step(short.w, 0)
-    expect(short.foe.status.stunned).toBeGreaterThan(0)
-    expect(short.foe.status.stunned).toBeLessThan(long)
+    expect(foe.state).toBe('land')
+    foe.x = w.player.x + 90
+    wait(w, RECOVERS + 6)
+    expect(['walk', 'windup']).toContain(foe.state)
+    expect(foe.rest).toBe(0)
   })
 
-  it('makes everything hurt more up there, up to 30%, and counts for more in the combo', () => {
+  it('makes the player stronger, up to 27%, and lets one charge gather faster', () => {
     const { w, foe } = against()
+    const other = addFoe(w, 'brute', w.player.x - 300)
+    Object.assign(other, { state: 'walk', rest: 1e6, hp: 1e6, maxHp: 1e6 })
     const takes = () => {
-      const before = foe.hp
-      hurtFoe(w, foe, { damage: 1000, quiet: true })
-      return before - foe.hp
+      const before = other.hp
+      hurtFoe(w, other, { damage: 1000, quiet: true })
+      return before - other.hp
     }
-    const ground = takes()
-    Object.assign(foe, { state: 'aloft', y: 90, juggled: 3 })
-    expect(takes() / ground).toBeCloseTo(exposed(3), 2)
-    expect(exposed(50)).toBeCloseTo(1.3)
+    const plain = takes()
+    Object.assign(foe, { state: 'aloft', y: 90, juggled: 0 })
     w.combo = 0
     for (let i = 0; i < 4; i++) hurtFoe(w, foe, { damage: 1, slash: true })
     expect(w.combo).toBe(6)
+    expect(takes() / plain).toBeCloseTo(1 + elanOf(4), 2)
+    expect(elanOf(50)).toBeCloseTo(0.27)
+    expect(w.player.quick).toBe('ready')
+    const gathers = () => {
+      while (w.player.state !== 'charge') step(w, SLASH)
+      const before = w.player.charge
+      wait(w, 10, SLASH)
+      return w.player.charge - before
+    }
+    expect(gathers()).toBe(30)
+    wait(w, 40)
+    expect(w.player.quick).toBe('used')
+    expect(gathers()).toBe(10)
+    w.player.elanT = 1
+    step(w, SLASH)
+    expect(w.player.elan).toBe(0)
   })
 
   it('keeps them up once for each use of a technique, however often it hits', () => {
@@ -190,9 +222,10 @@ describe('charged attacks', () => {
     const from = w.player.x
     w.foes = []
     prepare(w, from)
-    // Long enough to arrive
+    const drawing = () => (w.player.state as string) === 'draw'
+    // Until it is over
     let snapped = false
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 80 && (i < 2 || drawing()); i++) {
       step(w, 0)
       snapped ||= w.events.some((event) => event.type === 'burst' && event.kind === 'snap')
     }
@@ -202,7 +235,7 @@ describe('charged attacks', () => {
     for (const x of away) Object.assign(addFoe(w, 'brute', at + x), { state: 'walk', rest: 1e6, hp: 1e6, maxHp: 1e6 })
   }
 
-  it.each(['tobimune', 'kumeyuri'] as const)('%s stops just past the last enemy on the way, or goes all the way', (blade) => {
+  it.each(['tobimune', 'kumeyuri', 'enten', 'kuregumo', 'magatsumi'] as const)('%s stops just past the last enemy on the way, or goes all the way', (blade) => {
     const { far } = chargeOf(blade, 0)
     expect(charged(blade, 1, stand()).went).toBeCloseTo(far, 0)
     // Beyond its reach, nobody counts
@@ -214,6 +247,46 @@ describe('charged attacks', () => {
     expect(w.foes.every(({ hp }) => hp < 1e6)).toBe(true)
   })
 
+  it.each(['enten', 'tobimune', 'magatsumi', 'koyoi'] as const)('%s goes straight for whoever is in the air, wherever that is, and for nobody on the ground', (blade) => {
+    let low!: Foe
+    let high!: Foe
+    const { w } = charged(blade, 1, (world, at) => {
+      ;[low, high] = [addFoe(world, 'brute', at - 120), addFoe(world, 'brute', at - 190)]
+      Object.assign(low, { state: 'walk', rest: 1e6, hp: 1e6, maxHp: 1e6 })
+      Object.assign(high, { state: 'aloft', y: 170, vy: 6, hp: 1e6, maxHp: 1e6 })
+    })
+    expect(high.hp).toBeLessThan(1e6)
+    expect(high.juggled).toBeGreaterThan(0)
+    expect(w.player.y).toBeGreaterThan(20)
+    expect(w.player.lock).toBe(high.key)
+    // Nobody in the air: straight ahead, though someone stands right behind
+    const flat = charged(blade, 1, (world, at) => void Object.assign(addFoe(world, 'brute', at - 100), { state: 'walk', rest: 1e6 }))
+    expect(flat.w.player.lock).toBeNull()
+    expect(flat.went).toBeGreaterThan(90)
+  })
+
+  it('throws those in the air higher than a slash does', () => {
+    const lifts = (drawn: boolean) => {
+      const { w, foe } = against()
+      Object.assign(foe, { state: 'aloft', y: 60, juggled: 1 })
+      hurtFoe(w, foe, { damage: 1, slash: true, drawn })
+      return foe.vy
+    }
+    expect(lifts(true)).toBeGreaterThan(lifts(false) * 1.4)
+  })
+
+  it('has Palebloom dash half as far as Emberwing, or up to the first enemy, before its cuts', () => {
+    const { far } = chargeOf('koyoi', 0)
+    expect(far).toBe(chargeOf('tobimune', 0).far / 2)
+    const { w, went } = charged('koyoi', 1, stand(180, 260))
+    const [first, second] = w.foes as [Foe, Foe]
+    expect(went).toBeGreaterThan(90)
+    expect(w.player.x).toBeLessThan(first.x)
+    expect(first.hp).toBeLessThan(1e6)
+    expect(second.x).toBeGreaterThan(w.player.x)
+    expect(FLURRY.cuts).toBe(8)
+  })
+
   it('breaks ordinary arrows from 75% on, but not those of bosses and rare enemies', () => {
     const arrow = (grand: boolean) => (w: World, at: number) => addShot(w, { kind: 'arrow', mine: false, x: at + 150, y: 50, w: 12, h: 8, damage: 1, vx: 0, ...(grand && { grand: true }) })
     const breaks = (share: number, grand = false) => charged('tobimune', share, arrow(grand)).snapped
@@ -221,4 +294,125 @@ describe('charged attacks', () => {
     expect(breaks(0.6)).toBe(false)
     expect(breaks(1, true)).toBe(false)
   })
+})
+
+describe('blinded enemies', () => {
+  it('go on attacking, but at nothing, and hurt no other enemy', () => {
+    const { w, foe } = against('blade')
+    const friend = addFoe(w, 'brute', foe.x + 40)
+    Object.assign(friend, { state: 'walk', rest: 1e6, hp: 1e6, maxHp: 1e6 })
+    foe.rest = 0
+    const [ways, strikes] = [new Set<number>(), { n: 0 }]
+    for (let i = 0; i < 1500; i++) {
+      foe.status.blinded = 60
+      foe.x = w.player.x + 300
+      friend.x = foe.x + 40
+      step(w, 0)
+      if (foe.state === 'strike' && foe.t === 1) {
+        strikes.n++
+        ways.add(foe.face)
+      }
+    }
+    expect(strikes.n).toBeGreaterThan(3)
+    expect([...ways].sort()).toEqual([-1, 1])
+    expect(friend.hp).toBe(1e6)
+  })
+
+  it('can still hit the player who stands in the way', () => {
+    const { run, w, foe } = against('blade')
+    foe.rest = 0
+    const full = run.hp
+    for (let i = 0; i < 1500 && run.hp === full; i++) {
+      foe.status.blinded = 60
+      foe.x = w.player.x + 50
+      step(w, 0)
+    }
+    expect(run.hp).toBeLessThan(full)
+  })
+})
+
+describe('Palebloom’s petals and lilies', () => {
+  const set = (count: number) => {
+    const it = against('brute', { blade: 'koyoi', realms: ['koyoi-0'] })
+    Object.assign(it.foe, { petals: count, petalsT: PETALS.lasts })
+    return it
+  }
+  it('sticks petals in the first enemy ahead', () => {
+    const { w, foe } = against('brute', { blade: 'koyoi', realms: ['koyoi-0'] })
+    const behind = addFoe(w, 'brute', foe.x + 80)
+    Object.assign(behind, { state: 'walk', rest: 1e6, hp: 1e6, maxHp: 1e6 })
+    step(w, PRIMARY)
+    wait(w, 40)
+    expect(foe.petals).toBe(5)
+    expect(behind.petals).toBe(0)
+    // Plain slashes leave them there
+    hurtFoe(w, foe, { damage: 1, slash: true })
+    wait(w, 20)
+    expect(foe.petals).toBe(5)
+  })
+  it.each([
+    ['a charged attack', (w: World, foe: Foe) => hurtFoe(w, foe, { damage: 1, slash: true, drawn: true })],
+    ['the second technique', (w: World, foe: Foe) => hurtFoe(Object.assign(w, { from: 1 }), foe, { damage: 1, quiet: true })],
+    ['the special', (w: World, foe: Foe) => hurtFoe(Object.assign(w, { from: 2 }), foe, { damage: 1 })],
+    ['a parry', (w: World, foe: Foe) => {
+      Object.assign(w.player, { state: 'block', step: 1, t: 1 })
+      hurtPlayer(w, 5, foe.x, foe)
+    }],
+  ] as const)('bursts them with %s', (_, set_off) => {
+    const { w, foe } = set(5)
+    set_off(w, foe)
+    const before = foe.hp
+    wait(w, 12)
+    expect(foe.petals).toBe(0)
+    expect(foe.hp).toBeLessThan(before - 40)
+  })
+  it('bursts them a moment after they are thrown up, which keeps them there', () => {
+    const { w, foe } = set(5)
+    hurtFoe(w, foe, { damage: 1, slash: true, launch: true })
+    wait(w, 12)
+    expect(foe.petals).toBe(5)
+    wait(w, PETALS.up)
+    expect(foe.petals).toBe(0)
+    expect(foe.juggled).toBe(1)
+  })
+  it('lets Black Lily and Golden Grove start each other, both at half strength, with neither coming back sooner', () => {
+    for (const button of [PRIMARY, SECONDARY]) {
+      const { w } = against('brute', { blade: 'koyoi', realms: ['koyoi-0-b', 'koyoi-1-b'] })
+      step(w, button)
+      wait(w, 20)
+      expect(w.player.imbue).toBeGreaterThan(850)
+      expect(w.player.pollen).toBe(w.player.imbue)
+      wait(w, 500)
+      const [first, second] = w.player.cooldowns
+      expect(first).toBeGreaterThan(500)
+      expect(second).toBeGreaterThan(500)
+    }
+    const alone = against('brute', { blade: 'koyoi', realms: ['koyoi-0-b'] })
+    step(alone.w, PRIMARY)
+    wait(alone.w, 20)
+    expect(alone.w.player.imbue).toBeGreaterThan(560)
+    // No hit stops it
+    hurtPlayer(alone.w, 5, alone.foe.x, alone.foe)
+    expect(alone.w.player.state).not.toBe('hurt')
+  })
+})
+
+describe('Emberwing’s fire in the sword', () => {
+  const burns = (realms: RealmId[]) => {
+    const { w, foe } = against('brute', { blade: 'tobimune', realms })
+    w.player.flames = 200
+    foe.x = w.player.x + 3000
+    hurtFoe(w, foe, { damage: 1, slash: true })
+    return foe
+  }
+  it('burns hotter once Awakened, and black fire weakens instead', () => {
+    const [plain, awake, black] = [burns([]), burns(['tobimune-2']), burns(['tobimune-2-b'])]
+    expect(plain.status.burning).toBeGreaterThan(0)
+    expect(awake.heat).toBeGreaterThan(plain.heat)
+    expect([black.status.burning, black.status.charred > 0]).toEqual([0, true])
+  })
+})
+
+it('makes Thornswarm’s slashes harder with every evolution', () => {
+  for (const evo of [1, 2, 3] as const) expect(INKS[evo]).toBeGreaterThan(INKS[evo - 1]!)
 })

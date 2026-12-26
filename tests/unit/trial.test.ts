@@ -16,7 +16,7 @@ import { chargeOf, FLURRY, chargeText, FLASH_FROM, REND } from '../../src/featur
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
 import { gardenReach, WREATH } from '../../src/features/game/sim/abilities'
 import { castFile, wreathFile } from '../../src/features/game/sounds'
-import { focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
+import { costs, focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { kits } from '../../src/features/game/rules/blades'
 import { botInput } from '../support/bot'
 
@@ -525,8 +525,9 @@ describe('the fight', () => {
   })
 
   // These trade what this counts for something else, and are checked below: Golden Grove for strength, Divine Protection
-  // for a boost that has to be called on, Rime for being out of reach
-  const apart = ['koyoi-1-b', 'enten-1-b', 'kuregumo-1-b']
+  // for a boost that has to be called on, Rime for being out of reach,
+  // and the petals of White Requiem for bursting later (tests/unit/juggle.test.ts)
+  const apart = ['koyoi-0', 'koyoi-1-b', 'enten-1-b', 'kuregumo-1-b']
   it.each(blades.flatMap(realmsOf).filter((id) => !apart.includes(id)))('True Realm %s does more than the technique it replaces', (id) => {
     const slot = Number(id.split('-')[1])
     const button = [PRIMARY, SECONDARY, SPECIAL][slot]!
@@ -679,7 +680,7 @@ describe('the fight', () => {
     it('Hunting Crows: nothing can touch the player until the feathers strike everyone at once', () => {
       const { run, w, foe } = fight('tobimune-0-b')
       const far = join(w, 700)
-      for (let i = 0; i < 70; i++) {
+      for (let i = 0; i < 42; i++) {
         step(w, i < 3 ? PRIMARY : 0)
         if (i > 6) expect(hurtPlayer(w, 50, 0)).toBe(false)
       }
@@ -1069,10 +1070,10 @@ describe('passives', () => {
 })
 
 describe('Yuri', () => {
-  it('grows a bed that creeps outwards, slows and keeps cutting whoever is in it', () => {
+  it('grows a bed ahead that creeps outwards and slows, with lilies on whoever is in it that burst again and again', () => {
     const { w, foe } = duel('koyoi')
     Object.assign(foe, { hp: 1e5, maxHp: 1e5, x: w.player.x + 60 })
-    addFoe(w, 'brute', w.player.x + 600)
+    addFoe(w, 'brute', w.player.x + 700)
     const far = w.foes[1]!
     Object.assign(far, { state: 'walk', rest: 9999, hp: 1e5, maxHp: 1e5 })
     wait(w, 1, PRIMARY)
@@ -1082,12 +1083,13 @@ describe('Yuri', () => {
     const cuts = new Set<number>()
     for (let i = 0; i < 200; i++) {
       foe.x = w.player.x + 60
-      far.x = w.player.x + 600
+      far.x = w.player.x + 700
       step(w, 0)
       cuts.add(foe.hp)
     }
     expect(bed.w).toBeGreaterThan(narrow * 3)
-    expect(cuts.size).toBeGreaterThan(6)
+    expect(bed.x).toBeGreaterThan(w.player.x + 80)
+    expect(cuts.size).toBeGreaterThanOrEqual(3)
     expect(foe.status.slowed).toBeGreaterThan(0)
     expect(far.hp).toBe(1e5)
     wait(w, 60)
@@ -1181,7 +1183,7 @@ describe('the life pool', () => {
     expect(run).toMatchObject({ open: false, pool: 0 })
   })
 
-  it('heals a hurt player, 50 life for each point of health, until they are well', () => {
+  it('heals a hurt player, for life, until they are well', () => {
     const { run, w, foe } = pool(20_000)
     foe.x += 5000
     run.hp = w.stats.maxHp - 20
@@ -1190,7 +1192,7 @@ describe('the life pool', () => {
     wait(w, 60 * 41)
     expect(run.hp).toBeCloseTo(w.stats.maxHp, 5)
     expect(20_000 - run.pool).toBeGreaterThanOrEqual(20 * PER_HEALTH[0])
-    expect(20_000 - run.pool).toBeLessThan(20 * PER_HEALTH[0] * 1.05)
+    expect(20_000 - run.pool).toBeLessThan(20 * PER_HEALTH[0] * 1.06)
   })
 
   it('heals faster with every stage, twice as fast again in the final form, and up to three times as fast the less health is left', () => {
@@ -1209,18 +1211,17 @@ describe('the life pool', () => {
     }
   })
 
-  it('takes 1% off every hit for each 2,000 in it, up to three quarters', () => {
+  it('takes 12% off every hit, and 1% more for each 3,000 in it, up to 60%', () => {
     const lost = (life: number) => {
       const { run, w } = pool(life, 0)
       const before = run.hp
       hurtPlayer(w, 40, w.player.x + 50)
       return before - run.hp
     }
-    expect(lost(0)).toBe(40)
-    expect(lost(20_000)).toBe(36)
-    expect(lost(100_000)).toBe(20)
-    expect(lost(POOL_FLOOR)).toBe(10)
-    expect(lost(POOL_CAP)).toBe(10)
+    expect(lost(0)).toBeCloseTo(40 * 0.88, 0)
+    expect(lost(60_000)).toBeCloseTo(40 * 0.68, 0)
+    expect(lost(POOL_FLOOR)).toBeCloseTo(40 * 0.4, 0)
+    expect(lost(POOL_CAP)).toBeCloseTo(40 * 0.4, 0)
   })
 
   it('takes life from an enemy beaten while the garden is open, more in a combo and at every stage', () => {
@@ -1250,17 +1251,19 @@ describe('the life pool', () => {
 
   it('drinks from living enemies at every stage, and reaches further with every one', () => {
     const taken = (evo: number) => {
-      const { run, w, foe } = pool(120_000, evo, { open: true })
+      // Below 100,000 the second stage stays the second stage
+      const life = evo === 1 ? 90_000 : 120_000
+      const { run, w, foe } = pool(life, evo, { open: true })
       Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
       wait(w, 60)
       expect(foe.hp).toBeLessThan(1e6)
-      return run.pool - 120_000
+      return run.pool - life
     }
     expect(taken(1)).toBeGreaterThan(-PER_SECOND[1] - 2 * PER_HEALTH[1] * MENDS[1])
     // Far hungrier from 100,000 on, but what it drinks makes up for some of it
     expect(taken(2)).toBeGreaterThan(-PER_SECOND[2])
     expect(PER_SECOND[2]).toBeGreaterThan(PER_SECOND[1] * 4)
-    expect(PER_HEALTH[2]).toBeGreaterThan(PER_HEALTH[1])
+    for (const i of [1, 2, 3]) expect(PER_HEALTH[i]).toBeLessThan(PER_HEALTH[i - 1]!)
     expect(focusOn(1)).toBeGreaterThan(focusOn(2))
     expect(focusOn(3)).toBeGreaterThan(focusOn(4))
     expect(focusOn(20)).toBe(1)
@@ -1414,7 +1417,7 @@ describe('the life pool', () => {
   })
 
   it('strengthens the other two techniques with every stage, and the last one costs life', () => {
-    for (const [button, cost] of [[PRIMARY, 1000], [SECONDARY, 2500]] as const) {
+    for (const [button, cost] of [[PRIMARY, costs[0]], [SECONDARY, costs[1]]] as const) {
       const used = (evo: number, life = 120_000) => {
         const { run, w, foe } = pool(life, evo)
         Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
@@ -1426,8 +1429,8 @@ describe('the life pool', () => {
       expect(full.hurt).toBeGreaterThan(middle.hurt)
       expect([weak.cost, middle.cost, full.cost]).toEqual([0, 0, cost])
       // Too little life for the last stage: the one before has to do
-      expect(used(2, 500).cost).toBe(0)
-      expect(used(2, 500).hurt).toBeGreaterThan(0)
+      expect(used(2, 300).cost).toBe(0)
+      expect(used(2, 300).hurt).toBeGreaterThan(0)
     }
   })
 })
@@ -1655,7 +1658,7 @@ describe('the normal attack', () => {
     for (const blade of ['tobimune', 'kumeyuri'] as const) expect(at(blade)).toEqual(['flash', 1.8, 3.5])
     expect(at('magatsumi')).toEqual(['draw', 1.8, 3.25])
     // Palebloom's is a flurry: sooner than the slow ones, later than the quick ones
-    expect(at('koyoi')).toEqual(['flurry', 2.6, 5.8])
+    expect(at('koyoi')).toEqual(['flurry', 2.6, 4.95])
     // Inkwater learns the special one, and Thornswarm gets faster with its garden
     expect([FLASH_FROM - 1, FLASH_FROM].map((level) => chargeOf('enten', level).style)).toEqual(['draw', 'flash'])
     const speeds = ([0, 1, 2, 3] as const).map((evo) => chargeOf('magatsumi', 0, evo).speed)

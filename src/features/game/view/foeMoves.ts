@@ -289,6 +289,17 @@ export const downTrack: Track = [
   [0.86, p({ hip: 30, lean: -14, front: [58, -4], back: [30, 0], arm: [130, 150], off: [104, 130], blade: 172, turn: -78, air: 1, wind: 0 }), 'out'],
   [1, p({ hip: 24, lean: -6, front: [34, -14], back: [2, 4], arm: [146, 160], off: [114, 140], blade: 178, turn: -84, air: 1, wind: 0 }), 'in'],
 ]
+/** From flat on the back, over one hand and a low crouch, to standing. */
+export const upTrack = (manner: Manner): Track => {
+  const [, lying] = downTrack.at(-1)!
+  return [
+    [0, lying],
+    [0.34, lying],
+    [0.58, p({ hip: 30, lean: 6, front: [78, -8], back: [58, -40], arm: [60, 90], off: [-50, -20], blade: 100, turn: -26, nod: 6, wind: 0.2 }), 'out'],
+    [0.78, p({ shift: -2, lean: 34, front: [88, -10], back: [-12, -100], arm: [30, 60], off: [30, 70], blade: 80, nod: -14, wind: 0.2 }), 'out'],
+    [1, guards[manner]],
+  ]
+}
 /** Down on one knee, and slowly up again to show it isn't over: a boss with more to give. */
 export const riseTrack = (manner: Manner, roar?: Pose, guard = guards[manner]): Track => [
   [0, along(hurtTrack(manner), 0)],

@@ -1,15 +1,15 @@
 import type { Aim } from '../sim/types'
 import type { Moment } from './moves'
 import { castTimes } from '../rules/pool'
-import { aimedSlashes, airSlashes, DRAW, REND_AFTER, slashes } from '../sim/player'
+import { aimedSlashes, airSlashes, DRAW, finalSlashes, REND_AFTER } from '../sim/player'
 import { blend, type Pose } from './figure'
 import { p } from './poses'
 import { along, type Track } from './tracks'
 
 /* Magatsumi's final form. The feet never touch the ground again, and nothing takes effort any more: the
-   body drifts, turns about itself, and the sword goes round it as if by its own will. */
+   body drifts, and what it does with the sword is short and straight. */
 
-const [first, second, third] = slashes
+const [first, second, third] = finalSlashes
 /** How high it floats. */
 const HIGH = 60
 const f = (change: Partial<Pose>) => p({ air: 1, hip: HIGH, front: [16, -14], back: [-8, -46], off: [-34, -14], wind: 0.35, ...change })
@@ -22,30 +22,29 @@ const drift = f({ lean: -20, front: [40, 10], back: [14, -22], arm: [62, 74], of
 const soar = f({ lean: 8, hip: HIGH + 2, front: [6, -10], back: [-10, -26], arm: [-30, -36], off: [-34, -40], blade: -28, nod: -18, wind: 0.2 })
 const sink = f({ lean: -8, front: [34, -30], back: [6, -60], arm: [96, 128], off: [-100, -128], blade: 150, nod: 14, wind: 0.8 })
 
-/* A cut across with a full turn, one back up with the body thrown open, and a third from far above. */
+/* Straight at whoever is there: a cut across behind the whole weight of the body, the same way back, and one from overhead with both hands. */
 const one = {
-  coil: f({ lean: 6, arm: [-58, -84], off: [64, 96], blade: -104, spin: -60, nod: -6 }),
-  hit: f({ lean: 22, shift: 14, front: [4, -34], back: [-30, -60], arm: [88, 90], off: [-84, -92], blade: 92, spin: 0, wind: 1 }),
-  through: f({ lean: 14, shift: 18, front: [14, -30], back: [-22, -58], arm: [116, 124], off: [-92, -104], blade: 136, spin: 60, wind: 0.9 }),
-  held: f({ lean: 6, shift: 14, arm: [122, 134], off: [-86, -96], blade: 148, spin: 70, wind: 0.5 }),
+  coil: f({ lean: 26, shift: -2, front: [40, -30], back: [-20, -60], arm: [-62, -92], off: [58, 88], blade: -112, spin: -26, nod: -16, wind: 0.8 }),
+  hit: f({ lean: 38, shift: 18, front: [30, -30], back: [-46, -72], arm: [84, 88], off: [-78, -90], blade: 90, nod: -24, wind: 1 }),
+  through: f({ lean: 42, shift: 22, front: [34, -28], back: [-50, -76], arm: [118, 130], off: [-88, -102], blade: 142, spin: 24, nod: -26, wind: 1 }),
+  held: f({ lean: 34, shift: 18, front: [30, -30], back: [-40, -68], arm: [124, 138], off: [-82, -94], blade: 152, spin: 26, nod: -20, wind: 0.7 }),
 }
 const two = {
-  coil: f({ lean: 28, hip: HIGH - 14, front: [36, -50], back: [10, -78], arm: [-20, -44], off: [40, 80], blade: -60, spin: 210, wind: 0.5 }),
-  hit: f({ lean: 0, shift: 14, hip: HIGH + 2, front: [10, -30], back: [-30, -50], arm: [86, 96], off: [-60, -76], blade: 88, spin: 360, wind: 0.8 }),
-  through: f({ lean: -24, shift: 12, hip: HIGH + 14, front: [26, -6], back: [-16, -30], arm: [158, 176], off: [-104, -118], blade: 190, spin: 380, nod: -22, wind: 0.5 }),
-  held: f({ lean: -20, shift: 10, hip: HIGH + 14, front: [24, -10], back: [-14, -34], arm: [164, 184], off: [-98, -110], blade: 204, spin: 376, nod: -16, wind: 0.3 }),
+  coil: f({ lean: 34, shift: 8, front: [22, -40], back: [-34, -70], arm: [128, 146], off: [-70, -80], blade: 168, spin: 30, nod: -20, wind: 0.8 }),
+  hit: f({ lean: 38, shift: 22, front: [36, -26], back: [-50, -76], arm: [90, 88], off: [44, 80], blade: 84, spin: 4, nod: -24, wind: 1 }),
+  through: f({ lean: 34, shift: 24, front: [38, -24], back: [-48, -74], arm: [-8, -34], off: [66, 98], blade: -52, spin: -22, nod: -22, wind: 1 }),
+  held: f({ lean: 30, shift: 20, front: [34, -28], back: [-40, -68], arm: [-20, -46], off: [60, 92], blade: -66, spin: -24, nod: -18, wind: 0.7 }),
 }
 const three = {
-  coil: f({ lean: -26, hip: HIGH + 24, front: [44, -30], back: [10, -60], arm: [168, 206], both: 1, blade: 250, spin: 360, nod: -6, wind: 0.1 }),
-  hit: f({ lean: 40, shift: 20, hip: HIGH - 4, front: [-10, -40], back: [-44, -70], arm: [84, 86], both: 1, blade: 90, spin: 360, nod: -16, wind: 1 }),
-  through: f({ lean: 60, shift: 24, hip: HIGH - 16, front: [-22, -50], back: [-60, -84], arm: [32, 20], both: 1, blade: 14, spin: 360, nod: -28, wind: 1 }),
-  held: f({ lean: 50, shift: 22, hip: HIGH - 14, front: [-10, -48], back: [-50, -80], arm: [30, 16], both: 1, blade: 6, spin: 360, nod: -20, wind: 0.6 }),
+  coil: f({ lean: -20, shift: 4, hip: HIGH + 16, front: [44, -30], back: [-6, -64], arm: [164, 204], both: 1, blade: 246, nod: -4, wind: 0.4 }),
+  hit: f({ lean: 46, shift: 24, hip: HIGH - 6, front: [28, -40], back: [-54, -80], arm: [84, 86], both: 1, blade: 90, nod: -20, wind: 1 }),
+  through: f({ lean: 62, shift: 28, hip: HIGH - 18, front: [16, -50], back: [-64, -90], arm: [32, 20], both: 1, blade: 14, nod: -30, wind: 1 }),
+  held: f({ lean: 52, shift: 25, hip: HIGH - 15, front: [20, -48], back: [-54, -84], arm: [30, 16], both: 1, blade: 6, nod: -22, wind: 0.6 }),
 }
-const rested = { ...idle, spin: 360 }
 const ascendedCuts: readonly Track[] = [
-  [[0, blend(idle, one.coil, 0.45)], [2.6, one.coil, 'out'], [first.from + 1.8, one.hit, 'in'], [first.to, one.through, 'out'], [first.next + 2, one.held], [first.end + 6, idle]],
-  [[0, blend(one.held, two.coil, 0.35)], [3, two.coil, 'out'], [second.from + 2, two.hit, 'even'], [second.to, two.through, 'out'], [second.next + 2, two.held], [second.end + 6, rested]],
-  [[0, blend({ ...two.held, spin: 360 }, three.coil, 0.4)], [6, three.coil, 'out'], [third.from + 2.4, three.hit, 'in'], [third.to, three.through, 'out'], [third.next, three.held], [third.end + 7, rested]],
+  [[0, blend(idle, one.coil, 0.6)], [first.from - 1.2, one.coil, 'out'], [first.from + 1.4, one.hit, 'in'], [first.to, one.through, 'out'], [first.next + 1, one.held], [first.end + 6, idle]],
+  [[0, blend(one.held, two.coil, 0.6)], [second.from - 1.2, two.coil, 'out'], [second.from + 1.4, two.hit, 'in'], [second.to, two.through, 'out'], [second.next + 1, two.held], [second.end + 6, idle]],
+  [[0, blend(two.held, three.coil, 0.5)], [third.from - 1, three.coil, 'out'], [third.from + 1.8, three.hit, 'in'], [third.to, three.through, 'out'], [third.next, three.held], [third.end + 7, idle]],
 ]
 
 /** In the air the same calm, wider: across with one arm out like a wing, back up with the body arched, and straight down from above. */
@@ -134,7 +133,7 @@ export const ascendedSweeps = (aim: Aim, step: number, turn: number): { track: T
       const { from, to } = airSlashes[step - 3]!
       return { track: airTracks[step - 3]!, from: from - 1, to: to - 0.5 }
     }
-    const { from, to } = slashes[step]!
+    const { from, to } = finalSlashes[step]!
     return { track: ascendedCuts[step]!, from: from - (step === 2 ? 0 : 1), to: to + 0.5 }
   }
   if (aim === 'up' && step === 1) return { track: raised[turn % 2]!, from: launch.from - 1, to: launch.from + 4.4 }

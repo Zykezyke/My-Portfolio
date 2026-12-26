@@ -12,23 +12,34 @@ export const popOf = (count: number, boss = false) => Math.max(0, POP.up * (1 - 
 /** How high above the player's feet a blow still lifts anyone, so that nobody is knocked out of reach. */
 export const CEILING = 170
 
-/** How much more damage they take in the air, from anything at all: at once, with each blow that kept them up, and at most. */
-const EXPOSED = { first: 0.06, each: 0.04, most: 0.3 } as const
-export const exposed = (count: number) => 1 + Math.min(EXPOSED.most, EXPOSED.first + EXPOSED.each * count)
+/** What a charged cut gives them instead, and the least that is left of it, however often they have been hit. */
+const DRAWN = { up: 9.4, least: 0.5 } as const
+export const drawnPopOf = (count: number, boss = false) => DRAWN.up * Math.max(DRAWN.least, 1 - POP.tires * count) * (boss ? HEAVY : 1)
+/** How high above the player's feet a charged cut still lifts them. */
+export const DRAWN_CEILING = 260
+
+/** Keeping someone in the air makes the player stronger: how much more damage they do at once, with each more blow, and at most, and for
+    how many ticks after the last one. */
+const ELAN = { first: 0.06, each: 0.03, most: 0.27 } as const
+export const ELAN_LASTS = 210
+export const elanOf = (count: number) => (count > 0 ? Math.min(ELAN.most, ELAN.first + ELAN.each * (count - 1)) : 0)
+/** The blows it takes until the next charge gathers faster, and how many times faster. Once for each time the player gets that strong. */
+export const QUICKENS = { from: 3, times: 3 } as const
 /** What a hit on someone in the air counts for in the combo. */
 export const AIR_COMBO = 1.5
 
-/** Ticks they lie stunned after coming down: at least, for each blow that kept them up, and at most. Bosses have their own time to recover. */
-const DAZED = { least: 24, each: 13, most: 120 } as const
-export const dazed = (count: number) => Math.min(DAZED.most, DAZED.least + DAZED.each * count)
-/** Ticks after that in which they can't be thrown up again. They can be hurt as ever. */
-export const ROOTED = 100
-/** The same for a boss, from when it lands. */
-export const BOSS_ROOTED = 45
+/** Ticks they take to get back up. They can be hurt as ever, but not thrown up again, and go right on with the fight after it. */
+export const RECOVERS = 30
+/** Ticks a boss stays open once its own mechanic has brought it down. */
+export const BOSS_OPENS = 165
 /** How much longer a boss that was brought down by its own mechanic stays open while it is in the air: only every second tick counts. */
 export const BOSS_SLOWS = 2
 
 /** A blow in the air holds the player up as well, for as long as it still lifts the enemy. */
 export const HOLDS = 3.6
+/** Ticks both of them hang there after it, the fewer the less it lifts, and the share of their weight that is left meanwhile. */
+export const HANGS = { ticks: 16, weight: 0.4 } as const
+/** Ticks until another slash upwards can throw anyone up. Until then it takes the player up instead. */
+export const RISES_AGAIN = 90
 /** How far behind the last enemy on its way a cut as quick as lightning comes to a stop. */
 export const PAST = 52

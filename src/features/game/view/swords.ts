@@ -146,9 +146,18 @@ const swords: Record<Blade, Sword> = {
 }
 
 export const swordLength = (blade: Blade) => swords[blade].long
-export const drawSword = (ctx: Ctx, blade: Blade) => {
-  const own = swords[blade]
+/** What ink does to a blade, stage by stage, until it is black all over with only a pale rim to tell it by. */
+const inked: readonly Partial<Steel>[] = [{}, { steel: '#77718a', edge: '#cbc4dc' }, { steel: '#37303f', edge: '#7d709a', half: 2.2, rim: 'rgba(196,178,240,.45)' }, { steel: '#060508', edge: '#0d0a13', half: 2.7, rim: 'rgba(196,178,240,.5)' }]
+export const drawSword = (ctx: Ctx, blade: Blade, ink = 0) => {
+  const own = { ...swords[blade], ...inked[ink] }
   paintBlade(ctx, own)
+  // It runs along the edge and hangs from it in drops
+  for (let i = 0; i < ink + 1 && ink > 0; i++) {
+    const x = own.long * (0.26 + ((i * 0.37) % 0.66))
+    const y = -own.curve * ((x - BASE) / (own.long - BASE)) ** 1.7 + 1
+    const [wide, long] = [1.3 + (i % 3) * 0.35, 2 + ((i * 7) % 4)]
+    paint(ctx, shape(`M${x - wide * 2} ${y - 1} Q${x - wide} ${y} ${x - wide * 0.7} ${y + long * 0.6} A${wide} ${wide} 0 0 0 ${x + wide * 0.7} ${y + long * 0.6} Q${x + wide} ${y} ${x + wide * 2} ${y - 1}z`), '#060508')
+  }
   paintGrip(ctx, own, blade === 'koyoi' ? 17 : 22)
   own.guard(ctx, own.metal)
 }

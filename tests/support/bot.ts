@@ -53,11 +53,13 @@ export const botInput = (w: World, skill: number, charges: boolean | 'mostly' = 
   const keen = (key: number) => ((key * 6151 + Math.floor(w.tick / 240) * 31) % 100) / 100 < juggles
   if (!danger && flying && keen(flying.key)) {
     const off = flying.x - p.x
+    // A quick charge goes right after them
+    if (p.quick === 'ready' && (p.state === 'charge' || flying.y > p.y + 20)) return p.state === 'charge' && p.charge >= chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo).ticks * 0.75 ? 0 : SLASH
     const turn = Math.abs(off) > 60 * near ? (off > 0 ? RIGHT : LEFT) : p.face !== Math.sign(off) ? (off > 0 ? RIGHT : LEFT) : 0
     if (tap) return turn | SLASH | (flying.y > p.y + 50 ? UP : 0) | (p.cooldowns[0] === 0 ? PRIMARY : 0)
     return turn
   }
-  const open = !foe.type.still && foe.shield === 0 && foe.rooted === 0 && foe.y < 30 && (foe.boss ? foe.open : foe.type.name ? foe.status.stunned > 0 : foe.state !== 'windup' && foe.state !== 'strike')
+  const open = !foe.type.still && foe.shield === 0 && foe.state !== 'land' && p.rising === 0 && foe.y < 30 && (foe.boss ? foe.open : foe.type.name ? foe.status.stunned > 0 : foe.state !== 'windup' && foe.state !== 'strike')
   if (!danger && open && Math.abs(d) < 80 * near && keen(foe.key) && p.state !== 'charge') return UP | (tap ? SLASH : 0) | (d > 0 ? RIGHT : LEFT)
   // Out of reach, a charged attack closes the distance, some of the time
   const { ticks } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)

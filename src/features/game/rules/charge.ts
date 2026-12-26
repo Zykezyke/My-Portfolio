@@ -35,12 +35,12 @@ export const FLASH_FROM = 6
 
 const draw = { style: 'draw', ticks: 210, power: 3, near: 110, far: 340, speed: 12 } as const
 const flash = { style: 'flash', ticks: 108, power: 3.5, near: 200, far: 560, speed: 190 } as const
-/** Koyoi's flurry: how many cuts, the ticks from one to the next, and how many times a cut's damage the last one does. */
-export const FLURRY = { cuts: 8, every: 4, finish: 2 } as const
-/** All its cuts together do half as much again as Tobimune's one, whose blade hits a little harder. It goes as far as it has to in the time its cuts take. */
-const flurry = { style: 'flurry', ticks: 156, power: 5.8, near: 128, far: 288, speed: 9 } as const
+/** Koyoi's flurry: how many cuts, the ticks from one to the next, how many times a cut's damage the last one does, and how far it steps each tick. */
+export const FLURRY = { cuts: 8, every: 4, finish: 2, steps: 2.6 } as const
+/** All its cuts together do half as much again as Tobimune's one, whose blade hits a little harder. It dashes half as far as that one first, up to whoever is in the way. */
+const flurry = { style: 'flurry', ticks: 156, power: 4.95, near: 100, far: 280, speed: 40 } as const
 /** Magatsumi's, faster with every evolution of its garden. */
-const THORN_SPEEDS = [16, 20, 26, 36] as const
+const THORN_SPEEDS = [16, 22, 32, 90] as const
 
 /** The charged attack of a blade, at a level of its normal attack. */
 export const chargeOf = (blade: Blade, level: number, evo: Evo = 0): Charge => {
@@ -63,12 +63,12 @@ const seconds = (ticks: number) => `${Math.round(ticks / 6) / 10}`
 /** The same in one line, for the menu. */
 export const chargeLine = (blade: Blade) => {
   const { style, ticks, power } = chargeOf(blade, 0)
-  return `Hold, then let go to ${style === 'flash' ? 'cut across the field in a flash' : style === 'flurry' ? 'rush forward in a flurry of cuts' : 'dash with one cut'}. Up to ${Math.round(power * 100)}% damage after ${seconds(ticks)} seconds.`
+  return `Hold, then let go to ${style === 'flash' ? 'cut across the field in a flash' : style === 'flurry' ? 'dash at the first enemy with a flurry of cuts' : 'dash with one cut'}. Up to ${Math.round(power * 100)}% damage after ${seconds(ticks)} seconds.`
 }
 /** What holding the button does, for the player. */
 export const chargeText = (blade: Blade, level: number, evo: Evo = 0) => {
   const { style, ticks, power } = chargeOf(blade, level, evo)
   const twice = blade === 'magatsumi' && evo === 3
-  const what = style === 'flash' ? 'Hold it to hold the sheathed sword out in front, and let go to pass through everyone in an instant.' : style === 'flurry' ? `Hold it to wind up, and let go to rush forward with ${FLURRY.cuts} quick cuts. The last one throws back everyone in front of you.` : 'Hold it to sheathe the sword and gather strength, and let go to dash forward with one cut.'
+  const what = style === 'flash' ? 'Hold it to hold the sheathed sword out in front, and let go to pass through everyone in an instant, right up to just behind the last of them.' : style === 'flurry' ? `Hold it to wind up, and let go to dash up to the first enemy with ${FLURRY.cuts} quick cuts. The last one throws back everyone in front of you.` : 'Hold it to sheathe the sword and gather strength, and let go to dash just past whoever is ahead with one cut.'
   return `${what} Full after ${seconds(ticks)} seconds, ${twice ? `for two cuts of ${Math.round(power * REND * 100)}% damage` : `for ${Math.round(power * 100)}% damage${style === 'flurry' ? ' in all' : ''}`}.${blade === 'enten' && level < FLASH_FROM ? ` From level ${FLASH_FROM} it takes about a second and goes much further.` : ''}${blade === 'magatsumi' && !twice ? ' It gets faster every time your garden evolves, and in its final form cuts twice.' : ''}`
 }

@@ -25,6 +25,9 @@ interface Realm {
 }
 type Pairs = readonly [TechniqueCardId, TechniqueCardId]
 
+/** Black Lily and Golden Grove together: ticks they both last, whichever is used, and the share of its strength that each has left. */
+export const UNITED = { lasts: 900, share: 0.5 } as const
+
 /** How much sooner each of its two cards brings an Awakened technique back, or fills the gauge for a special. */
 export const PAIRED = 0.1
 
@@ -44,7 +47,7 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   tobimune: [
     realm('Dash', ['ghost-step', 'long-shadow'], 'You become the flock. Strike five times in a row, from feather to feather, and nothing can touch you. Each strike counts as a dash.', 420, 5, 14),
     realm('Openings', ['opening-cut', 'back-cut'], 'The owl sees everything. For 7 seconds enemies and their arrows crawl, even ones who arrive late, and every hit on them lands far harder. The time to strike as they begin an attack, or from behind.', 840, 8, 20),
-    realm('Fire', ['kindling', 'ember-edge'], 'A far wider fire that burns for 7 seconds, sets everyone near alight and heals you by two fifths of your health. Every full charged attack blazes up around you, burning everyone close and healing you. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
+    realm('Fire', ['kindling', 'ember-edge'], 'A far wider fire that burns for 7 seconds, sets everyone near alight and heals you by two fifths of your health. Your slashes burn twice as hot. Every full charged attack blazes up around you, burning everyone close and healing you. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
   ],
   magatsumi: [
     realm('Combo', ['red-thread', 'long-breath'], 'Two dragonflies in a row, each piercing the whole field in a blink and adding to your combo. Whoever they pierce takes 25% more damage for 2 seconds. After 50,000 life there are three. After 100,000, five great ones hit far harder, and it lasts 5 seconds. After 200,000 they blind too, and every hit brings your second technique back a little sooner.', 330, 9, 30),
@@ -52,8 +55,8 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
     realm('Life', ['overflow', 'encore'], 'The garden reaches almost twice as far, though it cuts a little softer, and every enemy you beat gives a tenth more life. It spreads with every stage. From 100,000 life on it covers the whole field, and gives a fifth more.', 0, 10, 24),
   ],
   koyoi: [
-    realm('Healing', ['red-thread', 'long-breath'], 'Lilies follow your sword for 8 seconds. Every slash blooms, wider with each level, cutting everyone around it. Each bloom that lands heals you a little.', 780, 6, 18),
-    realm('Blinding', ['shatter', 'steam-burst'], 'One giant mimosa pops and blinds every enemy, leaving clouds of pollen across the field. Touch one and for 10 seconds you hit harder, move faster, take less damage and recover sooner.', 960, 12, 28),
+    realm('Set and burst', ['heavy-hand', 'turning-tide'], 'Five petals fly out and stick in the first enemy they meet, eight at most. A charged attack, a parry, a slash that throws them up, your second technique or your special makes them all burst, hurting everyone near and healing you a little.', 300, 6, 18),
+    realm('Blinding', ['shatter', 'steam-burst'], 'One giant mimosa pops and blinds every enemy, so they strike at nothing, leaving clouds of pollen across the field. Touch one and for 10 seconds you hit harder, move faster, take less damage and recover sooner.', 960, 12, 28),
     realm('Whole field', ['overflow', 'first-breath'], 'The giant lily covers the whole field at once, lasts longer and follows you, and every strike that lands heals you. It costs 7% of your full health.', 0, 14, 30),
   ],
   kumeyuri: [
@@ -83,9 +86,9 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
     variant('Maelstrom', 'Gathering', ['falling-star', 'third-wave'], 'A whirlpool opens ahead for 4 seconds, wider with each level. It drags everyone in, drenches and grinds them, and your slashes hurt those inside 20% more. It takes half the gauge.', 0, 14, 30, 'maelstrom'),
   ],
   tobimune: [
-    variant('Hunting Flock', 'Finisher', ['final-cut', 'quick-sheath'], 'Black feathers cover everything while nothing can touch you. Then they scatter, and every enemy takes a massive hit and stays marked for 5 seconds. For 8 seconds you keep the tailwind, and the flock cuts everyone again with every full charged attack. Each enemy it beats brings the next flock 2 seconds closer.', 600, 5, 85, 'hunting-crows'),
+    variant('Hunting Flock', 'Finisher', ['final-cut', 'quick-sheath'], 'A dark flock sweeps in from the left while nothing can touch you. Then they scatter, and every enemy takes a massive hit and stays marked for 5 seconds. For 8 seconds you keep the tailwind, and the flock cuts everyone again with every full charged attack. Each enemy it beats brings the next flock 2 seconds closer.', 600, 5, 56, 'hunting-crows'),
     variant('Moonless Night', 'Time stop', ['shatter', 'crescendo'], 'The eyes close, and for three and a half seconds nothing moves but you. Every hit does 80% more damage, and as the eyes open again, everyone is cut at once.', 1260, 8, 20, 'moonless-night'),
-    variant('Black Fire', 'Risk', ['last-stand', 'thorn-guard'], 'The phoenix burns black for 7 seconds. Any damage you take grows straight back, and you are stronger, faster and recover sooner. When it dies down, it takes 15% of the health you have left, and a third of that less for every enemy you beat in the meantime. Beat three, and it’s free.', 0, 10, 26, 'black-fire'),
+    variant('Black Fire', 'Risk', ['last-stand', 'thorn-guard'], 'The phoenix burns black for 7 seconds. Your slashes leave black flames, which burn less but make enemies take 20% more damage. Any damage you take grows straight back, and you are stronger, faster and recover sooner. When it dies down, it takes 15% of the health you have left, and a third of that less for every enemy you beat in the meantime. Beat three, and it’s free.', 0, 10, 26, 'black-fire'),
   ],
   magatsumi: [
     variant('Crimson Wings', 'Stunning', ['shatter', 'final-cut'], 'One red dragonfly crosses the field and stuns everyone it passes through. After 50,000 life it is larger, and comes back for them. After 100,000 it is a giant that hits far harder, both ways. After 200,000 its wind throws everyone towards you and slows them.', 480, 12, 28, 'crimson-wings'),
@@ -93,8 +96,8 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
     variant('Last One Standing', 'Chaos', ['shatter', 'steam-burst'], 'The two enemies nearest to you in the garden are drunk, and turn on the others. It cuts a little harder, and every enemy you beat gives a tenth more life. After 50,000 life it is four of them. From 100,000 on it is everyone, and each gives a third more.', 0, 10, 24, 'last-one-standing'),
   ],
   koyoi: [
-    variant('Black Lily', 'Risk', ['last-stand', 'iron-will'], 'For 6 seconds every slash opens a black lily, far sharper and wider with each level. Each one costs a third of a percent of your full health, and each enemy they beat gives back 3%.', 780, 6, 18, 'black-lily'),
-    variant('Golden Grove', 'Speed', ['momentum', 'long-cut'], 'No smoke and no blinding: you breathe all of the pollen yourself. For 10 seconds you hit far harder, move and slash faster, recover twice as fast, and heal.', 840, 8, 22, 'golden-grove'),
+    variant('Black Lily', 'Risk', ['last-stand', 'iron-will'], 'For 10 seconds every slash opens a sharp black lily, wider with each level, and no hit can stop you. Each lily costs a third of a percent of your full health, and each enemy they beat gives back 3%. With Golden Grove, either one starts both: half as strong, for 15 seconds.', 780, 6, 18, 'black-lily'),
+    variant('Golden Grove', 'Speed', ['momentum', 'long-cut'], 'No smoke and no blinding: you breathe all of the pollen yourself. For 10 seconds you hit far harder, move and slash faster, recover twice as fast, and heal. With Black Lily, either one starts both: half as strong, for 15 seconds.', 840, 8, 22, 'golden-grove'),
     variant('Full Wither', 'Finisher', ['grand-finale', 'crescendo'], 'One bloom covers the whole field and strikes a single time, with everything it has, half as hard again below half health. Whoever is left takes 25% more damage for 5 seconds. It costs 8% of your full health, and gives back 3% for each enemy it hits, up to 12%.', 0, 18, 36, 'full-wither'),
   ],
   kumeyuri: [
