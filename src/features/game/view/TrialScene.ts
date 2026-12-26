@@ -1134,7 +1134,7 @@ export class TrialScene extends Scene {
       }
       if (blade === 'kumeyuri') around(['cup', 'fan'], 4, 64, 0.5, 2)
       if (blade === 'kuregumo') {
-        this.fx.add({ key: 'ring', x, y, life: 0, from: 0.42, tall: 0.26, fade: 1, spin: 20, rotate: this.clock * 5, depth: 5.5 })
+        this.fx.add({ key: 'ring', x, y, life: 0, from: 0.42, tall: 0.26, fade: 1, rotate: 0, depth: 5.5 })
         const black = varied(this.world, 'kuregumo', 0)
         if (Math.random() < (black ? 0.3 : 0.16) + 0.24 * this.density) {
           const a = Math.random() * Math.PI * 2
