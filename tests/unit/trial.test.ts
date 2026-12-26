@@ -14,7 +14,8 @@ import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, s
 import { crawl, spread } from '../../src/features/game/sim/ground'
 import { chargeOf, FLURRY, chargeText, FLASH_FROM, REND } from '../../src/features/game/rules/charge'
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
-import { gardenReach } from '../../src/features/game/sim/abilities'
+import { gardenReach, WREATH } from '../../src/features/game/sim/abilities'
+import { castFile, wreathFile } from '../../src/features/game/sounds'
 import { focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { kits } from '../../src/features/game/rules/blades'
 import { botInput } from '../support/bot'
@@ -1892,6 +1893,33 @@ describe('reworked techniques', () => {
     // It used to take 58 ticks
     expect(until(3)).toBeLessThan(32)
     expect(until(2)).toBe(until(3))
+  })
+
+  it('Thornswarm: each wrap has its own sound, which lands with its slash', () => {
+    const heard = (realms: string[], evo: 1 | 2 | 3) => {
+      const { w } = duel('magatsumi', (r) => Object.assign(r, { evo, pool: 200_000, realms }))
+      const files: string[] = [castFile(w, 1)]
+      const due: number[] = []
+      const slashes: number[] = []
+      for (let i = 1; i < 460; i++) {
+        step(w, i < 3 ? SECONDARY : 0)
+        for (const event of w.events) {
+          if (event.type !== 'burst') continue
+          if (event.kind === 'collapse') slashes.push(i)
+          if (event.kind !== 'wreath') continue
+          files.push(wreathFile(w))
+          due.push(i + WREATH.closes + w.hold)
+        }
+      }
+      // Within a tick or two: nobody hears that
+      due.forEach((at, i) => expect(Math.abs(at - slashes.slice(-due.length)[i]!)).toBeLessThanOrEqual(2))
+      return files
+    }
+    expect(heard([], 2)).toEqual(['magatsumi-mukade-3'])
+    expect(heard(['magatsumi-1-b'], 3)).toEqual(['magatsumi-coil', 'magatsumi-coil-2', 'magatsumi-coil-3'])
+    expect(heard(['magatsumi-1'], 2)).toEqual(['magatsumi-mukade-tr', 'magatsumi-iron'])
+    // Before they wrap around, both sound as they did
+    expect(heard(['magatsumi-1-b'], 1)).toEqual(['magatsumi-mukade'])
   })
 
   it('Floodwall: sends a wave each way', () => {

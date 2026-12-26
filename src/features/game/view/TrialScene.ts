@@ -42,7 +42,7 @@ import { createSmears, floated, sample } from './smears'
 import { copyStrips, foeStrips } from './strips'
 import { Scale, Scene } from './phaser'
 import type { SoundKit } from './sound'
-import { castFile, effectOf, lands, lingeringIn } from '../sounds'
+import { castFile, effectOf, lands, lingeringIn, wreathFile } from '../sounds'
 import { moments } from '../../../sound/moments'
 import { setOf } from '../../../sound/sets'
 
@@ -2124,9 +2124,9 @@ export class TrialScene extends Scene {
       const [file, wait] = peerless ? (peerless.phase === 1 ? (['shadow-draw', 0.8] as const) : (['shadow-grasp', 1.3] as const)) : ([files[kind]!, kind === 'rise' ? 1.2 : 0] as const)
       options.sound.playFile(file, 1, wait)
     } else if (!layered) {
+      // The centipede wrapping around the player again is heard so that its slash lands with the one in the sound, once the last blow has let go
+      if (kind === 'wreath') return void options.sound.playFile(wreathFile(this.world), 1, (WREATH.closes + this.world.hold) * TICK)
       const effect = effectOf(kind, r, this.world.kit)
-      // The centipede wrapping around the player again is heard so that its slash lands with the one in the sound
-      if (effect && kind === 'wreath') return void options.sound.playFile(effect[0], 0.85, WREATH.closes * TICK)
       // A technique's own sound covers what it sets off right away
       if (effect && (this.clock >= this.voiced || setOf(effect[0]) !== 'techniques')) options.sound.playFile(...effect)
     }

@@ -22,20 +22,29 @@ export const castFile = ({ run, kit }: Pick<World, 'run' | 'kit'>, slot: Slot) =
   if (slot === 2) return run.evo === 0 ? 'garden-open' : file
   const stage = Math.min(2, run.evo)
   const paid = run.evo === 3 || run.pool >= costs[slot]
-  return stage === 1 || (stage === 2 && !paid) ? plain : `${plain}-${stage + 1}`
+  if (stage === 1 || (stage === 2 && !paid)) return plain
+  return stage === 2 && plain !== file && slot === 1 ? coils[0] : `${plain}-${stage + 1}`
 }
 const ENDLESS_SOUND = 'mukade-3'
+/** Endless Coil's three wraps, each tighter and heavier. */
+const coils = ['magatsumi-coil', 'magatsumi-coil-2', 'magatsumi-coil-3'] as const
+/** What is heard as the centipede wraps around the player without a new cast: Endless Coil's next wrap, or the end of Iron Coil. */
+export const wreathFile = ({ kit, zones }: Pick<World, 'kit' | 'zones'>) => {
+  if (kit.abilities[1].sound !== ENDLESS_SOUND) return 'magatsumi-iron'
+  const again = zones.filter(({ kind, life }) => kind === 'wreath' && life > 0).at(-1)?.slash?.again ?? 0
+  return coils[Math.max(1, 2 - again)]!
+}
 /** What only Magatsumi's garden and its stages sound like. */
-const garden = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn']
+const garden = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', ...coils, 'magatsumi-iron', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn']
 
 /** Seconds from a technique taking effect until what its sound is about: Aka giving back what it swallowed, the water reaching the player, the first eruption. */
-export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-3': WREATH.closes * TICK }
+export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-3': WREATH.closes * TICK, 'magatsumi-coil': WREATH.closes * TICK }
 
 /** What is heard when something takes effect by itself, and how loud: something picked up, a card at work, or a technique that goes on after its own sound. */
 const effects: Partial<Record<Burst, readonly [file: string, gain?: number]>> = {
   land: ['thud'], plunge: ['thud'], tide: ['tide'], steam: ['steam'], thorn: ['thorn'], cinder: ['cinder'],
   shoal: ['enten-shoal', 0.5], boost: ['enten-unleash'], bolt: ['kuregumo-bolt'], crow: ['tobimune-crow'], flames: ['tobimune-rebirth'], ashes: ['tobimune-ashes'],
-  mukade: ['magatsumi-lash'], wreath: ['magatsumi-mukade-3'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], call: ['kumeyuri-round'],
+  mukade: ['magatsumi-lash'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], call: ['kumeyuri-round'],
   // Only Echo and its like bring the haze up again
   haze: ['kumeyuri-en', 0.5],
 }
