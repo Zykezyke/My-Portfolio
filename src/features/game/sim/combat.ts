@@ -3,6 +3,7 @@ import type { Blade } from '../../../content/sections.ts'
 import { extrasOf, statsOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
 import { difficulties } from '../rules/difficulty.ts'
+import { AIR_COMBO, CEILING, exposed, HEAVY, LAUNCH, popOf } from '../rules/juggle.ts'
 import { boltReach, CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
 import { PARRY, POISE } from '../rules/parry.ts'
 import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
@@ -139,6 +140,8 @@ export const ZAPS = { lasts: 180, every: 18, damage: 3, halts: 1, drenched: 5 / 
 
 /** How many times an enemy can be made to flinch before it shrugs that off for a while. */
 export const FIRM = 3
+/** The least it takes to stop anyone in the middle of an attack: about a whole combo on Steady. */
+const SET = 18
 
 export interface Hit {
   damage: number
@@ -151,6 +154,14 @@ export interface Hit {
   last?: boolean
   /** Damage that shouldn't flinch, count towards the combo or trigger anything. */
   quiet?: boolean
+  /** A slash upwards, which throws whoever it can into the air. */
+  launch?: boolean
+  /** One of many cuts of the same blow, which doesn't keep anyone in the air by itself. */
+  light?: boolean
+  /** Out of a charge, which shakes even those in the middle of an attack. */
+  drawn?: boolean
+  /** From something that goes on by itself, like a bed of lilies. It doesn't keep anyone in the air, either. */
+  lasting?: boolean
   /** From a status effect, which hurts the drenched more. */
   ail?: boolean
   /** Hit by another foe, so it earns no gauge. */
@@ -169,13 +180,16 @@ const SHARED = 0.9
 /** Zapped and drenched at once: how far a hit runs on, to how many, and the share of it they take. */
 export const CONDUCTS = { reach: 220, most: 4, share: 0.3 } as const
 
-/** Counts a hit that landed, and keeps the combo going. */
-export const chain = (w: World) => {
-  const before = rankOf(w.combo)
-  w.combo++
+/** Counts a hit that landed, and keeps the combo going. One on an enemy in the air is worth more, and what is over adds up. */
+export const chain = (w: World, worth = 1) => {
+  const p = w.player
+  const [before, was] = [rankOf(w.combo), w.combo]
+  p.spare += worth - 1
+  w.combo += 1 + Math.floor(p.spare)
+  p.spare -= Math.floor(p.spare)
   w.comboT = comboLasts(w)
   // A long clean stretch makes up for a mistake
-  if (w.combo % 25 === 0 && w.slips > 0) w.slips--
+  if (passes(was, w.combo, 25) && w.slips > 0) w.slips--
   w.run.bestCombo = Math.max(w.run.bestCombo, w.combo)
   const rank = rankOf(w.combo)
   if (rank === before) return
@@ -185,12 +199,15 @@ export const chain = (w: World) => {
     charge(w, 10)
   }
 }
+/** Whether counting on from one number to the other gets to a multiple of `every`. */
+const passes = (from: number, to: number, every: number) => Math.floor(to / every) > Math.floor(from / every)
+
 /** Ticks the combo waits for the next hit. */
 export const comboLasts = (w: World) => Math.round(COMBO_TICKS * (1 + card(w, 'long-breath')) + small(w, 'linger') * 30)
 
 export const loseCombo = (w: World) => {
   if (w.combo >= 10) emit(w, { type: 'comboLost' })
-  w.combo = w.comboT = w.slips = 0
+  w.combo = w.comboT = w.slips = w.player.spare = 0
 }
 
 /** Being hit takes half of the time left, and too many hits take the combo. */
@@ -264,7 +281,7 @@ const beat = (w: World, foe: Foe) => {
   const freed = foe.seals === null ? undefined : w.foes.find((other) => other.key === foe.seals)
   if (freed && alive(freed) && !isSealed(w, freed)) {
     // Open for a while, for everyone who worked for it
-    Object.assign(freed, { state: 'flinch', t: 0, line: [], vx: 0 })
+    Object.assign(freed, { state: 'flinch', t: 0, line: [], vx: 0, open: true, rooted: 0 })
     freed.status.stunned = 110
     emit(w, { type: 'burst', kind: 'unseal', x: freed.x, y: freed.y + tall(freed) / 2, face: 1, r: 160 })
   }
@@ -285,7 +302,46 @@ const shatter = (w: World, foe: Foe, { damage, beside }: { damage: number; besid
   for (const near of living(w)) if (near === foe || touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: near === foe ? damage : beside, quiet: true, ail: true })
 }
 
-export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, ail = false, stray = false, exact = false }: Hit) => {
+/** In the middle of an attack. */
+const attacking = ({ state }: Foe) => state === 'windup' || state === 'strike'
+/** Unable to do anything at all, for longer than a jolt of lightning takes. */
+const helpless = ({ status }: Foe) => status.frozen > 0 || status.stunned > ZAPS.halts
+/** Hindered on its feet, or in its head. */
+const hindered = ({ status }: Foe) => status.frozen > 0 || status.stunned > 0 || status.slowed > 0 || status.drenched > 0 || status.zapped > 0 || status.drunk > 0 || status.marked > 0
+
+/**
+ * Whether a slash upwards can throw it into the air. Never what is built or rooted in place, nor anyone behind a shield. Bosses
+ * only after their own mechanic has brought them down, rare enemies while they are stunned, and nobody in the middle of an
+ * attack, unless something hinders them.
+ */
+const loose = (foe: Foe) => {
+  const { type, boss, open, shield, rooted, status } = foe
+  if (type.still || rooted > 0 || shield > 0) return false
+  if (boss || type.name) return status.stunned > 0 && (open || !boss)
+  return !attacking(foe) || hindered(foe)
+}
+
+/** Throws it up. */
+const toss = (w: World, foe: Foe) => {
+  Object.assign(foe, { state: 'aloft', t: 0, juggled: 0, lifted: [0, 0, 0], shaken: 0, perch: null, leaps: 0, vx: 0, vy: LAUNCH.up * (foe.boss ? HEAVY : 1) })
+  foe.y += 0.1
+  emit(w, { type: 'juggle', n: 0, x: foe.x, y: foe.y + tall(foe) / 2, key: foe.key })
+}
+
+/** Keeps it up there a little longer, right in front of the player. */
+const pop = (w: World, foe: Foe) => {
+  const p = w.player
+  // Once a boss has recovered, nothing holds it any more
+  if (foe.boss && foe.status.stunned === 0) return
+  const up = popOf(foe.juggled++, foe.boss)
+  const room = clamp((p.y + CEILING - foe.y) / 60, 0, 1)
+  // The last few no longer slow its fall
+  if (up > 0) foe.vy = Math.max(foe.vy, up * room)
+  foe.vx = clamp((p.x + p.face * 46 - foe.x) * 0.07, -3.2, 3.2)
+  emit(w, { type: 'juggle', n: foe.juggled, x: foe.x, y: foe.y + tall(foe) / 2, key: foe.key })
+}
+
+export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, launch = false, light = false, drawn = false, lasting = false, ail = false, stray = false, exact = false }: Hit) => {
   if (!alive(foe) || foe.state === 'intro' || foe.state === 'rise') return false
   const at = { x: foe.x, y: foe.y + tall(foe) * 0.6 }
   if (isSealed(w, foe)) {
@@ -352,6 +408,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   }
   if (foe.status.marked > 0) power *= p.hush > 0 ? 1.8 : 1.35
   if (foe.status.cracked > 0) power *= 1 + CRACKS.more
+  if (foe.state === 'aloft') power *= exposed(foe.juggled)
   if (ail && foe.status.drenched > 0) power *= DRENCHED
   const amount = Math.max(1, Math.round(power))
   w.run.damage += stray ? 0 : Math.min(amount, Math.max(0, foe.hp))
@@ -360,7 +417,8 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
 
   if (!quiet && !stray) {
     p.counted++
-    chain(w)
+    const before = w.combo
+    chain(w, foe.state === 'aloft' ? AIR_COMBO : 1)
     earn(w, 5)
     // The stronger specials that last would otherwise pay for themselves and never end
     const special = w.kit.abilities[2].realm !== undefined
@@ -381,7 +439,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (beside.length && w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: beside[0]!.x, toY: beside[0]!.y + tall(beside[0]!) * 0.6 })
     }
     charge(w, (slash ? 3 : 1.2) * spent * (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge') + paired(w, 2)), true)
-    if (has(w, 'red-thread') && w.combo % 10 === 0) heal(w, w.stats.maxHp * card(w, 'red-thread'))
+    if (has(w, 'red-thread') && passes(before, w.combo, 10)) heal(w, w.stats.maxHp * card(w, 'red-thread'))
     if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || foe.status.drenched > 0 || ailing(foe))) {
       foe.status.burning = foe.status.slowed = foe.status.frozen = 0
       emit(w, { type: 'burst', kind: 'steam', ...at, face: 1, r: 120 })
@@ -431,11 +489,29 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   }
   // Whoever is still running in from out of view gets hurt, but isn't stopped
   if (quiet || foe.state === 'arrive') return true
-  const heavy = slash ? 1 + card(w, 'heavy-hand') : 1
-  foe.shaken += damage * heavy * (last ? 1.5 : 1)
+  if (foe.state === 'aloft') {
+    // Blows of the sword always keep it up, and each use of a technique does once
+    if (slash && !light) pop(w, foe)
+    else if (!slash && !lasting && !stray && w.from !== null && foe.lifted[w.from] !== w.casts) {
+      foe.lifted[w.from] = w.casts
+      pop(w, foe)
+    }
+    return true
+  }
+  if (launch && loose(foe)) {
+    toss(w, foe)
+    return true
+  }
   if (foe.type.still) return true
+  const heavy = slash ? 1 + card(w, 'heavy-hand') : 1
+  // Whoever is attacking keeps their footing, above all against plain slashes
+  const { footing } = difficulties[w.run.difficulty]
+  const set = attacking(foe) && !helpless(foe)
+  if (set && footing === 0) return true
+  foe.shaken += damage * heavy * (last ? 1.5 : 1) * (set && slash && !drawn ? footing : 1)
   // Whoever has been knocked about for long enough stands firm and strikes back through the blows
-  const firm = foe.boss ? foe.type.poise * (1 + foe.brace * 0.7) : foe.brace >= FIRM ? Infinity : foe.type.poise
+  const poise = set ? Math.max(SET, foe.type.poise) : foe.type.poise
+  const firm = foe.boss ? poise * (1 + foe.brace * 0.7) : foe.brace >= FIRM ? Infinity : poise
   if (foe.shaken >= firm) {
     foe.shaken = 0
     foe.brace++
@@ -668,7 +744,10 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
 }
 
 export const addShot = (w: World, shot: Partial<Shot> & Pick<Shot, 'kind' | 'mine' | 'x' | 'y' | 'damage'>) =>
-  void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...(!shot.mine && { home: { key: w.by, x: shot.x, y: shot.y } }), ...shot })
+  void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...(!shot.mine && { home: { key: w.by, x: shot.x, y: shot.y } }), ...(!shot.mine && shot.kind === 'arrow' && isGrand(w) && { grand: true }), ...shot })
+
+/** Whether whoever is acting now is a boss or one of the rare enemies, whose arrows can't be broken. */
+const isGrand = (w: World) => w.foes.some(({ key, boss, type }) => key === w.by && (boss || type.name !== undefined))
 
 
 export const addZone = (w: World, zone: Omit<Zone, 'key' | 't' | 'from'>) => void w.zones.push({ key: w.nextKey++, t: 0, from: w.from, ...zone })

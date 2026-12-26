@@ -4,6 +4,7 @@ import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, techniqueUsed } from './passives.ts'
 import { costs, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_FLOOR, CHAOS, DEVOURS, ENDLESS, ENDLESS_ENDS, GRUDGE, IRON, NEEDLES, RUSH, TIGHTER, WINGS, type Slash } from '../rules/pool.ts'
 import { BOTH_WAYS, boltReach, CLONE_DAMAGE, clonesAt, FIELD, reachAt, regenAt, spikesAt, strikesAt } from '../rules/growth.ts'
+import { HOLDS } from '../rules/juggle.ts'
 import type { Slot } from '../rules/realms.ts'
 import { DOWN, UP, type Facing, type Foe, type Shot, type Stage, type World, type Zone } from './types.ts'
 
@@ -75,7 +76,7 @@ const swoop = (w: World, foe: Foe, damage: number) => {
   const side: Facing = p.x < foe.x ? 1 : -1
   p.x = clamp(foe.x + side * 58, left + 24, right - 24)
   p.y = foe.y
-  p.vy = 0
+  p.vy = foe.state === 'aloft' ? HOLDS : 0
   p.face = p.x < foe.x ? 1 : -1
   p.safe = Math.max(p.safe, 14)
   emit(w, { type: 'burst', kind: 'crow', x: p.x, y: p.y + 45, face: p.face, r: 80 })
@@ -200,7 +201,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
         if (target) {
           p.face = p.face === 1 ? -1 : 1
           p.y = target.y
-          p.vy = 0
+          p.vy = target.state === 'aloft' ? HOLDS : 0
         }
         p.safe = Math.max(p.safe, 10)
         dashed(w, from)
@@ -863,7 +864,7 @@ export const sustain = (w: World) => {
       if (zone.t % every !== every - 1) continue
       // Every other cut of the bed is deep enough to flinch from
       const quiet = zone.kind === 'bed' ? zone.t % (every * 2) !== every - 1 : zone.kind !== 'lily'
-      fed = hurtFoe(w, foe, { damage: zone.damage, quiet, push: 0, lift: zone.kind === 'lily' ? 2 : 0 }) || fed
+      fed = hurtFoe(w, foe, { damage: zone.damage, quiet, lasting: true, push: 0, lift: zone.kind === 'lily' ? 2 : 0 }) || fed
     }
     // Awakened, every strike of the great lily that lands gives some of its price back
     if (fed && zone.kind === 'lily' && realm(w, 'koyoi', 2)) heal(w, w.stats.maxHp * 0.0025)
@@ -909,6 +910,7 @@ export const cast = (w: World, slot: Slot) => {
   const level = skills[slot]
   w.from = slot
   emit(w, { type: 'cast', slot, x: p.x, y: p.y })
+  w.casts++
   techniqueUsed(w)
   const other = varied(w, blade, slot)
   if (other || realm(w, blade, slot)) {

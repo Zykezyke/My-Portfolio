@@ -430,7 +430,7 @@ export const createShow = (blade: Blade, density: number) => {
   const swing = () => {
     const { accent } = palettes[blade]
     for (const step of [0, 1, 2]) {
-      const sweep = sweepOf('side', step, 0)!
+      const sweep = sweepOf('side', step, 0, blade)!
       const began = starts[step]! + sweep.from * TICK
       const lasts = (sweep.to - sweep.from) * TICK
       if (!(last < began && t >= began)) continue

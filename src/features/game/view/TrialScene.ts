@@ -544,7 +544,7 @@ export class TrialScene extends Scene {
       const last = this.timed.get(0)!
       if (last.state !== this.doing(w.player) || w.player.t < last.t) {
         this.round++
-        if (w.player.state === 'air') this.turn++
+        if (w.player.state === 'up') this.turn++
       }
       this.announce()
       for (const event of w.events) this.show(event)
@@ -1396,7 +1396,8 @@ export class TrialScene extends Scene {
         break
       }
       case 'arrow':
-        set('arrow', 1.1, angle)
+        set('arrow', shot.grand ? 1.45 : 1.1, angle)
+        if (shot.grand) this.drawGrand(shot, x, y, angle)
         break
       case 'lantern':
         set('lantern', 1, Math.sin(this.clock * 8) * 0.4)
@@ -1407,7 +1408,8 @@ export class TrialScene extends Scene {
         else set('rock', 0.95, this.clock * 5)
         break
       case 'wisp':
-        set('wisp', 0.8 + 0.06 * Math.sin(this.clock * 9 + shot.key), angle)
+        set('wisp', (shot.grand ? 1 : 0.8) + 0.06 * Math.sin(this.clock * 9 + shot.key), angle)
+        if (shot.grand) this.drawGrand(shot, x, y, angle)
         if (Math.random() < 0.3 * this.density) this.fx.add({ key: 'dust', x: x - vx * 4, y: y + vy * 4, life: 0.35, from: 0.09, to: 0.02, alpha: 0.6, tint: 0x9fd3cc, depth: 11 })
         break
       case 'needle':
@@ -1770,6 +1772,13 @@ export class TrialScene extends Scene {
     this.shake = Math.max(this.shake, amount)
   }
 
+  /** What no blade can break glows from within, with a tail of light behind it. */
+  private drawGrand(shot: Shot, x: number, y: number, angle: number) {
+    const beat = this.options.motion === 'none' ? 0 : Math.sin(this.clock * 16 + shot.key) * 0.04
+    this.fx.add({ key: 'halo', x, y, life: 0, from: 0.3 + beat, alpha: 0.75, fade: 1, tint: 0xe8603c, depth: 10.9 })
+    this.fx.add({ key: 'streak', x: x - Math.cos(angle) * 34, y: y - Math.sin(angle) * 34, life: 0, from: 1, wide: 1.3, alpha: 0.7, fade: 1, rotate: angle, tint: 0xf2a15a, depth: 10.8 })
+  }
+
   private number(x: number, y: number, amount: number, strong: boolean, tint?: number, size = strong ? 1.1 : 0.8) {
     const digits = String(amount)
     const drift = (Math.random() - 0.5) * 60
@@ -1862,7 +1871,7 @@ export class TrialScene extends Scene {
         if (which === 2) for (let i = 0; i < Math.round(3 * this.density); i++) fx.add({ key: 'dust', x: x + face * (30 + i * 26), y: -y - 5, life: 0.35, from: 0.08, to: 0.26, tall: 0.6, alpha: 0.5, vx: face * (120 - i * 20), fade: 0, delay: 0.03 * i, depth: 9 })
         if (this.world.player.wind > 0) this.scatter('feather', 4, x + face * Math.min(50, reach * 0.5), -y - 48, 200, 0.7, 0.7, 180)
         // The third slash of a combo is the heavy one
-        sound.playFile(`slash-${[1, 3, 2, 1][which]}`)
+        sound.playFile(`slash-${[1, 3, 2, 1, 3, 2][which]}`)
         break
       }
       case 'charge': {
@@ -1930,10 +1939,39 @@ export class TrialScene extends Scene {
         sound.playFile('sprint')
         break
       case 'launch':
+        if (this.world.player.step === 1 && !this.aloft) {
+          // The feet stay where they are, and only push off a little
+          if (this.density > 0) for (const way of [-1, 1]) fx.add({ key: 'dust', x: event.x + way * 14, y: -event.y - 5, life: 0.26, from: 0.05, to: 0.16, tall: 0.6, alpha: 0.4, vx: way * 80, fade: 0, depth: 9 })
+          this.spring = 0.07
+          sound.playFile('slash-1')
+          break
+        }
         fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.24, from: 0.1, to: 0.46, tall: 0.3, depth: 9 })
         for (const way of [-1, 1]) fx.add({ key: 'dust', x: event.x + way * 12, y: -event.y - 5, life: 0.3, from: 0.06, to: 0.22, tall: 0.6, alpha: 0.5, vx: way * 110, fade: 0, depth: 9 })
         this.spring = 0.2
         sound.playFile('pogo')
+        break
+      case 'juggle': {
+        const { x, n } = event
+        const y = -event.y
+        if (n === 0) {
+          // Off the ground: the dust stays below, and lines run up past them
+          fx.add({ key: 'ring', x, y: y + 34, life: 0.28, from: 0.12, to: 0.62, tall: 0.28, alpha: 0.9, fade: 0.2, depth: 9 })
+          for (const way of [-1, 1]) fx.add({ key: 'dust', x: x + way * 16, y: y + 38, life: 0.4, from: 0.08, to: 0.34, tall: 0.6, alpha: 0.55, vx: way * 130, fade: 0, depth: 9 })
+          for (let i = 0; i < Math.round(5 * this.density); i++) fx.add({ key: 'streak', x: x + (i - 2) * 13, y: y + 20 - (i % 2) * 26, life: 0.26, delay: i * 0.012, from: 1.2, to: 0.5, tall: 0.7, vy: -560, rotate: Math.PI / 2, alpha: 0.8, fade: 0.25, depth: 9.6 })
+          this.jolt(5)
+          sound.playFile('juggle-launch')
+          break
+        }
+        // A push of air from below, a little brighter with every blow
+        fx.add({ key: 'ring', x, y: y + 26, life: 0.2, from: 0.1, to: 0.34 + Math.min(n, 8) * 0.025, tall: 0.32, alpha: 0.45 + Math.min(n, 8) * 0.05, tint: toNumber(palettes[this.world.run.blade].accent), fade: 0.2, depth: 9.6 })
+        break
+      }
+      case 'fell':
+        for (const way of [-1, 1]) fx.add({ key: 'dust', x: event.x + way * 18, y: -event.y - 6, life: 0.45, from: 0.1, to: 0.3 + Math.min(event.n, 8) * 0.03, tall: 0.55, alpha: 0.6, vx: way * 150, fade: 0, depth: 10.5 })
+        fx.add({ key: 'ring', x: event.x, y: -event.y - 2, life: 0.26, from: 0.1, to: 0.4 + Math.min(event.n, 8) * 0.04, tall: 0.22, alpha: 0.7, fade: 0.2, depth: 9 })
+        this.jolt(3 + Math.min(event.n, 8) * 0.6)
+        sound.playFile('juggle-fall', 0.6 + Math.min(event.n, 8) * 0.05)
         break
       case 'slide':
         this.spring = -0.12
@@ -2024,7 +2062,7 @@ export class TrialScene extends Scene {
   /** The trail of one of the player's slashes, as far as it really reaches. */
   private smear({ aim, step: which, face, reach }: Extract<GameEvent, { type: 'slash' }>) {
     const { run: { blade }, player } = this.world
-    const sweep = sweepOf(aim, which, this.turn, this.world.run.evo === 3)
+    const sweep = sweepOf(aim, which, this.turn, blade, this.world.run.evo === 3)
     if (!sweep) {
       // A slam falls faster than the blade turns: long strokes above it instead
       for (const [i, off] of [-16, 4, 20].entries()) this.fx.add({ key: 'streak', x: this.stood.x + off, y: this.stood.y - 70 - (i % 2) * 20, life: 0.22, from: 1.6, to: 2.2, tall: 0.7, rotate: Math.PI / 2, vy: 320, fade: 0.2, depth: 10.4 })
@@ -2033,10 +2071,12 @@ export class TrialScene extends Scene {
     const plain = sample(this.look, sweep.track, sweep.from, sweep.to, 1)
     const far = aim === 'up' ? Math.max(...plain.map(({ y }) => -y - 52)) / (reach + 18) : Math.max(...plain.map(({ x }) => x)) / reach
     const size = clamp(1 / far, 0.8, 2.4)
-    const edges = size === 1 ? plain : sample(this.look, sweep.track, sweep.from, sweep.to, size)
+    const whole = size === 1 ? plain : sample(this.look, sweep.track, sweep.from, sweep.to, size)
+    // From the ground up, it starts at the ground
+    const edges = aim === 'up' && which === 1 ? whole.map((edge) => ({ ...edge, y: Math.min(edge.y, -4), inY: Math.min(edge.inY, -10) })) : whole
     const { round } = this
     const { accent, second } = palettes[blade]
-    const heavy = aim === 'side' && which === 2
+    const heavy = aim === 'side' && (which === 2 || which === 5)
     const lasts = (sweep.to - sweep.from) * TICK
     this.smears.add({ edges, sweep: lasts, linger: heavy ? 0.2 : 0.14, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round ? (this.since(0, this.doing(player), player.t) - sweep.from) * TICK : null), color: toNumber(accent), core: 0xfbf6ec, deep: heavy ? 0.95 : 0.8 })
     // What each blade sheds along the way
@@ -2131,6 +2171,12 @@ export class TrialScene extends Scene {
       if (effect && (this.clock >= this.voiced || setOf(effect[0]) !== 'techniques')) options.sound.playFile(...effect)
     }
     switch (kind) {
+      case 'snap':
+        // Both halves of it tumble away
+        for (const way of [-1, 1]) fx.add({ key: 'splinter', x: x + way * 8, y: up, life: 0.5, from: 0.55, to: 0.4, vx: face * 170 + way * 110, vy: -230 - way * 50, gravity: 1100, rotate: way, spin: way * 14, fade: 0.6, depth: 13 })
+        fx.add({ key: 'mark', x, y: up, life: 0.14, from: 1.2, to: 0.3, rotate: 0.5 })
+        options.sound.playFile('arrow-snap')
+        break
       case 'break':
         for (let i = 0; i < some(8); i++) {
           const a = (i / some(8)) * Math.PI * 2

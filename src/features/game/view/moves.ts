@@ -1,6 +1,7 @@
 import type { Kit } from '../rules/blades'
 import type { Slot } from '../rules/realms'
-import { aimedSlashes, slashes } from '../sim/player'
+import type { Blade } from '../../../content/sections'
+import { aimedSlashes, airSlashes, slashes } from '../sim/player'
 import { chargeOf } from '../rules/charge'
 import { castTimes } from '../rules/pool'
 import { slashLevel } from '../rules/growth'
@@ -10,7 +11,7 @@ import { coiled, ascendedSweeps, hovering, rending } from './ascended'
 import { createBody } from './body'
 import { afloat, gathering, letGo } from './charge'
 import { blend, type Cloth, type Look, type Pose } from './figure'
-import { beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, fall, float, hurt, kneel, lowCut, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, stand, stride, tuck, upCut, wheel, whirl } from './poses'
+import { air1, air2, air3, backhand, beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, dive, fall, float, heave, heave2, hurt, kneel, lowCut, lunge, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, stand, stride, tuck, upCut } from './poses'
 import { along, type Track } from './tracks'
 
 /* How the player's figure moves from one key pose to the next. It is worked out for every frame
@@ -26,8 +27,19 @@ const cuts: readonly Track[] = [
   [[0, blend(cut1.held, cut2.coil, 0.3)], [3, cut2.coil, 'out'], [second.from + 2, cut2.hit, 'even'], [second.to, cut2.through, 'out'], [second.next + 2, cut2.held], [second.end + 6, ready]],
   [[0, blend(cut2.held, cut3.coil, 0.4)], [2.6, cut3.coil, 'out'], [6.6, cut3.lifted, 'out'], [third.from + 0.6, blend(cut3.lifted, cut3.hit, 0.12)], [third.from + 2.4, cut3.hit, 'in'], [third.to, cut3.through, 'out'], [third.next, cut3.held], [third.end + 7, ready]],
 ]
-const wheelTrack: Track = [[0, blend(rise, wheel.coil, 0.5)], [2.4, wheel.coil, 'out'], [8, wheel.round, 'even'], [13, wheel.done, 'out'], [20, { ...fall, flip: 360 }]]
-const whirlTrack: Track = [[0, blend(rise, whirl.coil, 0.4)], [2.4, whirl.coil, 'out'], [6.5, whirl.round, 'even'], [13, whirl.done, 'out'], [20, { ...fall, spin: 360 }]]
+/** Three cuts in the air, timed by what they do in the fight. */
+const flown = (keys: readonly { coil: Pose; hit: Pose; through: Pose }[]): readonly Track[] =>
+  keys.map(({ coil, hit, through }, i) => {
+    const { from, to, end } = airSlashes[i]!
+    const winds = i === 2 ? from - 0.6 : from - 1
+    return [[0, blend(i ? keys[i - 1]!.through : rise, coil, 0.5)], [winds, coil, 'out'], [from + 1.6, hit, i === 1 ? 'even' : 'in'], [to - 0.5, through, 'out'], [end - 2, blend(through, fall, 0.2)], [end + 6, fall]]
+  })
+const airCuts = flown([air1, air2, air3])
+const airCloseCuts = flown([lunge, backhand, dive])
+const airOf = (step: number, blade: Blade) => (blade === 'koyoi' ? airCloseCuts : airCuts)[step]!
+const { launch } = aimedSlashes
+/** Upwards from the ground, one way and then the other. */
+const heaves: readonly Track[] = [heave, heave2].map(({ coil, hit, through, held }, i) => [[0, blend(i ? heave.held : ready, coil, 0.45)], [launch.from - 1, coil, 'out'], [launch.from + 1.6, hit, 'in'], [launch.from + 4.4, through, 'out'], [launch.next + 2, held], [launch.end + 6, ready]])
 const upTrack: Track = [[0, upCut.coil], [1.6, upCut.coil], [aimedSlashes.up.from + 2, upCut.hit, 'in'], [aimedSlashes.up.from + 5, upCut.through, 'out'], [aimedSlashes.up.end - 1, upCut.round], [aimedSlashes.up.end + 6, { ...float, spin: 360 }]]
 const sweepTrack: Track = [[0, blend(crouch, lowCut.coil, 0.5)], [3.6, lowCut.coil, 'out'], [aimedSlashes.sweep.from + 2, lowCut.hit, 'even'], [aimedSlashes.sweep.to + 1, lowCut.through, 'out'], [aimedSlashes.sweep.end + 4, { ...crouch, spin: 360 }]]
 const slamTrack: Track = [[0, blend(rise, plunge.coil, 0.5)], [3.5, plunge.coil, 'out'], [6, plunge.down, 'in']]
@@ -50,13 +62,17 @@ export const flourish = (t: number): Pose => {
 }
 
 /** The part of a swing in which the blade cuts, for the trail behind it. In the ticks of its state. */
-export const sweepOf = (aim: Aim, step: number, turn: number, grown = false): { track: Track; from: number; to: number } | null => {
+export const sweepOf = (aim: Aim, step: number, turn: number, blade: Blade, grown = false): { track: Track; from: number; to: number } | null => {
   if (grown) return ascendedSweeps(aim, step, turn)
   if (aim === 'side') {
-    if (step === 3) return { track: turn % 2 ? whirlTrack : wheelTrack, from: 2.4, to: 10 }
+    if (step > 2) {
+      const { from, to } = airSlashes[step - 3]!
+      return { track: airOf(step - 3, blade), from: from - 1, to: to - 0.5 }
+    }
     const { from, to } = slashes[step]!
     return { track: cuts[step]!, from: step === 2 ? from + 0.6 : from - 1, to: to + 0.5 }
   }
+  if (aim === 'up' && step === 1) return { track: heaves[turn % 2]!, from: launch.from - 1, to: launch.from + 4.4 }
   if (aim === 'up') return { track: upTrack, from: 1.8, to: aimedSlashes.up.from + 5 }
   if (aim === 'low') return { track: sweepTrack, from: 3.6, to: aimedSlashes.sweep.to + 1 }
   return null
@@ -69,7 +85,7 @@ export interface Moment {
   kit: Kit
   /** Ticks in the current state, with the part of the next one that has passed. */
   t: number
-  /** Which slash in the air this is, since they take turns. */
+  /** Which slash upwards this is, since they take turns. */
   turn: number
   /** Counts up whenever the player starts something, even the same thing again. */
   round: number
@@ -147,9 +163,9 @@ const aim = (moment: Moment, going: Going): Pose => {
     case 'slash':
       return carried(along(cuts[p.step]!, t), p, going)
     case 'air':
-      return along(turn % 2 ? whirlTrack : wheelTrack, t)
+      return along(airOf(p.step, run.blade), t)
     case 'up':
-      return along(upTrack, t)
+      return p.step === 1 && !aloft(p) ? carried(along(heaves[turn % 2]!, t), p, going) : along(p.step === 1 ? heaves[turn % 2]! : upTrack, t)
     case 'sweep':
       return along(sweepTrack, t)
     case 'cast': {

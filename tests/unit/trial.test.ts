@@ -870,10 +870,10 @@ describe('movement', () => {
     expect(w.player.x - from).toBeGreaterThan(100)
   })
 
-  it('leaps with up and a slash, and slams down with down in the air', () => {
+  it('leaps with up, jump and a slash, and slams down with down in the air', () => {
     const w = alone()
-    wait(w, 2, UP | SLASH)
-    wait(w, 10, UP)
+    wait(w, 2, UP | JUMP | SLASH)
+    wait(w, 10, UP | JUMP)
     expect(w.player.y).toBeGreaterThan(60)
     wait(w, 1)
     const before = w.player.y
@@ -1652,10 +1652,10 @@ describe('the normal attack', () => {
       return [style, ticks / 60, power]
     }
     for (const blade of ['kuregumo', 'enten'] as const) expect(at(blade)).toEqual(['draw', 3.5, 3])
-    for (const blade of ['tobimune', 'kumeyuri'] as const) expect(at(blade)).toEqual(['flash', 1.5, 3.5])
-    expect(at('magatsumi')).toEqual(['draw', 1.5, 3.25])
+    for (const blade of ['tobimune', 'kumeyuri'] as const) expect(at(blade)).toEqual(['flash', 1.8, 3.5])
+    expect(at('magatsumi')).toEqual(['draw', 1.8, 3.25])
     // Palebloom's is a flurry: sooner than the slow ones, later than the quick ones
-    expect(at('koyoi')).toEqual(['flurry', 2.3, 5.8])
+    expect(at('koyoi')).toEqual(['flurry', 2.6, 5.8])
     // Inkwater learns the special one, and Thornswarm gets faster with its garden
     expect([FLASH_FROM - 1, FLASH_FROM].map((level) => chargeOf('enten', level).style)).toEqual(['draw', 'flash'])
     const speeds = ([0, 1, 2, 3] as const).map((evo) => chargeOf('magatsumi', 0, evo).speed)
@@ -1683,7 +1683,7 @@ describe('a charged attack', () => {
   })
 
   /** Holds slash for this long once the charge has begun, then lets go and waits until it is over. */
-  const charged = (blade: Blade, held: number, after = 80) => {
+  const charged = (blade: Blade, held: number, after = 80, away = 95) => {
     const { run, w, foe } = duel(blade)
     foe.x = w.player.x + 3000
     let n = 0
@@ -1691,7 +1691,7 @@ describe('a charged attack', () => {
     expect(w.player.state).toBe('charge')
     wait(w, held, SLASH)
     const from = w.player.x
-    Object.assign(foe, { x: from + 95, y: 0, hp: 1e6, maxHp: 1e6, vx: 0 })
+    Object.assign(foe, { x: from + away, y: 0, hp: 1e6, maxHp: 1e6, vx: 0 })
     foe.shield = 0
     step(w, 0)
     const state = w.player.state
@@ -1705,7 +1705,9 @@ describe('a charged attack', () => {
     expect(short.state).toBe('draw')
     expect(short.took).toBeGreaterThan(0)
     expect(long.took).toBeGreaterThan(short.took * 1.4)
-    expect(long.went).toBeGreaterThan(short.went * 1.2)
+    // With nobody on the way
+    const [near, far] = [charged(blade, Math.round(ticks / 3), 80, 3000), charged(blade, ticks + 5, 80, 3000)]
+    expect(far.went).toBeGreaterThan(near.went * 1.2)
   })
 
   describe('Palebloom’s flurry', () => {
@@ -1758,7 +1760,7 @@ describe('a charged attack', () => {
   })
 
   it('crosses its whole distance almost at once for Emberwing and Nightrevel, and slower than a dash for Stormcoil', () => {
-    for (const blade of ['tobimune', 'kumeyuri'] as const) expect(charged(blade, 90, 14).went).toBeGreaterThan(400)
+    for (const blade of ['tobimune', 'kumeyuri'] as const) expect(charged(blade, 110, 14, 3000).went).toBeGreaterThan(400)
     const slow = charged('kuregumo', 210, 6).went
     expect(slow).toBeLessThan(120)
   })

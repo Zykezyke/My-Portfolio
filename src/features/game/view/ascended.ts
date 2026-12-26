@@ -1,7 +1,7 @@
 import type { Aim } from '../sim/types'
 import type { Moment } from './moves'
 import { castTimes } from '../rules/pool'
-import { aimedSlashes, DRAW, REND_AFTER, slashes } from '../sim/player'
+import { aimedSlashes, airSlashes, DRAW, REND_AFTER, slashes } from '../sim/player'
 import { blend, type Pose } from './figure'
 import { p } from './poses'
 import { along, type Track } from './tracks'
@@ -48,12 +48,31 @@ const ascendedCuts: readonly Track[] = [
   [[0, blend({ ...two.held, spin: 360 }, three.coil, 0.4)], [6, three.coil, 'out'], [third.from + 2.4, three.hit, 'in'], [third.to, three.through, 'out'], [third.next, three.held], [third.end + 7, rested]],
 ]
 
-/** Head over heels like a wheel, or round like a top with both arms out. */
-const airTracks: readonly Track[] = [
-  [[0, f({ lean: 0, arm: [110, 130], blade: 150, flip: -30 })], [2.4, f({ lean: 10, arm: [150, 170], off: [-150, -170], blade: 200, flip: -40 }), 'out'], [8, f({ lean: 14, front: [30, 6], back: [-30, -44], arm: [92, 94], off: [-92, -96], blade: 94, flip: 270, wind: 1 }), 'even'], [13, f({ arm: [60, 40], off: [-70, -60], blade: 30, flip: 360 }), 'out'], [20, { ...soar, flip: 360 }]],
-  [[0, f({ arm: [60, 80], blade: 90, spin: -60 })], [2.4, f({ lean: 4, arm: [88, 92], off: [-88, -92], blade: 92, spin: -140 }), 'out'], [8, f({ lean: 4, front: [6, -4], back: [-4, -10], arm: [92, 92], off: [-92, -92], blade: 92, spin: 380, wind: 1 }), 'even'], [13, f({ arm: [100, 116], off: [-100, -110], blade: 120, spin: 720 }), 'out'], [20, { ...soar, spin: 720 }]],
-]
-const { up, sweep } = aimedSlashes
+/** In the air the same calm, wider: across with one arm out like a wing, back up with the body arched, and straight down from above. */
+const wide = {
+  coil: f({ lean: -8, shift: -4, front: [30, -20], back: [4, -44], arm: [148, 204], off: [70, 104], blade: 238, spin: -40, nod: 6 }),
+  hit: f({ lean: 20, shift: 12, front: [2, -30], back: [-30, -56], arm: [88, 92], off: [-88, -94], blade: 94, spin: 0, wind: 1 }),
+  through: f({ lean: 30, shift: 16, front: [-8, -36], back: [-44, -66], arm: [28, 4], off: [-108, -122], blade: -26, spin: 30, nod: -12, wind: 1 }),
+}
+const arched = {
+  coil: f({ lean: 34, shift: 4, hip: HIGH - 8, front: [20, -58], back: [-6, -82], arm: [-34, -44], off: [60, 96], blade: -82, spin: -30, nod: -14, wind: 0.6 }),
+  hit: f({ lean: 6, shift: 12, front: [4, -26], back: [-26, -44], arm: [84, 92], off: [-70, -84], blade: 86, spin: 0, wind: 0.9 }),
+  through: f({ lean: -30, shift: 10, hip: HIGH + 10, front: [22, 0], back: [-10, -22], arm: [154, 172], off: [-116, -128], blade: 188, spin: 24, nod: -26, wind: 0.5 }),
+}
+const falling = { coil: f({ ...three.coil, spin: 0 }), hit: f({ ...three.hit, spin: 0 }), through: f({ ...three.through, spin: 0 }) }
+const airTracks: readonly Track[] = [wide, arched, falling].map(({ coil, hit, through }, i, all) => {
+  const { from, to, end } = airSlashes[i]!
+  return [[0, blend(i ? all[i - 1]!.through : idle, coil, 0.5)], [from - (i === 2 ? 0.6 : 1), coil, 'out'], [from + 1.6, hit, i === 1 ? 'even' : 'in'], [to - 0.5, through, 'out'], [end - 2, blend(through, soar, 0.25)], [end + 6, soar]]
+})
+const { up, sweep, launch } = aimedSlashes
+/** Upwards without leaving its place: the sword goes, the body only follows it with a look. */
+const raised: readonly Track[] = [0, 1].map((i) => [
+  [0, f({ lean: 14, hip: HIGH - 8, arm: [-10, -20], blade: -40, spin: i ? -60 : 0 })],
+  [launch.from - 1, f({ lean: 26, hip: HIGH - 14, front: [36, -46], back: [6, -70], arm: [-30, -44], off: [50, 90], blade: -76, spin: i ? -90 : -24, nod: -10 }), 'out'],
+  [launch.from + 1.6, f({ lean: 4, shift: 10, front: [12, -24], back: [-20, -44], arm: [92, 102], off: [-60, -70], blade: 98, spin: 0, wind: 0.8 }), 'in'],
+  [launch.from + 4.4, f({ lean: -22, shift: 8, hip: HIGH + 12, front: [20, -4], back: [-12, -26], arm: [172, 184], off: [-100, -114], blade: 194, spin: 16, nod: -26, wind: 0.4 }), 'out'],
+  [launch.end + 6, idle],
+])
 /** Rises like a drill. */
 const upTrack: Track = [[0, f({ lean: 20, hip: HIGH - 20, front: [60, -60], back: [30, -80], arm: [-20, -40], blade: -56 })], [1.6, f({ lean: 24, hip: HIGH - 22, front: [64, -64], back: [34, -84], arm: [-26, -48], blade: -66, spin: -90 }), 'out'], [up.from + 3, f({ lean: -4, front: [6, -6], back: [-4, -14], arm: [120, 140], off: [-30, -20], blade: 140, spin: 180 }), 'in'], [up.from + 7, f({ lean: -10, hip: HIGH + 10, front: [4, -8], back: [-6, -16], arm: [176, 182], off: [-24, -12], blade: 184, spin: 540, nod: -26 }), 'out'], [up.end + 5, { ...soar, spin: 720 }]]
 /** Lies flat above the ground and spins. */
@@ -111,10 +130,14 @@ export const rending = (t: number, after: number): Pose => along(after < 0 ? fli
 /** The part of each swing in which the blade cuts. */
 export const ascendedSweeps = (aim: Aim, step: number, turn: number): { track: Track; from: number; to: number } | null => {
   if (aim === 'side') {
-    if (step === 3) return { track: airTracks[turn % 2]!, from: 2.4, to: 10 }
+    if (step > 2) {
+      const { from, to } = airSlashes[step - 3]!
+      return { track: airTracks[step - 3]!, from: from - 1, to: to - 0.5 }
+    }
     const { from, to } = slashes[step]!
     return { track: ascendedCuts[step]!, from: from - (step === 2 ? 0 : 1), to: to + 0.5 }
   }
+  if (aim === 'up' && step === 1) return { track: raised[turn % 2]!, from: launch.from - 1, to: launch.from + 4.4 }
   if (aim === 'up') return { track: upTrack, from: 1.8, to: up.from + 6 }
   if (aim === 'low') return { track: lowTrack, from: 3.6, to: sweep.to + 1 }
   return null
@@ -142,9 +165,9 @@ export const hovering = ({ p: player, run, kit, t, turn, clock }: Moment, rolled
     case 'slash':
       return afloat(along(ascendedCuts[player.step]!, t))
     case 'air':
-      return along(airTracks[turn % 2]!, t)
+      return along(airTracks[player.step]!, t)
     case 'up':
-      return along(upTrack, t)
+      return player.step === 1 ? afloat(along(raised[turn % 2]!, t)) : along(upTrack, t)
     case 'sweep':
       return along(lowTrack, t)
     case 'plunge':

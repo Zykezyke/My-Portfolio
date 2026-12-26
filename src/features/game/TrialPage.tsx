@@ -353,7 +353,7 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart, onLearn }: 
               <li>Every technique that stops attacks counts as a parry, and every one that carries you off counts as a dash, so cards for those work with them too. Cards about weakened enemies count drunk, zapped and blinded ones.</li>
               <li>What a technique grows or sends along the ground goes over the edge of a ledge and on below, so it is worth using from up high.</li>
               <li>{bladeNames.magatsumi} has no gauge, but a life pool. Its garden opens and closes with {settings.keys.special.label}, takes the life of everyone who falls while it is open, and evolves with its other techniques as the pool fills.</li>
-              <li>Up with a slash leaps up cutting. Down in the air slams into the ground. Down on the ground crouches, and a dash from there is a slide.</li>
+              <li>Up with a slash cuts upwards. Down in the air slams into the ground. Down on the ground crouches, and a dash from there is a slide.</li>
               <li>Hold {settings.keys.slash.label} after a slash to charge your next one. The longer you hold, the harder it hits and the further it carries you, and nothing can hurt you on the way. You can walk and jump while you charge. A hit costs you a third of it, and a dash, a parry or a technique ends it.</li>
               <li>Your normal attack starts out weak. It gets faster and stronger on every {SLASH_EVERY}nd level of your own, up to level {SLASH_CAP}, and its charged attack grows twice as much.</li>
               <li>Shields stop slashes from the front. Get behind them, over them, or keep hitting until they break. Take down flag bearers early: everyone near them is stronger.</li>

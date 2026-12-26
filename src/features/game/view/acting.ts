@@ -64,8 +64,11 @@ export const actingOf = (foe: Foe, { t, windup, rises, x, clock, runs, walks }: 
   const move = foe.moves[foe.move]
   const waits: Act = { part: 'idle', k: round(clock / restsFor(foe.id) + foe.key * 0.37) }
   const pace = (at: number) => round((at * foe.face) / (runs ? PACE.runs : PACE.walks) / foe.type.size)
-  if (foe.status.stunned > 0 && foe.state !== 'dead') return { part: 'hurt', k: 0.35 }
+  if (foe.status.stunned > 0 && foe.state !== 'dead' && foe.state !== 'aloft') return { part: 'hurt', k: 0.35 }
   switch (foe.state) {
+    // Thrown back in the air, and struck again with each blow
+    case 'aloft':
+      return { part: 'hurt', k: 0.2 + 0.25 * Math.min(1, t / HURT) }
     case 'rise':
       return { part: 'rise', k: clamp(t / rises) }
     case 'windup':

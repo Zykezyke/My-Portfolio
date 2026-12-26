@@ -72,6 +72,7 @@ export const createWorld = (run: Run, plan: LevelPlan = planLevel(run.rng, run.l
     slips: 0,
     extras,
     from: null,
+    casts: 0,
     by: null,
     rallied: false,
     sent: 0,

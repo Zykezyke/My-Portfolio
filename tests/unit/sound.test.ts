@@ -124,6 +124,7 @@ test('every file has a name the sound guide lists', async () => {
   const fights = [
     ...['trial-loop-2', 'trial-loop-3', 'trial-loop-4', 'boss-loop', 'boss-loop-2', 'shadow-loop', 'shadow-loop-2', 'shadow-loop-3', 'meadow-loop'],
     ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
+    ...['juggle-launch', 'juggle-fall', 'arrow-snap'],
     ...['pogo', 'sprint', 'level-up', 'train', 'rank-e', 'rank-d', 'rank-c', 'rank-b', 'rank-a', 'combo-lost'],
     ...['encore', 'momentum', 'long-breath', 'unbroken', 'fever-pitch', 'grand-finale', 'applause'].map((card) => `card-${card}`),
     ...['boss-intro', 'seal-up', 'seal-break', 'boss-rise'],

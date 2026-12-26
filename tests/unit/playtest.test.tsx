@@ -28,7 +28,9 @@ it('hands over the fight that was picked, with one awakening for each technique'
     return <Playtest setup={setup} onSetup={setSetup} onStart={started} />
   }
   render(<Page />)
-  expect(tested).toContain('magatsumi')
+  // Every blade fights in the air now
+  expect(tested).toHaveLength(6)
+  await user.click(screen.getByRole('radio', { name: 'Thornswarm' }))
   await user.click(screen.getByRole('radio', { name: '100,000 life' }))
   await user.click(screen.getByRole('radio', { name: 'Iron Coil' }))
   await user.click(screen.getByRole('radio', { name: 'Endless Coil' }))

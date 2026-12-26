@@ -72,6 +72,10 @@ export interface Player extends Body {
   /** The next slash of the combo, and the ticks left to carry on with it. */
   follow: number
   followT: number
+  /** The next slash of the combo in the air, which starts over on the ground. */
+  aerial: number
+  /** What hits on enemies in the air have added to the combo beyond whole ones. */
+  spare: number
   /** Which way the player sprints, or 0. */
   sprint: Facing | 0
   /** Ticks left of being dragged, and which way. */
@@ -161,7 +165,7 @@ export interface Player extends Body {
   ashes: boolean
 }
 
-export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'dead'
+export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'aloft' | 'dead'
 export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drenched', 'drunk', 'marked', 'cracked', 'blinded', 'zapped', 'stunned'] as const
 export type Status = (typeof statuses)[number]
 
@@ -208,6 +212,13 @@ export interface Foe extends Body {
   settles: number
   /** How well it holds its ground, from being hit again and again. */
   brace: number
+  /** In the air: the blows that have kept it up, and the use of each technique that last did, since each only does once. */
+  juggled: number
+  lifted: [number, number, number]
+  /** Ticks left in which it can't be thrown up again. */
+  rooted: number
+  /** Bosses: whether what kept it from being hurt has just been broken, and it hasn't recovered yet. */
+  open: boolean
   status: Record<Status, number>
 }
 
@@ -248,6 +259,8 @@ export interface Shot {
   iced?: number
   /** The drunk enemy that let it go. It hits whoever is in the way. */
   wild?: number
+  /** An arrow of a boss or a rare enemy, which no blade can break. */
+  grand?: true
 }
 
 export type ZoneKind = 'haven' | 'tide' | 'wreath' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare' | 'garden'
@@ -296,7 +309,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
@@ -307,6 +320,10 @@ export type GameEvent =
   /** The charged attack is let go. `force` is how full it was, 0 to 1, and `far` how far it goes. */
   /** One cut of a flurry, counted from 0. `reach` is how far ahead it goes. */
   | { type: 'cut'; n: number; x: number; y: number; face: Facing; reach: number }
+  /** An enemy is thrown up, with `n` at 0, or kept in the air by its `n`th blow. */
+  | { type: 'juggle'; n: number; x: number; y: number; key: number }
+  /** It comes down again after that many. */
+  | { type: 'fell'; n: number; x: number; y: number; key: number }
   | { type: 'draw'; style: DrawStyle; x: number; y: number; face: Facing; force: number; far: number }
   /** The player reached this level of their own. */
   | { type: 'grown'; grade: number; x: number; y: number }
@@ -395,6 +412,8 @@ export interface World {
   extras: Partial<Record<ExtraId, number>>
   /** Which technique is behind what is happening now, or null for slashes and cards. */
   from: Slot | null
+  /** How often a technique has been used. */
+  casts: number
   /** The enemy whose turn it is, which is behind whatever is let go of. */
   by: number | null
   /** Whether a flag bearer stands. */

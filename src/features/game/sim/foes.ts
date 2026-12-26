@@ -1,5 +1,6 @@
 import { bosses, foes, phasesOf, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
 import { difficulties } from '../rules/difficulty.ts'
+import { BOSS_ROOTED, BOSS_SLOWS, dazed, LAUNCH, ROOTED } from '../rules/juggle.ts'
 import { attackers, pace, toughness } from '../rules/levels.ts'
 import { DARTS, NEEDLES, WINGS } from '../rules/pool.ts'
 import { between, draw, roll } from '../rules/rng.ts'
@@ -61,7 +62,7 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
     key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
     hp: maxHp, maxHp, strength: tough.damage * hard.damage * (id === 'shadow' ? 0.88 * shadowMight(w.run.level) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
-    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0,
+    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], rooted: 0, open: false,
     shield: type.shield ?? 0, seals, phase: 0, sealed: 0, line: [], bag: [], last: -1,
     status: Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>,
   }
@@ -374,8 +375,17 @@ export const rise = (w: World, foe: Foe) => {
 /** Bosses lose their patience when little of them is left. */
 export const angry = (foe: Foe) => foe.boss && foe.hp < foe.maxHp * 0.35
 
+/** How far through its phases a boss is, from 0 to 1. Every time it calls for help counts as one, too. */
+const progress = (w: World, foe: Foe) => {
+  const phases = phasesOf(foe.id as BossId, w.run.level)
+  const steps = (list: typeof phases) => list.reduce((sum, { seals }) => sum + 1 + seals.length, 0)
+  return Math.min(1, (steps(phases.slice(0, foe.phase)) + foe.sealed) / Math.max(1, steps(phases) - 1))
+}
+/** Bosses on the harder settings take their time at first, and less with each phase. */
+export const calmness = (w: World, foe: Foe) => (foe.boss ? 1 + (difficulties[w.run.difficulty].calm - 1) * (1 - progress(w, foe)) : 1)
+
 /** What its windups are multiplied by. */
-export const haste = (w: World, foe: Foe) => (foe.traits.includes('swift') ? 0.72 : 1) * (foe.boss ? (angry(foe) ? 0.85 : 1) : pace(w.run.level).windup) * difficulties[w.run.difficulty].windup
+export const haste = (w: World, foe: Foe) => (foe.traits.includes('swift') ? 0.72 : 1) * (foe.boss ? (angry(foe) ? 0.85 : 1) : pace(w.run.level).windup) * difficulties[w.run.difficulty].windup * calmness(w, foe)
 
 /** Goes after a player who stays on another height: up onto their ledge, or down through its own. */
 const climb = (w: World, foe: Foe, distance: number) => {
@@ -402,6 +412,25 @@ const climb = (w: World, foe: Foe, distance: number) => {
   return true
 }
 
+/** In the air, thrown there by a slash: it can do nothing until it has come down, and not much right after. */
+const tumble = (w: World, foe: Foe) => {
+  const { left, right } = bounds(w)
+  // Moonless Night holds everything where it is
+  if (w.player.night > 0) return
+  foe.t++
+  const before = foe.y
+  foe.x = clamp(foe.x + foe.vx, left + 30, right - 30)
+  foe.vx *= 0.92
+  foe.vy = Math.max(foe.vy - LAUNCH.falls, -LAUNCH.fastest)
+  foe.y += foe.vy
+  const floor = floorAt(w, foe.x, before)
+  if (foe.vy > 0 || foe.y > floor) return
+  emit(w, { type: 'fell', n: foe.juggled, x: foe.x, y: floor, key: foe.key })
+  const stuns = foe.boss ? 0 : dazed(foe.juggled)
+  Object.assign(foe, { y: floor, vx: 0, vy: 0, state: 'flinch', t: 0, rooted: foe.boss ? BOSS_ROOTED : stuns + ROOTED })
+  foe.status.stunned = Math.max(foe.status.stunned, stuns)
+}
+
 const moveFoe = (w: World, foe: Foe) => {
   const p = w.player
   const { status, type } = foe
@@ -413,9 +442,14 @@ const moveFoe = (w: World, foe: Foe) => {
     hurtFoe(w, foe, { damage: ZAPS.damage * (status.drenched > 0 ? ZAPS.drenched : 1), quiet: true, ail: true })
   }
   if (!alive(foe)) return
-  for (const s of statuses) if (status[s] > 0) status[s]--
+  // A boss recovers more slowly in the air
+  const slowly = foe.boss && foe.state === 'aloft' && w.tick % BOSS_SLOWS > 0
+  for (const s of statuses) if (status[s] > 0 && !(slowly && s === 'stunned')) status[s]--
+  if (foe.rooted > 0) foe.rooted--
   if (foe.settles > 0) foe.settles--
   if (jolted) status.stunned = Math.max(status.stunned, ZAPS.halts)
+  if (status.stunned === 0) foe.open = false
+  if (foe.state === 'aloft') return tumble(w, foe)
   if (status.frozen > 0 || status.stunned > 0) {
     foe.vx = 0
     if (foe.y > 0 && foe.perch === null) foe.y = Math.max(floorAt(w, foe.x, foe.y), foe.y - 8)
@@ -495,7 +529,7 @@ const moveFoe = (w: World, foe: Foe) => {
       if (foe.t >= foe.moves[foe.move]!.recover) {
         foe.state = 'walk'
         foe.t = 0
-        foe.rest = foe.boss && foe.line.length ? BEAT : foe.status.drunk > 0 && !foe.boss ? 12 : Math.round(type.rest * between(w.run.rng, 0.7, 1.3) * Math.max(0.6, 1 - w.run.level * 0.004) * difficulties[w.run.difficulty].rest * (angry(foe) ? 0.6 : 1))
+        foe.rest = foe.boss && foe.line.length ? BEAT : foe.status.drunk > 0 && !foe.boss ? 12 : Math.round(type.rest * between(w.run.rng, 0.7, 1.3) * Math.max(0.6, 1 - w.run.level * 0.004) * difficulties[w.run.difficulty].rest * (angry(foe) ? 0.6 : 1) * calmness(w, foe))
       }
       break
     case 'flinch':
@@ -527,7 +561,13 @@ export const moveFoes = (w: World) => {
   for (const foe of [...w.foes]) {
     w.by = foe.key
     if (alive(foe)) moveFoe(w, foe)
-    else foe.t++
+    else {
+      foe.t++
+      // Beaten in the air, it still comes down
+      if (foe.y <= 0 || foe.perch !== null || foe.type.still) continue
+      foe.vy = Math.max(foe.vy - LAUNCH.falls, -LAUNCH.fastest)
+      foe.y = Math.max(floorAt(w, foe.x, foe.y), foe.y + foe.vy)
+    }
   }
   w.by = null
   // Standing apart keeps a crowd readable

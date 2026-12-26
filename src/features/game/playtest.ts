@@ -7,7 +7,7 @@ import type { Run } from './sim/types'
 import { createWorld, needsRoom, offer, startRun, takeCard } from './sim/world'
 
 /** The blades that are being changed right now, which are the only ones on the playtest page. */
-export const tested: readonly Blade[] = ['magatsumi']
+export const tested: readonly Blade[] = ['enten', 'kuregumo', 'tobimune', 'koyoi', 'kumeyuri', 'magatsumi']
 
 /** A fight to try out: where the run stands as it starts. */
 export interface Setup {

@@ -28,15 +28,17 @@ export const STRIKE = 20
 export const REND = 0.75
 /** Ticks of holding below which letting go does nothing, so a slow tap isn't one. */
 export const LEAST = 10
+/** How full it has to be to break ordinary arrows on its way. */
+export const BREAKS = 0.75
 /** The level of Enten's normal attack from which it draws like lightning, too. */
 export const FLASH_FROM = 6
 
 const draw = { style: 'draw', ticks: 210, power: 3, near: 110, far: 340, speed: 12 } as const
-const flash = { style: 'flash', ticks: 90, power: 3.5, near: 200, far: 560, speed: 190 } as const
+const flash = { style: 'flash', ticks: 108, power: 3.5, near: 200, far: 560, speed: 190 } as const
 /** Koyoi's flurry: how many cuts, the ticks from one to the next, and how many times a cut's damage the last one does. */
 export const FLURRY = { cuts: 8, every: 4, finish: 2 } as const
 /** All its cuts together do half as much again as Tobimune's one, whose blade hits a little harder. It goes as far as it has to in the time its cuts take. */
-const flurry = { style: 'flurry', ticks: 138, power: 5.8, near: 128, far: 288, speed: 9 } as const
+const flurry = { style: 'flurry', ticks: 156, power: 5.8, near: 128, far: 288, speed: 9 } as const
 /** Magatsumi's, faster with every evolution of its garden. */
 const THORN_SPEEDS = [16, 20, 26, 36] as const
 
@@ -46,7 +48,7 @@ export const chargeOf = (blade: Blade, level: number, evo: Evo = 0): Charge => {
     blade === 'tobimune' || blade === 'kumeyuri' || (blade === 'enten' && level >= FLASH_FROM)
       ? blade === 'enten' ? { ...flash, power: 3.2 } : flash
       : blade === 'magatsumi'
-        ? { ...draw, ticks: 90, power: 3.25, far: 400, speed: THORN_SPEEDS[evo] }
+        ? { ...draw, ticks: 108, power: 3.25, far: 400, speed: THORN_SPEEDS[evo] }
         : blade === 'koyoi'
           ? flurry
           : draw
@@ -68,5 +70,5 @@ export const chargeText = (blade: Blade, level: number, evo: Evo = 0) => {
   const { style, ticks, power } = chargeOf(blade, level, evo)
   const twice = blade === 'magatsumi' && evo === 3
   const what = style === 'flash' ? 'Hold it to hold the sheathed sword out in front, and let go to pass through everyone in an instant.' : style === 'flurry' ? `Hold it to wind up, and let go to rush forward with ${FLURRY.cuts} quick cuts. The last one throws back everyone in front of you.` : 'Hold it to sheathe the sword and gather strength, and let go to dash forward with one cut.'
-  return `${what} Full after ${seconds(ticks)} seconds, ${twice ? `for two cuts of ${Math.round(power * REND * 100)}% damage` : `for ${Math.round(power * 100)}% damage${style === 'flurry' ? ' in all' : ''}`}.${blade === 'enten' && level < FLASH_FROM ? ` From level ${FLASH_FROM} it takes less than a second and goes much further.` : ''}${blade === 'magatsumi' && !twice ? ' It gets faster every time your garden evolves, and in its final form cuts twice.' : ''}`
+  return `${what} Full after ${seconds(ticks)} seconds, ${twice ? `for two cuts of ${Math.round(power * REND * 100)}% damage` : `for ${Math.round(power * 100)}% damage${style === 'flurry' ? ' in all' : ''}`}.${blade === 'enten' && level < FLASH_FROM ? ` From level ${FLASH_FROM} it takes about a second and goes much further.` : ''}${blade === 'magatsumi' && !twice ? ' It gets faster every time your garden evolves, and in its final form cuts twice.' : ''}`
 }

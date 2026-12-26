@@ -13,6 +13,10 @@ interface Rules {
   /** How long attacks are announced, and how long enemies rest between them. Less is harder. */
   windup: number
   rest: number
+  /** What both are multiplied by for a boss, at the start of the fight. That wears off as it goes through its phases. */
+  calm: number
+  /** The share of what a slash does to someone's footing that counts while they attack. With none, only the frozen and the stunned can be stopped. */
+  footing: number
   /** How many more may attack at once. */
   attackers: number
   exp: number
@@ -20,10 +24,10 @@ interface Rules {
 }
 
 export const difficulties: Record<Difficulty, Rules> = {
-  calm: { name: 'Calm', does: 'Slower attacks that hurt less. For learning the blades.', hp: 0.85, boss: 1.1, damage: 0.6, windup: 1.2, rest: 1.35, attackers: 0, exp: 1.1, score: 0.7 },
-  steady: { name: 'Steady', does: 'The trial as it was meant to be.', hp: 1.05, boss: 1.92, damage: 1.04, windup: 1, rest: 1, attackers: 0, exp: 1, score: 1 },
-  fierce: { name: 'Fierce', does: 'Tougher enemies who attack sooner and more at a time.', hp: 1.25, boss: 1.85, damage: 1.15, windup: 0.88, rest: 0.8, attackers: 1, exp: 1, score: 1.5 },
-  peerless: { name: 'Peerless', does: 'Almost no room for a mistake.', hp: 1.4, boss: 2.2, damage: 1.45, windup: 0.78, rest: 0.6, attackers: 2, exp: 1, score: 2.2 },
+  calm: { name: 'Calm', does: 'Slower attacks that hurt less. For learning the blades.', hp: 0.85, boss: 1.1, damage: 0.56, windup: 1.2, rest: 1.35, calm: 1, footing: 0.6, attackers: 0, exp: 1.1, score: 0.7 },
+  steady: { name: 'Steady', does: 'The trial as it was meant to be.', hp: 1.05, boss: 1.92, damage: 0.95, windup: 1, rest: 1, calm: 1, footing: 0.4, attackers: 0, exp: 1, score: 1 },
+  fierce: { name: 'Fierce', does: 'Tougher enemies who attack sooner and more at a time. Once they start, only a parry, ice or a stun stops them.', hp: 1.45, boss: 2.1, damage: 0.95, windup: 0.88, rest: 0.8, calm: 1.3, footing: 0, attackers: 1, exp: 1, score: 1.5 },
+  peerless: { name: 'Peerless', does: 'Almost no room for a mistake. Nothing but a parry, ice or a stun stops an attack.', hp: 1.7, boss: 2.6, damage: 1.15, windup: 0.78, rest: 0.6, calm: 1.3, footing: 0, attackers: 2, exp: 1, score: 2.2 },
 }
 export const difficultyIds = Object.keys(difficulties) as Difficulty[]
 export const isDifficulty = (v: unknown): v is Difficulty => typeof v === 'string' && Object.hasOwn(difficulties, v)
