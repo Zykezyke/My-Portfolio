@@ -2,13 +2,13 @@ import type { Blade } from '../../src/content/sections'
 import type { Difficulty } from '../../src/features/game/rules/difficulty'
 import { chargeOf } from '../../src/features/game/rules/charge'
 import { gaugeOf, slashLevel } from '../../src/features/game/rules/growth'
-import { alive, isSealed } from '../../src/features/game/sim/combat'
+import { alive, isSealed, living } from '../../src/features/game/sim/combat'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Run, type World } from '../../src/features/game/sim/types'
 import { createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
 import { record, startTape, turnTape, type Deed } from '../../src/features/game/sim/tape'
 
-/** Plays plainly: walks up, slashes, uses techniques when ready, and dodges some attacks. `skill` is 0 to 1, and `charges` has it use charged attacks as well. */
-export const botInput = (w: World, skill: number, charges = false) => {
+/** Plays plainly: walks up, slashes, uses techniques when ready, and dodges some attacks. `skill` is 0 to 1, and `charges` has it use charged attacks as well: now and then, or `mostly`, whenever no technique is ready. */
+export const botInput = (w: World, skill: number, charges: boolean | 'mostly' = false) => {
   const p = w.player
   // Taps have to be let go again before they count as a new press
   const tap = w.tick % 6 < 3
@@ -48,8 +48,18 @@ export const botInput = (w: World, skill: number, charges = false) => {
   if (foe.shield > 0 && Math.abs(d) < 130 && (p.y > 0 || alert(foe.key))) held |= DOWN | (w.tick % 40 < 14 ? JUMP : 0)
   else if (foe.y > p.y + 80 && Math.abs(d) < 60) held |= UP
   // Out of reach, a charged attack closes the distance, some of the time
-  const drawn = p.state === 'charge' ? p.charge < Math.min(75, chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo).ticks) : Math.floor(w.tick / 240) % 8 === 1
-  if (charges && !danger && foe.y < 60 && drawn && Math.abs(d) < 420) return held | SLASH
+  const { ticks } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
+  if (charges === 'mostly' && !danger && foe.y < 60) {
+    // A slash, then a charge out of it: in full against whoever has time to spare for it, half when someone is close to striking
+    const full = !living(w).some((one) => one.state === 'windup' && Math.abs(one.x - p.x) < 260)
+    if (p.state === 'charge') return p.charge < ticks * (full ? 1 : 0.5) ? held | SLASH : d > 0 ? RIGHT : LEFT
+    const ready = p.cooldowns[0] === 0 || p.cooldowns[1] === 0 || p.stored > 0 || p.gauge >= gaugeOf(w.run.blade)
+    if (p.state === 'slash' && p.t > 2) return ready ? held : held | SLASH
+    if (p.state === 'draw' && !ready) return (d > 0 ? RIGHT : LEFT) | (tap ? SLASH : 0)
+    if (!ready && Math.abs(d) > 105 * near && Math.abs(d) < 500) return held | SLASH
+  }
+  const drawn = p.state === 'charge' ? p.charge < Math.min(75, ticks) : Math.floor(w.tick / 240) % 8 === 1
+  if (charges === true && !danger && foe.y < 60 && drawn && Math.abs(d) < 420) return held | SLASH
   if (tap && Math.abs(d) < 105 * near) held |= SLASH
   if (tap && Math.abs(d) < 300) {
     if (w.run.blade === 'magatsumi' ? !w.run.open && w.run.pool > 3000 && p.gardenRest === 0 : p.gauge >= gaugeOf(w.run.blade)) held |= SPECIAL

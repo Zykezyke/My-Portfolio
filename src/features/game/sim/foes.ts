@@ -4,7 +4,8 @@ import { attackers, pace, toughness } from '../rules/levels.ts'
 import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
 import { TIDE_WARNS } from './abilities.ts'
-import { addShot, addZone, afflict, alive, bounds, chill, clamp, emit, FIRM, floorAt, height, hostile, hurtFoe, hurtPlayer, ice, ledgeUnder, living, might, tall, touches, varied, wide, ZAPS } from './combat.ts'
+import { INKED } from './passives.ts'
+import { addShot, addZone, afflict, alive, bounds, chill, clamp, emit, FIRM, floorAt, height, hostile, hurtFoe, hurtPlayer, ice, ledgeUnder, living, might, realm, tall, touches, varied, wide, ZAPS } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
@@ -598,6 +599,8 @@ export const moveShots = (w: World) => {
           if (!touches(foe, shot.x, shot.y, shot.w, shot.h)) continue
           const again = p.shoal.includes(foe.key)
           p.shoal.push(foe.key)
+          afflict(foe, 'blinded', 150)
+          afflict(foe, 'marked', 360)
           hurtFoe(w, foe, { damage: shot.damage * (again ? 0.5 : 1), push: Math.sign(foe.x - shot.x) * 2, lift: 2 })
         }
       }
@@ -615,6 +618,8 @@ export const moveShots = (w: World) => {
         if (shot.kind === 'dragonfly' && shot.stage !== 0) foe.ward = 0
         hurtFoe(w, foe, { damage: shot.damage, push: way * (shot.kind === 'flood' ? 11 : 4), lift: shot.kind === 'flood' ? 6 : 2 })
         if (shot.kind === 'spike') chill(w, foe, wet ? 170 : 105)
+        if (shot.kind === 'dragonfly' && realm(w, 'magatsumi', 0)) afflict(foe, 'cracked', 300)
+        if (shot.kind === 'fish') afflict(foe, 'slowed', INKED)
         if (shot.kind === 'flood') afflict(foe, 'drenched', 540)
         if (shot.kind === 'dragonfly' && (shot.stage === 2 || varied(w, 'magatsumi', 0))) afflict(foe, 'stunned', varied(w, 'magatsumi', 0) ? 75 : 40)
         if (!shot.pierce) shot.life = 0

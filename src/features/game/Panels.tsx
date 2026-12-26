@@ -6,9 +6,9 @@ import { PostScore } from './Board'
 import { boardEnabled } from './scores'
 import { Controls } from './Controls'
 import type { Keys } from './controls'
-import { bladeNames } from '../../content/sections'
+import { bladeNames, type Blade } from '../../content/sections'
 import { kits } from './rules/blades'
-import { kitWith, realmCard, type Slot } from './rules/realms'
+import { kitWith, PAIRED, pairedWith, realmCard, realmsLeft, slotNames, slotOf, slots, type RealmId, type Slot } from './rules/realms'
 import { difficulties } from './rules/difficulty'
 import { awakenedText, CARD_CAP, CARD_EVERY, CARD_EXTRAS, extras, masteredText, regenText, SKILL_CAP, SKILL_EVERY, SLASH_CAP, SLASH_EVERY, slashLevel } from './rules/growth'
 import { chargeText } from './rules/charge'
@@ -81,32 +81,84 @@ export const Copies = ({ held, next = false }: { held: number; next?: boolean })
   </span>
 )
 
+const sooner = `${Math.round(PAIRED * 100)}%`
+
+/** The blade's three techniques side by side, to show which of them are Awakened or are about to be. */
+const Three = ({ blade, lit }: { blade: Blade; lit: readonly Slot[] }) => (
+  <span className="trial-three" aria-hidden="true">
+    {slots.map((slot) => (
+      <span key={slot} data-on={lit.includes(slot)}>
+        <Sign id={techniqueSign(blade, slot)} />
+      </span>
+    ))}
+  </span>
+)
+
+/** What an Awakened card changes comes before anything else, and then where it leads. */
+function RealmFace({ id, run }: { id: RealmId; run: Run }) {
+  const { move, title, path, does, pairs } = realmCard(id)
+  const slot = slotOf(id)
+  return (
+    <>
+      <span className="trial-wakes">
+        <Three blade={run.blade} lit={[slot]} />
+        <span>
+          Awakens your {slotNames[slot]}
+          <span data-again={!title}>
+            , <strong>{move}</strong>
+          </span>
+        </span>
+      </span>
+      <span className="trial-card-name">{title || move}</span>
+      <span className="trial-path">{path}</span>
+      <span>{does}</span>
+      {run.blade !== 'magatsumi' && <span className="trial-besides">Also {awakenedText}.</span>}
+      <span className="trial-card-note">
+        Made for{' '}
+        {pairs.map((pair) => (
+          <span key={pair} className="trial-pair" data-held={run.techniques.includes(pair)}>
+            <Sign id={looksOf({ type: 'technique', id: pair }).sign} />
+            {techniqueCards[pair].name}
+            {run.techniques.includes(pair) && ' (held)'}{' '}
+          </span>
+        ))}
+      </span>
+    </>
+  )
+}
+
+/** Says which Awakened techniques of the run an ability card was made for. */
+function Pairing({ id, run }: { id: TechniqueCardId; run: Run }) {
+  const realms = pairedWith(id, run.realms)
+  if (realms.length === 0) return null
+  return (
+    <span className="trial-fits">
+      Made for your {realms.map((realm) => realmCard(realm).title || realmCard(realm).move).join(' and ')}: ready {sooner} sooner
+    </span>
+  )
+}
+
 function CardFace({ card, run }: { card: Card; run: Run }) {
   const held = card.type === 'technique' ? copiesOf(run, card.id) : 0
   const gain = CARD_EXTRAS.findIndex((at) => at > held)
+  if (card.type === 'realm') return <RealmFace id={card.id} run={run} />
   return (
     <>
       <span className="trial-card-head">
         <Sign id={looksOf(card).sign} />
-        <span>{card.type === 'realm' ? 'Awakened' : card.type === 'stat' ? 'Stat' : held ? `Copy ${held + 1} of ${CARD_CAP}` : aboutCard(card.id)}</span>
+        <span>{card.type === 'stat' ? 'Stat' : held ? `Copy ${held + 1} of ${CARD_CAP}` : aboutCard(card.id)}</span>
       </span>
-      <span className="trial-card-name">{card.type === 'realm' ? realmCard(card.id).short : nameOf(card)}</span>
+      <span className="trial-card-name">{nameOf(card)}</span>
       {card.type === 'stat' && (
         <>
           <span>{statCards[card.id].does}</span>
           <span className="trial-card-note">{change(run, card.id)}</span>
         </>
       )}
-      {card.type === 'realm' && (
-        <>
-          <span>{realmCard(card.id).does}</span>
-          {run.blade !== 'magatsumi' && <span>Also {awakenedText}.</span>}
-          <span className="trial-card-note">Changes {realmCard(card.id).move} for the rest of the run</span>
-        </>
-      )}
       {card.type === 'technique' && (
         <>
           <span>{cardText(card.id, held + 1, run.blade)}</span>
+          <Pairing id={card.id} run={run} />
           <Copies held={held} next />
           <span className="trial-card-note">
             <Sign id={techniqueCards[card.id].extras[gain]!} />
@@ -121,7 +173,16 @@ function CardFace({ card, run }: { card: Card; run: Run }) {
 export function CardChoice({ run, cards, onTake, onReroll }: { run: Run; cards: readonly Card[]; onTake: (card: Card | null) => void; onReroll: (at: number) => void }) {
   return (
     <Panel title="Choose a card" look="hand">
-      <p className="trial-hand-note">{run.cards > 1 ? `You have ${run.cards} to choose. ` : ''}Each place can be dealt again twice.</p>
+      <p className="trial-hand-note">{run.cards > 1 ? `You have ${run.cards} to choose. ` : ''}Each place can be dealt again twice, and a card dealt away doesn’t come back this time.{run.techniques.length < MAX_TECHNIQUES && ` Stat cards join in once you hold ${MAX_TECHNIQUES} different ability cards.`}</p>
+      <p className="trial-awake">
+        <Three blade={run.blade} lit={run.realms.map(slotOf)} />
+        <span>
+          <strong>
+            {run.realms.length} of {slots.length} Awakened.
+          </strong>
+          <span> {realmsLeft(run.blade, run.realms).length > 0 ? 'Awakened cards come up often until all three are.' : 'From here on it’s all about your other cards.'}</span>
+        </span>
+      </p>
       <ul className="trial-cards">
         {cards.map((card, at) => {
           const left = REROLLS - run.rerolls[at]!
@@ -282,8 +343,8 @@ export function Pause({ run, settings, tutorial, onResume, onQuit }: PauseProps)
                 <li key={id}>
                   <Sign id={looksOf({ type: 'realm', id }).sign} />
                   <strong className="text-accent">{realmCard(id).name}.</strong> <span className="text-muted">
-                    {realmCard(id).does}
-                    {run.blade !== 'magatsumi' && ` Also ${awakenedText}.`}
+                    Your {slotNames[slotOf(id)]}. {realmCard(id).does}
+                    {run.blade !== 'magatsumi' && ` Also ${awakenedText}.`} Made for {realmCard(id).pairs.map((pair) => techniqueCards[pair].name).join(' and ')}, each of which has it ready {sooner} sooner.
                   </span>
                 </li>
               ))}

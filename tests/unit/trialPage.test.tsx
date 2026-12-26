@@ -125,7 +125,7 @@ it('shows what a card changes, in numbers, and deals a place again', async () =>
   }
   const run = { ...startRun('enten', 1), techniques: ['echo' as const], stacks: { echo: 2 }, rerolls: [2, 1] }
   render(<CardChoice run={run} cards={[{ type: 'stat', id: 'vigor' }, { type: 'technique', id: 'echo' }]} onTake={take} onReroll={again} />)
-  expect(screen.getByText(/^190 to \d+ health$/)).toBeInTheDocument()
+  expect(screen.getByText(/^175 to \d+ health$/)).toBeInTheDocument()
   expect(screen.getByText('Copy 3 of 5')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Deal Vigor again, 0 left' })).toBeDisabled()
   await userEvent.click(screen.getByRole('button', { name: 'Deal Echo again, 1 left' }))
@@ -146,4 +146,12 @@ it('gives every card and every technique an icon of its own', () => {
   expect(new Set(drawn).size).toBe(signs.length)
   // An Awakened technique keeps the icon of the one it changes
   expect(looksOf({ type: 'realm', id: 'koyoi-2-b' }).sign).toBe(techniqueSign('koyoi', 2))
+})
+
+it('says which technique an Awakened card changes, how many are done, and which ability cards go with it', () => {
+  const run = { ...startRun('enten', 3), realms: ['enten-0' as const], techniques: ['echo' as const] }
+  render(<CardChoice run={run} cards={[{ type: 'realm', id: 'enten-2' }, { type: 'technique', id: 'crescendo' }]} onTake={vi.fn()} onReroll={vi.fn()} />)
+  expect(screen.getByText('1 of 3 Awakened', { exact: false })).toBeVisible()
+  expect(screen.getByRole('button', { name: /Awakens your special/i })).toHaveTextContent('Red Thread')
+  expect(screen.getAllByRole('button', { name: /Crescendo/ })[0]).toHaveTextContent(/Made for your .*ready 10% sooner/)
 })

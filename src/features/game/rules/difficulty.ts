@@ -21,7 +21,7 @@ interface Rules {
 
 export const difficulties: Record<Difficulty, Rules> = {
   calm: { name: 'Calm', does: 'Slower attacks that hurt less. For learning the blades.', hp: 0.85, boss: 1.1, damage: 0.6, windup: 1.2, rest: 1.35, attackers: 0, exp: 1.1, score: 0.7 },
-  steady: { name: 'Steady', does: 'The trial as it was meant to be.', hp: 1.05, boss: 1.45, damage: 0.88, windup: 1, rest: 1, attackers: 0, exp: 1, score: 1 },
+  steady: { name: 'Steady', does: 'The trial as it was meant to be.', hp: 1.05, boss: 1.92, damage: 1.04, windup: 1, rest: 1, attackers: 0, exp: 1, score: 1 },
   fierce: { name: 'Fierce', does: 'Tougher enemies who attack sooner and more at a time.', hp: 1.25, boss: 1.85, damage: 1.15, windup: 0.88, rest: 0.8, attackers: 1, exp: 1, score: 1.5 },
   peerless: { name: 'Peerless', does: 'Almost no room for a mistake.', hp: 1.4, boss: 2.2, damage: 1.45, windup: 0.78, rest: 0.6, attackers: 2, exp: 1, score: 2.2 },
 }

@@ -1,12 +1,12 @@
 import type { Slot } from '../rules/realms.ts'
 import { cast, closeGarden, unleash } from './abilities.ts'
-import { dashed, slashed } from './passives.ts'
+import { dashed, slashed, charged } from './passives.ts'
 import { chargeOf, FLURRY, LEAST, REND, STRIKE } from '../rules/charge.ts'
 import { PARRY as TIMING, POISE } from '../rules/parry.ts'
 import { gaugeOf, skillCooldown, slashGrowth, slashLevel } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
 import { ASCENDED, castTimes, GARDEN_REST } from '../rules/pool.ts'
-import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, small, touches, varied, wide, zap } from './combat.ts'
+import { addShot, afflict, ascended, blackFire, heal, paired, breathing, bounds, card, clamp, emit, flow, floorAt, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, small, touches, varied, wide, zap } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Foe, type Player, type World } from './types.ts'
 
 const RUN = 5
@@ -67,9 +67,9 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, risen: false, ran: 0, drop: 0, above: 0, follow: 0, followT: 0, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
   guard: 0, fed: [], cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
-  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
+  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, flock: 0, glaze: 0, hunt: 0, veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, crows: 0, night: 0, burrow: 0, venom: 0, mask: 0, share: 0,
-  rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, wake: 0, wind: 0,
+  rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, wind: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
   beat: 0, charge: 0, force: 0, travel: 0, outX: 0, outY: 0,
 })
@@ -113,12 +113,15 @@ const tryAbility = (w: World) => {
     take(w, button)
     if (garden) p.gardenRest = GARDEN_REST
     else if (slot === 2) p.gauge = gaugeOf(w.run.blade) < 100 ? p.gauge - gaugeOf(w.run.blade) : 0
-    else p.cooldowns[slot] = Math.round(w.kit.abilities[slot].cooldown * w.stats.cooldown * skillCooldown(w.run.skills[slot]) * (slot === 1 ? 1 - card(w, 'open-sleeve') : w.run.blade === 'tobimune' && !w.kit.abilities[0].realm ? 1 - card(w, 'second-step') : 1))
+    else p.cooldowns[slot] = Math.round(w.kit.abilities[slot].cooldown * w.stats.cooldown * skillCooldown(w.run.skills[slot]) * (1 - paired(w, slot)) * (slot === 1 ? 1 - card(w, 'open-sleeve') : w.run.blade === 'tobimune' && !w.kit.abilities[0].realm ? 1 - card(w, 'second-step') : 1))
     enter(p, 'cast', slot)
     return true
   }
   return false
 }
+
+/** Awakened Skybreak's lightning, which is in the feet as well. Dark Current's is only in the sword. */
+const electric = (w: World) => imbued(w, 'kuregumo') && !varied(w, 'kuregumo', 0)
 
 const tryDash = (w: World, grounded = false) => {
   const p = w.player
@@ -128,9 +131,9 @@ const tryDash = (w: World, grounded = false) => {
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
   if (way) p.face = way as Facing
   p.dashes++
-  p.dashRest = Math.round(DASH_REST * (1 - card(w, 'second-step')))
+  p.dashRest = Math.round(DASH_REST * (1 - card(w, 'second-step')) * (electric(w) ? 0.5 : 1))
   if (!w.kit.abilities[1].realm) p.guard = 0
-  if (imbued(w, 'kuregumo')) emit(w, { type: 'burst', kind: 'bolt', x: p.x, y: p.y, face: p.face, r: 30 })
+  if (electric(w)) emit(w, { type: 'burst', kind: 'bolt', x: p.x, y: p.y, face: p.face, r: 30 })
   if (low) {
     // Under whatever comes, and further than a dash
     enter(p, 'slide', 1)
@@ -244,7 +247,7 @@ const covers = (p: Player, aim: Aim, far: number) => {
 const throwOff = (w: World) => {
   const p = w.player
   const flying = { mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 12, pierce: true } as const
-  if (imbued(w, 'enten')) addShot(w, { ...flying, kind: 'fish', w: 28, h: 40, damage: 12, life: 40, from: 0 })
+  if (imbued(w, 'enten')) addShot(w, { ...flying, kind: 'fish', w: 28, h: 40, damage: 14 * (1 + 0.1 * rankOf(w.combo)), life: 40, from: 0 })
   if (has(w, 'fever-pitch') && rankOf(w.combo) >= 3) addShot(w, { ...flying, kind: 'wave', w: 20, h: 40, damage: card(w, 'fever-pitch'), life: 34 })
   slashed(w)
   if (!imbued(w, 'koyoi')) return
@@ -252,17 +255,19 @@ const throwOff = (w: World) => {
   const black = varied(w, 'koyoi', 0)
   const r = (black ? 140 : 85) + 10 * w.run.skills[0]
   // Never the last of it
-  if (black) w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.01)
+  if (black) w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.003)
   emit(w, { type: 'burst', kind: 'lily', x, y: p.y + 48, face: p.face, r })
   w.from = 0
-  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) hurtFoe(w, foe, { damage: black ? 27 : 13, push: p.face * 2 })
+  let landed = false
+  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) landed = hurtFoe(w, foe, { damage: black ? 40 : 11, push: p.face * 2 }) || landed
+  if (landed && !black) heal(w, w.stats.maxHp * 0.003)
   w.from = null
 }
 
 /** Awakened Skybreak: whoever a dash passes through is shocked. */
 const shocked = (w: World, foe: Foe) => {
   zap(w, foe)
-  afflict(foe, 'stunned', varied(w, 'kuregumo', 0) ? 140 : 80)
+  afflict(foe, 'stunned', 80)
   emit(w, { type: 'burst', kind: 'bolt', x: foe.x, y: foe.y, face: w.player.face, r: 40 })
 }
 
@@ -279,7 +284,8 @@ const strike = (w: World, along: number, again = false) => {
     if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND : 1), push: p.face * 5, lift: 5, slash: true, last: true })) continue
     w.hold = Math.max(w.hold, p.struck.length ? 2 : p.force === 1 ? 8 : 5)
     p.struck.push(foe.key)
-    if (imbued(w, 'kuregumo')) shocked(w, foe)
+    if (p.force === 1 && w.run.blade === 'kumeyuri') afflict(foe, 'drunk', 240)
+    if (electric(w)) shocked(w, foe)
   }
 }
 
@@ -303,7 +309,7 @@ const rush = (w: World) => {
       if (p.force === 1) foe.shield = Math.min(foe.shield, 1)
       if (!hurtFoe(w, foe, { damage: each * (last ? finish : 1), push: p.face * (last ? RUSH.throws : RUSH.push), lift: last ? RUSH.lift : 0, slash: true, last })) continue
       w.hold = Math.max(w.hold, last ? 5 : 1)
-      if (last && imbued(w, 'kuregumo')) shocked(w, foe)
+      if (last && electric(w)) shocked(w, foe)
     }
   }
   const met = living(w).some((foe) => {
@@ -321,7 +327,7 @@ const rush = (w: World) => {
 const swing = (w: World, { reach, damage, push, lift, from: low, to: high }: { reach: number; damage: number; push: number; lift: number; from: number; to: number }, aim: Aim = 'side') => {
   const p = w.player
   const running = p.sprint !== 0 && aim === 'side'
-  const far = reach * w.kit.reach * (1 + card(w, 'long-cut') + 0.08 * small(w, 'reach')) * (imbued(w, 'kuregumo') ? 1.35 : 1) * (running ? 1.2 : 1)
+  const far = reach * w.kit.reach * (1 + card(w, 'long-cut') + 0.08 * small(w, 'reach')) * (electric(w) ? 1.35 : 1) * (running ? 1.2 : 1)
   if (p.t === low) {
     emit(w, { type: 'slash', step: p.state === 'air' ? 3 : p.state === 'slash' ? p.step : 0, aim, x: p.x, y: p.y, face: p.face, reach: far })
     throwOff(w)
@@ -354,8 +360,8 @@ const beats = (w: World) => {
   return passed
 }
 
-/** Whether this tick of a slash passes twice, besides: always with lightning in the sword or a boost, and two in five in the final form. */
-export const hastened = (w: World) => imbued(w, 'kuregumo') || w.player.boost > 0 || (ascended(w) && w.tick % 5 < 2)
+/** Whether this tick of a slash passes twice, besides: always with lightning in the sword, golden pollen, torn scales or a boost, and two in five in the final form. */
+export const hastened = (w: World) => imbued(w, 'kuregumo') || (w.player.pollen > 0 && varied(w, 'koyoi', 1)) || w.player.boost > 0 || (w.player.cloak > 0 && varied(w, 'enten', 2)) || (ascended(w) && w.tick % 5 < 2)
 
 /** A second tap the same way starts a sprint, which lasts for as long as that way is held. */
 const trySprint = (w: World) => {
@@ -421,7 +427,7 @@ export const movePlayer = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
   const grounded = p.y <= 0 || standing(w)
-  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : realm(w, 'koyoi', 1) ? 1.3 : 1.18) : imbued(w, 'kuregumo') ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.boost > 0 ? Math.min(p.might, TOP_PACE) : 1) * (blackFire(w) ? 1.3 : ascended(w) ? ASCENDED.speed : 1) * (p.slowed > 0 ? 0.45 : 1) * (1 + POISE.speed * p.poise) * flow(w)
+  const speed = RUN * w.stats.speed * w.kit.speed * (p.cloak > 0 ? 1.35 : p.pollen > 0 ? (varied(w, 'koyoi', 1) ? 1.4 : realm(w, 'koyoi', 1) ? 1.3 : 1.18) : electric(w) ? 1.4 : imbued(w, 'kumeyuri') ? 1.2 : 1) * (p.boost > 0 ? Math.min(p.might, TOP_PACE) : 1) * (blackFire(w) ? 1.3 : ascended(w) ? ASCENDED.speed : 1) * (p.slowed > 0 ? 0.45 : 1) * (1 + POISE.speed * p.poise) * flow(w)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
 
   trySprint(w)
@@ -434,7 +440,7 @@ export const movePlayer = (w: World) => {
   if (p.slowed > 0) p.slowed--
   if (p.followT > 0) p.followT--
   p.ran = grounded && way !== 0 && way * p.vx > speed * 0.8 ? p.ran + 1 : p.state === 'slide' ? p.ran : 0
-  const recovers = p.cloak > 0 ? (realm(w, 'enten', 2) ? 2 : varied(w, 'enten', 2) ? 5 : 1) : blackFire(w) ? 2 : breathing(w) ? 1.5 : 1
+  const recovers = p.cloak > 0 ? (realm(w, 'enten', 2) ? 2 : varied(w, 'enten', 2) ? 4 : 1) : blackFire(w) ? 2 : breathing(w) ? (varied(w, 'koyoi', 1) ? 2 : 1.5) : 1
   p.cooldowns[0] = Math.max(0, p.cooldowns[0] - recovers * flow(w) * (p.boost > 0 ? p.might : 1))
   // A shield still up doesn't recover, and what it swallowed doesn't bring it back sooner
   if (p.guard === 0 && p.stored === 0 && p.rime === 0) p.cooldowns[1] = Math.max(0, p.cooldowns[1] - recovers * flow(w))
@@ -575,15 +581,15 @@ export const movePlayer = (w: World) => {
       }
       break
     case 'dash':
-      p.vx = p.face * DASH_SPEED * (imbued(w, 'kuregumo') ? 1.45 : 1)
+      p.vx = p.face * DASH_SPEED * (electric(w) ? 1.45 : 1)
       p.vy = 0
       gravity = false
-      if (has(w, 'ghost-step') || imbued(w, 'kuregumo'))
+      if (has(w, 'ghost-step') || electric(w))
         for (const foe of living(w))
           if (!p.struck.includes(foe.key) && touches(foe, p.x, p.y + 45, 26, 45)) {
             p.struck.push(foe.key)
-            hurtFoe(w, foe, { damage: card(w, 'ghost-step') + (imbued(w, 'kuregumo') ? (varied(w, 'kuregumo', 0) ? 38 : 22) : 0), push: p.face * 2 })
-            if (!imbued(w, 'kuregumo')) continue
+            hurtFoe(w, foe, { damage: card(w, 'ghost-step') + (electric(w) ? 22 : 0), push: p.face * 2 })
+            if (!electric(w)) continue
             shocked(w, foe)
           }
       // Straight on into a slash or a jump, once it has covered some ground
@@ -629,7 +635,10 @@ export const movePlayer = (w: World) => {
         break
       }
       // It is a dash, too
-      if (p.t === p.step) dashed(w, { x: p.outX, y: p.outY })
+      if (p.t === p.step) {
+        dashed(w, { x: p.outX, y: p.outY })
+        if (p.force === 1) charged(w)
+      }
       const twice = ascended(w)
       const rested = p.t - p.step
       if (twice && rested === REND_AFTER) {

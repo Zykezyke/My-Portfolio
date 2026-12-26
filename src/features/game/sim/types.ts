@@ -107,6 +107,12 @@ export interface Player extends Body {
   coil: number
   flock: number
   hush: number
+  /** Ticks the ground stays frozen, from Awakened Frostlock. */
+  glaze: number
+  /** Ticks for which the hunting crows answer every full charge. */
+  hunt: number
+  /** The run's damage when Awakened Threefold Veil was put on. */
+  veil: number
   dance: number
   rounds: number
   /** Ticks left of the rain. */
@@ -128,6 +134,8 @@ export interface Player extends Body {
   might: number
   /** Health the black fire has yet to grow back. */
   mending: number
+  /** Enemies beaten while it burns, which lower its price. */
+  spared: number
   /** The blade's passive: slashes that still send a goldfish, and ticks left of the wind behind a dash. */
   wake: number
   wind: number
@@ -283,7 +291,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
@@ -322,9 +330,10 @@ export interface Run {
   /** Copies of the held ability cards, and the one taken last. */
   stacks: CardStacks
   latest: TechniqueCardId | null
-  /** The cards on offer, and how often each place has been dealt again. */
+  /** The cards on offer, how often each place has been dealt again, and the cards dealt away, which can't come back to this hand. */
   hand: Card[] | null
   rerolls: number[]
+  gone: Card[]
   /** Levels of the blade's three techniques, which follow the player's own. */
   skills: [number, number, number]
   /** The player's own level, the experience towards the next, and cards still to be dealt. */
