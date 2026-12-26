@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react'
 import { Header } from '../../components/Header'
 import { NameForm } from '../../components/NameForm'
 import { SheathedSword } from '../../components/blades/SheathedSword'
@@ -22,6 +22,7 @@ import { newSeed, Play } from './Play'
 import { Sign, techniqueSign } from './Signs'
 import { Preview } from './Preview'
 import { Tutorial } from './Tutorial'
+import type { Setup } from './playtest'
 import { giftText } from './rules/forged'
 import { kits } from './rules/blades'
 import { poiseText } from './rules/parry'
@@ -33,6 +34,10 @@ import { startRun } from './sim/world'
 import { awakenedText, CARD_CAP, CARD_EVERY, masteredText, regenText, SKILL_CAP, SKILL_EVERY, SLASH_CAP, SLASH_EVERY } from './rules/growth'
 import { chargeLine } from './rules/charge'
 import { canWait, fightFiles, loopsAhead } from './sounds'
+
+/** Only in test copies of the site, at /trial?playtest. The live build leaves it out altogether. */
+const Playtest = __PLAYTEST__ ? lazy(() => import('./Playtest')) : null
+const playtests = () => Playtest !== null && new URLSearchParams(location.search).has('playtest')
 
 /** Fetches what only a fight needs, for someone about to start one. */
 const aboutToStart = (blade: Blade) => {
@@ -60,13 +65,16 @@ export default function TrialPage() {
   const [run, setRun] = useState<Run | null>(null)
   /** The tutorial is always played with the same blade, whichever is picked. */
   const [learning, setLearning] = useState(false)
+  /** What is picked on the playtest page, kept while its fight is on, and how to make the run that is being tried out again, on the playtest page. */
+  const [setup, setSetup] = useState<Setup | null>(null)
+  const [remake, setRemake] = useState<(() => Run) | null>(null)
   const [blade, setBlade] = useState(firstBlade)
   const [choice, setChoice] = useState(loadChoice)
   const [fitting, setFitting] = useState(() => pickMotion(readSpecs()))
   const muted = !useSyncExternalStore(onSound, soundIsOn)
   const [keys, setKeys] = useState(loadKeys)
   const motion = choice === 'auto' ? fitting : choice
-  const [opening, setOpening] = useState(motion !== 'none')
+  const [opening, setOpening] = useState(() => motion !== 'none' && !playtests())
 
   useEffect(() => {
     document.title = 'The Endless Trial | Zyke R. Victoria'
@@ -115,7 +123,21 @@ export default function TrialPage() {
   const playing = run !== null || learning
   if (launched !== (playing && (launched || !upright))) setLaunched(!launched)
   if (playing && !launched) return <TurnPhone onLeave={leave} />
-  if (run) return <Play first={run} motion={motion} settings={settings} onStruggle={() => setFitting(stepDown)} onLeave={leave} />
+  if (run) return <Play first={run} motion={motion} settings={settings} onStruggle={() => setFitting(stepDown)} onLeave={leave} remake={remake ?? undefined} />
+  if (Playtest && playtests())
+    return (
+      <Suspense>
+        <Playtest
+          setup={setup}
+          onSetup={setSetup}
+          onStart={(make) => {
+            void layDown()
+            setRemake(() => make)
+            setRun(make())
+          }}
+        />
+      </Suspense>
+    )
   if (learning)
     return (
       <Tutorial
@@ -257,6 +279,11 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart, onLearn }: 
                 <NameForm claim={claim} onNamed={start} sign={<Sign id="slash" />} action={`Start with ${bladeNames[blade]}`} lost={lost}>
                   {resume}
                 </NameForm>
+              )}
+              {__PLAYTEST__ && (
+                <a className="button bg-ground" href="/trial?playtest">
+                  Playtest the latest changes
+                </a>
               )}
               <div className="trial-learn">
                 <button

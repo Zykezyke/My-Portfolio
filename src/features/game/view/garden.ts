@@ -1,6 +1,7 @@
 import type { GameObjects, Scene } from 'phaser'
 import { GARDEN_EVERY } from '../rules/pool'
 import { gardenReach, WREATH } from '../sim/abilities'
+import { RUSH } from '../rules/pool'
 import { footing, floorAt, varied } from '../sim/combat'
 import { spread, type Patch } from '../sim/ground'
 import type { World, Zone } from '../sim/types'
@@ -147,28 +148,32 @@ export const createGarden = (scene: Scene, fx: Effects, scaleOf: (key: string) =
   }
 }
 
-/** The ring the centipede runs in as it closes: `k` from 0 to 1, and which of its segments. */
-export const ringOf = (k: number, i: number) => {
+/** How wide the centipede's ring is without an awakening, which its length is drawn for. */
+const WIDE = RUSH[0].wide
+/** The ring the centipede runs in as it closes: `k` from 0 to 1, and which of its segments, and how wide it starts. */
+export const ringOf = (k: number, i: number, wide: number = WIDE) => {
   // Behind the head comes a tail that is still further out, so the ring is a spiral until it has closed
-  const own = Math.max(0, k - i * 0.0085)
+  const own = Math.max(0, k - i * 0.007)
   const far = 1 - own ** 1.7
   const a = -1.9 + own * 15.5
-  const r = 34 + (WREATH.wide - 34) * far
+  const r = 34 + (wide - 34) * far
   return { x: Math.cos(a) * r, y: -52 + Math.sin(a) * r * (0.3 + 0.12 * own), rotate: Math.atan2(Math.cos(a) * 0.36, -Math.sin(a)), near: Math.sin(a) > 0, size: 1.55 - 0.45 * own }
 }
-export const SEGMENTS = 46
+export const SEGMENTS = 56
 
-/** The last stage of the centipede: it closes around the player, and everything inside is dragged along. */
+/** The centipede wraps around the player, longer the wider its ring is: it closes in, and everything inside is dragged along. */
 export const drawWreath = (fx: Effects, zone: Zone, at: { x: number; y: number }, between: number, density: number) => {
   const t = Math.max(0, zone.t - 1 + between)
   const k = Math.min(1, t / WREATH.closes)
-  for (let i = SEGMENTS - 1; i >= 0; i--) {
-    const { x, y, rotate, near, size } = ringOf(k, i)
-    fx.add({ key: i ? 'segment' : 'segmentHead', x: at.x + x, y: at.y + y, life: 0, from: size * (1 - i * 0.006), alpha: Math.min(1, t / 6), fade: 1, rotate, depth: near ? 12.6 : 8.2 })
+  const segments = Math.min(SEGMENTS, Math.round((SEGMENTS * zone.w) / WIDE))
+  const grown = Math.min(1.2, 0.5 + (0.5 * zone.w) / WIDE)
+  for (let i = segments - 1; i >= 0; i--) {
+    const { x, y, rotate, near, size } = ringOf(k, i, zone.w)
+    fx.add({ key: i ? 'segment' : 'segmentHead', x: at.x + x, y: at.y + y, life: 0, from: grown * size * (1 - i * 0.006), alpha: Math.min(1, t / 6), fade: 1, rotate, depth: near ? 12.6 : 8.2 })
   }
   if (Math.random() < 0.7 * density) {
     const a = Math.random() * Math.PI * 2
-    const far = WREATH.wide * (1 - k ** 1.7) + 60
+    const far = zone.w * (1 - k ** 1.7) + 60
     fx.add({ key: 'streak', x: at.x + Math.cos(a) * far, y: at.y - 50 + Math.sin(a) * far * 0.4, life: 0.22, from: 0.9, to: 0.3, vx: -Math.cos(a) * 420, vy: -Math.sin(a) * 170, rotate: a, tint: 0xb096e6, fade: 0.3, depth: 9 })
   }
 }

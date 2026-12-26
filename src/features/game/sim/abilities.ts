@@ -1,11 +1,11 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, ice, living, realm, spend, tall, thaw, touches, towards, varied, zap } from './combat.ts'
+import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, ice, living, realm, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, techniqueUsed } from './passives.ts'
-import { costs, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_FLOOR, stageOf, tiers } from '../rules/pool.ts'
+import { costs, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_FLOOR, CHAOS, DEVOURS, ENDLESS, ENDLESS_ENDS, GRUDGE, IRON, NEEDLES, RUSH, TIGHTER, WINGS, type Slash } from '../rules/pool.ts'
 import { BOTH_WAYS, boltReach, CLONE_DAMAGE, clonesAt, FIELD, reachAt, regenAt, spikesAt, strikesAt } from '../rules/growth.ts'
 import type { Slot } from '../rules/realms.ts'
-import { DOWN, UP, type Facing, type Foe, type Shot, type Stage, type World } from './types.ts'
+import { DOWN, UP, type Facing, type Foe, type Shot, type Stage, type World, type Zone } from './types.ts'
 
 /* What happens when a technique takes effect. `power` is below 1 for repeats of the Echo card. */
 
@@ -53,9 +53,16 @@ const centipede = (w: World, power: number) => {
     addShot(w, { kind: 'segment', mine: true, x: p.x + dx * 40, y: p.y + 40 + dy * 30, vx: dx * 13, vy: dy * 11, w: 30, h: 26, damage: 19 * power, life: 40, pierce: true })
 }
 
-/** The stage a technique is used at. The last one asks for life each time, and without it the one before has to do. */
+/** One centipede along the ground. */
+const crawlOut = (w: World, way: Facing, damage: number) => {
+  const p = w.player
+  emit(w, { type: 'burst', kind: 'erupt', x: p.x + way * 40, y: footing(w), face: way, r: 30 })
+  addShot(w, { kind: 'crawler', mine: true, x: p.x + way * 40, y: footing(w) + 16, vx: way * 7, w: 30, h: 22, damage, life: 70, pierce: true, stage: 0 })
+}
+
+/** The stage a technique is used at. The last two ask for life each time, and without it the second has to do. */
 const evolved = (w: World, slot: 0 | 1, power = 1): Stage => {
-  const stage = stageOf(w.run.evo)
+  const stage = w.run.evo
   return stage < 2 || power < 1 || spend(w, costs[slot]) ? stage : 1
 }
 
@@ -228,12 +235,10 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const p = w.player
       const stage = evolved(w, 1)
       if (stage === 0) {
-        emit(w, { type: 'burst', kind: 'erupt', x: p.x + p.face * 40, y: footing(w), face: p.face, r: 30 })
-        addShot(w, { kind: 'crawler', mine: true, x: p.x + p.face * 40, y: footing(w) + 16, vx: p.face * 7, w: 30, h: 22, damage: 15, life: 70, pierce: true, stage })
+        crawlOut(w, p.face, 15)
       } else if (stage === 1) centipede(w, 1)
       else {
-        p.safe = Math.max(p.safe, 24)
-        addZone(w, { kind: 'wreath', x: p.x, y: footing(w), w: WREATH.wide, h: 190, life: WREATH.closes + 1, damage: 7 })
+        wreathe(w, RUSH[stage - 2]!)
       }
     },
     (w) => openGarden(w),
@@ -339,11 +344,14 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       const { x, y, face } = w.player
       const stage = evolved(w, 0)
-      for (let i = 0; i < 5; i++) addShot(w, aimed(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52 + ((i * 2) % 5 - 2) * 9, vx: face * 34, w: 34, h: 30, damage: 25 * tiers[stage], wait: i * 6, life: 75, pierce: true, stage }, 30))
+      const { count, damage } = NEEDLES[stage]
+      for (let i = 0; i < count; i++) addShot(w, aimed(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52 + ((i * 2) % 5 - 2) * 9, vx: face * 34, w: 34, h: 30, damage, wait: i * 6, life: 75, pierce: true, stage }, 30))
     },
     (w) => {
-      w.player.tier = evolved(w, 1)
-      w.player.coil = 360
+      const p = w.player
+      p.tier = evolved(w, 1)
+      p.coil = IRON[p.tier].lasts
+      p.grudge = 0
     },
     (w) => openGarden(w),
   ],
@@ -457,13 +465,18 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const { x, y, face } = w.player
       const { left, right } = bounds(w)
       const stage = evolved(w, 0)
-      const big = { kind: 'dragonfly', mine: true, y: y + 56, w: 60, h: 48, damage: 58 * tiers[stage], pierce: true, stage } as const
+      const { size, damage, returns } = WINGS[stage]
+      const big = { kind: 'dragonfly', mine: true, y: y + 56, w: size, h: size * 0.8, damage, pierce: true, stage } as const
       addShot(w, { ...big, x: x + face * 30, vx: face * 26, life: 100 })
-      addShot(w, { ...big, x: face > 0 ? right + 100 : left - 100, vx: -face * 26, wait: 50, life: 110 })
+      if (returns) addShot(w, { ...big, x: face > 0 ? right + 100 : left - 100, vx: -face * 26, wait: 50, life: 110 })
     },
     (w) => {
-      w.player.tier = evolved(w, 1)
-      w.player.burrow = 3 * burrows(w)
+      const stage = evolved(w, 1)
+      if (stage === 0) for (const way of [1, -1] as const) crawlOut(w, way, ENDLESS.crawls)
+      else if (stage === 1) {
+        centipede(w, ENDLESS.bursts)
+        w.player.burst = ENDLESS.apart
+      } else wreathe(w, ENDLESS_ENDS[stage - 2]!)
     },
     (w) => openGarden(w),
   ],
@@ -510,34 +523,54 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
 }
 
-/** Ticks between two strikes of the centipede underground, which is far quicker in its last stage. */
-export const BURROWS = { slow: 28, fast: 11 } as const
-const burrows = (w: World) => (w.player.tier === 2 ? BURROWS.fast : BURROWS.slow)
-
-/** The centipede's last stage: how far out its ring begins, ticks until it has closed, how often it bites until then, and how far the burst that ends it goes. */
-export const WREATH = { wide: 270, closes: 24, bites: 5, burst: 340, damage: 78 } as const
-/** Everyone in the ring is dragged along as it closes in around the player, and then it bursts. */
-const closeIn = (w: World, zone: World['zones'][number]) => {
+/** How the centipede wraps around the player: ticks until its ring has closed, how often it bites until then, and how hard. */
+export const WREATH = { closes: 24, bites: 5, damage: 7 } as const
+/** Nobody gets at the player while it closes in. */
+const wreathe = (w: World, { wide, slash }: { wide: number; slash: Slash }) => {
   const p = w.player
+  p.safe = Math.max(p.safe, WREATH.closes)
+  addZone(w, { kind: 'wreath', x: p.x, y: footing(w), w: wide, h: 190, life: WREATH.closes + 1, damage: WREATH.damage, slash })
+}
+/** Whether any part of an enemy is inside a circle. */
+const within = (foe: Foe, x: number, y: number, r: number) => {
+  const dx = Math.max(0, Math.abs(foe.x - x) - wide(foe))
+  const dy = Math.max(0, foe.y - y, y - foe.y - tall(foe))
+  return dx * dx + dy * dy <= r * r
+}
+/** Everyone in the ring is dragged along as it closes in around the player, and then it lets go in one round slash. */
+const closeIn = (w: World, zone: Zone) => {
+  const p = w.player
+  if (!zone.slash) return
+  const { reach, damage, lift, life, again, stuns, slows, cracks, sooner, field, breaks } = zone.slash
   zone.x = p.x
   zone.y = footing(w)
   const patches = covered(w, zone)
   if (zone.t < WREATH.closes) {
     for (const foe of living(w)) {
-      if (foe.state === 'arrive' || !caught(patches, zone, foe)) continue
-      if (foe.perch === null && !foe.type.still) foe.x += clamp((p.x - foe.x) * 0.13, -15, 15) * (foe.boss ? 0.3 : 1)
-      if (zone.t % WREATH.bites === WREATH.bites - 1) hurtFoe(w, foe, { damage: zone.damage, quiet: true })
+      if (foe.state === 'arrive') continue
+      const inside = caught(patches, zone, foe)
+      if ((inside || field) && foe.perch === null && !foe.type.still) foe.x += clamp((p.x - foe.x) * 0.13, -15, 15) * (foe.boss ? 0.3 : 1)
+      if (inside && zone.t % WREATH.bites === WREATH.bites - 1) hurtFoe(w, foe, { damage: zone.damage, quiet: true })
     }
+    if (breaks) for (const shot of w.shots) if (!shot.mine && shot.wait === 0 && (shot.kind === 'arrow' || shot.kind === 'wisp') && Math.abs(shot.x - p.x) < zone.w) shot.life = 0
     return
   }
   zone.life = 0
-  emit(w, { type: 'burst', kind: 'collapse', x: p.x, y: p.y + 45, face: p.face, r: WREATH.burst })
+  emit(w, { type: 'burst', kind: 'collapse', x: p.x, y: p.y + 45, face: p.face, r: reach })
   w.hold = Math.max(w.hold, 8)
   for (const foe of living(w)) {
-    if (!touches(foe, p.x, p.y + 50, WREATH.burst, 190)) continue
-    hurtFoe(w, foe, { damage: WREATH.damage, push: away(w, foe) * 9, lift: 8 })
-    afflict(foe, 'stunned', 45)
+    if (!within(foe, p.x, p.y + 50, reach)) continue
+    // Those that another wreath will gather again aren't thrown far
+    hurtFoe(w, foe, { damage, push: away(w, foe) * (again ? 4 : 9), lift })
+    afflict(foe, 'stunned', stuns)
+    if (slows) afflict(foe, 'slowed', slows)
+    if (cracks) afflict(foe, 'cracked', cracks)
+    if (life) absorb(w, life)
+    p.cooldowns[1] = Math.max(0, p.cooldowns[1] - sooner)
   }
+  if (!again || p.state === 'dead') return
+  emit(w, { type: 'burst', kind: 'wreath', x: p.x, y: p.y + 45, face: p.face, r: zone.w })
+  wreathe(w, { wide: zone.w * (1 + TIGHTER), slash: { ...zone.slash, reach: reach * (1 + TIGHTER), damage: damage * (1 + TIGHTER), again: again - 1 } })
 }
 
 const openGarden = (w: World) => {
@@ -550,7 +583,7 @@ export const closeGarden = (w: World) => {
   emit(w, { type: 'burst', kind: 'wilt', x: w.player.x, y: footing(w), face: w.player.face, r: gardenReach(w) })
 }
 /** How far the garden reaches along the ground, each way from the player. */
-export const gardenReach = (w: World) => (realm(w, 'magatsumi', 2) ? 3000 : gardens[w.run.evo].reach)
+export const gardenReach = (w: World) => (realm(w, 'magatsumi', 2) ? DEVOURS[w.run.evo].reach : gardens[w.run.evo].reach)
 /** How high above the ground it still reaches. */
 const GARDEN_HIGH = 170
 
@@ -578,11 +611,12 @@ const tend = (w: World) => {
   const within = living(w).filter((foe) => stoodIn(patches, foe.x, foe.y, GARDEN_HIGH))
   const focus = focusOn(within.length)
   let drunk = 0
+  const dizzy = last ? [...within].sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x)).slice(0, CHAOS[run.evo].drunk) : []
   w.from = 2
   for (const foe of within) {
-    if (!hurtFoe(w, foe, { damage: damage * focus * (last ? 1.1 : realm(w, 'magatsumi', 2) ? 0.8 : 1) * (run.skills[2] >= 9 ? 1.3 : 1), quiet: true })) continue
+    if (!hurtFoe(w, foe, { damage: damage * focus * (last ? CHAOS[run.evo].cuts : realm(w, 'magatsumi', 2) ? DEVOURS[run.evo].cuts : 1) * (run.skills[2] >= 9 ? 1.3 : 1), quiet: true })) continue
     afflict(foe, 'slowed', 20)
-    if (last) afflict(foe, 'drunk', 60)
+    if (dizzy.includes(foe)) afflict(foe, 'drunk', 60)
     // It drinks from the living, too
     if (foe.type.still || drunk === 5) continue
     drunk++
@@ -652,7 +686,19 @@ export const sustain = (w: World) => {
   if (p.cloak > 0 && --p.cloak === 0 && realm(w, 'enten', 2)) unveil(w)
   if (p.pollen > 0 && --p.pollen % 60 === 0 && varied(w, 'koyoi', 1)) heal(w, w.stats.maxHp * 0.02)
   if (p.imbue > 0) p.imbue--
-  if (p.coil > 0 && p.coil-- % 60 === 0) centipede(w, 0.75 * tiers[p.tier])
+  if (p.coil > 0) {
+    const { crawls, lashes, ends } = IRON[p.tier]
+    if (p.coil % 60 === 0) {
+      if (crawls) for (const way of [1, -1] as const) crawlOut(w, way, crawls)
+      if (lashes) centipede(w, lashes)
+    }
+    // From 100,000 life on it lets go by tightening one last time, harder for every hit its shell took
+    if (--p.coil === WREATH.closes && ends) {
+      emit(w, { type: 'burst', kind: 'wreath', x: p.x, y: p.y + 45, face: p.face, r: ends.wide })
+      wreathe(w, { wide: ends.wide, slash: { ...ends.slash, damage: ends.slash.damage * (1 + GRUDGE.each * Math.min(GRUDGE.most, p.grudge)) } })
+    }
+  }
+  if (p.burst > 0 && --p.burst === 0) centipede(w, ENDLESS.bursts)
   w.from = 0
   if (p.flock > 0 && p.flock-- % 7 === 0) {
     const near = living(w)
@@ -721,14 +767,6 @@ export const sustain = (w: World) => {
     w.from = 1
     if (p.night === 0) for (const foe of living(w)) hurtFoe(w, foe, { damage: DAWN, push: away(w, foe) * 4, lift: 4 })
   }
-  w.from = 1
-  if (p.burrow > 0 && --p.burrow % burrows(w) === 0)
-    for (const foe of living(w).slice(0, 5)) {
-      emit(w, { type: 'burst', kind: 'erupt', x: foe.x, y: floorAt(w, foe.x, foe.y), face: away(w, foe), r: 60 })
-      hurtFoe(w, foe, { damage: 32 * tiers[p.tier], lift: 9 })
-      afflict(foe, 'stunned', 25)
-      absorb(w, 100)
-    }
   w.from = 0
   if (p.venom > 0) {
     p.venom--

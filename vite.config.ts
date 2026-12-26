@@ -21,7 +21,10 @@ const phaserParts = {
   ...Object.fromEntries(['WEBGL_DEBUG', 'EXPERIMENTAL', 'PLUGIN_3D', 'PLUGIN_CAMERA3D', 'PLUGIN_FBINSTANT', 'FEATURE_SOUND'].map((part) => [`typeof ${part}`, 'false'])),
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
+  // Cloudflare names the branch it builds. The live site is built from `live`, and every other branch is a test copy
+  const branch = process.env.CF_PAGES_BRANCH
+  const playtest = command === 'serve' || process.env.PLAYTEST === '1' || (branch !== undefined && branch !== 'live' && branch !== 'main')
   const url = process.env.VITEST ? undefined : loadEnv(mode, process.cwd(), 'VITE_').VITE_SUPABASE_URL
   const text = fillHeaders(...(['./public/_headers', './index.html'].map((file) => readFileSync(new URL(file, import.meta.url), 'utf8')) as [string, string]), url)
 
@@ -39,7 +42,7 @@ export default defineConfig(({ mode }) => {
   )
 
   return {
-    define: phaserParts,
+    define: { ...phaserParts, __PLAYTEST__: JSON.stringify(playtest) },
     // The development server prepares packages by itself, without the line above
     optimizeDeps: { rolldownOptions: { transform: { define: phaserParts } } },
     plugins: [

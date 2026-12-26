@@ -14,6 +14,8 @@ import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, s
 import { crawl, spread } from '../../src/features/game/sim/ground'
 import { chargeOf, FLURRY, chargeText, FLASH_FROM, REND } from '../../src/features/game/rules/charge'
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
+import { gardenReach, WREATH } from '../../src/features/game/sim/abilities'
+import { castFile, wreathFile } from '../../src/features/game/sounds'
 import { focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { kits } from '../../src/features/game/rules/blades'
 import { botInput } from '../support/bot'
@@ -1229,7 +1231,7 @@ describe('the life pool', () => {
       return run.pool - 20_000
     }
     expect(gained(false, 0)).toBe(0)
-    expect([0, 1, 2].map((evo) => gained(true, 0, evo))).toEqual([500, 600, 850])
+    expect([0, 1, 2].map((evo) => gained(true, 0, evo))).toEqual([500, 600, 790])
     expect(gained(true, 60)).toBe(750)
     expect(gained(true, 600)).toBe(750)
   })
@@ -1304,6 +1306,111 @@ describe('the life pool', () => {
       return count
     }
     expect(slashes(3)).toBeGreaterThan(slashes(2) * 1.2)
+  })
+
+  /** Uses a technique once, at a stage of the garden, with sturdy enemies near and far. */
+  const used = (realms: RealmId[], evo: number, button: number, ticks = 420, prepare: (w: World) => void = () => {}) => {
+    const { run, w, foe } = pool(180_000, evo, { realms })
+    addFoe(w, 'brute', w.player.x + 600)
+    for (const one of w.foes) Object.assign(one, { state: 'walk', rest: 9999, hp: 1e6, maxHp: 1e6 })
+    prepare(w)
+    const seen = { slashes: [] as number[], blinded: 0, cracked: 0, slowed: 0, stunned: 0, wait: Infinity }
+    for (let i = 0; i < ticks; i++) {
+      step(w, i < 3 ? button : 0)
+      for (const event of w.events) if (event.type === 'burst' && event.kind === 'collapse') seen.slashes.push(event.r)
+      for (const status of ['blinded', 'cracked', 'slowed', 'stunned'] as const) seen[status] = Math.max(seen[status], foe.status[status])
+      if (i === 200) seen.wait = w.player.cooldowns[1]
+    }
+    return { ...seen, run, w, foe, hurt: w.foes.reduce((sum, one) => sum + 1e6 - one.hp, 0) }
+  }
+
+  it('wraps around the player for one round slash from 100,000 life on, Awakened or not, and never before', () => {
+    const slashes = (realms: RealmId[]) => [0, 1, 2, 3].map((evo) => used(realms, evo, SECONDARY).slashes.length)
+    expect(slashes([])).toEqual([0, 0, 1, 1])
+    expect(slashes(['magatsumi-1'])).toEqual([0, 0, 1, 1])
+    expect(slashes(['magatsumi-1-b'])).toEqual([0, 0, 3, 3])
+    const [first, second, third] = used(['magatsumi-1-b'], 2, SECONDARY).slashes
+    expect(second).toBeGreaterThan(first!)
+    expect(third).toBeGreaterThan(second!)
+  })
+
+  it.each(['magatsumi-0', 'magatsumi-0-b', 'magatsumi-1', 'magatsumi-1-b'] as const)('lets %s start out weak and grow with the first three stages', (id) => {
+    const hurt = [0, 1, 2].map((evo) => used([id], evo, id.startsWith('magatsumi-0') ? PRIMARY : SECONDARY).hurt)
+    expect(hurt[1]).toBeGreaterThan(hurt[0]!)
+    expect(hurt[2]).toBeGreaterThan(hurt[1]! * 1.5)
+  })
+
+  it('adds side effects in the last stage, rather than harder hits', () => {
+    const both = (realms: RealmId[], button: number, prepare?: (w: World) => void) => [2, 3].map((evo) => used(realms, evo, button, 420, prepare)) as [ReturnType<typeof used>, ReturnType<typeof used>]
+    const darts = both([], PRIMARY)
+    expect(darts[0].blinded).toBe(0)
+    expect(darts[1].blinded).toBeGreaterThan(100)
+    const rush = both([], SECONDARY)
+    expect([rush[0].slowed, rush[0].cracked]).toEqual([0, 0])
+    expect(Math.min(rush[1].slowed, rush[1].cracked)).toBeGreaterThan(200)
+    expect(both(['magatsumi-0'], PRIMARY).map(({ blinded }) => blinded > 0)).toEqual([false, true])
+    const wings = both(['magatsumi-0-b'], PRIMARY)
+    expect(wings[0].slowed).toBe(0)
+    expect(wings[1].slowed).toBeGreaterThan(200)
+    const coil = both(['magatsumi-1'], SECONDARY)
+    expect(coil[0].cracked).toBe(0)
+    expect(coil[1].cracked).toBeGreaterThan(250)
+    const endless = both(['magatsumi-1-b'], SECONDARY)
+    expect(endless[1].stunned).toBeGreaterThan(endless[0].stunned)
+    expect(endless[1].wait).toBeLessThan(endless[0].wait)
+  })
+
+  it('Iron Coil: its shell softens hits, heals for them in the last stage, and the slash is harder for each', () => {
+    const after = (hits: number, evo: number) => {
+      const { run, w, foe } = pool(180_000, evo, { realms: ['magatsumi-1'] })
+      Object.assign(foe, { hp: 1e6, maxHp: 1e6 })
+      let hurt = 0
+      let healed = 0
+      for (let i = 0; i < 420; i++) {
+        step(w, i < 3 ? SECONDARY : 0)
+        if (i >= 100 && i < 100 + hits) {
+          w.player.safe = 0
+          run.hp = 50
+          hurtPlayer(w, 4, w.player.x + 50)
+          healed = Math.max(healed, run.hp - 50)
+        }
+        for (const event of w.events) if (event.type === 'hit') hurt = Math.max(hurt, event.amount)
+      }
+      return { hurt, healed }
+    }
+    expect(after(10, 2).hurt / after(0, 2).hurt).toBeCloseTo(2, 1)
+    expect(after(20, 2).hurt).toBe(after(10, 2).hurt)
+    expect(after(1, 2).healed).toBe(0)
+    expect(after(1, 3).healed).toBeGreaterThan(0)
+  })
+
+  it('slashes as far up as to the sides once it wraps around the player', () => {
+    const hit = (x: number, y: number) => {
+      const { w, foe } = pool(180_000, 2)
+      Object.assign(foe, { hp: 1e6, maxHp: 1e6, x: 9000 })
+      for (let i = 0; i < 60; i++) {
+        // Held in place, so that neither the ring nor a fall moves it
+        Object.assign(foe, { x: w.player.x + x, y, vx: 0, vy: 0 })
+        step(w, i < 3 ? SECONDARY : 0)
+      }
+      return foe.hp < 1e6 - 100
+    }
+    expect([hit(430, 0), hit(-430, 0), hit(0, 430), hit(300, 300)]).toEqual([true, true, true, true])
+    expect([hit(560, 0), hit(0, 560), hit(430, 430)]).toEqual([false, false, false])
+  })
+
+  it('breaks arrows with the wreath of the last stage', () => {
+    const arrow = (w: World) => void w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 200, y: 400, vx: 0, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 300, wait: 0, pierce: false, from: null, struck: [] })
+    const left = (evo: number) => used([], evo, SECONDARY, 60, arrow).w.shots.some(({ key }) => key === 999)
+    expect([left(2), left(3)]).toEqual([true, false])
+  })
+
+  it('lets the Awakened garden spread with every stage, and cover the field only in the last', () => {
+    const reaches = ([0, 1, 2, 3] as const).map((evo) => gardenReach(pool(20_000, evo, { realms: ['magatsumi-2'] }).w))
+    expect(reaches).toEqual([...reaches].sort((a, b) => a - b))
+    for (const [evo, { reach }] of gardens.entries()) expect(reaches[evo]).toBeGreaterThan(reach)
+    expect(reaches[2]).toBeLessThan(1000)
+    expect(reaches[3]).toBeGreaterThan(2000)
   })
 
   it('strengthens the other two techniques with every stage, and the last one costs life', () => {
@@ -1786,6 +1893,33 @@ describe('reworked techniques', () => {
     // It used to take 58 ticks
     expect(until(3)).toBeLessThan(32)
     expect(until(2)).toBe(until(3))
+  })
+
+  it('Thornswarm: each wrap has its own sound, which lands with its slash', () => {
+    const heard = (realms: string[], evo: 1 | 2 | 3) => {
+      const { w } = duel('magatsumi', (r) => Object.assign(r, { evo, pool: 200_000, realms }))
+      const files: string[] = [castFile(w, 1)]
+      const due: number[] = []
+      const slashes: number[] = []
+      for (let i = 1; i < 460; i++) {
+        step(w, i < 3 ? SECONDARY : 0)
+        for (const event of w.events) {
+          if (event.type !== 'burst') continue
+          if (event.kind === 'collapse') slashes.push(i)
+          if (event.kind !== 'wreath') continue
+          files.push(wreathFile(w))
+          due.push(i + WREATH.closes + w.hold)
+        }
+      }
+      // Within a tick or two: nobody hears that
+      due.forEach((at, i) => expect(Math.abs(at - slashes.slice(-due.length)[i]!)).toBeLessThanOrEqual(2))
+      return files
+    }
+    expect(heard([], 2)).toEqual(['magatsumi-mukade-3'])
+    expect(heard(['magatsumi-1-b'], 3)).toEqual(['magatsumi-coil', 'magatsumi-coil-2', 'magatsumi-coil-3'])
+    expect(heard(['magatsumi-1'], 2)).toEqual(['magatsumi-mukade-tr', 'magatsumi-iron'])
+    // Before they wrap around, both sound as they did
+    expect(heard(['magatsumi-1-b'], 1)).toEqual(['magatsumi-mukade'])
   })
 
   it('Floodwall: sends a wave each way', () => {

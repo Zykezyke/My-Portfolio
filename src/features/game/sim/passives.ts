@@ -1,4 +1,4 @@
-import { PER_BOSS, comboLife, PER_KILL, gardens, poolStrength } from '../rules/pool.ts'
+import { PER_BOSS, comboLife, PER_KILL, gardens, poolStrength, CHAOS, DEVOURS } from '../rules/pool.ts'
 import { blackFire, heal, paired, imbued, absorb, addShot, afflict, card, emit, has, hurtFoe, living, realm, shock, small, touches, varied } from './combat.ts'
 import type { Foe, World } from './types.ts'
 
@@ -90,7 +90,7 @@ export const strength = (w: World, foe: Foe, slash: boolean) => {
 /** Magatsumi: the open garden takes the life of whoever falls. A longer combo makes it worth more. */
 const harvest = (w: World, foe: Foe) => {
   const { run } = w
-  const more = (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge') + paired(w, 2)) * (realm(w, 'magatsumi', 2) ? 1.2 : varied(w, 'magatsumi', 2) ? 1.35 : 1) * (run.skills[2] >= 3 ? 1.2 : 1)
+  const more = (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge') + paired(w, 2)) * (realm(w, 'magatsumi', 2) ? DEVOURS[run.evo].life : varied(w, 'magatsumi', 2) ? CHAOS[run.evo].life : 1) * (run.skills[2] >= 3 ? 1.2 : 1)
   emit(w, { type: 'burst', kind: 'life', x: foe.x, y: foe.y + 45, face: 1, r: foe.boss ? 2 : 1, toX: w.player.x, toY: w.player.y + 45 })
   absorb(w, (foe.boss ? PER_BOSS : PER_KILL) * gardens[run.evo].life * comboLife(w.combo) * (1 + card(w, 'encore')) * more)
 }

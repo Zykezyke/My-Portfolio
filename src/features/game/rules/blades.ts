@@ -79,12 +79,12 @@ export const kits: Record<Blade, Kit> = {
     style: 'Weak early, strongest late',
     passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you at every stage, up to three times as fast the more you are hurt, for 30 life a point, or 120 once it evolves at 100,000. Every 1,000 in it adds 1% damage, and every 2,000 takes 1% off what hits you, up to 75%.' },
     // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
-    damage: 0.8,
+    damage: 0.68,
     reach: 1.05,
     speed: 0.92,
     abilities: [
-      { name: magatsumi.tonbo, sound: 'tonbo', does: 'A small dragonfly darts ahead. After 50,000 life, two pierce everyone and break wards. After 100,000, three great ones stun, for 1,000 life.', cooldown: 170, windup: 9, lasts: 24 },
-      { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it closes in around you, drags everyone along and bursts, for 2,500 life.', cooldown: 390, windup: 12, lasts: 30 },
+      { name: magatsumi.tonbo, sound: 'tonbo', does: 'A small dragonfly darts ahead. After 50,000 life, two pierce everyone and break wards. After 100,000, three great ones stun, for 1,000 life. After 200,000 they blind too, and every hit heals you a little.', cooldown: 170, windup: 9, lasts: 24 },
+      { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it wraps around you, drags everyone along and lets go in one great slash all around, above and below too, for 2,500 life. After 200,000 it also breaks arrows and spells, and whoever the slash hits is slowed and takes 25% more damage.', cooldown: 390, windup: 12, lasts: 30 },
       { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near and drinks from them, harder with three or fewer to share it. It takes 100 life a second, 650 at the third stage and 800 fully grown, and every enemy you beat gives some back, more at every stage. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },

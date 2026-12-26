@@ -23,15 +23,15 @@ export const PER_SECOND = [100, 120, 650, 800] as const
 /** What a full point of the gauge is worth to a blade that has none. */
 export const PER_CHARGE = 60
 
-/** The life at which the garden evolves. The other two techniques evolve at the first two. Reached once, it lasts for the run. */
+/** The life at which the garden evolves. The other two techniques evolve with it. Reached once, it lasts for the run. */
 export const EVOLVES = [50_000, 100_000, 200_000] as const
 export type Evo = 0 | 1 | 2 | 3
 /** How far the garden reaches each way, how hard each of its cuts is, what life is multiplied by, and what a living enemy loses to it. */
 export const gardens = [
   { reach: 150, damage: 4, life: 0.5, drinks: 4 },
-  { reach: 230, damage: 5, life: 0.6, drinks: 7 },
-  { reach: 310, damage: 6, life: 0.85, drinks: 10 },
-  { reach: 400, damage: 7, life: 1.35, drinks: 25 },
+  { reach: 230, damage: 4.2, life: 0.6, drinks: 7 },
+  { reach: 310, damage: 4.4, life: 0.79, drinks: 9 },
+  { reach: 400, damage: 10, life: 1.35, drinks: 25 },
 ] as const
 /** How much harder it drinks and cuts with only a few to share it: alone, in twos and in threes. */
 const FOCUS = [1.7, 1.4, 1.2] as const
@@ -41,11 +41,98 @@ export const GARDEN_EVERY = 30
 /** Ticks before it can be opened or closed again. */
 export const GARDEN_REST = 30
 
-/** The stage of the first two techniques, and what the last one of each costs. */
-export const stageOf = (evo: number) => Math.min(2, evo) as 0 | 1 | 2
+/** What the last two stages of the first two techniques cost. */
 export const costs: Record<Exclude<Slot, 2>, number> = { 0: 1_000, 1: 2_500 }
-/** How strong the Awakened versions are at each stage. */
-export const tiers = [0.75, 1.05, 1.7] as const
+
+/* The first two techniques evolve with the garden, and their Awakened versions along with them: only a little better than the
+   techniques themselves at first, and far stronger later. The last stage hits no harder than the one before. What it adds are
+   side effects. Times are in ticks. */
+
+/** What a hit of the first technique's last stage does besides. `heals` is a share of full health, `sooner` what it takes off the wait for the second technique. */
+interface Touch {
+  blinds: number
+  slows: number
+  heals: number
+  sooner: number
+}
+const touch = (more: Partial<Touch> = {}): Touch => ({ blinds: 0, slows: 0, heals: 0, sooner: 0, ...more })
+/** The dragonflies' last stage, without an awakening. */
+export const DARTS = touch({ blinds: 150, heals: 0.0025 })
+/** Needle Flight: how many dragonflies, how hard each hits, and how long whoever they pierce takes more damage. */
+export const NEEDLES = [
+  { count: 2, damage: 13, cracks: 120, besides: touch() },
+  { count: 3, damage: 21, cracks: 180, besides: touch() },
+  { count: 5, damage: 34, cracks: 300, besides: touch() },
+  { count: 5, damage: 34, cracks: 300, besides: touch({ blinds: 120, sooner: 4 }) },
+] as const
+/** Crimson Wings: how large it is, how hard it hits each way, whether it comes back, how long it stuns, and whether everyone it passes is thrown towards the player. */
+export const WINGS = [
+  { size: 44, damage: 28, returns: false, stuns: 40, gathers: false, besides: touch() },
+  { size: 52, damage: 36, returns: true, stuns: 60, gathers: false, besides: touch() },
+  { size: 64, damage: 82, returns: true, stuns: 75, gathers: false, besides: touch() },
+  { size: 64, damage: 82, returns: true, stuns: 75, gathers: true, besides: touch({ slows: 240 }) },
+] as const
+
+/** The slash that ends a wreath: how far it goes to every side, above and below too, how hard it is, how high it throws, and how many more wreaths follow. */
+export interface Slash {
+  reach: number
+  damage: number
+  lift: number
+  again: number
+  /** The life each hit gives. */
+  life: number
+  /** How long it stuns, slows, and leaves enemies open to more damage. */
+  stuns: number
+  slows: number
+  cracks: number
+  /** What each hit takes off the technique's own wait. */
+  sooner: number
+  /** Whether the wreath drags in the whole field, and whether it breaks arrows and spells. */
+  field: boolean
+  breaks: boolean
+}
+const slash = (reach: number, damage: number, more: Partial<Slash> = {}): Slash => ({ reach, damage, lift: 8, again: 0, life: 0, stuns: 45, slows: 0, cracks: 0, sooner: 0, field: false, breaks: false, ...more })
+/** From 100,000 life on, the second technique wraps around the player and ends in one round slash, Awakened or not. How wide it begins, and that slash. */
+interface Wreath {
+  wide: number
+  slash: Slash
+}
+type Later = readonly [Wreath, Wreath]
+export const RUSH: Later = [
+  { wide: 330, slash: slash(450, 74) },
+  { wide: 330, slash: slash(450, 74, { slows: 300, cracks: 240, breaks: true }) },
+]
+/** Iron Coil: how long it stays wrapped around the player, what is left of a hit on its shell, what it does every second, what each hit on the shell heals, and how it ends. */
+export const IRON = [
+  { lasts: 240, shell: 0.85, crawls: 7, lashes: 0, heals: 0, ends: null },
+  { lasts: 300, shell: 0.82, crawls: 0, lashes: 0.5, heals: 0, ends: null },
+  { lasts: 360, shell: 0.8, crawls: 0, lashes: 0.8, heals: 0, ends: { wide: 340, slash: slash(510, 90) } },
+  { lasts: 360, shell: 0.8, crawls: 0, lashes: 0.8, heals: 0.02, ends: { wide: 340, slash: slash(510, 90, { cracks: 300, breaks: true }) } },
+] as const
+/** What each hit on the shell adds to that slash, and how many count. */
+export const GRUDGE = { each: 0.1, most: 10 } as const
+/** Endless Coil: a centipede each way at first, then two bursts, and then three wreaths in a row. */
+export const ENDLESS = { crawls: 16, bursts: 0.85, apart: 26 } as const
+export const ENDLESS_ENDS: Later = [
+  { wide: 270, slash: slash(370, 60, { lift: 11, life: 100, again: 2 }) },
+  { wide: 270, slash: slash(370, 60, { lift: 11, life: 100, again: 2, stuns: 100, sooner: 6, field: true, breaks: true }) },
+]
+/** How much wider and harder each of its slashes is than the one before. */
+export const TIGHTER = 0.2
+/** Devouring Garden, at each of the garden's own stages: its reach, how hard it cuts, and what a kill's life is multiplied by. */
+export const DEVOURS = [
+  { reach: 280, cuts: 0.9, life: 1.1 },
+  { reach: 480, cuts: 0.9, life: 1.15 },
+  { reach: 800, cuts: 0.9, life: 1.2 },
+  { reach: 3000, cuts: 0.85, life: 1.2 },
+] as const
+/** Last One Standing: how many of the nearest it makes drunk, how hard it cuts, and what a kill's life is multiplied by. */
+export const CHAOS = [
+  { drunk: 2, cuts: 1, life: 1.1 },
+  { drunk: 4, cuts: 1.05, life: 1.2 },
+  { drunk: 6, cuts: 1.05, life: 1.25 },
+  { drunk: 99, cuts: 1.1, life: 1.35 },
+] as const
 
 /** What the pool multiplies all damage by: 1% for every 1,000. */
 export const poolStrength = (pool: number) => 1 + pool / 100_000
@@ -56,6 +143,6 @@ export const poolShield = (pool: number) => Math.min(0.75, pool / 200_000)
 /** The final form's pace. */
 export const ASCENDED = { speed: 1.28, revives: 0.5 } as const
 
-/** Ticks of a technique until it takes effect and until it is over. The centipede hardly needs a moment in its last stage. */
+/** Ticks of a technique until it takes effect and until it is over. The centipede hardly needs a moment from 100,000 life on. */
 export const castTimes = ({ blade, evo }: { blade: Blade; evo: number }, kit: { abilities: readonly { windup: number; lasts: number }[] }, slot: Slot) =>
-  blade === 'magatsumi' && slot === 1 && stageOf(evo) === 2 ? { windup: 5, lasts: 16 } : kit.abilities[slot]!
+  blade === 'magatsumi' && slot === 1 && evo >= 2 ? { windup: 5, lasts: 16 } : kit.abilities[slot]!

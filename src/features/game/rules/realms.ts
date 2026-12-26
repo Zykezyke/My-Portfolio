@@ -12,6 +12,8 @@ export type RealmId = `${Blade}-${Slot}` | `${Blade}-${Slot}-b`
 
 interface Realm {
   does: string
+  /** Follows the technique's name. Every variant has one. */
+  title?: string
   /** As in Ability. */
   cooldown: number
   windup: number
@@ -45,9 +47,9 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
     realm('Fire', ['kindling', 'ember-edge'], 'A far wider fire that burns for 7 seconds, sets everyone near alight and heals you by two fifths of your health. Every full charged attack blazes up around you, burning everyone close and healing you. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
   ],
   magatsumi: [
-    realm('Combo', ['red-thread', 'long-breath'], 'Five dragonflies in a row, each piercing the whole field in a blink and adding to your combo. Whoever they pierce takes 25% more damage for 5 seconds. They hit harder with every stage of your life pool.', 330, 9, 30),
-    realm('Armor', ['thorn-guard', 'iron-stance'], 'The centipede coils around you for 6 seconds, bursting out again every second, harder with every stage of your life pool. Its shell takes a quarter off every hit on you.', 900, 12, 26),
-    realm('Life', ['overflow', 'encore'], 'The garden covers the whole field, though it cuts a fifth softer, and every enemy you beat gives a fifth more life.', 0, 10, 24),
+    realm('Combo', ['red-thread', 'long-breath'], 'Two dragonflies in a row, each piercing the whole field in a blink and adding to your combo. Whoever they pierce takes 25% more damage for 2 seconds. After 50,000 life there are three. After 100,000, five great ones hit far harder, and it lasts 5 seconds. After 200,000 they blind too, and every hit brings your second technique back a little sooner.', 330, 9, 30),
+    { ...realm('Armor', ['thorn-guard', 'iron-stance'], 'The centipede is your armor for 4 seconds and sends little ones out both ways. After 50,000 life it lashes out on every side for 5. After 100,000 it lasts 6, then drags everyone near along, tightens, and lets go in one huge round slash, up to twice as strong for the hits its shell took. After 200,000 those hits heal you, and the slash leaves everyone taking 25% more damage.', 900, 12, 26), title: 'Iron Coil' },
+    realm('Life', ['overflow', 'encore'], 'The garden reaches almost twice as far, though it cuts a little softer, and every enemy you beat gives a tenth more life. It spreads with every stage. From 100,000 life on it covers the whole field, and gives a fifth more.', 0, 10, 24),
   ],
   koyoi: [
     realm('Healing', ['red-thread', 'long-breath'], 'Lilies follow your sword for 8 seconds. Every slash blooms, wider with each level, cutting everyone around it. Each bloom that lands heals you a little.', 780, 6, 18),
@@ -86,9 +88,9 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
     variant('Black Fire', 'Risk', ['last-stand', 'thorn-guard'], 'The phoenix burns black for 7 seconds. Any damage you take grows straight back, and you are stronger, faster and recover sooner. When it dies down, it takes 15% of the health you have left, and a third of that less for every enemy you beat in the meantime. Beat three, and it’s free.', 0, 10, 26, 'black-fire'),
   ],
   magatsumi: [
-    variant('Crimson Wings', 'Stunning', ['shatter', 'final-cut'], 'One giant dragonfly crosses the field, then comes back. It stuns everyone it passes through, both times, and hits harder with every stage of your life pool.', 480, 12, 28, 'crimson-wings'),
-    variant('Undermine', 'Launching', ['swallow-cut', 'sky-step'], 'The centipede goes underground and bursts out under five enemies at a time, three times over, and throws them into the air, dazed. Each one gives a little life. It hits harder with every stage of your life pool.', 540, 12, 26, 'undermine'),
-    variant('Last One Standing', 'Chaos', ['shatter', 'steam-burst'], 'Everyone in the garden is drunk and turns on each other. It cuts a quarter harder, and every enemy you beat gives a third more life.', 0, 10, 24, 'last-one-standing'),
+    variant('Crimson Wings', 'Stunning', ['shatter', 'final-cut'], 'One red dragonfly crosses the field and stuns everyone it passes through. After 50,000 life it is larger, and comes back for them. After 100,000 it is a giant that hits far harder, both ways. After 200,000 its wind throws everyone towards you and slows them.', 480, 12, 28, 'crimson-wings'),
+    variant('Endless Coil', 'Launching', ['swallow-cut', 'sky-step'], 'A centipede crawls out each way. After 50,000 life it bursts out on every side, twice. After 100,000 it wraps around you, drags everyone near along and lets go in a round slash that throws them into the air, three times, each wider and harder. After 200,000 it drags in the whole field, dazes for twice as long, and every hit brings it back sooner.', 540, 12, 26, '3'),
+    variant('Last One Standing', 'Chaos', ['shatter', 'steam-burst'], 'The two enemies nearest to you in the garden are drunk, and turn on the others. It cuts a little harder, and every enemy you beat gives a tenth more life. After 50,000 life it is four of them. From 100,000 on it is everyone, and each gives a third more.', 0, 10, 24, 'last-one-standing'),
   ],
   koyoi: [
     variant('Black Lily', 'Risk', ['last-stand', 'iron-will'], 'For 6 seconds every slash opens a black lily, far sharper and wider with each level. Each one costs a third of a percent of your full health, and each enemy they beat gives back 3%.', 780, 6, 18, 'black-lily'),
@@ -124,7 +126,7 @@ export const realmsLeft = (blade: Blade, owned: readonly RealmId[]) => {
 export const realmCard = (id: RealmId) => {
   const { blade, slot, varies } = split(id)
   const { name } = kits[blade].abilities[slot]
-  const { does, title, path, pairs } = varies ? second[blade][slot] : { ...first[blade][slot], title: '' }
+  const { does, title, path, pairs } = varies ? second[blade][slot] : { title: '', ...first[blade][slot] }
   const full = title ? `${name}, ${title}` : name
   return { name: `Awakened: ${full}`, short: full, move: name, title, does, path, pairs }
 }

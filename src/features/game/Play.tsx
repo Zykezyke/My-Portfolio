@@ -33,13 +33,16 @@ interface PlayProps {
   settings: Settings
   onStruggle: () => void
   onLeave: () => void
+  /** For the playtest page: makes the run again for another try. Nothing of such a run is saved or can be posted. */
+  remake?: () => Run
 }
 
-export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps) {
+export function Play({ first, motion, settings, onStruggle, onLeave, remake }: PlayProps) {
   const stage = useRef<HTMLDivElement>(null)
   const trial = useRef<Trial | null>(null)
   const [run, setRun] = useState(first)
-  const [firstTape] = useState(() => tapeFor(first))
+  const [firstTape] = useState(() => (remake ? null : tapeFor(first)))
+  const [testing] = useState(remake !== undefined)
   // The buttons held so far, written to on every tick
   const tape = useRef<Tape | null>(null)
   const [hud, setHud] = useState<Hud | null>(null)
@@ -68,7 +71,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
 
   const begin = (next: Run, nextTape: Tape | null) => {
     // Saved as it stands at the start of the level, before the fight changes it
-    saveRun(next, nextTape)
+    if (!testing) saveRun(next, nextTape)
     tape.current = nextTape
     setRun(next)
     trial.current?.play(next)
@@ -105,9 +108,9 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
       // Not in the middle of drawing a frame
       onWon: () => void window.setTimeout(() => goOn({ next: structuredClone(run), done: [] })),
       onOver: () => {
-        saveRun(null)
+        if (!testing) saveRun(null)
         // Long enough to see the fall
-        window.setTimeout(() => setOver({ name: 'over', best: keepBest(run, tape.current), tape: tape.current }), 700)
+        window.setTimeout(() => setOver({ name: 'over', best: !testing && keepBest(run, tape.current), tape: tape.current }), 700)
       },
     }
   })
@@ -116,7 +119,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   useEffect(() => {
     let gone = false
     let started: Trial | null = null
-    saveRun(first, firstTape)
+    if (!testing) saveRun(first, firstTape)
     tape.current = firstTape && rewound(firstTape)
     // With its sounds, so that none of them is missing from the first blow
     const sounds = Promise.race([whenLoaded(fightFiles(first).filter((name) => !canWait(name))), new Promise((resolve) => window.setTimeout(resolve, WAITS))])
@@ -147,7 +150,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
       trial.current = null
       started?.stop()
     }
-  }, [first, firstTape])
+  }, [first, firstTape, testing])
 
   useEffect(() => {
     settingsNow.current = { motion, muted: settings.muted }
@@ -175,8 +178,8 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
   }
 
   const again = () => {
-    const next = startRun(run.blade, newSeed(), run.forged, run.difficulty)
-    begin(next, startTape(next))
+    const next = remake?.() ?? startRun(run.blade, newSeed(), run.forged, run.difficulty)
+    begin(next, testing ? null : startTape(next))
     setOver({ name: 'none' })
   }
 
@@ -223,7 +226,7 @@ export function Play({ first, motion, settings, onStruggle, onLeave }: PlayProps
           onDone={() => setPassage(null)}
         />
       )}
-      {over.name === 'over' && <Over run={run} best={over.best} tape={over.tape} onAgain={again} onLeave={onLeave} />}
+      {over.name === 'over' && <Over run={run} best={over.best} tape={over.tape} testing={testing} onAgain={again} onLeave={onLeave} />}
     </main>
   )
 }

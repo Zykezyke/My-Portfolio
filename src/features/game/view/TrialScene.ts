@@ -5,14 +5,14 @@ import { caught, covered, crawl } from '../sim/ground'
 import { haste, risesFor } from '../sim/foes'
 import type { Coach } from '../sim/coach'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
-import { BED, bedReach, BURROWS, GATHER, ICE, LILY } from '../sim/abilities'
+import { BED, bedReach, GATHER, ICE, LILY, WREATH } from '../sim/abilities'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, FLURRY, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
 import { POISE } from '../rules/parry'
 import { DRAW, hastened, slashes } from '../sim/player'
-import { castTimes } from '../rules/pool'
+import { castTimes, IRON, RUSH } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
 import { exitOf, isBossLevel, musicFor, STAGE, YARD, type LevelPlan } from '../rules/levels'
 import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
@@ -42,9 +42,12 @@ import { createSmears, floated, sample } from './smears'
 import { copyStrips, foeStrips } from './strips'
 import { Scale, Scene } from './phaser'
 import type { SoundKit } from './sound'
-import { castFile, effectOf, lands, lingeringIn } from '../sounds'
+import { castFile, effectOf, lands, lingeringIn, wreathFile } from '../sounds'
 import { moments } from '../../../sound/moments'
 import { setOf } from '../../../sound/sets'
+
+/** How many crescents make up the centipede's round slash. */
+const CUTS = 10
 
 /** What the page shows around the fight. */
 export interface Hud {
@@ -997,7 +1000,8 @@ export class TrialScene extends Scene {
       const view = this.cameras.main.worldView
       this.lines.fillStyle(0x08060c, 0.34 * Math.min(1, p.night / 20)).fillRect(view.x - 20, view.y - 20, view.width + 40, view.height + 40)
     }
-    if (p.coil > 0)
+    // Until it leaves the player for the ring that closes in
+    if (p.coil > (IRON[p.tier].ends ? WREATH.closes : 0))
       for (let i = 0; i < 9; i++) {
         const a = this.clock * 3 - i * 0.42
         this.fx.add({ key: i ? 'segment' : 'segmentHead', x: x + Math.cos(a) * 62, y: y - 46 + Math.sin(a) * 26, life: 0, from: 0.95, fade: 1, rotate: Math.atan2(Math.cos(a) * 26, -Math.sin(a) * 62), depth: Math.sin(a) > 0 ? 12.5 : 10 })
@@ -1344,15 +1348,15 @@ export class TrialScene extends Scene {
         set('slash2', 0.75).setFlipX(way < 0)
         break
       case 'dragonfly':
-        set(`dragonfly${shot.w > 40 ? 'Red' : ''}${beat ? '' : '2'}`, shot.w > 40 ? 1.5 : [0.32, 0.6, 0.95][shot.stage ?? 1]!, angle)
+        set(`dragonfly${shot.w > 40 ? 'Red' : ''}${beat ? '' : '2'}`, shot.w > 40 ? [0.95, 1.2, 1.6, 1.6][shot.stage ?? 2]! : [0.32, 0.6, 0.95, 0.95][shot.stage ?? 1]!, angle)
         // The great ones carry a cut of air before them and leave motes behind
-        if (shot.stage === 2 && shot.w <= 40) {
+        if ((shot.stage ?? 0) >= 2 && shot.w <= 40) {
           this.fx.add({ key: 'slash2', x: x + way * 34, y, life: 0, from: 0.42, fade: 1, flip: way < 0, alpha: 0.85, depth: 11 })
           this.fx.add({ key: 'streak', x: x - way * 60, y, life: 0.18, from: 1.3, to: 0.4, wide: 1.8, flip: way < 0, tint: 0xb096e6, fade: 0.2, depth: 11 })
           if (Math.random() < 0.5 * this.density) this.fx.add({ key: 'mote', x: x - way * 40, y: y + (Math.random() - 0.5) * 40, life: 0.4, from: 0.7, to: 0.1, vx: -way * 60, rotate: angle, depth: 11 })
         }
         if (shot.w > 40) {
-          this.fx.add({ key: 'streak', x: x - way * 110, y, life: 0.2, from: 1.6, to: 0.6, wide: 2, flip: way < 0, fade: 0.2, depth: 11 })
+          this.fx.add({ key: 'streak', x: x - way * shot.w * 1.8, y, life: 0.2, from: 1.6, to: 0.6, wide: 2, flip: way < 0, fade: 0.2, depth: 11 })
         }
         break
       case 'crawler': {
@@ -1832,9 +1836,7 @@ export class TrialScene extends Scene {
       const { windup } = castTimes(this.world.run, kit, p.step as 0 | 1 | 2)
       if (p.t < windup && (!this.drawing || p.t < this.drawing.t)) {
         const file = castFile(this.world, p.step as 0 | 1 | 2)
-        // The centipede underground strikes sooner in its last stage
-        const after = file === 'magatsumi-mukade-undermine' && this.world.run.evo > 1 ? BURROWS.fast * TICK : (lands[file] ?? 0)
-        this.drawing = { t: p.t, file: sound.playFile(file, 1, (windup - p.t) * TICK + after) ? file : null }
+        this.drawing = { t: p.t, file: sound.playFile(file, 1, (windup - p.t) * TICK + (lands[file] ?? 0)) ? file : null }
       } else if (this.drawing) this.drawing.t = p.t
     } else if (this.drawing) {
       // Struck before it took effect, so it isn't heard either
@@ -2122,6 +2124,8 @@ export class TrialScene extends Scene {
       const [file, wait] = peerless ? (peerless.phase === 1 ? (['shadow-draw', 0.8] as const) : (['shadow-grasp', 1.3] as const)) : ([files[kind]!, kind === 'rise' ? 1.2 : 0] as const)
       options.sound.playFile(file, 1, wait)
     } else if (!layered) {
+      // The centipede wrapping around the player again is heard so that its slash lands with the one in the sound, once the last blow has let go
+      if (kind === 'wreath') return void options.sound.playFile(wreathFile(this.world), 1, (WREATH.closes + this.world.hold) * TICK)
       const effect = effectOf(kind, r, this.world.kit)
       // A technique's own sound covers what it sets off right away
       if (effect && (this.clock >= this.voiced || setOf(effect[0]) !== 'techniques')) options.sound.playFile(...effect)
@@ -2401,16 +2405,21 @@ export class TrialScene extends Scene {
         if (options.motion === 'full') this.flash.setAlpha(0.4)
         break
       case 'collapse':
-        // It folds into one point, and out comes one round cut
+        // It folds into one point, and out comes one round cut, as far up and down as to the sides
         for (let i = 0; i < 18; i++) {
           const a = (i / 18) * Math.PI * 2
-          fx.add({ key: 'segment', x: x + Math.cos(a) * 30, y: up + Math.sin(a) * 16, life: 0.55, from: 1.4, to: 0.8, vx: Math.cos(a) * r * 2.4, vy: Math.sin(a) * r * 1.3, rotate: a, fade: 0.4, depth: 12.4 })
+          fx.add({ key: 'segment', x: x + Math.cos(a) * 30, y: up + Math.sin(a) * 16, life: 0.55, from: 1.4, to: 0.8, vx: Math.cos(a) * r * 2.4, vy: Math.sin(a) * r * 2.4, rotate: a, fade: 0.4, depth: 12.4 })
         }
-        for (const [i, size] of [0.7, 1, 1.25].entries()) fx.add({ key: 'ring', x, y: up, life: 0.45 + i * 0.08, delay: i * 0.05, from: 0.15, to: (r / 105) * size, tall: 0.62, fade: 0.25, tint: i === 1 ? 0xffffff : undefined })
-        for (const way of [-1, 1]) for (const lift of [-0.12, 0.12]) fx.add({ key: 'slash2', x: x + way * 40, y: up + lift * 120, life: 0.34, from: 0.6, to: 1.7, vx: way * r * 2.2, flip: way < 0, fade: 0.35, depth: 13 })
+        for (const [i, size] of [0.7, 1, 1.25].entries()) fx.add({ key: 'ring', x, y: up, life: 0.45 + i * 0.08, delay: i * 0.05, from: 0.15, to: (r / 105) * size, fade: 0.25, tint: i === 1 ? 0xffffff : undefined })
+        // The cut itself: crescents side by side that open into a whole circle
+        for (let i = 0; i < CUTS; i++) {
+          const a = (i / CUTS) * Math.PI * 2
+          fx.add({ key: 'slash2', x: x + Math.cos(a) * 40, y: up + Math.sin(a) * 40, life: 0.34, from: 0.45, to: r / 210, wide: 0.55, vx: Math.cos(a) * r * 2.2, vy: Math.sin(a) * r * 2.2, rotate: a, fade: 0.35, depth: 13 })
+        }
         this.scatter('rock', some(9), x, 6 - footing(this.world), 380, 0.3, 0.8, 900)
-        this.jolt(24)
-        if (options.motion === 'full') this.flash.setAlpha(0.26)
+        this.jolt(Math.min(28, r / 14))
+        // Three in a row must not flicker, so only the large ones light up, and faintly
+        if (options.motion === 'full' && r >= RUSH[0].slash.reach) this.flash.setAlpha(0.26)
         break
       case 'zap':
         for (const i of [0, 1]) fx.add({ key: this.bolt(), x: x + (i ? 9 : -9), y: up + (Math.random() - 0.5) * r, life: 0.14, from: 0.14, tall: 0.8, rotate: Math.random() * 6, fade: 0.5, depth: 12 })
