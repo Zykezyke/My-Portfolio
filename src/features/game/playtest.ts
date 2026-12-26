@@ -39,10 +39,11 @@ export const testRun = ({ blade, level, difficulty, evo, realms, cards }: Setup,
   const run: Run = { ...startRun(blade, seed, false, difficulty), level, grade, skills: skillsAt(grade), realms: [...realms], gauge: 100 }
   if (blade === 'magatsumi') Object.assign(run, { evo, pool: stages[evo]!.pool, open: evo === 3 })
   if (cards) {
-    // Dealt as in a run, and always the first that is no awakening, since those are picked by hand
+    // Dealt as in a run, and one the run doesn't hold yet if there is any. No awakenings, since those are picked by hand
     run.cards = Math.floor(grade / CARD_EVERY)
     while (run.cards > 0) {
-      const card = offer(run).find(({ type }) => type !== 'realm') ?? null
+      const hand = offer(run).filter(({ type }) => type !== 'realm')
+      const card = hand.find((one) => one.type === 'technique' && !run.techniques.includes(one.id)) ?? hand[0] ?? null
       takeCard(run, card, card && needsRoom(run, card) ? 0 : undefined)
     }
   }
