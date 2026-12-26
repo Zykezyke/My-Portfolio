@@ -1,5 +1,5 @@
 import { segmentSprites } from '../../../powers/garden'
-import { at, blob, INK, lerp, paint, PAPER, seeded, sprite, TAU, type Ctx } from '../../../powers/kit'
+import { at, blob, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { canvasOf } from './art'
 import { paintBlade, paintGrip } from './swords'
 
@@ -81,7 +81,7 @@ const drawn = (ctx: Ctx) => {
   })
 }
 const sheathed = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M-46 -5 C0 -7 60 -9 96 -14 L98 -6 C60 0 0 5 -46 5z'), '#131118', RIM, 2)
+  paint(ctx, new Path2D('M-46 -5 C0 -7 60 -9 96 -14 L98 -6 C60 0 0 5 -46 5z'), '#131118', 'rgba(201,184,240,.5)', 1.4)
   paint(ctx, new Path2D('M-20 -6.4 l1 11 M8 -7 l1 11 M62 -10 l1 10'), undefined, PEERLESS.gold, 2.2)
   paint(ctx, new Path2D('M-10 4 C-16 18 -4 24 -12 38 M-6 4 C-6 16 4 22 0 34'), undefined, PEERLESS.accent, 2.4)
   at(ctx, -52, 0, 0, 1.55, () => hilt(ctx))
@@ -106,11 +106,13 @@ const barb = (ctx: Ctx) => {
   paint(ctx, new Path2D('M38 0 C16 -13 -14 -17 -36 -8 C-24 -4 -20 4 -30 12 C-10 14 16 11 38 0z'), INK, PEERLESS.accent, 3)
   paint(ctx, new Path2D('M30 -1 C10 -8 -8 -9 -22 -5'), undefined, PAPER, 1.8)
 }
-/** Thorns shooting up out of the ground. */
+/** Thorns shooting up out of the ground, bent like something that grew. */
 const bramble = (ctx: Ctx) => {
-  for (const [x, tall, lean] of [[-34, 96, -12], [30, 112, 14], [0, 150, 0]] as const) {
-    paint(ctx, new Path2D(`M${x - 13} 80 C${x - 9} ${80 - tall * 0.5} ${x + lean - 5} ${80 - tall * 0.8} ${x + lean} ${80 - tall} C${x + lean + 6} ${80 - tall * 0.7} ${x + 13} ${80 - tall * 0.4} ${x + 15} 80z`), INK, PEERLESS.accent, 2.8)
-    paint(ctx, new Path2D(`M${x} 74 C${x + 2} ${80 - tall * 0.5} ${x + lean - 1} ${80 - tall * 0.8} ${x + lean} ${88 - tall}`), undefined, 'rgba(235,231,223,.7)', 1.8)
+  for (const [x, tall, lean] of [[-32, 98, -16], [30, 114, 18], [0, 152, -6]] as const) {
+    const on = (k: number): [number, number] => [x + lean * k * k + Math.sin(k * 5 + x) * 5 * (1 - k), 82 - tall * k]
+    const stem = ribbon(Array.from({ length: 12 }, (_, i) => on(i / 11)), (k) => 11 * (1 - k) ** 0.8 * Math.min(1, 0.25 + k * 5) + 0.4)
+    const hooks = [0.3, 0.48, 0.66].map((k, i) => place(new Path2D('M0 5 C5 3 10 -2 13 -10 C12 0 8 7 0 9z'), ...on(k), 0, i % 2 ? -1 : 1, 1))
+    fuse(ctx, [stem, ...hooks], INK, PEERLESS.accent, 1.5)
   }
 }
 /** A cut that flies on by itself, bulging right. */

@@ -66,6 +66,8 @@ export interface Look {
   carries?: Carried
   /** Length of the robe's loose panels. */
   hem?: number
+  /** Dressed for show: the color a fine robe is lined with. Its light round the silhouette has the same color. */
+  lining?: string
 }
 
 const rad = Math.PI / 180
@@ -211,8 +213,15 @@ const drawHead = (ctx: Ctx, look: Look, [x, y]: Point, tilt: number, wide: numbe
     const line = INK
     const dark = look.under
     switch (look.headgear) {
-      case 'tied':
       case 'long':
+        // Eyes lowered, as if none of this concerned him
+        paint(ctx, face, look.skin, line, 1.4)
+        paint(ctx, new Path2D('M3.6 0.6 q2 1.5 4.6 0.3'), undefined, INK, 1.3)
+        paint(ctx, new Path2D('M4.4 5.4 h2.4'), undefined, 'rgba(60,34,38,.7)', 0.9)
+        fuse(ctx, [new Path2D('M9 -4 C10 -14 1 -16 -5 -12.5 C-12.5 -9 -11.5 3 -8 9 C-7 14 -5 17 -3.4 19 C-4 12 -3.4 5 -1.6 0 C0 -5 4 -7.5 9 -4z'), new Path2D('M4 -12 C9 -10 10.6 -4 9.4 3 C8.4 -2 6.6 -5.6 2.6 -8z')], INK, 'rgba(201,184,240,.5)', 0.6)
+        paint(ctx, new Path2D('M-9.6 -9 q-3 3 -2 7'), undefined, look.metal, 2.2)
+        break
+      case 'tied':
         paint(ctx, face, look.skin, line, 1.4)
         fuse(ctx, [new Path2D('M8 -4 C9 -13 1 -15 -4 -12 C-12 -10 -11 2 -7 7 C-7 1 -4 -2 -1 -3 L1 -7 L3 -3 L5 -7z')], INK, 'rgba(235,231,223,.5)', 0.7)
         break
@@ -442,7 +451,7 @@ export interface Cloth {
   front: Chain
   back: Chain
 }
-const hairs: Partial<Record<Headgear, readonly [count: number, link: number]>> = { tied: [4, 6.5], long: [6, 7.5], mask: [5, 6.5] }
+const hairs: Partial<Record<Headgear, readonly [count: number, link: number]>> = { tied: [4, 6.5], long: [8, 7.6], mask: [5, 6.5] }
 
 const chain = (count: number, link: number): Chain => ({ points: Array.from({ length: count + 1 }, (): Point => [0, 0]), link })
 
@@ -608,8 +617,8 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
   ctx.lineJoin = ctx.lineCap = 'round'
 
   // A thin pale halo round the whole silhouette, like the koi have, so dark clothes read on dark ground
-  ctx.strokeStyle = 'rgba(235,231,223,.5)'
-  ctx.lineWidth = 5.4
+  ctx.strokeStyle = look.lining ? 'rgba(201,184,240,.62)' : 'rgba(235,231,223,.5)'
+  ctx.lineWidth = look.lining ? 3.6 : 5.4
   for (const path of [rear.cloth, front.cloth, rear.foot, front.foot, off.sleeve, body, skirt, sword.sleeve, disc(head, 9)]) ctx.stroke(path)
 
   const away = turnX < -0.1
@@ -629,6 +638,7 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
     drawWeapon(ctx, look, sword.hand, Math.atan2(dx, dy) / rad, Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look)), saya?.shows)
     if (pose.sheath > 0) scabbard()
     fuse(ctx, [sword.sleeve], look.robe, INK, 1.4)
+    drawCuff(ctx, look, joints.sword)
     paint(ctx, disc(sword.hand, 3.8), look.skin, INK, 1.2)
   }
   const spare = () => {
@@ -637,6 +647,7 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
       drawWeapon(ctx, look, off.hand, pose.blade - 60, pose.air < 0.5 ? Math.hypot(dx, dy) / lengthOf(look) : 1)
     }
     fuse(ctx, [off.sleeve], look.under, INK, 1.4)
+    drawCuff(ctx, look, joints.off)
     paint(ctx, disc(off.hand, 3.6), look.skin, INK, 1.2)
   }
   // Whichever arm is further away goes behind the body
@@ -658,10 +669,13 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
   fold.moveTo(hip[0] - 1, hip[1] + 3)
   fold.quadraticCurveTo(lerp(r[2]![0], f[2]![0], 0.46), lerp(r[2]![1], f[2]![1], 0.46), lerp(r[3]![0], f[3]![0], 0.42), lerp(r[3]![1], f[3]![1], 0.42))
   paint(ctx, fold, undefined, 'rgba(8,8,11,.55)', 1.2)
+  if (look.lining) drawHem(ctx, look, skirt, [r[3]!, f[3]!])
   // Sash and collar
   const [sx, sy] = from(hip, 180 - lean, 5)
   at(ctx, sx, sy, lean * rad, 1, () => {
     paint(ctx, new Path2D(`M${-10.5 * look.bulk} -4 H${10.5 * look.bulk} V3.5 H${-10.5 * look.bulk}z`), look.trim, INK, 1.2)
+    // A cord over it, with its ends hanging down
+    if (look.lining) paint(ctx, new Path2D(`M${-10 * look.bulk} -0.4 H${10 * look.bulk} M${5 * look.bulk} 0 q3 9 1 17 M${5 * look.bulk} 0 q-2 8 -3 13`), undefined, look.metal, 1.5)
   })
   if (!away) at(ctx, chest[0], chest[1], lean * rad, 1, () => paint(ctx, new Path2D(`M${-3 * look.bulk} -7 L${6 * look.bulk} 12 M${6 * look.bulk} -6 L${2 * look.bulk} 4`), undefined, look.trim, 2.4))
   // Never thinner than a head is
@@ -679,8 +693,28 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
   ctx.restore()
 }
 
+/** The lining shows along the hem, under a scatter of petals. */
+const drawHem = (ctx: Ctx, look: Look, skirt: Path2D, [back, front]: readonly [Point, Point]) => {
+  const on = (k: number, up: number): Point => [lerp(back[0], front[0], k), lerp(back[1], front[1], k) + 2 - up]
+  const along = (up: number) => new Path2D(`M${on(-0.3, up).join(' ')} Q${on(0.5, up - 3).join(' ')} ${on(1.3, up).join(' ')}`)
+  ctx.save()
+  ctx.clip(skirt)
+  paint(ctx, along(0), undefined, look.lining, 6)
+  paint(ctx, along(5), undefined, look.metal, 1)
+  for (const [k, up, turn] of [[0.12, 12, 0.4], [0.4, 10, 2.2], [0.72, 13, 1.1], [0.9, 23, 2.7], [0.24, 24, 1.8]] as const) at(ctx, ...on(k, up), turn, 1, () => paint(ctx, new Path2D('M-3 0 C-1.4 -2.4 2 -2 3.2 0 C2 1.7 -1.4 1.9 -3 0z'), look.lining))
+  ctx.restore()
+}
+const drawCuff = (ctx: Ctx, look: Look, { elbow, hand }: { elbow: Point; hand: Point }) => {
+  if (!look.lining) return
+  const on = (k: number): Point => [lerp(elbow[0], hand[0], k), lerp(elbow[1], hand[1], k)]
+  const [[ax, ay], [bx, by]] = [on(0.74), on(0.9)]
+  const long = Math.hypot(bx - ax, by - ay) || 1
+  const [nx, ny] = [(-(by - ay) / long) * 6, ((bx - ax) / long) * 6]
+  paint(ctx, new Path2D(`M${bx + nx} ${by + ny} L${bx - nx} ${by - ny}`), undefined, look.lining, 2.6)
+}
+
 const drawHair = (ctx: Ctx, look: Look, { points }: Chain) => {
-  const thick = look.headgear === 'long' ? 5.4 : look.headgear === 'mask' ? 4.4 : 3.8
+  const thick = look.headgear === 'long' ? 5.8 : look.headgear === 'mask' ? 4.4 : 3.8
   // Full in the middle, and ending in a point
   fuse(ctx, [ribbon(points, (k) => Math.max(0.5, thick * Math.sin(0.55 + k * 2.55)))], INK, 'rgba(235,231,223,.5)', 0.7)
 }

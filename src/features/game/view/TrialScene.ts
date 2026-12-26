@@ -19,11 +19,12 @@ import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
 import { hours, ledgeLook, PROPS } from './places'
 import { drawGate, drawGateLight, GATE_LIGHT, lightGate } from './gate'
 import { drawWeather } from './weather'
-import { detailOf, drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, drawThing, FIELD, FRAME, LAYER, tallOf, toNumber, type Sheet } from './art'
+import { canvasOf, detailOf, drawArt, drawBackdrop, drawDigits, drawSheet, drawSun, drawThing, FIELD, FRAME, LAYER, tallOf, toNumber, type Sheet } from './art'
 import { createEffects, type Effects } from './effects'
 import { foeLooks, palettes, playerLook } from './looks'
 import { beats, entrance, type Entrance } from './entrances'
 import { drawFigure, edgeOf, things, type Look, type Pair } from './figure'
+import { drawMoon, fieldTones } from './field'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { drawFloating, drawWings } from './stagecraft'
@@ -453,10 +454,14 @@ export class TrialScene extends Scene {
     // Each place is drawn again when it comes back, rather than kept
     if (past && past !== this.backdrop) for (const key of Object.keys(layers)) this.textures.remove(`${key} ${past}`)
     const { sun } = hours[mood]
-    this.sun.setScale(sun.size / 1.5).setAlpha(sun.alpha).setTint(sun.tint)
+    const field = scene === FIELD
+    if (field && !this.textures.exists('moon')) this.addArt('moon', canvasOf(420, 420, drawMoon, 1.5), 1.5)
+    this.sun.setTexture(field ? 'moon' : 'sun').setScale((field ? 1 : sun.size) / 1.5).setAlpha(sun.alpha).setTint(field ? fieldTones(mood).moon : sun.tint)
     const g = this.ground.clear()
     const [from, to] = [-1200, wide + 1200]
     g.fillStyle(toNumber(ground)).fillRect(from, 0, to - from, 700)
+    // The garden has grass here instead
+    if (field) return
     g.lineStyle(3, toNumber(line)).lineBetween(from, 0, to, 0)
     // Short strokes of ink on the floor
     g.lineStyle(1.5, toNumber(line), 0.4)

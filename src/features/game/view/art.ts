@@ -10,6 +10,7 @@ import { boundsOf, drawFigure, things, type Look } from './figure'
 import type { Dressed } from './strips'
 import { palettes } from './looks'
 import type { Mood } from '../rules/levels'
+import { drawField, fieldTones } from './field'
 import { drawProps, gorge, harbor, hours, pines, PROPS, ruins, tones } from './places'
 
 /* Every picture the game uses, drawn once in code into canvases before play. */
@@ -109,30 +110,28 @@ const ring = (ctx: Ctx, color: string) => {
     ctx.stroke()
   }
 }
-const web = (ctx: Ctx, line: string) => {
-  // Seen from a low angle, lying on the ground
+
+/** Threads laid over the ground, seen from a low angle. */
+const web = (ctx: Ctx) => {
+  const [flat, count] = [0.17, 8]
   const ring = (r: number) => {
-    ctx.beginPath()
-    for (let i = 0; i <= 10; i++) {
-      const a = (i / 10) * TAU
-      const x = Math.cos(a) * r
-      const y = Math.sin(a) * r * 0.17
-      if (!i) ctx.moveTo(x, y)
-      else ctx.quadraticCurveTo(Math.cos(a - TAU / 20) * r * 0.84, Math.sin(a - TAU / 20) * r * 0.14, x, y)
+    const path = new Path2D()
+    for (let i = 0; i <= count; i++) {
+      const [a, half] = [(i / count) * TAU, ((i - 0.5) / count) * TAU]
+      if (!i) path.moveTo(r, 0)
+      else path.quadraticCurveTo(Math.cos(half) * r * 0.8, Math.sin(half) * r * 0.8 * flat, Math.cos(a) * r, Math.sin(a) * r * flat)
     }
-    ctx.stroke()
+    return path
   }
-  for (const [color, width] of [[INK, 5], [line, 2]] as const) {
-    ctx.strokeStyle = color
-    ctx.lineWidth = width
-    for (const r of [28, 62, 98, 138]) ring(r)
-    ctx.beginPath()
-    for (let i = 0; i < 10; i++) {
-      ctx.moveTo(0, 0)
-      ctx.lineTo(Math.cos((i / 10) * TAU) * 146, Math.sin((i / 10) * TAU) * 25)
-    }
-    ctx.stroke()
+  paint(ctx, ring(146), 'rgba(20,12,30,.6)')
+  for (const [r, alpha] of [[146, 0.9], [84, 0.55]] as const) paint(ctx, ring(r), undefined, `rgba(201,184,240,${alpha})`, 3)
+  const spokes = new Path2D()
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * TAU
+    spokes.moveTo(0, 0)
+    spokes.lineTo(Math.cos(a) * 146, Math.sin(a) * 146 * flat)
   }
+  paint(ctx, spokes, undefined, 'rgba(201,184,240,.35)', 2.6)
 }
 
 const eye = (ctx: Ctx) => {
@@ -276,7 +275,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
     // The blade's own color, and one without a color of its own for everyone else's
     ring: sprite(260, (ctx) => ring(ctx, accent)),
     halo: sprite(260, (ctx) => ring(ctx, PAPER)),
-    snare: canvasOf(320, 60, (ctx) => at(ctx, 160, 30, 0, 1, () => web(ctx, '#a59db0'))),
+    snare: canvasOf(320, 60, (ctx) => at(ctx, 160, 30, 0, 1, () => web(ctx))),
     ...drawGifts(),
     shade: sprite(100, (ctx) => {
       ctx.scale(1, 0.18)
@@ -567,26 +566,7 @@ const scenery: ((ctx: Ctx, near: boolean, fill: string, line: string) => void)[]
         })
     }
   },
-  // Low hills under an open sky
-  (ctx, near, fill, line) => {
-    const rand = seeded(near ? 41 : 27)
-    const count = near ? 4 : 3
-    for (let i = 0; i < count; i++) {
-      const x = ((i + rand() * 0.4) / count) * LAYER.w
-      const tall = near ? 66 + rand() * 40 : 128 + rand() * 60
-      const wide = near ? 240 + rand() * 60 : 330 + rand() * 60
-      wrap(ctx, x, () => {
-        paint(ctx, new Path2D(`M${-wide} 10 C${-wide * 0.6} ${-tall * 0.3} ${-wide * 0.3} ${-tall} 0 ${-tall} C${wide * 0.35} ${-tall} ${wide * 0.6} ${-tall * 0.25} ${wide} 10z`), fill, line, 1.6)
-        const grass = new Path2D()
-        for (let s = 0; s < 16; s++) {
-          const k = (s / 15 - 0.5) * 1.1
-          grass.moveTo(k * wide, -tall * (0.92 - k * k * 2.4))
-          grass.lineTo(k * wide + 5, -tall * (0.92 - k * k * 2.4) - 9)
-        }
-        paint(ctx, grass, undefined, line, 1.4)
-      })
-    }
-  },
+  drawField,
   harbor,
   gorge,
   pines,
@@ -595,7 +575,31 @@ const scenery: ((ctx: Ctx, near: boolean, fill: string, line: string) => void)[]
 /** The backdrop of the flower field, which has no turn among the others. */
 export const FIELD = 4
 
+const layerOf = (scene: number, near: boolean, fill: string, line: string) => canvasOf(LAYER.w, LAYER.h, (ctx) => scenery[scene]!(ctx, near, fill, line), 1)
+const skyOf = (top: string, sky: string, horizon: string) =>
+  canvasOf(8, 256, (ctx) => {
+    const light = ctx.createLinearGradient(0, 0, 0, 256)
+    light.addColorStop(0, top)
+    light.addColorStop(0.45, sky)
+    light.addColorStop(0.84, horizon)
+    light.addColorStop(1, sky)
+    ctx.fillStyle = light
+    ctx.fillRect(0, 0, 8, 256)
+  }, 1)
+
 export const drawBackdrop = (blade: Blade, scene: number, mood: Mood): Backdrop => {
+  if (scene === FIELD) {
+    const { sky, horizon, ground, far, near } = fieldTones(mood)
+    return {
+      above: sky,
+      sky: skyOf(sky, sky, horizon),
+      ground,
+      line: ground,
+      far: layerOf(scene, false, far, mixColor(far, horizon, 0.45)),
+      near: layerOf(scene, true, near, mixColor(near, ground, 0.6)),
+      props: canvasOf(8, 8, () => undefined, 1),
+    }
+  }
   const { accent } = palettes[blade]
   const hour = hours[mood]
   // The blade's own color stays in it, under that of the place and the hour
@@ -603,23 +607,14 @@ export const drawBackdrop = (blade: Blade, scene: number, mood: Mood): Backdrop 
   const sky = mixColor(hour.sky, mixColor(tone, '#141519', 0.16), hour.share)
   const horizon = mixColor(hour.glow, sky, hour.glows)
   const shade = (share: number) => mixColor(mixColor(tone, PAPER, 0.5), sky, share)
-  const layer = (near: boolean, fill: string, line: string) => canvasOf(LAYER.w, LAYER.h, (ctx) => scenery[scene]!(ctx, near, fill, line), 1)
   return {
     above: sky,
-    sky: canvasOf(8, 256, (ctx) => {
-      const light = ctx.createLinearGradient(0, 0, 0, 256)
-      light.addColorStop(0, mixColor(sky, '#08080b', 0.8))
-      light.addColorStop(0.45, sky)
-      light.addColorStop(0.84, horizon)
-      light.addColorStop(1, sky)
-      ctx.fillStyle = light
-      ctx.fillRect(0, 0, 8, 256)
-    }, 1),
+    sky: skyOf(mixColor(sky, '#08080b', 0.8), sky, horizon),
     ground: mixColor(shade(0.1), '#08080b', 0.7),
     line: shade(0.6),
     // Further things take on more of the light behind them
-    far: layer(false, mixColor(shade(0.1), horizon, 0.45), mixColor(shade(0.2), horizon, 0.6)),
-    near: layer(true, mixColor(shade(0.09), '#08080b', 0.8), shade(0.2)),
+    far: layerOf(scene, false, mixColor(shade(0.1), horizon, 0.45), mixColor(shade(0.2), horizon, 0.6)),
+    near: layerOf(scene, true, mixColor(shade(0.09), '#08080b', 0.8), shade(0.2)),
     props: canvasOf(PROPS.w, PROPS.h, (ctx) => drawProps(ctx, scene, mixColor(shade(0.14), '#08080b', 0.75), shade(0.36))),
   }
 }
