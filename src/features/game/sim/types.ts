@@ -107,6 +107,8 @@ export interface Player extends Body {
   coil: number
   flock: number
   hush: number
+  /** Ticks the ground stays frozen, from Awakened Frostlock. */
+  glaze: number
   dance: number
   rounds: number
   /** Ticks left of the rain. */

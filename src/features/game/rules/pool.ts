@@ -14,12 +14,12 @@ export const PER_BOSS = 5_000
 /** How much more a kill is worth in a combo: half as much again at 60 hits, and no more than that. */
 export const comboLife = (combo: number) => 1 + Math.min(0.5, combo / 120)
 /** Health it gives back each second at each stage. The final form heals twice as fast as its stage would. */
-export const MENDS = [1.5, 2, 2.5, 5] as const
+export const MENDS = [2.5, 3.2, 4, 7] as const
 /** The less health is left, the faster it comes back: up to three times as fast. */
 export const mendsAt = (evo: Evo, left: number) => MENDS[evo] * (1 + 2 * (1 - Math.min(1, Math.max(0, left))))
 /** Life for one point of health, and what the open garden takes each second, at each stage. From 100,000 on it is far hungrier, or it would be fully grown too soon. */
-export const PER_HEALTH = [50, 50, 150, 150] as const
-export const PER_SECOND = [100, 100, 800, 800] as const
+export const PER_HEALTH = [30, 35, 120, 120] as const
+export const PER_SECOND = [100, 120, 650, 800] as const
 /** What a full point of the gauge is worth to a blade that has none. */
 export const PER_CHARGE = 60
 
@@ -28,11 +28,14 @@ export const EVOLVES = [50_000, 100_000, 200_000] as const
 export type Evo = 0 | 1 | 2 | 3
 /** How far the garden reaches each way, how hard each of its cuts is, what life is multiplied by, and what a living enemy loses to it. */
 export const gardens = [
-  { reach: 150, damage: 4, life: 0.5, drinks: 0 },
-  { reach: 230, damage: 7, life: 0.75, drinks: 0 },
-  { reach: 330, damage: 10, life: 1, drinks: 10 },
-  { reach: 430, damage: 14, life: 1.35, drinks: 25 },
+  { reach: 150, damage: 4, life: 0.5, drinks: 4 },
+  { reach: 230, damage: 5, life: 0.6, drinks: 7 },
+  { reach: 310, damage: 6, life: 0.85, drinks: 10 },
+  { reach: 400, damage: 7, life: 1.35, drinks: 25 },
 ] as const
+/** How much harder it drinks and cuts with only a few to share it: alone, in twos and in threes. */
+const FOCUS = [1.7, 1.4, 1.2] as const
+export const focusOn = (count: number) => FOCUS[count - 1] ?? 1
 /** Ticks between two of its cuts. */
 export const GARDEN_EVERY = 30
 /** Ticks before it can be opened or closed again. */

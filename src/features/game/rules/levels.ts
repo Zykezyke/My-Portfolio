@@ -121,7 +121,7 @@ export const budget = (level: number) => 5 + 13 * (1 - power(0.945, level)) + le
  * What enemies gain besides, to keep up with a blade whose techniques awaken early: nothing on the first levels, and all of it once
  * most runs have all three. Only a little at a time, so a run without any is never suddenly behind.
  */
-const STIRRED = { after: 9, over: 9, hp: 0.22, damage: 0.28 } as const
+const STIRRED = { after: 9, over: 9, hp: 0.42, damage: 0.55 } as const
 const stirred = (level: number) => Math.min(1, Math.max(0, (level - STIRRED.after) / STIRRED.over))
 
 /**

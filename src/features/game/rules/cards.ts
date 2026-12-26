@@ -4,8 +4,8 @@ import { pairedWith, realmsLeft, type RealmId } from './realms.ts'
 import { AWAKENED, CARD_CAP, CARD_EXTRAS, growth, MASTERED, SKILL_CAP, skillsAt } from './growth.ts'
 import { power } from './steady.ts'
 
-/* Cards offered between levels, one for every four of the player's own. Stat cards stack without limit, each copy adding less than the
-   one before. Five different technique cards can be held, and copies of one stack up to a cap. True Realms are in realms.ts. */
+/* Cards offered between levels, one for every four of the player's own. Stat cards come once five ability cards are held, and stack without limit,
+   each copy adding less than the one before. Five different technique cards can be held, and copies of one stack up to a cap. True Realms are in realms.ts. */
 
 export const MAX_TECHNIQUES = 5
 
@@ -192,8 +192,9 @@ const dealOne = (rng: Rng, owned: Owned, afterBoss: boolean, out: readonly Card[
   const paired = others.filter(({ id }) => pairedWith(id, owned.realms).length > 0)
   const wants = roll(rng)
   // Those already held come more often once there is little room for others
-  const pools = wants < (owned.techniques.length >= MAX_TECHNIQUES ? 0.45 : 0.18) ? [copies, others, stats] : wants < 0.68 || afterBoss ? [others, copies, stats] : [stats, others, copies]
-  const pool = pools.find((one) => one.length)!
+  const pools: Card[][] = wants < (owned.techniques.length >= MAX_TECHNIQUES ? 0.45 : 0.18) ? [copies, others, stats] : wants < 0.68 || afterBoss ? [others, copies, stats] : [stats, others, copies]
+  // Stat cards wait until every slot for ability cards is taken
+  const pool = pools.find((one) => one.length && (one !== stats || owned.techniques.length >= MAX_TECHNIQUES))!
   return draw<Card>(rng, pool === others && paired.length && roll(rng) < PAIR_ODDS ? paired : pool, 1)[0]!
 }
 

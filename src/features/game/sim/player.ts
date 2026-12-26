@@ -67,7 +67,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, risen: false, ran: 0, drop: 0, above: 0, follow: 0, followT: 0, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
   guard: 0, fed: [], cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
-  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, flock: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
+  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, flock: 0, glaze: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, crows: 0, night: 0, burrow: 0, venom: 0, mask: 0, share: 0,
   rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, wind: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
@@ -247,7 +247,7 @@ const covers = (p: Player, aim: Aim, far: number) => {
 const throwOff = (w: World) => {
   const p = w.player
   const flying = { mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 12, pierce: true } as const
-  if (imbued(w, 'enten')) addShot(w, { ...flying, kind: 'fish', w: 28, h: 40, damage: 12 * (1 + 0.1 * rankOf(w.combo)), life: 40, from: 0 })
+  if (imbued(w, 'enten')) addShot(w, { ...flying, kind: 'fish', w: 28, h: 40, damage: 14 * (1 + 0.1 * rankOf(w.combo)), life: 40, from: 0 })
   if (has(w, 'fever-pitch') && rankOf(w.combo) >= 3) addShot(w, { ...flying, kind: 'wave', w: 20, h: 40, damage: card(w, 'fever-pitch'), life: 34 })
   slashed(w)
   if (!imbued(w, 'koyoi')) return
@@ -255,12 +255,12 @@ const throwOff = (w: World) => {
   const black = varied(w, 'koyoi', 0)
   const r = (black ? 140 : 85) + 10 * w.run.skills[0]
   // Never the last of it
-  if (black) w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.005)
+  if (black) w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.003)
   emit(w, { type: 'burst', kind: 'lily', x, y: p.y + 48, face: p.face, r })
   w.from = 0
   let landed = false
-  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) landed = hurtFoe(w, foe, { damage: black ? 34 : 13, push: p.face * 2 }) || landed
-  if (landed && !black) heal(w, w.stats.maxHp * 0.005)
+  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) landed = hurtFoe(w, foe, { damage: black ? 40 : 11, push: p.face * 2 }) || landed
+  if (landed && !black) heal(w, w.stats.maxHp * 0.003)
   w.from = null
 }
 
@@ -359,8 +359,8 @@ const beats = (w: World) => {
   return passed
 }
 
-/** Whether this tick of a slash passes twice, besides: always with lightning in the sword or a boost, and two in five in the final form. */
-export const hastened = (w: World) => imbued(w, 'kuregumo') || w.player.boost > 0 || (ascended(w) && w.tick % 5 < 2)
+/** Whether this tick of a slash passes twice, besides: always with lightning in the sword, golden pollen or a boost, and two in five in the final form. */
+export const hastened = (w: World) => imbued(w, 'kuregumo') || (w.player.pollen > 0 && varied(w, 'koyoi', 1)) || w.player.boost > 0 || (ascended(w) && w.tick % 5 < 2)
 
 /** A second tap the same way starts a sprint, which lasts for as long as that way is held. */
 const trySprint = (w: World) => {

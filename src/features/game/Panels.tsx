@@ -173,7 +173,7 @@ function CardFace({ card, run }: { card: Card; run: Run }) {
 export function CardChoice({ run, cards, onTake, onReroll }: { run: Run; cards: readonly Card[]; onTake: (card: Card | null) => void; onReroll: (at: number) => void }) {
   return (
     <Panel title="Choose a card" look="hand">
-      <p className="trial-hand-note">{run.cards > 1 ? `You have ${run.cards} to choose. ` : ''}Each place can be dealt again twice, and a card dealt away doesn’t come back this time.</p>
+      <p className="trial-hand-note">{run.cards > 1 ? `You have ${run.cards} to choose. ` : ''}Each place can be dealt again twice, and a card dealt away doesn’t come back this time.{run.techniques.length < MAX_TECHNIQUES && ` Stat cards join in once you hold ${MAX_TECHNIQUES} different ability cards.`}</p>
       <p className="trial-awake">
         <Three blade={run.blade} lit={run.realms.map(slotOf)} />
         <span>

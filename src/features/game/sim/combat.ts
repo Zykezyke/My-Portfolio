@@ -162,6 +162,8 @@ export const earn = (w: World, points: number) => {
   w.run.score += Math.round(points * difficulties[w.run.difficulty].score * timesOf(w.combo, card(w, 'encore')))
 }
 
+/** The share of each hit that Shared Cup passes on. */
+const SHARED = 0.8
 /** Zapped and drenched at once: how far a hit runs on, to how many, and the share of it they take. */
 export const CONDUCTS = { reach: 220, most: 4, share: 0.3 } as const
 
@@ -274,7 +276,7 @@ const beat = (w: World, foe: Foe) => {
 }
 
 /** The ice around a foe breaks: from any hit with Yui's True Realm, and from lightning always. */
-const shatter = (w: World, foe: Foe, { damage, beside }: { damage: number; beside: number } = { damage: 42, beside: 14 }) => {
+const shatter = (w: World, foe: Foe, { damage, beside }: { damage: number; beside: number }) => {
   foe.status.frozen = 0
   foe.shaken = foe.type.poise
   emit(w, { type: 'burst', kind: 'shatter', x: foe.x, y: foe.y + tall(foe) / 2, face: 1, r: 120 })
@@ -325,11 +327,11 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     if (p.zeal > 0) power *= 1.25
     power *= 1 + POISE.damage * p.poise
     if (w.rallied && !foe.type.rallies) power *= 0.8
-    if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.2 : 1.4
-    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.7 : breathing(w) ? 1.45 : 1.2
+    if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.7 : 1.4
+    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.6 : breathing(w) ? 1.35 : 1.2
     if (p.boost > 0) power *= p.might
-    if (blackFire(w)) power *= 1.6
-    if (p.night > 0) power *= 2
+    if (blackFire(w)) power *= 1.75
+    if (p.night > 0) power *= 1.8
     if (has(w, 'last-stand') && w.run.hp < w.stats.maxHp * 0.3) power *= 1 + card(w, 'last-stand')
     if (has(w, 'crescendo')) power *= 1 + Math.min(w.combo * 0.01, card(w, 'crescendo'))
     if (has(w, 'final-cut') && foe.hp < foe.maxHp / 4) power *= 1 + card(w, 'final-cut')
@@ -340,7 +342,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (p.y > 0) power *= 1 + card(w, 'swallow-cut') + card(w, 'sky-step')
       if (has(w, 'back-cut') && (p.x - foe.x) * foe.face < 0) power *= 1 + card(w, 'back-cut')
       if (has(w, 'riposte') && p.riposte > 0) power *= 1 + card(w, 'riposte')
-      if (imbued(w, 'kuregumo')) power *= varied(w, 'kuregumo', 0) ? 1.7 : 1.25
+      if (imbued(w, 'kuregumo')) power *= varied(w, 'kuregumo', 0) ? 1.95 : 1.4
       if (p.mask > 0) power *= 3
       if (w.zones.some((zone) => zone.kind === 'pool' && Math.abs(zone.x - foe.x) < zone.w && Math.abs(zone.y - foe.y) < zone.h)) power *= WHIRLED
       if (imbued(w, 'kumeyuri') && foe.status.drunk > 0) power *= 2
@@ -362,9 +364,11 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     const special = w.kit.abilities[2].realm !== undefined
     const spent = special && (p.cloak > 0 || p.flames > 0 || p.share > 0 || p.rain > 0) ? 0.3 : 1
     if (p.share > 0) {
+      // With nobody left to share it with, the cup is all theirs
+      if (living(w).length === 1) hurtFoe(w, foe, { damage: damage * SHARED, quiet: true })
       for (const other of living(w)) {
         if (other === foe) continue
-        hurtFoe(w, other, { damage: damage * 0.7, quiet: true })
+        hurtFoe(w, other, { damage: damage * SHARED, quiet: true })
         if (w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: other.x, toY: other.y + tall(other) * 0.6 })
       }
     }
@@ -410,7 +414,8 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   }
   const shatters = !quiet && foe.status.frozen > 0 && realm(w, 'kuregumo', 1)
   if (shatters) {
-    shatter(w, foe)
+    afflict(foe, 'cracked', CRACKS.lasts)
+    shatter(w, foe, { damage: 72, beside: 30 })
     p.cooldowns[1] = Math.max(0, p.cooldowns[1] - 60)
   }
   if (foe.hp <= 0) {
@@ -580,7 +585,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     return true
   }
   if (p.safe > 0 || p.mask > 0 || p.crows > 0) return false
-  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.65 : 1) * (p.coil > 0 ? SHELL : 1) * (1 - poolShield(w.run.pool)) * (1 - POISE.tough * p.poise)
+  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.72 : 1) * (p.coil > 0 ? SHELL : 1) * (1 - poolShield(w.run.pool)) * (1 - POISE.tough * p.poise)
   if (p.state === 'block') {
     if (p.step === 1 && p.t <= parryLasts(w)) {
       parry(w, by)
@@ -601,7 +606,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   // Whoever is under the blade's own effects can't put much behind a blow, or behind what they sent before
   const from = by && ('status' in by ? by : w.foes.find(({ key }) => key === by.home?.key))
   const weak = from !== undefined && weakens[w.run.blade]?.some((status) => from.status[status] > 0)
-  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (weak ? 0.5 : 1) * (w.clones.length ? DECOYS : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.25 : 1)))
+  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (weak ? 0.5 : 1) * (w.clones.length ? DECOYS : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.15 : 1)))
   if (p.poise > 0 && --p.poise === 0) p.poiseT = 0
   if (blackFire(w)) {
     // It hurts, but it all grows back
