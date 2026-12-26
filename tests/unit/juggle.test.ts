@@ -40,6 +40,17 @@ const juggle = (w: World, foe: Foe) => {
 }
 
 describe('throwing enemies up', () => {
+  it('lifts them less with the last slash of a combo, so that they stay within reach', () => {
+    const lifted = (last: boolean) => {
+      const { w, foe } = against()
+      Object.assign(foe, { state: 'aloft', y: 90, juggled: 0, vy: 0 })
+      hurtFoe(w, foe, { damage: 5, slash: true, last })
+      return foe.vy
+    }
+    expect(lifted(true)).toBeGreaterThan(0)
+    expect(lifted(true)).toBeLessThan(lifted(false))
+  })
+
   it('leaves the player on the ground, unless jump is held as well', () => {
     const { w, foe } = against()
     throwUp(w)
@@ -284,7 +295,7 @@ describe('charged attacks', () => {
     expect(w.player.x).toBeLessThan(first.x)
     expect(first.hp).toBeLessThan(1e6)
     expect(second.x).toBeGreaterThan(w.player.x)
-    expect(FLURRY.cuts).toBe(8)
+    expect(FLURRY.cuts).toBe(5)
   })
 
   it('breaks ordinary arrows from 75% on, but not those of bosses and rare enemies', () => {

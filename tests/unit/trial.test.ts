@@ -1211,17 +1211,17 @@ describe('the life pool', () => {
     }
   })
 
-  it('takes 12% off every hit, and 1% more for each 3,000 in it, up to 60%', () => {
+  it('takes 35% off every hit, and 1% more for each 10,000 in it, up to 50%', () => {
     const lost = (life: number) => {
       const { run, w } = pool(life, 0)
       const before = run.hp
       hurtPlayer(w, 40, w.player.x + 50)
       return before - run.hp
     }
-    expect(lost(0)).toBeCloseTo(40 * 0.88, 0)
-    expect(lost(60_000)).toBeCloseTo(40 * 0.68, 0)
-    expect(lost(POOL_FLOOR)).toBeCloseTo(40 * 0.4, 0)
-    expect(lost(POOL_CAP)).toBeCloseTo(40 * 0.4, 0)
+    expect(lost(0)).toBeCloseTo(40 * 0.65, 0)
+    expect(lost(60_000)).toBeCloseTo(40 * 0.59, 0)
+    expect(lost(POOL_FLOOR)).toBeCloseTo(40 * 0.5, 0)
+    expect(lost(POOL_CAP)).toBeCloseTo(40 * 0.5, 0)
   })
 
   it('takes life from an enemy beaten while the garden is open, more in a combo and at every stage', () => {
@@ -1374,7 +1374,7 @@ describe('the life pool', () => {
         if (i >= 100 && i < 100 + hits) {
           w.player.safe = 0
           run.hp = 50
-          hurtPlayer(w, 4, w.player.x + 50)
+          hurtPlayer(w, 2, w.player.x + 50)
           healed = Math.max(healed, run.hp - 50)
         }
         for (const event of w.events) if (event.type === 'hit') hurt = Math.max(hurt, event.amount)
@@ -1654,7 +1654,7 @@ describe('the normal attack', () => {
       const { style, ticks, power } = chargeOf(blade, level)
       return [style, ticks / 60, power]
     }
-    for (const blade of ['kuregumo', 'enten'] as const) expect(at(blade)).toEqual(['draw', 3.5, 3])
+    for (const blade of ['kuregumo', 'enten'] as const) expect(at(blade)).toEqual(['draw', 2.5, 3])
     for (const blade of ['tobimune', 'kumeyuri'] as const) expect(at(blade)).toEqual(['flash', 1.8, 3.5])
     expect(at('magatsumi')).toEqual(['draw', 1.8, 3.25])
     // Palebloom's is a flurry: sooner than the slow ones, later than the quick ones
@@ -1665,7 +1665,7 @@ describe('the normal attack', () => {
     expect([...speeds].sort((a, b) => a - b)).toEqual(speeds)
     expect(new Set(speeds).size).toBe(4)
     expect(speeds[0]).toBeGreaterThan(chargeOf('kuregumo', 0).speed)
-    expect(chargeText('kuregumo', 0)).toContain('3.5 seconds, for 300% damage')
+    expect(chargeText('kuregumo', 0)).toContain('2.5 seconds, for 300% damage')
   })
 })
 

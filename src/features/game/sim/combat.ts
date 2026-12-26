@@ -3,7 +3,7 @@ import type { Blade } from '../../../content/sections.ts'
 import { extrasOf, statsOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
 import { difficulties } from '../rules/difficulty.ts'
-import { AIR_COMBO, BOSS_OPENS, CEILING, DRAWN_CEILING, drawnPopOf, ELAN_LASTS, elanOf, HANGS, HEAVY, LAUNCH, popOf, QUICKENS } from '../rules/juggle.ts'
+import { ENDS, AIR_COMBO, BOSS_OPENS, CEILING, DRAWN_CEILING, drawnPopOf, ELAN_LASTS, elanOf, HANGS, HEAVY, LAUNCH, popOf, QUICKENS } from '../rules/juggle.ts'
 import { boltReach, CARD_EVERY, needed, skillCooldown, skillDamage, skillsAt } from '../rules/growth.ts'
 import { PARRY, POISE } from '../rules/parry.ts'
 import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
@@ -347,12 +347,12 @@ const toss = (w: World, foe: Foe) => {
 }
 
 /** Keeps it up there a little longer, right in front of the player. A charged cut throws it higher. It makes the player stronger. */
-const pop = (w: World, foe: Foe, drawn = false) => {
+const pop = (w: World, foe: Foe, drawn = false, ends = false) => {
   const p = w.player
   // Once a boss has recovered, nothing holds it any more
   if (foe.boss && foe.status.stunned === 0) return
   const share = popOf(foe.juggled) / popOf(0)
-  const up = drawn ? drawnPopOf(foe.juggled, foe.boss) : popOf(foe.juggled, foe.boss)
+  const up = drawn ? drawnPopOf(foe.juggled, foe.boss) : popOf(foe.juggled, foe.boss) * (ends ? ENDS : 1)
   foe.juggled++
   const room = clamp((p.y + (drawn ? DRAWN_CEILING : CEILING) - foe.y) / 60, 0, 1)
   foe.hung = Math.round(HANGS.ticks * share)
@@ -366,7 +366,7 @@ const pop = (w: World, foe: Foe, drawn = false) => {
 }
 
 /** Petals: what each does as they burst, to whoever they are stuck in and to those beside, how far, and the share of full health it heals. */
-export const PETALS = { most: 8, lasts: 600, damage: 20, beside: 10, reach: 130, heals: 0.005, up: 26 } as const
+export const PETALS = { most: 8, lasts: 600, damage: 20, beside: 10, reach: 130, heals: 0.01, up: 26 } as const
 /** All petals stuck in someone burst at once. */
 export const scatter = (w: World, foe: Foe) => {
   const count = foe.petals
@@ -542,7 +542,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   if (foe.state === 'land') return true
   if (foe.state === 'aloft') {
     // Blows of the sword always keep it up, and each use of a technique does once
-    if (slash && !light) pop(w, foe, drawn)
+    if (slash && !light) pop(w, foe, drawn, last && !drawn)
     // One of many just holds it where it is
     else if (slash) Object.assign(foe, { vx: 0, vy: Math.max(foe.vy, 0.9) })
     else if (!slash && !lasting && !stray && w.from !== null && foe.lifted[w.from] !== w.casts) {

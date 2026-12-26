@@ -12,6 +12,8 @@ export interface Vein {
   kind: 'bolt' | 'fire' | 'ink'
   color: number
   core: number
+  /** The outline of flames, if it isn't black. */
+  rim?: number
 }
 
 export interface Edge {
@@ -43,8 +45,8 @@ export interface Smear {
   /** 0 to 1: how much of the blade's length it fills. */
   deep: number
   veins?: readonly Vein[]
-  /** Steel leaves the usual trail, light a thin glowing line that is thickest in the middle, and a brush bristles of ink with a pale rim. */
-  made?: 'steel' | 'light' | 'brush'
+  /** Steel leaves the usual trail, and a brush bristles of ink with a pale rim. */
+  made?: 'steel' | 'brush'
   /** The brightest color of a brush's rim. */
   rim?: number
 }
@@ -80,20 +82,25 @@ export const floated = (up: boolean, reach: number): Edge[] => {
   })
 }
 
-/** A flat ring round whoever swings, thin and wide, from behind the head past the front to behind the feet, or the other way round.
-    `tilt` turns it towards where they are going. */
-export const crescent = (wide: number, tall: number, tilt: number, back = false, { ahead = 0, high = -50, from = -2.5, to = 2.3 } = {}): Edge[] => {
+/** A charged cut: the same upright bow as the other slashes, only larger. It goes down in front, or up. */
+export const bow = (wide: number, tall: number, up: boolean): Edge[] => {
+  const [from, to] = [up ? -1.75 : -2.35, 0.85]
+  return Array.from({ length: 60 }, (_, i) => {
+    const k = i / 59
+    const a = up ? to + (from - to) * k : from + (to - from) * k
+    const [cos, sin] = [Math.cos(a), Math.sin(a)]
+    return { x: 6 + cos * wide, y: -52 + sin * tall, inX: 6 + cos * wide * 0.6, inY: -52 + sin * tall * 0.6, near: true, k }
+  })
+}
+
+/** The same swing turned by `tilt`, round the middle of whoever makes it. */
+export const turned = (edges: readonly Edge[], tilt: number): Edge[] => {
   const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)]
-  const place = (a: number, size: number) => {
-    const [x, y] = [ahead + Math.cos(a) * wide * size, Math.sin(a) * tall * size]
-    return [x * cos - y * sin, high + x * sin + y * cos] as const
-  }
-  return Array.from({ length: 64 }, (_, i) => {
-    const k = i / 63
-    const a = back ? to + (from - to) * k : from + (to - from) * k
-    const [x, y] = place(a, 1)
-    const [inX, inY] = place(a, 0.62)
-    return { x, y, inX, inY, near: Math.sin(a) > -0.55, k }
+  const turn = (x: number, y: number) => [x * cos - (y + 48) * sin, x * sin + (y + 48) * cos - 48] as const
+  return edges.map((edge) => {
+    const [x, y] = turn(edge.x, edge.y)
+    const [inX, inY] = turn(edge.inX, edge.inY)
+    return { ...edge, x, y, inX, inY }
   })
 }
 
@@ -101,7 +108,32 @@ export const crescent = (wide: number, tall: number, tilt: number, back = false,
 const rough = (i: number) => (((i * 7919 + 13) % 31) / 31)
 
 /** What the trails need of whatever they are drawn with. */
-type Pen = Pick<GameObjects.Graphics, 'clear' | 'fillStyle' | 'fillTriangle'>
+export type Pen = Pick<GameObjects.Graphics, 'clear' | 'fillStyle' | 'fillTriangle'>
+
+/** One flame: from its foot it goes `up`, and bends back against `on` to a point. */
+export const tongue = (g: Pen, { x, y, up, on, high, half, broad }: { x: number; y: number; up: readonly [number, number]; on: readonly [number, number]; high: number; half: number; broad?: boolean }, color: number, alpha: number, size = 1, more = 0) => {
+  g.fillStyle(color, alpha)
+  const rows = 8
+  // One that stands on its own keeps its foot upright, and one on a trail has its foot along it
+  const upright = broad === true
+  let was: readonly [number, number, number, number] | null = null
+  for (let i = 0; i <= rows; i++) {
+    const k = i / rows
+    // It sweeps back from the foot, and its tip turns up again
+    const rise = (high * size + more * 1.8) * (upright ? k : 0.35 * k + 0.65 * k ** 2) - (1 - k) * (5 + more)
+    const back = high * size * (upright ? 1.6 * k ** 1.9 : 1.35 * Math.sin((k * Math.PI) / 2))
+    // Full near the foot, then drawn out to a point
+    const wide = (half * size + more) * (1 - k) * (1 + 0.6 * Math.sin(k * Math.PI))
+    const [mx, my] = [x + up[0] * rise - on[0] * back, y + up[1] * rise - on[1] * back]
+    const [ax, ay] = upright ? [1, 0] : on
+    const now = [mx + ax * wide, my + ay * wide, mx - ax * wide, my - ay * wide] as const
+    if (was) {
+      g.fillTriangle(was[0], was[1], was[2], was[3], now[0], now[1])
+      g.fillTriangle(was[2], was[3], now[0], now[1], now[2], now[3])
+    }
+    was = now
+  }
+}
 
 export const createSmears = (front: Pen, behind: Pen) => {
   let live: Smear[] = []
@@ -129,8 +161,8 @@ export const createSmears = (front: Pen, behind: Pen) => {
         const k = n / steps
         const at = point(tail + (head - tail) * k)
         const torn = over > 0.2 ? clamp(1 - ((over - 0.2) / 0.8) * (0.7 + rough(n) * 1.1)) : 1
-        const shape = light ? Math.sin(Math.PI * Math.min(1, k * 0.96 + 0.02)) ** 1.3 : k ** 0.75 * (0.35 + 0.65 * Math.min(1, (1 - k) * 5 + (1 - over)))
-        const thick = s.deep * shape * (1 - over * (light ? 0.85 : 0.55)) * torn
+        const shape = k ** 0.75 * (0.35 + 0.65 * Math.min(1, (1 - k) * 5 + (1 - over)))
+        const thick = s.deep * shape * (1 - over * 0.55) * torn
         const [dx, dy] = [at.inX - at.x, at.inY - at.y]
         const long = Math.hypot(dx, dy) || 1
         const place = (share: number, extra: number) => [s.x + s.face * (at.x + dx * share + (dx / long) * extra), s.y + at.y + dy * share + (dy / long) * extra] as const
@@ -180,37 +212,25 @@ export const createSmears = (front: Pen, behind: Pen) => {
         const jag = (n: number) => 0.2 + i * 0.22 + (rough(Math.floor(n / 2) * 11 + beat * 7 + i * 3) - 0.5) * (n % 2 ? 0.75 : 0.5)
         thread(color, 0.85 * seen, 6, jag)
         thread(core, seen, 2.4, jag)
-      } else
-        for (let n = 1; n < steps; n += 2) {
-          const k = n / steps
-          const at = point(tail + (head - tail) * k)
-          const back = point(Math.max(tail, tail + (head - tail) * k - 4.5))
-          const [dx, dy] = [at.x - at.inX, at.y - at.inY]
-          const long = Math.hypot(dx, dy) || 1
-          const licks = (7 + rough(n * 5 + beat * 3) * 19) * Math.sin(Math.PI * Math.min(1, k + 0.12)) * (1 - over * 0.6)
-          const g = at.near ? front : behind
-          const tongue = (size: number, tint: number, alpha: number, half: number) => {
-            const [tx, ty] = [back.x + (dx / long) * licks * size, back.y + (dy / long) * licks * size - licks * 0.3 * size]
-            const [ax, ay] = [at.x - (at.x - back.x) * half, at.y - (at.y - back.y) * half]
-            const [bx, by] = [at.x - (dx / long) * 9, at.y - (dy / long) * 9]
-            g.fillStyle(tint, alpha)
-            g.fillTriangle(s.x + s.face * at.x, s.y + at.y, s.x + s.face * tx, s.y + ty, s.x + s.face * bx, s.y + by)
-            g.fillTriangle(s.x + s.face * at.x, s.y + at.y, s.x + s.face * tx, s.y + ty, s.x + s.face * ax, s.y + ay)
-          }
-          tongue(1, color, 0.95 * seen, 1)
-          tongue(0.5, core, 0.95 * seen, 0.5)
-        }
+      }
     }
-    const light = s.made === 'light'
-    if (light) {
-      // Thin and bright, with a soft glow of its color around it, and a second line running inside
-      strip(s.color, 0.1 * seen, 0, 1, 9)
-      strip(s.color, 0.2 * seen, 0, 0.7, 4)
-      strip(s.color, 0.85 * seen, 0, 0.52)
-      strip(s.core, seen, 0.05, 0.4)
-      strip(s.core, 0.75 * seen, 0.66, 0.78)
-      s.veins?.forEach(vein)
-      return
+    /** Flames along the outer edge that lean back from where the blade is going. All their outlines first, so that they are one fire. */
+    const blaze = ({ color, core, rim = 0x08080b }: Vein) => {
+      const long = head - tail
+      const count = Math.max(2, Math.min(12, Math.round(long / 4.2)))
+      const tongues = Array.from({ length: count }, (_, i) => {
+        const k = (i + 0.6) / count
+        const high = (9 + rough(i * 5 + 2) * 25) * (0.85 + 0.15 * Math.sin(s.age * 21 + i * 2.4)) * Math.sin(Math.PI * Math.min(1, k * 0.86 + 0.14)) ** 0.7 * (1 - over * 0.75)
+        const at = point(tail + long * k)
+        const ahead = point(Math.min(head, tail + long * k + 1))
+        const [ux, uy] = [at.x - at.inX, at.y - at.inY]
+        const out = Math.hypot(ux, uy) || 1
+        const [tx, ty] = [ahead.x - at.x, ahead.y - at.y]
+        const way = Math.hypot(tx, ty) || 1
+        return { near: at.near, x: s.x + s.face * at.x, y: s.y + at.y, up: [(s.face * ux) / out, uy / out] as const, on: [(s.face * tx) / way, ty / way] as const, high, half: Math.min(16, 8 + (long / count) * 1.6) }
+      })
+      for (const [tint, size, more] of [[rim, 1, 2.4], [color, 1, 0], [core, 0.56, 0]] as const)
+        for (const one of tongues) if (one.high > 3) tongue(one.near ? front : behind, one, tint, seen, size, more)
     }
     if (s.made === 'brush') {
       // Bristles: a wet body, and strokes that run dry before the end
@@ -224,6 +244,8 @@ export const createSmears = (front: Pen, behind: Pen) => {
       s.veins?.forEach(vein)
       return
     }
+    // The fire comes out from under the blade's own trail
+    s.veins?.filter(({ kind }) => kind === 'fire').forEach(blaze)
     strip(0x08080b, 0.85 * seen, 0, 1, 2.4)
     strip(s.color, 0.96 * seen, 0, 1)
     strip(s.core, seen, 0.03, 0.46)

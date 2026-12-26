@@ -5,6 +5,8 @@
 export const LAUNCH = { up: 10.8, falls: 0.42, fastest: 11 } as const
 /** What a blow gives an enemy in the air, and the share of that which each one before it has used up. */
 const POP = { up: 6, tires: 0.145 } as const
+/** The share of it that the last slash of a combo gives, so that it doesn't end with them out of reach. */
+export const ENDS = 0.6
 /** How much of all that is left for a boss, who is far heavier. */
 export const HEAVY = 0.72
 /** The upward speed that the blow after `count` others gives. */

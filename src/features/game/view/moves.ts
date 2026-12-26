@@ -11,7 +11,7 @@ import { coiled, ascendedSweeps, hovering, rending } from './ascended'
 import { createBody } from './body'
 import { afloat, gathering, letGo } from './charge'
 import { blend, type Cloth, type Look, type Pose } from './figure'
-import { air1, air2, air3, backhand, beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, dive, fall, float, heave, heave2, hurt, kneel, lowCut, lunge, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, stand, stride, tuck, upCut } from './poses'
+import { air1, air2, air3, backhand, beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, dive, fall, float, heave, heave2, hurt, kneel, lowCut, lunge, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, overCut, stand, stride, tuck } from './poses'
 import { along, type Track } from './tracks'
 
 /* How the player's figure moves from one key pose to the next. It is worked out for every frame
@@ -40,7 +40,7 @@ const airOf = (step: number, blade: Blade) => (blade === 'koyoi' ? airCloseCuts 
 const { launch } = aimedSlashes
 /** Upwards from the ground, one way and then the other. */
 const heaves: readonly Track[] = [heave, heave2].map(({ coil, hit, through, held }, i) => [[0, blend(i ? heave.held : ready, coil, 0.45)], [launch.from - 1, coil, 'out'], [launch.from + 1.6, hit, 'in'], [launch.from + 4.4, through, 'out'], [launch.next + 2, held], [launch.end + 6, ready]])
-const upTrack: Track = [[0, upCut.coil], [1.6, upCut.coil], [aimedSlashes.up.from + 2, upCut.hit, 'in'], [aimedSlashes.up.from + 5, upCut.through, 'out'], [aimedSlashes.up.end - 1, upCut.round], [aimedSlashes.up.end + 6, { ...float, spin: 360 }]]
+const upTrack: Track = [[0, overCut.coil], [1.6, overCut.coil], [aimedSlashes.up.from + 2, overCut.hit, 'in'], [aimedSlashes.up.from + 7, overCut.through, 'even'], [aimedSlashes.up.end - 4, overCut.round, 'out'], [aimedSlashes.up.end + 6, { ...float, flip: -360 }]]
 const sweepTrack: Track = [[0, blend(crouch, lowCut.coil, 0.5)], [3.6, lowCut.coil, 'out'], [aimedSlashes.sweep.from + 2, lowCut.hit, 'even'], [aimedSlashes.sweep.to + 1, lowCut.through, 'out'], [aimedSlashes.sweep.end + 4, { ...crouch, spin: 360 }]]
 const slamTrack: Track = [[0, blend(rise, plunge.coil, 0.5)], [3.5, plunge.coil, 'out'], [6, plunge.down, 'in']]
 const dashTrack: Track = [[0, dash.push], [2, dash.push], [4, dash.through, 'snap'], [9, dash.through], [13, blend(dash.through, stride[0]!, 0.6)]]
@@ -73,7 +73,7 @@ export const sweepOf = (aim: Aim, step: number, turn: number, blade: Blade, grow
     return { track: cuts[step]!, from: step === 2 ? from + 0.6 : from - 1, to: to + 0.5 }
   }
   if (aim === 'up' && step === 1) return { track: heaves[turn % 2]!, from: launch.from - 1, to: launch.from + 4.4 }
-  if (aim === 'up') return { track: upTrack, from: 1.8, to: aimedSlashes.up.from + 5 }
+  if (aim === 'up') return { track: upTrack, from: 4.2, to: aimedSlashes.up.from + 7 }
   if (aim === 'low') return { track: sweepTrack, from: 3.6, to: aimedSlashes.sweep.to + 1 }
   return null
 }

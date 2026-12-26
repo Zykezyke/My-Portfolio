@@ -100,12 +100,12 @@ export const dive = {
   hit: p({ ...flying, hip: 50, lean: 44, shift: 16, front: [-6, -50], back: [-46, -72], arm: [88, 88], both: 1, blade: 88, nod: -18, wind: 1 }),
   through: p({ ...flying, hip: 48, lean: 66, shift: 20, front: [-34, -52], back: [-64, -84], arm: [40, 32], both: 1, blade: 26, nod: -34, wind: 1 }),
 }
-/** Straight up, the whole body behind it, turning as it rises. */
-export const upCut = {
-  coil: p({ lean: 38, front: [80, -36], back: [-4, -86], arm: [-24, -46], both: 0.6, blade: -62, nod: -10, wind: 0.1 }),
-  hit: p({ ...flying, hip: 48, lean: 4, front: [54, -30], back: [-26, -40], arm: [104, 126], off: [-40, -30], blade: 118, nod: -10, wind: 0.2 }),
-  through: p({ ...flying, hip: 50, lean: -18, front: [70, -36], back: [-10, -26], arm: [178, 194], off: [-50, -40], blade: 206, spin: 20, nod: -26, wind: 0 }),
-  round: p({ ...flying, hip: 49, lean: -6, front: [62, -44], back: [10, -60], arm: [160, 190], off: [-80, -96], blade: 214, spin: 360, nod: -8, wind: 0.4 }),
+/** After whoever is up there already: a jump that turns over backwards, with both hands on the sword and the blade going all the way round. */
+export const overCut = {
+  coil: p({ lean: 46, shift: 4, front: [88, -46], back: [-10, -96], arm: [-46, -58], both: 0.8, blade: -96, nod: -22, wind: 0.2 }),
+  hit: p({ ...flying, hip: 52, lean: -10, front: [96, 40], back: [30, -20], arm: [96, 104], both: 0.8, blade: 104, flip: -50, nod: 10, wind: 0.8 }),
+  through: p({ ...flying, hip: 58, lean: -26, front: [110, 62], back: [64, 6], arm: [128, 140], both: 0.8, blade: 150, flip: -190, nod: -20, wind: 1 }),
+  round: p({ ...flying, hip: 54, lean: 6, front: [70, -40], back: [20, -70], arm: [112, 130], both: 0.4, blade: 146, flip: -330, nod: -6, wind: 0.6 }),
 }
 /** The same with both feet on the ground: up out of the knees, and the blade ends high. */
 export const heave = {

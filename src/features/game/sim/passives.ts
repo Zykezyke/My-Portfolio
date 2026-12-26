@@ -22,7 +22,7 @@ export const techniqueUsed = (w: World) => {
 }
 export const slashed = (w: World) => {
   const p = w.player
-  if (w.run.blade === 'tobimune' && p.wind > 0) addShot(w, { kind: 'wave', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 14, w: 20, h: 34, damage: FEATHER, life: 26, pierce: true })
+  if (w.run.blade === 'tobimune' && p.wind > 0) addShot(w, { kind: 'wave', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 14, w: 20, h: 34, damage: FEATHER, life: 26, pierce: true, stage: 1 })
   if (p.wake === 0) return
   p.wake--
   addShot(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 12, w: 24, h: 36, damage: FISH, life: 36, pierce: true })

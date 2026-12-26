@@ -29,8 +29,8 @@ import { drawMoon, fieldTones } from './field'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { drawFloating, drawWings } from './stagecraft'
-import { housedAt } from './charge'
-import { createMover, full, sweepOf } from './moves'
+import { flurrySweep, flurryTrack, housedAt } from './charge'
+import { createMover, flurryAt, full, sweepOf } from './moves'
 import { arrival } from './arrivals'
 import { bossAct } from './bossMoves'
 import { createGarden, drawWreath } from './garden'
@@ -39,7 +39,7 @@ import { actingOf, actPose, FALL, settling, steady, type Act, type Stance } from
 import { createBody } from './body'
 import type { Pose } from './figure'
 import { stand } from './poses'
-import { createSmears, crescent, floated, sample, type Smear, type Vein } from './smears'
+import { bow, createSmears, floated, sample, tongue, turned, type Smear, type Vein } from './smears'
 import { copyStrips, foeStrips } from './strips'
 import { Scale, Scene } from './phaser'
 import type { SoundKit } from './sound'
@@ -230,7 +230,7 @@ export class TrialScene extends Scene {
   private above!: GameObjects.Graphics
   private air!: GameObjects.Graphics
   /** How far each enemy is knocked back by the last hit, how long it flashes, and the health its bar still shows. */
-  private felt = new Map<number, { jar: number; flash: number; bar: number; sum: number; told: number; stance: Stance }>()
+  private felt = new Map<number, { jar: number; flash: number; bar: number; sum: number; told: number; rush: number; rushed: number; rushX: number; rushY: number; stance: Stance }>()
   private stepped = 0
   private icons: GameObjects.Image[] = []
   private lines!: GameObjects.Graphics
@@ -335,6 +335,7 @@ export class TrialScene extends Scene {
     this.lines = this.add.graphics().setDepth(12)
     this.player = this.add.image(0, 0, 'who-player').setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11)
     this.smears = createSmears(this.add.graphics().setDepth(12.9), this.add.graphics().setDepth(8.4))
+    this.aura = this.add.graphics().setDepth(11.5)
     this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
     this.fx = createEffects(this, (key) => this.details.get(key) ?? 1)
     this.garden = createGarden(this, this.fx, (key) => this.details.get(key) ?? 1)
@@ -733,13 +734,15 @@ export class TrialScene extends Scene {
     this.turned += (p.face - this.turned) * (1 - Math.exp(-dt * 34))
     if (motion === 'none') [this.spring, this.turned] = [0, p.face]
     const wide = Math.abs(this.turned) < 0.25 ? 0.25 * p.face : this.turned
+    // Magatsumi's final form is gone in its own ink for the middle of a dash
+    const drowned = p.state === 'dash' && this.world.run.evo === 3 && p.t > 1 && p.t < 10
     // Into the gate: smaller with every step away from the view, until only the light is left
     const away = motion === 'none' ? 0 : clamp((this.entered - 0.12) / 0.88, 0, 1)
     const size = (1 - 0.42 * away) / this.fine
     const seen = 1 - clamp((this.entered - 0.42) / 0.45, 0, 1)
-    this.player.setPosition(x, y - 16 * away).setScale(wide * (1 - this.spring * 0.8) * size, (1 + this.spring) * size).setAlpha((p.mask > 0 ? 0.4 : blink && motion !== 'none' ? 0.55 : 1) * seen)
+    this.player.setPosition(x, y - 16 * away).setScale(wide * (1 - this.spring * 0.8) * size, (1 + this.spring) * size).setAlpha((drowned ? 0.12 : p.mask > 0 ? 0.4 : blink && motion !== 'none' ? 0.55 : 1) * seen)
     const fast = p.state === 'dash' || (p.state === 'draw' && p.travel > 0) || p.state === 'plunge' || (p.state === 'slash' && p.step === 2 && p.t < 14) || (p.sprint !== 0 && p.state === 'free') || (p.state === 'slide' && p.t < 18)
-    if (fast && this.entered === 0 && motion !== 'none' && this.clock > this.echoAt) {
+    if (fast && !drowned && this.entered === 0 && motion !== 'none' && this.clock > this.echoAt) {
       this.echoAt = this.clock + 0.04
       this.trail(x, y, p.face, motion === 'full' ? 0.5 : 0.28)
     }
@@ -759,15 +762,15 @@ export class TrialScene extends Scene {
         const a = this.clock * 2.2 + (i / 4) * Math.PI * 2
         this.fx.add({ key: 'puff', x: x + Math.cos(a) * 34, y: y - 46 + Math.sin(a * 1.4) * 34, life: 0, from: 0.16, fade: 1, depth: Math.sin(a) > 0 ? 12 : 10 })
       }
-    if (p.state !== 'draw') this.arrives = null
-    else if (p.travel <= 0 && this.arrives) {
-      this.arrives()
-      this.arrives = null
-    }
     if (p.state === 'charge') this.drawCharge(p, x, y)
     else this.hush()
+    this.drawAura(p, x, y)
     if (p.flames > 0) this.drawPhoenix(p, x, y)
-    if (p.state === 'dash' && this.density > 0 && p.t % 3 === 1) this.fx.add({ key: 'dust', x: x - p.face * 20, y: y - 20, life: 0.35, from: 0.12, to: 0.4, alpha: 0.4, fade: 0, depth: 9 })
+    if (drowned) {
+      // What is left of them on the way: one great drop, with smaller ones after it
+      for (let i = 0; i < 4; i++) this.fx.add({ key: 'blot', x: x + p.face * (14 - i * 24), y: y - 46 + Math.sin(this.clock * 30 + i * 2) * 7, life: 0, from: 1.5 - i * 0.3, tall: 0.8, fade: 1, rotate: (p.face * Math.PI) / 2, depth: 13 })
+      if (motion !== 'none') for (let i = 0; i < 2; i++) this.fx.add({ key: 'blot', x: x - p.face * Math.random() * 40, y: y - 20 - Math.random() * 56, life: 0.4, from: 0.3 + Math.random() * 0.35, to: 0.06, vx: -p.face * 60, vy: -30 - Math.random() * 60, fade: 0.5, depth: 12.2 })
+    } else if (p.state === 'dash' && this.density > 0 && p.t % 3 === 1) this.fx.add({ key: 'dust', x: x - p.face * 20, y: y - 20, life: 0.35, from: 0.12, to: 0.4, alpha: 0.4, fade: 0, depth: 9 })
   }
 
   /** Strength gathering in the sheathed sword: the air is drawn in, the ground answers, and once it is full, it shows. */
@@ -832,13 +835,19 @@ export class TrialScene extends Scene {
 
   /** Which of the flurry's two sounds was last. */
   private bites = false
-  /** The light of a charged attack that waits for where it ends. */
-  private arrives: (() => void) | null = null
+  /** The flurry's latest cut, and whether it is still going on: its hits land too fast to be shown one by one. */
+  private cuts = 0
+  private rushing() {
+    return this.world.player.state === 'draw' && this.world.run.blade === 'koyoi' && this.cuts < FLURRY.cuts - 1
+  }
   /** When the next drop of ink leaves the shadow, and the blade. */
   private seeps = 0
   private drips = 0
+  /** What an imbued sword gives off, and when the next piece of it comes loose. */
+  private aura!: GameObjects.Graphics
+  private sheddings = 0
 
-  /** The cut that lets it all go: a flat ring of light round the player, and a thin line along the way they take. */
+  /** The cut that lets it all go: one trail of the blade, which goes along with the player, and a thin line along the way they take. */
   private drawnCut({ style, x, y, face, force, far, aimX, aimY }: Extract<GameEvent, { type: 'draw' }>) {
     const { fx, round } = this
     const { motion, sound } = this.options
@@ -857,14 +866,13 @@ export class TrialScene extends Scene {
     // One straight line through everyone on the way, thin and long
     const lasts = flash ? 0.32 : 0.24 + force * 0.1
     if (!flurry) for (const [i, thin] of (flash ? [0.5, 0.2] : [0.3]).entries()) fx.add({ key: 'streak', x: x + (aimX * far) / 2, y: up - (aimY * far) / 2 + 4, life: lasts + i * 0.12, delay: waits + 0.02, from: 1, wide: (far + 90) / 72, tall: thin * (1 + force), rotate: turn, fade: 0.35, tint: i ? undefined : main, depth: 12.85 })
-    if (!flurry) {
-      const gleam = this.gleam()
-      const { veins } = this.imbued()
-      const [wide, tall] = [(evo === 3 ? 128 : 104) + force * 42, 25 + force * 9]
-      const ring = (size: number, back: boolean) => crescent(wide * size, tall * size, tilt, back, { ahead: 26 * size, high: -48 })
-      // It goes along with them, and another one, larger, crosses it as they arrive
-      this.smears.add({ edges: ring(0.86, false), sweep: 0.09, linger: 0.16 + force * 0.08, face, at: () => (this.round === round || player.state === 'draw' ? this.stood : null), shown: () => null, deep: 0.8, veins, ...gleam })
-      this.arrives = () => this.smears.add({ edges: ring(1.16, true), sweep: 0.08, linger: 0.3 + force * 0.14, face: player.face, at: () => (player.state === 'draw' ? this.stood : null), shown: () => null, deep: 0.95, veins, ...gleam })
+    // Magatsumi's final form only cuts once it looks back
+    if (!flurry && evo < 3) {
+      const [from, to] = [1.2, DRAW.off + 0.2]
+      const plain = turned(bow(100 + force * 38, 66 + force * 16, !flash), tilt)
+      // The ground cuts it off
+      const edges = y > 4 || aimY > 0.1 ? plain : plain.map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
+      this.smears.add({ edges, sweep: (to - from) * TICK, linger: 0.24 + force * 0.12, face, at: () => (this.round === round || player.state === 'draw' ? this.stood : null), shown: () => (player.state === 'draw' ? (this.since(0, 'draw', player.t) - from) * TICK : null), deep: 0.98, ...this.dressed() })
     }
     if (this.density > 0 && y < 4) for (let i = 0; i < 3; i++) fx.add({ key: 'dust', x: x - face * (10 + i * 16), y: -y - 6, life: 0.45, delay: waits, from: 0.12, to: 0.4 + force * 0.2, tall: 0.6, alpha: 0.55, vx: -face * (120 + i * 50), fade: 0, depth: 9 })
     // The air breaks, once where it began and again where it ends
@@ -883,18 +891,19 @@ export class TrialScene extends Scene {
     this.jolt(6 + force * (flash ? 14 : flurry ? 3 : 8))
   }
 
-  /** One cut of the flurry: a flat ring of light, over and under by turns and each at another angle. */
+  /** One cut of the flurry, down and up by turns like the arm that makes it. */
   private flurried({ n, x, y, face, reach, aimX, aimY }: Extract<GameEvent, { type: 'cut' }>) {
     const { fx, round } = this
-    const { blade } = this.world.run
+    const { player, run: { blade } } = this.world
     const main = toNumber(palettes[blade].accent)
     const last = n === FLURRY.cuts - 1
-    const tilt = Math.atan2(-aimY, aimX * face)
-    // Never twice in a row the same way
-    const leans = last ? 0.5 : [-0.3, 0.34, -0.1, 0.2, -0.42, 0.08, 0.44][n % 7]!
-    const size = last ? 1.3 : 0.86 + (n % 3) * 0.07
-    const wide = (reach * 0.78 + 14) * size
-    this.smears.add({ edges: crescent(wide, 24 * size + (n % 2) * 6, tilt + leans, n % 2 === 1, { ahead: 24, high: -48 }).map((edge) => (y > 4 ? edge : { ...edge, y: Math.min(edge.y, -4), inY: Math.min(edge.inY, -7) })), sweep: last ? 0.07 : 0.045, linger: last ? 0.36 : 0.15, face, at: () => (this.round === round ? this.stood : null), shown: () => null, deep: last ? 0.95 : 0.62, veins: last || n % 2 ? this.imbued().veins : [], ...this.gleam(), ...(n % 2 && !last ? { color: mixed(toNumber(palettes[blade].second)) } : {}) })
+    this.cuts = n
+    const { from, to } = flurrySweep(n)
+    const plain = sample(this.look, flurryTrack, from, to, 1)
+    const size = clamp((reach * (last ? 1.15 : 1)) / Math.max(...plain.map((edge) => edge.x)), 1, 2)
+    const aimed = turned(sample(this.look, flurryTrack, from, to, size), Math.atan2(-aimY, aimX * face))
+    const edges = y > 4 ? aimed : aimed.map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
+    this.smears.add({ edges, sweep: (to - from) * TICK, linger: last ? 0.24 : 0.12, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round && player.state === 'draw' ? (flurryAt(player, this.since(0, 'draw', player.t)) - from) * TICK : null), deep: last ? 0.95 : 0.78, ...this.dressed() })
     if (last) {
       fx.add({ key: 'streak', x: x + aimX * (reach * 0.62 + 8), y: -y - 50 - aimY * reach * 0.62, life: 0.24, from: 1, wide: 2.6, tall: 0.6, rotate: Math.atan2(-aimY, aimX) + 0.8 * face, fade: 0.2, tint: main, depth: 12.85 })
       if (this.density > 0) fx.add({ key: 'ring', x: x + aimX * reach * 0.6, y: -y - 46 - aimY * reach * 0.6, life: 0.3, from: 0.2, to: 0.9, alpha: 0.6, fade: 0.2 })
@@ -902,6 +911,25 @@ export class TrialScene extends Scene {
     }
     this.jolt(last ? 10 : 2)
     this.options.sound.playFile(last ? 'slash-3' : n % 2 ? 'slash-2' : 'slash-1', last ? 0.9 : 0.4)
+  }
+
+  /** Its final form dives into its own ink to dash: a pool breaks open where it was, and one long stroke of the brush runs ahead with it. */
+  private inked(x: number, y: number) {
+    const { player } = this.world
+    const { face } = player
+    const [from, long] = [player.x, 235]
+    const edges = Array.from({ length: 44 }, (_, i) => {
+      const k = i / 43
+      const mid = -44 + Math.sin(k * 5.2) * 8
+      const half = 4 + 20 * Math.sin(Math.PI * k ** 0.8)
+      return { x: -26 + k * long, y: mid - half, inX: -26 + k * long, inY: mid + half, near: true, k }
+    })
+    const lasts = 12 * TICK
+    this.smears.add({ edges, sweep: lasts, linger: 0.24, face, at: () => ({ x, y: -y }), shown: () => (player.state === 'dash' ? (Math.abs(player.x - from) / long) * lasts : null), deep: 1, made: 'brush', ...STROKES[3]! })
+    for (let i = 0; i < 9 + 7 * this.density; i++) {
+      const a = (i / 16) * Math.PI * 2
+      this.fx.add({ key: 'blot', x: x + Math.cos(a) * 12, y: -y - 46 + Math.sin(a) * 24, life: 0.35 + (i % 4) * 0.08, from: 0.75 - (i % 3) * 0.16, to: 0.1, vx: Math.cos(a) * 150 - face * 60, vy: Math.sin(a) * 130 - 30, gravity: 320, fade: 0.5, depth: i % 2 ? 12.2 : 9.3 })
+    }
   }
 
   /** Magatsumi's final form looks back, and everything it passed is cut once more: two long crescents that cross, and flowers where it was. */
@@ -919,7 +947,7 @@ export class TrialScene extends Scene {
         const at = -66 + along * 46 * way
         return { x: along * half, y: at - bow, inX: along * half * 0.9, inY: at - bow * 0.32, near: true, k }
       })
-      this.smears.add({ edges, sweep: 0.09, linger: 0.3 + force * 0.1, face, at: () => middle, shown: () => null, deep: 0.8, ...this.gleam() })
+      this.smears.add({ edges, sweep: 0.09, linger: 0.3 + force * 0.1, face, at: () => middle, shown: () => null, deep: 0.8, ...this.dressed() })
     }
     const count = Math.round((5 + force * 7) * this.density)
     for (let i = 0; i < count; i++) {
@@ -979,14 +1007,25 @@ export class TrialScene extends Scene {
     this.fx.add({ key: 'blot', x: x + p.face * (hand[0] + (tip[0] - hand[0]) * k), y: y + hand[1] + (tip[1] - hand[1]) * k, life: 0.5, from: 0.16 + evo * 0.035, to: 0.07, wide: 0.75, tall: 1.4, vx: p.vx * 12, gravity: 760, fade: 0.7, depth: 12.1 })
   }
 
-  /** What the blade is imbued with: what runs along each of its slashes, and what they shed besides. */
-  private imbued(): { veins: Vein[]; sheds?: { key: string; size: number; tint?: number; rises?: boolean } } {
+  /** What the blade is imbued with: the colors its trails take on, what runs along them, and what comes off the sword. */
+  private imbued(): { coat?: { color: number; core: number }; veins: Vein[]; sheds?: { key: string; size: number; tints?: readonly number[]; rises?: boolean } } {
     const { player: p, run: { blade } } = this.world
-    if (blade === 'kuregumo' && p.imbue > 0) return varied(this.world, 'kuregumo', 0) ? { veins: [{ kind: 'bolt', color: 0xa98bea, core: 0x0b0910 }, { kind: 'bolt', color: 0x1a1426, core: 0xd9c9ff }], sheds: { key: 'dark1', size: 0.1 } } : { veins: [{ kind: 'bolt', color: 0x3f8fe0, core: 0xf2fbff }, { kind: 'bolt', color: 0x67c2f5, core: 0xffffff }], sheds: { key: 'bolt1', size: 0.08 } }
-    if (blade === 'tobimune' && p.flames > 0) return varied(this.world, 'tobimune', 2) ? { veins: [{ kind: 'fire', color: 0x0d0b11, core: 0xb8361c }], sheds: { key: 'flameBlack', size: 0.2, rises: true } } : { veins: [{ kind: 'fire', color: 0xe8541f, core: 0xffd06a }], sheds: { key: 'flame', size: 0.18, rises: true } }
+    if (blade === 'kuregumo' && p.imbue > 0)
+      return varied(this.world, 'kuregumo', 0)
+        ? { coat: { color: 0x2a2140, core: 0xcdb8ff }, veins: [{ kind: 'bolt', color: 0x100c1a, core: 0xcdb8ff }], sheds: { key: 'dark1', size: 0.1 } }
+        : { veins: [{ kind: 'bolt', color: 0x3f8fe0, core: 0xf2fbff }, { kind: 'bolt', color: 0x67c2f5, core: 0xffffff }], sheds: { key: 'bolt1', size: 0.08 } }
+    if (blade === 'tobimune' && p.flames > 0)
+      return varied(this.world, 'tobimune', 2)
+        ? { coat: { color: 0xc4431f, core: 0x15101a }, veins: [{ kind: 'fire', color: 0x120e16, core: 0xb8361c, rim: 0xb8361c }], sheds: { key: 'flameBlack', size: 0.2, rises: true } }
+        : { coat: { color: 0xee6a2c, core: 0xffe2a0 }, veins: [{ kind: 'fire', color: 0xd8461f, core: 0xffb14a }], sheds: { key: 'flame', size: 0.18, rises: true } }
     if (blade === 'enten' && p.cloak > 0) return { veins: [{ kind: 'ink', color: 0xd63a31, core: 0x2a0806 }, { kind: 'ink', color: 0x0a090d, core: 0x8b8792 }, { kind: 'ink', color: 0xfbf6ec, core: 0x3a3633 }] }
     if (blade === 'enten' && p.imbue > 0) return { veins: [{ kind: 'ink', color: 0x0a090d, core: 0xc9c4bd }] }
-    if (blade === 'koyoi' && p.imbue > 0) return p.pollen > 0 && united(this.world) ? { veins: [{ kind: 'ink', color: 0xf0c93e, core: 0x4a3608 }, { kind: 'ink', color: 0x120c18, core: 0xb79cd6 }], sheds: { key: 'petal', size: 0.75, tint: BLACK } } : { veins: [{ kind: 'ink', color: 0x120c18, core: 0xb79cd6 }], sheds: { key: 'petal', size: 0.75, tint: BLACK } }
+    // One pair of colors, also when both of its awakenings run at once: black with a golden edge
+    if (blade === 'koyoi' && p.imbue > 0) {
+      const both = united(this.world)
+      return { coat: { color: 0x2c1f3a, core: both ? 0xf0c93e : 0xb79cd6 }, veins: [], sheds: { key: 'petal', size: 0.75, tints: both ? [BLACK, 0xf0c93e] : [BLACK] } }
+    }
+    if (blade === 'koyoi' && breathing(this.world)) return { coat: { color: 0xe0a52c, core: 0xfff3c4 }, veins: [], sheds: { key: 'petal', size: 0.7, tints: [0xf0c93e, 0xffe9a8] } }
     if (blade === 'kumeyuri' && (p.imbue > 0 || p.venom > 0)) return { veins: [{ kind: 'ink', color: p.venom > 0 ? 0xb58cff : 0xf6b65a, core: 0x3a1d0a }] }
     return { veins: [] }
   }
@@ -998,10 +1037,69 @@ export class TrialScene extends Scene {
     return { made: 'brush', ...STROKES[evo]! }
   }
 
-  /** The light of a charged attack: thin and bright, or the same as a stroke of the brush. */
-  private gleam(): Pick<Smear, 'color' | 'core' | 'made' | 'rim'> {
-    const stroke = this.stroke()
-    return stroke.made ? stroke : { color: stroke.color, core: 0xffffff, made: 'light' }
+  /** How every trail of the player's blade looks right now, plain or charged: one set of colors, with whatever it is imbued with. */
+  private dressed(): Pick<Smear, 'color' | 'core' | 'made' | 'rim' | 'veins'> {
+    const { coat, veins } = this.imbued()
+    return { ...this.stroke(), ...coat, veins }
+  }
+
+  /** What the sword itself gives off for as long as it is imbued. */
+  private drawAura(p: Player, x: number, y: number) {
+    const g = this.aura.clear()
+    if (p.state === 'dead' || p.state === 'charge' && this.housed || this.entered > 0) return
+    const { veins, sheds: own } = this.imbued()
+    if (!veins.length && !own) return
+    // Blinks when it is about to run out
+    const { blade } = this.world.run
+    const left = blade === 'tobimune' ? p.flames : p.imbue > 0 ? p.imbue : blade === 'enten' ? p.cloak : blade === 'koyoi' ? p.pollen : p.venom
+    if (left < 70 && Math.floor(this.clock * 10) % 2) return
+    const still = this.options.motion === 'none'
+    const time = still ? 0 : this.clock
+    const { hand, tip } = edgeOf(this.look, this.posed)
+    /** A point on the blade: 0 is the guard, 1 the point. */
+    const at = (k: number, off = 0) => {
+      const [dx, dy] = [p.face * (tip[0] - hand[0]), tip[1] - hand[1]]
+      const long = Math.hypot(dx, dy) || 1
+      return { x: x + p.face * hand[0] + dx * k - (dy / long) * off, y: y + hand[1] + dy * k + (dx / long) * off, on: [dx / long, dy / long] as const }
+    }
+    const thread = (color: number, width: number, count: number, off: (i: number) => number, ends = 1.04) => {
+      g.lineStyle(width, color, 1).beginPath()
+      for (let i = 0; i <= count; i++) {
+        const { x: px, y: py } = at(0.14 + (i / count) * (ends - 0.14), off(i))
+        if (i) g.lineTo(px, py)
+        else g.moveTo(px, py)
+      }
+      g.strokePath()
+    }
+    const beat = Math.floor(time * 16)
+    const jag = (i: number, n: number) => ((((i + n * 3 + beat * 5) * 7919) % 31) / 31 - 0.5) * 2
+    for (const [n, { kind, color, core, rim = 0x08080b }] of veins.entries()) {
+      if (kind === 'bolt') {
+        const path = (i: number) => (i % 7 === 0 ? 0 : jag(i, n) * 7)
+        thread(color, 4, 7, path)
+        thread(core, 1.6, 7, path)
+      } else if (kind === 'ink') {
+        const sway = (i: number) => Math.sin(i * 0.75 - time * 8 + n * 2.1) * (2.5 + i * 0.32) + (n - (veins.length - 1) / 2) * 2
+        thread(core, 4.6, 14, sway, 1.22)
+        thread(color, 3, 14, sway, 1.22)
+      } else {
+        // Flames stand on it, and lean away from where the player is going
+        const drift = clamp(p.vx * 0.12, -1, 1)
+        for (const [tint, size, more] of [[rim, 1, 1.4], [color, 1, 0], [core, 0.55, 0]] as const)
+          for (let i = 0; i < 7; i++) {
+            const { x: px, y: py } = at(0.16 + i * 0.135)
+            tongue(g, { x: px, y: py, up: [0, -1], on: [drift + Math.sin(time * 7 + i * 0.9) * 0.4 || 0.01, 0], high: (10 + ((i * 5) % 7) * 2.6) * (1 + 0.22 * Math.sin(time * 15 + i * 2.3)), half: 6.5, broad: true }, tint, 1, size, more)
+          }
+      }
+    }
+    if (still || this.clock < this.sheddings) return
+    this.sheddings = this.clock + (own?.key === 'petal' ? 0.07 : 0.12) / (0.4 + this.density * 0.6)
+    const from = at(0.2 + Math.random() * 0.8)
+    const ink = veins[Math.floor(Math.random() * veins.length)]
+    if (own?.key === 'petal') this.fx.add({ key: 'petal', x: from.x, y: from.y, life: 0.7, from: 0.5, to: 0.15, vx: -p.face * 30 + (Math.random() - 0.5) * 60, vy: -20 + Math.random() * 40, gravity: 60, rotate: Math.random() * 6, spin: (Math.random() - 0.5) * 8, tint: own.tints?.[Math.floor(Math.random() * own.tints.length)], fade: 0.5, depth: 12.1 })
+    else if (own?.rises) this.fx.add({ key: own.key, x: from.x, y: from.y - 6, life: 0.4, from: 0.16, to: 0.04, vx: -p.vx * 14, vy: -70, fade: 0.5, depth: 12.1 })
+    else if (own) this.fx.add({ key: own.key, x: from.x, y: from.y, life: 0.1, from: own.size, rotate: Math.random() * 6, fade: 0.6, depth: 12.1 })
+    else if (ink) this.fx.add({ key: 'streak', x: from.x, y: from.y, life: 0.5, from: 0.3, to: 0.08, tall: 1.6, rotate: Math.random() * 3, vx: -p.face * 24, vy: -30 + Math.random() * 50, gravity: 160, tint: ink.color, fade: 0.5, depth: 12.1 })
   }
 
   /** What moves around the player while a True Realm lasts. */
@@ -1174,6 +1272,11 @@ export class TrialScene extends Scene {
       const near = waiting && foe.t > windup - 12
       felt.flash = Math.max(0, felt.flash - dt)
       felt.jar *= Math.exp(-dt * 15)
+      // The last cut never came for this one
+      if (felt.rush > 0 && this.clock - felt.rushed > 0.3) {
+        this.number(felt.rushX, felt.rushY, felt.rush, false)
+        felt.rush = 0
+      }
       felt.bar += (foe.hp - felt.bar) * (foe.hp > felt.bar ? 1 : 1 - Math.exp(-dt * 5))
       const tremble = near && this.options.motion === 'full' ? Math.sin(this.clock * 90) * 1.6 : 0
       // Structures come up out of the ground
@@ -1462,7 +1565,9 @@ export class TrialScene extends Scene {
         set('fishRed', 1.5, angle)
         break
       case 'wave':
-        set('slash2', 0.75).setFlipX(way < 0)
+        // The tailwind sends off a feather. The cards send a cut of air, in the blade's own color
+        if (shot.stage === 1) set('plume', 0.5, angle)
+        else set('slash', 0.75).setFlipX(way < 0)
         break
       case 'dragonfly':
         set(`dragonfly${shot.w > 40 ? 'Red' : ''}${beat ? '' : '2'}`, shot.w > 40 ? [0.95, 1.2, 1.6, 1.6][shot.stage ?? 2]! : [0.32, 0.6, 0.95, 0.95][shot.stage ?? 1]!, angle)
@@ -1913,7 +2018,7 @@ export class TrialScene extends Scene {
 
   private feel(foe: Foe) {
     let felt = this.felt.get(foe.key)
-    if (!felt) this.felt.set(foe.key, (felt = { jar: 0, flash: 0, bar: foe.hp, sum: 0, told: -1, stance: { x: foe.x, speed: 0, walks: false } }))
+    if (!felt) this.felt.set(foe.key, (felt = { jar: 0, flash: 0, bar: foe.hp, sum: 0, told: -1, rush: 0, rushed: 0, rushX: 0, rushY: 0, stance: { x: foe.x, speed: 0, walks: false } }))
     return felt
   }
 
@@ -1931,16 +2036,20 @@ export class TrialScene extends Scene {
       return false
     }
     // A flurry brings its own trails, and lands too fast for all of the rest
-    const quick = !strong && this.world.player.state === 'draw' && this.world.run.blade === 'koyoi'
-    const { combo } = this.world
-    this.number(x + (quick ? ((combo % 4) - 1.5) * 20 : 0), -y - 30 - (quick ? (combo % 3) * 14 : 0), amount, strong)
-    felt.flash = strong ? 0.1 : quick ? 0.025 : 0.065
+    const quick = this.rushing()
+    // Its cuts add up to one number
+    if (quick) Object.assign(felt, { rush: felt.rush + amount, rushed: this.clock, rushX: x, rushY: -y - 30 })
+    else {
+      this.number(x, -y - 30, amount + felt.rush, strong)
+      felt.rush = 0
+    }
+    felt.flash = quick ? 0.025 : strong ? 0.1 : 0.065
     felt.jar = clamp(felt.jar + way * (strong ? 17 : 10) * (foe.boss ? 0.5 : 1), -22, 22)
     // One clean line through the enemy, a glint where it lands, and ink thrown off the far side
     if (slash && !quick) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 1.9 : 1.4, to: strong ? 2.4 : 1.8, tall: strong ? 0.85 : 0.65, rotate: way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
-    this.fx.add({ key: 'mark', x, y: -y, life: strong ? 0.18 : 0.12, from: strong ? 2 : quick ? 0.8 : 1.25, to: 0.3, rotate: 0.4 + (key % 3) * 0.3, depth: 13.5 })
+    this.fx.add({ key: 'mark', x, y: -y, life: strong && !quick ? 0.18 : 0.12, from: quick ? 0.8 : strong ? 2 : 1.25, to: 0.3, rotate: 0.4 + (key % 3) * 0.3, depth: 13.5 })
     this.scatter('ink', strong ? 6 : 3, x + way * 12, -y, 300, 0.42, 0.45)
-    this.sparks(x, -y, strong ? 8 : quick ? 2 : 4, strong ? 640 : 430)
+    this.sparks(x, -y, quick ? 2 : strong ? 8 : 4, strong ? 640 : 430)
     return true
   }
 
@@ -2009,9 +2118,10 @@ export class TrialScene extends Scene {
       case 'cut':
         this.flurried(event)
         break
-      case 'hit':
+      case 'hit': {
         if (!this.landed(event)) break
-        if (event.strong) {
+        const strong = event.strong && !this.rushing()
+        if (strong) {
           fx.add({ key: 'ring', x: event.x, y: -event.y, life: 0.22, from: 0.12, to: 0.5, alpha: 0.8, fade: 0.2 })
           this.punch = Math.max(this.punch, 0.026)
           this.jolt(9)
@@ -2022,11 +2132,12 @@ export class TrialScene extends Scene {
           // Two takes by turns, so a flurry isn't one sound over and over, and the last cut the loudest
           if (blade === 'koyoi') {
             this.bites = !this.bites
-            const file = event.strong ? 'charge-flesh-3' : this.bites ? 'charge-flesh' : 'charge-flesh-2'
-            sound.playFile(file, event.strong ? force : force * 0.6)
+            const file = strong ? 'charge-flesh-3' : this.bites ? 'charge-flesh' : 'charge-flesh-2'
+            sound.playFile(file, strong ? force : force * 0.6)
           } else sound.playFile('charge-slice', force)
         } else sound.playFile('hit')
         break
+      }
       case 'hurt':
         this.number(event.x, -event.y - 40, event.amount, true, 0xff8f80)
         this.scatter('ink', 8, event.x, -event.y, 300, 0.5)
@@ -2125,6 +2236,7 @@ export class TrialScene extends Scene {
       }
       case 'jump':
       case 'dash':
+        if (event.type === 'dash' && this.world.run.evo === 3) this.inked(event.x, event.y)
         if (event.type === 'jump') this.spring = event.big ? 0.2 : 0.15
         if (event.big) {
           // The air itself gives under the second jump
@@ -2196,7 +2308,7 @@ export class TrialScene extends Scene {
     const heavy = aim === 'side' && (which === 2 || which === 5)
     const lasts = (sweep.to - sweep.from) * TICK
     const imbued = this.imbued()
-    this.smears.add({ edges, sweep: lasts, linger: heavy ? 0.2 : 0.14, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round ? (this.since(0, this.doing(player), player.t) - sweep.from) * TICK : null), deep: heavy ? 0.95 : 0.8, veins: imbued.veins, ...this.stroke() })
+    this.smears.add({ edges, sweep: lasts, linger: heavy ? 0.2 : 0.14, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round ? (this.since(0, this.doing(player), player.t) - sweep.from) * TICK : null), deep: heavy ? 0.95 : 0.8, ...this.dressed() })
     // What each blade sheds along the way, or what it is imbued with
     const own = imbued.sheds
     const shed = own ? { key: own.key, size: own.size, life: own.rises ? 0.4 : sheds[blade].life, gravity: own.rises ? -120 : sheds[blade].gravity, spin: own.rises ? 0 : sheds[blade].spin, tinted: false } : sheds[blade]
@@ -2209,7 +2321,7 @@ export class TrialScene extends Scene {
       const v = (120 + ((i * 53) % 90)) / (Math.hypot(dx, dy) || 1)
       this.fx.add({
         key: shed.key, x: this.stood.x + a.x * face, y: this.stood.y + a.y, delay: k * lasts, life: shed.life * (0.7 + ((i * 37) % 10) / 16), from: shed.size * (0.7 + ((i * 29) % 10) / 14), to: shed.size * 0.25,
-        vx: dx * v, vy: dy * v, gravity: shed.gravity, rotate: i * 2.1, spin: shed.spin * (i % 2 ? 1 : -1), tint: shed.tinted ? toNumber(i % 2 ? accent : second) : own?.tint, fade: 0.3, depth: 12.95,
+        vx: dx * v, vy: dy * v, gravity: shed.gravity, rotate: i * 2.1, spin: shed.spin * (i % 2 ? 1 : -1), tint: shed.tinted ? toNumber(i % 2 ? accent : second) : own?.tints?.[i % own.tints.length], fade: 0.3, depth: 12.95,
       })
     }
   }

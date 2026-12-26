@@ -476,7 +476,7 @@ export const createShow = (blade: Blade, density: number) => {
             const a = stray(i, 37) * Math.PI * 2
             live.push({ e: { key: 'streak', x: Math.cos(a) * 100, y: -44 + Math.sin(a) * 76, life: 0.32, from: 0.5, to: 0.1, vx: -Math.cos(a) * 290, vy: -Math.sin(a) * 220, rotate: a, tint: i % 2 ? main : undefined, fade: 0.7 }, age: 0 })
           }
-        } else if (after < (style === 'flurry' ? 58 : 44)) [pose, name] = [letGo(style, after, after < 12 ? -1 : after - (style === 'flurry' ? 36 : 20)), 'let go']
+        } else if (after < (style === 'flurry' ? 50 : 44)) [pose, name] = [letGo(style, after, after < 12 ? -1 : after - (style === 'flurry' ? 28 : 20)), 'let go']
         const trail = (track: Track, { from, to }: { from: number; to: number }, size: number, linger: number) =>
           smears.add({ edges: sample(look, track, from, to, size).map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) })), sweep: (to - from) * TICK, linger, face: 1, at: () => ({ x: 0, y: 0 }), shown: () => (name === 'let go' ? t - GATHERS - from * TICK : null), color: main, core: light, deep: 0.98 })
         // Each cut of a flurry as its turn comes
