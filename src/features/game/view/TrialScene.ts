@@ -892,26 +892,27 @@ export class TrialScene extends Scene {
     this.jolt(5 + force * 7)
   }
 
-  /** Suzaku: a phoenix of flame behind the player, its wings as wide as its fire reaches. */
+  /** Suzaku: the phoenix shows itself for a moment as it is called. From then on there are only small wings of flame on the player's
+      back, and a thin line along the ground as far as the fire reaches, so the fight stays in view. */
   private drawPhoenix(p: Player, x: number, y: number) {
-    const still = this.options.motion === 'none'
-    const beat = still ? 0 : Math.sin(this.clock * 5.2)
+    const beat = this.options.motion === 'none' ? 0 : Math.sin(this.clock * 5.2)
     const black = varied(this.world, 'tobimune', 2)
-    const size = (black ? 1.45 : realm(this.world, 'tobimune', 2) ? 1.3 : 0.86) * Math.min(1, 0.3 + this.risen)
+    const reach = black ? 220 : realm(this.world, 'tobimune', 2) ? 200 : 130
     // Fades out as it ends, so nobody is caught out
-    const alpha = (black ? 0.72 : 0.48) * Math.min(1, p.flames / 40)
-    const up = y - 74 * size - 4 + beat * 4
-    // A second, larger and fainter one behind it is the glow
-    for (const [grow, faint, depth] of [[1.14, 0.3, 9.2], [1, 1, 9.4]] as const) {
-      const s = size * grow
+    const left = Math.min(1, p.flames / 40)
+    const [wing, tint] = black ? (['wingBlack', 0xf2703a] as const) : (['wing', 0xf0792b] as const)
+    const wings = (size: number, up: number, alpha: number) => {
       for (const way of [-1, 1])
-        this.fx.add({ key: black ? 'wingBlack' : 'wing', x: x + way * 3 * s, y: up + 6, life: 0, from: s, tall: 1 + beat * 0.14, alpha: alpha * faint, fade: 1, rotate: way * (0.04 + beat * -0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth })
-      this.fx.add({ key: black ? 'phoenixBlack' : 'phoenix', x, y: up, life: 0, from: s, alpha: alpha * faint, fade: 1, rotate: (beat * 0.03 - 0.02) * p.face, flip: p.face < 0, depth: depth + 0.1 })
+        this.fx.add({ key: wing, x: x + way * 3 * size, y: up, life: 0, from: size, tall: 1 + beat * 0.14, alpha, fade: 1, rotate: way * (0.04 + beat * -0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth: 9.4 })
     }
-    if (Math.random() < 0.35 * this.density) {
-      const side = (Math.random() - 0.5) * 2
-      this.fx.add({ key: black ? 'flameBlack' : 'flame', x: x + side * 130 * size, y: up - Math.abs(side) * 40 * size + 10, life: 0.6, from: 0.3, to: 0.08, vy: -70, vx: side * 20, depth: 9.6 })
+    if (this.risen < 1) {
+      const size = 0.3 + 0.2 * this.risen
+      const up = y - 74 * size - 16 - 20 * this.risen
+      this.fx.add({ key: black ? 'phoenixBlack' : 'phoenix', x, y: up, life: 0, from: size, alpha: 0.6 * (1 - this.risen), fade: 1, flip: p.face < 0, depth: 9.5 })
     }
+    wings(0.34, y - 50, 0.55 * left * this.risen)
+    this.fx.add({ key: 'ring', x, y: y - 1, life: 0, from: reach / 118, tall: 0.09, alpha: 0.35 * left * this.risen, fade: 1, tint, depth: 5.5 })
+    if (Math.random() < 0.14 * this.density) this.fx.add({ key: black ? 'flameBlack' : 'flame', x: x + (Math.random() - 0.5) * 2 * reach, y: y - 6, life: 0.5, from: 0.2, to: 0.06, vy: -50, alpha: 0.8, depth: 9.3 })
   }
 
   /** Magatsumi's final form: four clear wings, a crown of motes, and nothing under the feet. */
@@ -2246,14 +2247,18 @@ export class TrialScene extends Scene {
         if (toX === undefined || toY === undefined) break
         fx.add({ key: 'slash2', x: (x + toX) / 2, y: (up - toY) / 2, life: 0.18, from: 0.3, wide: 0.4, tall: Math.hypot(toX - x, toY - y) / 46, rotate: Math.atan2(-toY - up, toX - x) + Math.PI / 2 })
         break
+      case 'blaze':
+        for (let i = 0; i < some(6); i++) fx.add({ key: 'flame', x: x + ((i / (some(6) - 1)) * 2 - 1) * r * 0.8, y: up - 8, life: 0.35 + (i % 3) * 0.06, from: 0.4, to: 0.1, vy: -90, fade: 0.4 })
+        break
+      case 'flutter':
+        for (const foe of this.world.foes) if (alive(foe)) fx.add({ key: 'plume', x: foe.x, y: -foe.y - tall(foe) / 2, life: 0.35, from: 0.9, to: 0.6, vx: face * 260, vy: 40, rotate: foe.key, spin: 5, fade: 0.3, depth: 12 })
+        break
       case 'flames':
         for (let i = 0; i < some(12); i++) {
           const side = (i / (some(12) - 1) - 0.5) * 2
-          fx.add({ key: 'flame', x: x + side * 60, y: up - 20, life: 0.5 + (i % 3) * 0.12, from: 0.75, to: 0.15, vx: side * 170, vy: -230 + Math.abs(side) * 130, gravity: 160, fade: 0.4 })
+          fx.add({ key: 'flame', x: x + side * 40, y: up - 20, life: 0.4 + (i % 3) * 0.08, from: 0.45, to: 0.1, vx: side * 150, vy: -130 + Math.abs(side) * 80, gravity: 160, fade: 0.4 })
         }
-        fx.add({ key: 'ring', x, y: up - 50, life: 0.45, from: 0.2, to: 1.3, fade: 0.2 })
-        this.punch = Math.max(this.punch, 0.04)
-        this.jolt(8)
+        this.jolt(4)
         break
       case 'erupt':
         for (let i = 0; i < 4; i++) fx.add({ key: i === 3 ? 'segmentHead' : 'segment', x, y: up + 6, life: 0.55, from: 1.2, vy: -300 - i * 70, gravity: 900, rotate: -Math.PI / 2, fade: 0.6, depth: 11 })

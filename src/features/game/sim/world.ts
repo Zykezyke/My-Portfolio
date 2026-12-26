@@ -36,7 +36,7 @@ export const startRun = (blade: Blade, seed: number, forged = false, difficulty:
   return {
     v: 3, blade, difficulty, seed, forged, rng: { state: seed | 0 }, level: 1, hp: deriveStats(stats, 1, {}, blade).maxHp, gauge: 0,
     pool: blade === 'magatsumi' ? POOL_START : 0, evo: 0, open: false,
-    stats, techniques: forged ? [forgedGift[blade].card] : [], stacks: {}, latest: null, hand: null, rerolls: [], realms: [], skills: skillsAt(1),
+    stats, techniques: forged ? [forgedGift[blade].card] : [], stacks: {}, latest: null, hand: null, rerolls: [], gone: [], realms: [], skills: skillsAt(1),
     grade: 1, exp: 0, cards: 0, score: 0, beaten: 0, bosses: 0, damage: 0, combo: 0, bestCombo: 0, ticks: 0,
   }
 }
@@ -232,6 +232,7 @@ export const offer = (run: Run) => {
   if (!run.hand) {
     run.hand = offerCards(run.rng, run, isBossLevel(run.level))
     run.rerolls = Array.from({ length: HAND }, () => 0)
+    run.gone = []
   }
   return run.hand
 }
@@ -240,7 +241,9 @@ export const offer = (run: Run) => {
 export const reroll = (run: Run, at: number) => {
   if (!run.hand?.[at] || run.rerolls[at]! >= REROLLS) return false
   run.rerolls[at]!++
-  run.hand[at] = dealAgain(run.rng, run, isBossLevel(run.level), run.hand, at)
+  const next = dealAgain(run.rng, run, isBossLevel(run.level), run.hand, at, run.gone)
+  run.gone.push(run.hand[at])
+  run.hand[at] = next
   return true
 }
 

@@ -64,7 +64,7 @@ export const parseRun = (value: unknown): Run | null => {
   const { pool = startRun(run.blade, 0).pool, evo = 0, open = false } = run
   if (!isCount(pool) || pool > POOL_CAP || ![0, 1, 2, 3].includes(evo) || typeof open !== 'boolean' || (run.blade !== 'magatsumi' && (pool > 0 || evo > 0 || open))) return null
   const latest = run.techniques.includes(run.latest!) ? run.latest : null
-  return { ...run, pool, evo, open, stacks, latest, hand: null, rerolls: [], skills: skillsAt(run.grade), realms, forged: run.forged === true }
+  return { ...run, pool, evo, open, stacks, latest, hand: null, rerolls: [], gone: [], skills: skillsAt(run.grade), realms, forged: run.forged === true }
 }
 
 export const loadRun = () => parseRun(read(RUN))

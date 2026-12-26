@@ -35,15 +35,16 @@ export const needed = (grade: number) => 50 + 24 * (grade - 1)
 
 /** What a run starts with, and what each level of the player's own adds to it. */
 const usual = { health: 150, healthier: 0.035, stronger: 0.024, taken: 0.92 } as const
-/** Magatsumi's life pool makes up for a weaker start and slower growth. Koyoi has to stand closer than anyone and pays for its skills with health, so it has the most health.
-    Kumeyuri and Kuregumo have less, because whoever is under their effects hurts them half as much. Enten and Tobimune have nothing like that, so less of each attack gets through. */
+/** Magatsumi's life pool makes up for a weaker start, and it gains the most strength with each level. Koyoi has to stand closer than anyone and pays for its skills with health, so it has the most health.
+    It gains less of it than the others later on, since it heals the most. Kumeyuri and Kuregumo have less, because whoever is under their effects hurts them half as much, and Kumeyuri cuts through enemies out of their reach.
+    Enten and Tobimune have nothing like that, so less of each attack gets through. */
 const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number; taken: number }>> = {
-  magatsumi: { health: 95, healthier: 0.018, stronger: 0.014, taken: 1 },
-  koyoi: { ...usual, health: 205, healthier: 0.006, taken: 1 },
-  kumeyuri: { ...usual, health: 126, taken: 1 },
-  enten: { ...usual, health: 190, taken: 0.68 },
+  magatsumi: { health: 95, healthier: 0.026, stronger: 0.026, taken: 1 },
+  koyoi: { ...usual, health: 185, healthier: 0.01, taken: 0.77 },
+  kumeyuri: { ...usual, health: 130, taken: 1.03 },
+  enten: { ...usual, health: 175, taken: 0.92 },
   kuregumo: { ...usual, health: 115, taken: 1 },
-  tobimune: { ...usual, health: 160, taken: 0.86 },
+  tobimune: { ...usual, health: 155, taken: 0.86 },
 }
 
 /** Health that every blade but Magatsumi gets back each second, more with every third level of the player's own. */
@@ -53,7 +54,7 @@ export const regenText = (blade: Blade, grade?: number) =>
   blade === 'magatsumi' ? 'Your health comes back from the life pool, faster the less of it is left.' : `You heal by yourself, 1 health a second and half a point more with every 3rd level of your own${grade === undefined ? '.' : `: ${regenAt(grade)} a second right now.`}`
 
 /** What each Awakened technique adds to full health and takes off every hit. Magatsumi gets none, since its life pool already does that. */
-export const AWAKENED = { health: 0.12, tough: 0.08 } as const
+export const AWAKENED = { health: 0.08, tough: 0.05 } as const
 /** The same for having the techniques at their highest level. Magatsumi gets only the health. */
 export const MASTERED = { health: 0.2, tough: 0.1 } as const
 const healthy = ({ health }: { health: number }) => `${Math.round(health * 100)}% more health`
@@ -114,7 +115,7 @@ export const skillExtras = (blade: Blade, slot: Slot): readonly [string, string,
 /** What ability cards gain at 3 and 5 copies: small effects that add up across cards. */
 export const extras: Record<ExtraId, string> = {
   reach: 'Slashes reach 8% further.',
-  sharp: 'You do 7% more damage.',
+  sharp: 'You do 5% more damage.',
   swift: 'You move 5% faster.',
   tough: 'You take 5% less damage.',
   quick: 'Techniques come back 6% sooner.',

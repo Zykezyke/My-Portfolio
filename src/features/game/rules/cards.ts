@@ -1,11 +1,11 @@
 import { draw, roll, type Rng } from './rng.ts'
 import type { Blade } from '../../../content/sections.ts'
-import { realmsLeft, type RealmId } from './realms.ts'
+import { pairedWith, realmsLeft, type RealmId } from './realms.ts'
 import { AWAKENED, CARD_CAP, CARD_EXTRAS, growth, MASTERED, SKILL_CAP, skillsAt } from './growth.ts'
 import { power } from './steady.ts'
 
-/* Cards offered between levels, one for every four of the player's own. Stat cards stack without limit, each copy adding less than the
-   one before. Five different technique cards can be held, and copies of one stack up to a cap. True Realms are in realms.ts. */
+/* Cards offered between levels, one for every four of the player's own. Stat cards come once five ability cards are held, and stack without limit,
+   each copy adding less than the one before. Five different technique cards can be held, and copies of one stack up to a cap. True Realms are in realms.ts. */
 
 export const MAX_TECHNIQUES = 5
 
@@ -154,8 +154,13 @@ export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record
 export const statsOf = (run: { stats: StatCounts; grade: number; blade: Blade; realms: readonly RealmId[] }, small?: Partial<Record<ExtraId, number>>) =>
   deriveStats(run.stats, run.grade, small, run.blade, run.realms.length)
 
-/** How often an offer has a True Realm in it, after a normal level and after a boss. */
-const REALM_ODDS = [0.05, 0.14] as const
+/** How likely each place of an offer is a True Realm, after a normal level and after a boss, for as long as any of the
+    blade's techniques is without one. That makes about two in three offers have one, and after a boss five in six. */
+const REALM_ODDS = [0.2, 0.3] as const
+/** The most of them in one offer, so there is always something else to choose. */
+const MOST_REALMS = 3
+/** How often a new ability card is one that goes with a True Realm the run has. */
+const PAIR_ODDS = 0.3
 
 export interface Owned {
   blade: Blade
@@ -166,9 +171,6 @@ export interface Owned {
   latest: TechniqueCardId | null
 }
 
-/** The ability card that is sure to be a True Realm. Techniques and True Realms both count. */
-const SURE_REALM = 5
-
 /** How many cards are dealt at a time, and how often each place can be dealt again. */
 export const HAND = 5
 export const REROLLS = 2
@@ -178,42 +180,34 @@ const same = (a: Card, b: Card) => a.type === b.type && a.id === b.id
 /** Whether another copy of this ability card can be taken. */
 const grows = ({ techniques, stacks }: Owned, id: TechniqueCardId) => techniques.includes(id) && (stacks[id] ?? 1) < CARD_CAP
 
-/** The fifth ability card is sure to be a True Realm, so with four in hand no other new one is dealt. */
-const isDue = ({ blade, techniques, realms }: Owned) => {
-  const held = techniques.length + realms.length
-  return realmsLeft(blade, realms).length > 0 && (held === SURE_REALM - 1 || (held >= SURE_REALM && realms.length === 0))
-}
-
-/** One card that isn't among those `out` already. Bosses leave ability cards, for as long as there are any. */
-const dealOne = (rng: Rng, owned: Owned, afterBoss: boolean, out: readonly Card[]): Card => {
+/** One card that isn't among those `out` already. `room` says whether it may be a True Realm. Bosses leave ability cards, for as long as there are any. */
+const dealOne = (rng: Rng, owned: Owned, afterBoss: boolean, out: readonly Card[], room: boolean): Card => {
   const fresh = <T extends Card>(cards: T[]) => cards.filter((card) => !out.some((one) => same(one, card)))
   const realms = fresh(realmsLeft(owned.blade, owned.realms).map((id) => ({ type: 'realm' as const, id })))
   const copies = fresh(owned.techniques.filter((id) => grows(owned, id)).map((id) => ({ type: 'technique' as const, id })))
-  const others = isDue(owned) ? [] : fresh(techniqueCardIds.filter((id) => !owned.techniques.includes(id)).map((id) => ({ type: 'technique' as const, id })))
+  const others = fresh(techniqueCardIds.filter((id) => !owned.techniques.includes(id)).map((id) => ({ type: 'technique' as const, id })))
   const stats = fresh(statIds.map((id) => ({ type: 'stat' as const, id })))
   const luck = roll(rng)
-  if (realms.length && luck < REALM_ODDS[afterBoss ? 1 : 0] / HAND) return draw(rng, realms, 1)[0]!
+  if (room && realms.length && luck < REALM_ODDS[afterBoss ? 1 : 0]) return draw(rng, realms, 1)[0]!
+  const paired = others.filter(({ id }) => pairedWith(id, owned.realms).length > 0)
   const wants = roll(rng)
   // Those already held come more often once there is little room for others
-  const pools = wants < (owned.techniques.length >= MAX_TECHNIQUES ? 0.45 : 0.18) ? [copies, others, stats] : wants < 0.68 || afterBoss ? [others, copies, stats] : [stats, others, copies]
-  return draw<Card>(rng, pools.find((pool) => pool.length)!, 1)[0]!
+  const pools: Card[][] = wants < (owned.techniques.length >= MAX_TECHNIQUES ? 0.45 : 0.18) ? [copies, others, stats] : wants < 0.68 || afterBoss ? [others, copies, stats] : [stats, others, copies]
+  // Stat cards wait until every slot for ability cards is taken
+  const pool = pools.find((one) => one.length && (one !== stats || owned.techniques.length >= MAX_TECHNIQUES))!
+  return draw<Card>(rng, pool === others && paired.length && roll(rng) < PAIR_ODDS ? paired : pool, 1)[0]!
 }
 
-/**
- * Five different cards: the next copy of the ability card taken last, while it can still grow, and four others.
- * With four ability cards held, one of them is sure to be a True Realm, and no other new ability card comes up.
- */
+const hasRoom = (hand: readonly Card[]) => hand.filter(({ type }) => type === 'realm').length < MOST_REALMS
+
+/** Five different cards: the next copy of the ability card taken last, while it can still grow, and four others. */
 export const offerCards = (rng: Rng, owned: Owned, afterBoss: boolean): Card[] => {
   const found: Card[] = []
   if (owned.latest && grows(owned, owned.latest)) found.push({ type: 'technique', id: owned.latest })
-  if (isDue(owned)) found.push({ type: 'realm', id: draw(rng, realmsLeft(owned.blade, owned.realms), 1)[0]! })
-  while (found.length < HAND) found.push(dealOne(rng, owned, afterBoss, found))
+  while (found.length < HAND) found.push(dealOne(rng, owned, afterBoss, found, hasRoom(found)))
   return found
 }
 
-/** Deals one place of the hand again. A True Realm that was sure to come becomes another one. */
-export const dealAgain = (rng: Rng, owned: Owned, afterBoss: boolean, hand: readonly Card[], at: number): Card => {
-  const asleep = realmsLeft(owned.blade, owned.realms).filter((id) => !hand.some((card) => card.id === id))
-  if (hand[at]!.type === 'realm' && isDue(owned) && asleep.length) return { type: 'realm', id: draw(rng, asleep, 1)[0]! }
-  return dealOne(rng, owned, afterBoss, hand)
-}
+/** Deals one place of the hand again. Neither what lies there nor any card that was dealt away from this hand, `gone`, can come up. */
+export const dealAgain = (rng: Rng, owned: Owned, afterBoss: boolean, hand: readonly Card[], at: number, gone: readonly Card[]): Card =>
+  dealOne(rng, owned, afterBoss, [...hand, ...gone], hasRoom(hand.filter((_, i) => i !== at)))
