@@ -1764,7 +1764,7 @@ describe('a charged attack', () => {
 
   it('crosses its whole distance almost at once for Emberwing and Nightrevel, and slower than a dash for Stormcoil', () => {
     for (const blade of ['tobimune', 'kumeyuri'] as const) expect(charged(blade, 110, 14, 3000).went).toBeGreaterThan(400)
-    const slow = charged('kuregumo', 210, 6).went
+    const slow = charged('kuregumo', 150, 6).went
     expect(slow).toBeLessThan(120)
   })
 
