@@ -1968,7 +1968,7 @@ export class TrialScene extends Scene {
           // The air itself gives under the second jump
           for (const [i, size] of [0.62, 0.36].entries()) fx.add({ key: 'ring', x: event.x, y: -event.y - 2, life: 0.3, from: 0.08, to: size, tall: 0.26, alpha: 1 - i * 0.35, delay: i * 0.05, vy: 40, fade: 0.25, depth: 10.5 })
           for (const way of [-1, 1]) fx.add({ key: 'streak', x: event.x + way * 14, y: -event.y, life: 0.18, from: 0.55, to: 0.25, vx: way * 210, vy: 50, rotate: way * 0.2, fade: 0.2, depth: 10.5 })
-          sound.playFile('jump')
+          sound.playFile('jump-air')
           break
         }
         else if (this.density > 0) for (const high of [22, 48, 70]) fx.add({ key: 'streak', x: event.x - this.world.player.face * 20, y: -event.y - high, life: 0.24, from: 1.1, to: 0.7, wide: 1.8, alpha: 0.6, vx: -this.world.player.face * 160, fade: 0.2, depth: 9 })

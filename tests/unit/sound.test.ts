@@ -132,7 +132,7 @@ test('every file has a name the sound guide lists', async () => {
   const grown = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn', 'zap', 'charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-flesh', 'charge-flesh-2', 'charge-flesh-3', 'parry-2', 'parry-3', 'enten-aka-parry']
   // In place of what the game used to make in the browser, and for cards that shared one sound
   const last = [
-    ...['jump', 'ward', 'block', 'warn', 'beaten', 'beaten-boss', 'clear', 'gift-heal', 'gift-gauge', 'gift-might', 'tide', 'steam', 'thorn', 'cinder'],
+    ...['jump', 'jump-air', 'ward', 'block', 'warn', 'beaten', 'beaten-boss', 'clear', 'gift-heal', 'gift-gauge', 'gift-might', 'tide', 'steam', 'thorn', 'cinder'],
     ...['enten-shoal', 'enten-return', 'enten-unleash', 'kuregumo-bolt', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes', 'magatsumi-lash', 'magatsumi-erupt', 'koyoi-lily', 'kumeyuri-round'],
     ...['vigor', 'edge', 'stride', 'mend', 'guard', 'focus', 'long-cut', 'echo', 'second-step', 'overflow', 'open-palm', 'swallow-cut', 'back-cut', 'open-sleeve'].map((card) => `card-${card}`),
   ]
