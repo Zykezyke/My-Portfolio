@@ -75,7 +75,8 @@ them the site builds and works, and has no blog link.
   `rules/growth.ts`. Each blade's health and toughness, and what Awakened and fully levelled
   techniques add to them, are there too, along with the health every blade but Magatsumi heals by itself and how far techniques
   reach at each level. Kuregumo's effects react with each other: `zap`, `chill` and `react` in `sim/combat.ts` hold that, and
-  `weakens` lists the effects that halve an enemy's damage. `sim/clones.ts` moves Last Call's copies of the player. The optional tutorial's lessons, crowd and easier boss are in `rules/lessons.ts`; `sim/coach.ts` runs
+  `weakens` lists the effects that halve an enemy's damage. `playtest.ts` and `Playtest.tsx` are a page at `/trial?playtest` that starts a fight at any stage with any
+  awakenings, for the blades listed in `tested`. Only test copies have it: `vite.config.ts` leaves it out of the live site. `sim/clones.ts` moves Last Call's copies of the player. The optional tutorial's lessons, crowd and easier boss are in `rules/lessons.ts`; `sim/coach.ts` runs
   them on the same fight, and `Tutorial.tsx` is its page. It saves nothing. `view/` draws it with Phaser, from pictures made in
   code (`figure.ts` and `poses.ts` for the fighters, `places.ts` for the scenery, `art.ts` for the rest). `signs.ts` draws every
   warning: red where an attack lands, green where it is safe, gold for what protects a boss. `phaser.ts` picks the parts of Phaser the game

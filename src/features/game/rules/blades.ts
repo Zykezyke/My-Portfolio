@@ -79,7 +79,7 @@ export const kits: Record<Blade, Kit> = {
     style: 'Weak early, strongest late',
     passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you at every stage, up to three times as fast the more you are hurt, for 30 life a point, or 120 once it evolves at 100,000. Every 1,000 in it adds 1% damage, and every 2,000 takes 1% off what hits you, up to 75%.' },
     // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
-    damage: 0.75,
+    damage: 0.68,
     reach: 1.05,
     speed: 0.92,
     abilities: [

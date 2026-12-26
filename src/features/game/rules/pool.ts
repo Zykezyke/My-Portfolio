@@ -31,7 +31,7 @@ export const gardens = [
   { reach: 150, damage: 4, life: 0.5, drinks: 4 },
   { reach: 230, damage: 4.2, life: 0.6, drinks: 7 },
   { reach: 310, damage: 4.4, life: 0.79, drinks: 9 },
-  { reach: 400, damage: 8, life: 1.35, drinks: 25 },
+  { reach: 400, damage: 10, life: 1.35, drinks: 25 },
 ] as const
 /** How much harder it drinks and cuts with only a few to share it: alone, in twos and in threes. */
 const FOCUS = [1.7, 1.4, 1.2] as const
@@ -99,8 +99,8 @@ interface Wreath {
 }
 type Later = readonly [Wreath, Wreath]
 export const RUSH: Later = [
-  { wide: 270, slash: slash(340, 78) },
-  { wide: 270, slash: slash(340, 78, { slows: 300, cracks: 240, breaks: true }) },
+  { wide: 270, slash: slash(340, 74) },
+  { wide: 270, slash: slash(340, 74, { slows: 300, cracks: 240, breaks: true }) },
 ]
 /** Iron Coil: how long it stays wrapped around the player, what is left of a hit on its shell, what it does every second, what each hit on the shell heals, and how it ends. */
 export const IRON = [

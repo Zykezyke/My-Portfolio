@@ -378,7 +378,7 @@ export function Pause({ run, settings, tutorial, onResume, onQuit }: PauseProps)
   )
 }
 
-export function Over({ run, best, tape, onAgain, onLeave }: { run: Run; best: boolean; tape: Tape | null; onAgain: () => void; onLeave: () => void }) {
+export function Over({ run, best, tape, testing = false, onAgain, onLeave }: { run: Run; best: boolean; tape: Tape | null; testing?: boolean; onAgain: () => void; onLeave: () => void }) {
   return (
     <Panel title={best ? 'Your best trial yet' : 'The trial ends here'}>
       <p className="mt-2 text-muted">
@@ -409,10 +409,10 @@ export function Over({ run, best, tape, onAgain, onLeave }: { run: Run; best: bo
         </button>
         <button type="button" className="button" onClick={onLeave}>
           <Sign id="blades" />
-          Choose another blade
+          {testing ? 'Change the setup' : 'Choose another blade'}
         </button>
       </div>
-      {boardEnabled && run.score > 0 && (tape ? <PostScore tape={tape} /> : <p className="mt-5 text-sm text-muted">This run started before the game could record it, so it can’t go on the leaderboard.</p>)}
+      {!testing && boardEnabled && run.score > 0 && (tape ? <PostScore tape={tape} /> : <p className="mt-5 text-sm text-muted">This run started before the game could record it, so it can’t go on the leaderboard.</p>)}
     </Panel>
   )
 }
