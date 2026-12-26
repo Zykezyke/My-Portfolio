@@ -45,18 +45,20 @@ export const createGarden = (scene: Scene, fx: Effects, scaleOf: (key: string) =
       const stage = run.evo
       const near = (from: number, to: number, pace: number) => (still ? to : from + (to - from) * (1 - Math.exp(-dt * pace)))
       reach = near(reach, open ? Math.min(gardenReach(world), 900) : 0, open ? 5 : 7)
-      dark = near(dark, open && stage > 0 ? 1 : 0, 5)
+      // Where there is nobody to fight it keeps low, and leaves the place as quiet as it is
+      const calm = world.plan.kind === 'meadow'
+      dark = near(dark, open && stage > 0 && !calm ? 1 : 0, 5)
       shown = near(shown, stage, 3)
       const patches: Patch[] = reach > 12 ? spread(world, p.x, footing(world), reach) : []
 
       const wanted = new Set<string>()
       const [left, right] = [view.x - 60, view.x + view.width + 60]
       for (const { y, from, to } of patches)
-        for (let i = Math.ceil(Math.max(from, left) / APART); i * APART <= Math.min(to, right); i++) wanted.add(`${i} ${y}`)
+        for (let i = Math.ceil(Math.max(from, left) / APART); i * APART <= Math.min(to, right); i++) if (!calm || i % 4 === 0) wanted.add(`${i} ${y}`)
       for (const key of wanted) {
         if (plants.has(key)) continue
         const [i, y] = key.split(' ').map(Number) as [number, number]
-        const names = kinds[stage]
+        const names = kinds[calm ? 0 : stage]
         const name = names[((i * 7) % names.length + names.length) % names.length]!
         const image = (spare.pop() ?? scene.add.image(0, 0, name)).setTexture(name).setVisible(true).setOrigin(0.5, 0.97).setFlipX(stray(i, 23) > 0.5)
         plants.set(key, { image, x: i * APART + (stray(i, 37) - 0.5) * 12, y, grown: 0 })
@@ -131,7 +133,7 @@ export const createGarden = (scene: Scene, fx: Effects, scaleOf: (key: string) =
       }
       if (Math.random() < (0.1 + stage * 0.05) * density) fx.add({ key: stage ? 'mote' : 'petal', ...somewhere(), life: 1.1, from: 0.55, to: 0.12, vy: -60 - Math.random() * 50, vx: (Math.random() - 0.5) * 40, rotate: Math.random() * 6, spin: 2, fade: 0.3, tint: stage ? undefined : 0xd8c8f4, depth: 12.1 })
       // The last two stages reach up out of the dark
-      if (stage >= 2 && Math.random() < (stage === 3 ? 0.09 : 0.06)) {
+      if (stage >= 2 && !calm && Math.random() < (stage === 3 ? 0.09 : 0.06)) {
         const { x, y } = somewhere()
         fx.add({ key: 'tendril', x, y: y + 4, life: 0.8, from: 0.5 + Math.random() * 0.3, to: 0.75 + stage * 0.12, tall: 1.2, originY: 0.98, rotate: (Math.random() - 0.5) * 0.5, flip: Math.random() < 0.5, alpha: 0.6, fade: 0.55, depth: 5.8 })
       }

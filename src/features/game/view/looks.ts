@@ -24,7 +24,7 @@ const base: Look = { robe: '#7d776d', under: '#4a4742', trim: '#b9b0a0', skin: '
 /** Enemies stay in bone, earth and iron, so the blade's color always belongs to the player. */
 type Fighter = Exclude<FoeId | BossId, Extract<HelperId, 'post' | 'gong' | 'pillar' | 'thorn'>> | 'armed'
 const reflection: Look = { ...base, robe: '#c9d2d6', under: '#5d6a72', trim: '#3f4a52', headgear: 'mask', weapon: 'katana', steel: '#eef2f4' }
-const shadowLook: Look = { ...base, robe: '#0d0c12', under: '#1a1720', trim: '#d9d3c4', headgear: 'long', weapon: 'none', skin: '#d9cfc6', metal: '#d3aa52', bulk: 1.1, hem: 42 }
+const shadowLook: Look = { ...base, robe: '#17141f', under: '#241f30', trim: '#e4ddcd', headgear: 'long', weapon: 'none', skin: '#d9cfc6', metal: '#d3aa52', bulk: 1.05, hem: 44, lining: '#8f78c4' }
 export const foeLooks: Record<Fighter, { look: Look; manner: Manner }> = {
   blade: { look: base, manner: 'chop' },
   bow: { look: { ...base, robe: '#5d6660', under: '#3c423f', headgear: 'hood', weapon: 'bow' }, manner: 'aim' },
