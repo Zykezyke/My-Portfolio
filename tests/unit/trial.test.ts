@@ -1383,6 +1383,21 @@ describe('the life pool', () => {
     expect(after(1, 3).healed).toBeGreaterThan(0)
   })
 
+  it('slashes as far up as to the sides once it wraps around the player', () => {
+    const hit = (x: number, y: number) => {
+      const { w, foe } = pool(180_000, 2)
+      Object.assign(foe, { hp: 1e6, maxHp: 1e6, x: 9000 })
+      for (let i = 0; i < 60; i++) {
+        // Held in place, so that neither the ring nor a fall moves it
+        Object.assign(foe, { x: w.player.x + x, y, vx: 0, vy: 0 })
+        step(w, i < 3 ? SECONDARY : 0)
+      }
+      return foe.hp < 1e6 - 100
+    }
+    expect([hit(430, 0), hit(-430, 0), hit(0, 430), hit(300, 300)]).toEqual([true, true, true, true])
+    expect([hit(560, 0), hit(0, 560), hit(430, 430)]).toEqual([false, false, false])
+  })
+
   it('breaks arrows with the wreath of the last stage', () => {
     const arrow = (w: World) => void w.shots.push({ key: 999, kind: 'arrow', mine: false, x: w.player.x + 200, y: 400, vx: 0, vy: 0, w: 12, h: 8, gravity: 0, damage: 20, life: 300, wait: 0, pierce: false, from: null, struck: [] })
     const left = (evo: number) => used([], evo, SECONDARY, 60, arrow).w.shots.some(({ key }) => key === 999)

@@ -1,5 +1,5 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, ice, living, realm, spend, tall, thaw, touches, towards, varied, zap } from './combat.ts'
+import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, ice, living, realm, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, techniqueUsed } from './passives.ts'
 import { costs, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_FLOOR, CHAOS, DEVOURS, ENDLESS, ENDLESS_ENDS, GRUDGE, IRON, NEEDLES, RUSH, TIGHTER, WINGS, type Slash } from '../rules/pool.ts'
@@ -531,6 +531,12 @@ const wreathe = (w: World, { wide, slash }: { wide: number; slash: Slash }) => {
   p.safe = Math.max(p.safe, WREATH.closes)
   addZone(w, { kind: 'wreath', x: p.x, y: footing(w), w: wide, h: 190, life: WREATH.closes + 1, damage: WREATH.damage, slash })
 }
+/** Whether any part of an enemy is inside a circle. */
+const within = (foe: Foe, x: number, y: number, r: number) => {
+  const dx = Math.max(0, Math.abs(foe.x - x) - wide(foe))
+  const dy = Math.max(0, foe.y - y, y - foe.y - tall(foe))
+  return dx * dx + dy * dy <= r * r
+}
 /** Everyone in the ring is dragged along as it closes in around the player, and then it lets go in one round slash. */
 const closeIn = (w: World, zone: Zone) => {
   const p = w.player
@@ -553,7 +559,7 @@ const closeIn = (w: World, zone: Zone) => {
   emit(w, { type: 'burst', kind: 'collapse', x: p.x, y: p.y + 45, face: p.face, r: reach })
   w.hold = Math.max(w.hold, 8)
   for (const foe of living(w)) {
-    if (!touches(foe, p.x, p.y + 50, reach, 190)) continue
+    if (!within(foe, p.x, p.y + 50, reach)) continue
     // Those that another wreath will gather again aren't thrown far
     hurtFoe(w, foe, { damage, push: away(w, foe) * (again ? 4 : 9), lift })
     afflict(foe, 'stunned', stuns)

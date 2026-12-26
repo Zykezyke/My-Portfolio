@@ -73,7 +73,7 @@ export const WINGS = [
   { size: 64, damage: 82, returns: true, stuns: 75, gathers: true, besides: touch({ slows: 240 }) },
 ] as const
 
-/** The slash that ends a wreath: how far it goes, how hard it is, how high it throws, and how many more wreaths follow. */
+/** The slash that ends a wreath: how far it goes to every side, above and below too, how hard it is, how high it throws, and how many more wreaths follow. */
 export interface Slash {
   reach: number
   damage: number
@@ -99,23 +99,23 @@ interface Wreath {
 }
 type Later = readonly [Wreath, Wreath]
 export const RUSH: Later = [
-  { wide: 270, slash: slash(340, 74) },
-  { wide: 270, slash: slash(340, 74, { slows: 300, cracks: 240, breaks: true }) },
+  { wide: 330, slash: slash(450, 74) },
+  { wide: 330, slash: slash(450, 74, { slows: 300, cracks: 240, breaks: true }) },
 ]
 /** Iron Coil: how long it stays wrapped around the player, what is left of a hit on its shell, what it does every second, what each hit on the shell heals, and how it ends. */
 export const IRON = [
   { lasts: 240, shell: 0.85, crawls: 7, lashes: 0, heals: 0, ends: null },
   { lasts: 300, shell: 0.82, crawls: 0, lashes: 0.5, heals: 0, ends: null },
-  { lasts: 360, shell: 0.8, crawls: 0, lashes: 0.8, heals: 0, ends: { wide: 290, slash: slash(420, 90) } },
-  { lasts: 360, shell: 0.8, crawls: 0, lashes: 0.8, heals: 0.02, ends: { wide: 290, slash: slash(420, 90, { cracks: 300, breaks: true }) } },
+  { lasts: 360, shell: 0.8, crawls: 0, lashes: 0.8, heals: 0, ends: { wide: 340, slash: slash(510, 90) } },
+  { lasts: 360, shell: 0.8, crawls: 0, lashes: 0.8, heals: 0.02, ends: { wide: 340, slash: slash(510, 90, { cracks: 300, breaks: true }) } },
 ] as const
 /** What each hit on the shell adds to that slash, and how many count. */
 export const GRUDGE = { each: 0.1, most: 10 } as const
 /** Endless Coil: a centipede each way at first, then two bursts, and then three wreaths in a row. */
 export const ENDLESS = { crawls: 16, bursts: 0.85, apart: 26 } as const
 export const ENDLESS_ENDS: Later = [
-  { wide: 230, slash: slash(290, 60, { lift: 11, life: 100, again: 2 }) },
-  { wide: 230, slash: slash(290, 60, { lift: 11, life: 100, again: 2, stuns: 100, sooner: 6, field: true, breaks: true }) },
+  { wide: 270, slash: slash(370, 60, { lift: 11, life: 100, again: 2 }) },
+  { wide: 270, slash: slash(370, 60, { lift: 11, life: 100, again: 2, stuns: 100, sooner: 6, field: true, breaks: true }) },
 ]
 /** How much wider and harder each of its slashes is than the one before. */
 export const TIGHTER = 0.2

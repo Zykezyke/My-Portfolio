@@ -211,16 +211,19 @@ const techniques: Record<Blade, readonly [Technique, Technique, Technique]> = {
       if (b.at(0)) scatter(b, 'rock', 8, 0, -6, 240, 0.24, 0.7, 800)
       if (b.u < closed)
         for (let i = SEGMENTS - 1; i >= 0; i--) {
-          const { x, y, rotate, near, size } = ringOf(b.u / closed, i)
+          const { x, y, rotate, near, size } = ringOf(b.u / closed, i, 270)
           b.add({ key: i ? 'segment' : 'segmentHead', x: x * 0.52, y: -52 + (y + 52) * 0.62, life: 0, from: size * 0.72, alpha: clamp(b.u / 0.1), fade: 1, rotate, depth: near ? FRONT : 6 })
         }
       if (b.at(closed)) {
         for (let i = 0; i < 14; i++) {
           const a = (i / 14) * Math.PI * 2
-          b.add({ key: 'segment', x: Math.cos(a) * 26, y: -48 + Math.sin(a) * 14, life: 0.55, from: 1.1, to: 0.6, vx: Math.cos(a) * 420, vy: Math.sin(a) * 230, rotate: a, fade: 0.4 })
+          b.add({ key: 'segment', x: Math.cos(a) * 26, y: -48 + Math.sin(a) * 14, life: 0.55, from: 1.1, to: 0.6, vx: Math.cos(a) * 420, vy: Math.sin(a) * 420, rotate: a, fade: 0.4 })
         }
-        for (const i of [0, 1]) b.add({ key: 'ring', x: 0, y: -46, life: 0.5, delay: i * 0.06, from: 0.15, to: 1.3 + i * 0.3, tall: 0.62, fade: 0.2 })
-        for (const way of [-1, 1]) b.add({ key: 'slash2', x: way * 34, y: -48, life: 0.34, from: 0.5, to: 1.2, vx: way * 360, flip: way < 0, fade: 0.35 })
+        for (const i of [0, 1]) b.add({ key: 'ring', x: 0, y: -46, life: 0.5, delay: i * 0.06, from: 0.15, to: 1.3 + i * 0.3, fade: 0.2 })
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2
+          b.add({ key: 'slash2', x: Math.cos(a) * 34, y: -48 + Math.sin(a) * 34, life: 0.34, from: 0.35, to: 0.9, vx: Math.cos(a) * 360, vy: Math.sin(a) * 360, rotate: a, fade: 0.35 })
+        }
       }
     },
     // The garden: flowers first, then the dark under them, then what reaches out of it

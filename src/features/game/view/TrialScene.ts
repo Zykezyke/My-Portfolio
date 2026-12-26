@@ -46,6 +46,9 @@ import { castFile, effectOf, lands, lingeringIn } from '../sounds'
 import { moments } from '../../../sound/moments'
 import { setOf } from '../../../sound/sets'
 
+/** How many crescents make up the centipede's round slash. */
+const CUTS = 10
+
 /** What the page shows around the fight. */
 export interface Hud {
   hp: number
@@ -2402,13 +2405,17 @@ export class TrialScene extends Scene {
         if (options.motion === 'full') this.flash.setAlpha(0.4)
         break
       case 'collapse':
-        // It folds into one point, and out comes one round cut
+        // It folds into one point, and out comes one round cut, as far up and down as to the sides
         for (let i = 0; i < 18; i++) {
           const a = (i / 18) * Math.PI * 2
-          fx.add({ key: 'segment', x: x + Math.cos(a) * 30, y: up + Math.sin(a) * 16, life: 0.55, from: 1.4, to: 0.8, vx: Math.cos(a) * r * 2.4, vy: Math.sin(a) * r * 1.3, rotate: a, fade: 0.4, depth: 12.4 })
+          fx.add({ key: 'segment', x: x + Math.cos(a) * 30, y: up + Math.sin(a) * 16, life: 0.55, from: 1.4, to: 0.8, vx: Math.cos(a) * r * 2.4, vy: Math.sin(a) * r * 2.4, rotate: a, fade: 0.4, depth: 12.4 })
         }
-        for (const [i, size] of [0.7, 1, 1.25].entries()) fx.add({ key: 'ring', x, y: up, life: 0.45 + i * 0.08, delay: i * 0.05, from: 0.15, to: (r / 105) * size, tall: 0.62, fade: 0.25, tint: i === 1 ? 0xffffff : undefined })
-        for (const way of [-1, 1]) for (const lift of [-0.12, 0.12]) fx.add({ key: 'slash2', x: x + way * 40, y: up + lift * 120, life: 0.34, from: 0.6, to: r / 200, vx: way * r * 2.2, flip: way < 0, fade: 0.35, depth: 13 })
+        for (const [i, size] of [0.7, 1, 1.25].entries()) fx.add({ key: 'ring', x, y: up, life: 0.45 + i * 0.08, delay: i * 0.05, from: 0.15, to: (r / 105) * size, fade: 0.25, tint: i === 1 ? 0xffffff : undefined })
+        // The cut itself: crescents side by side that open into a whole circle
+        for (let i = 0; i < CUTS; i++) {
+          const a = (i / CUTS) * Math.PI * 2
+          fx.add({ key: 'slash2', x: x + Math.cos(a) * 40, y: up + Math.sin(a) * 40, life: 0.34, from: 0.45, to: r / 210, wide: 0.55, vx: Math.cos(a) * r * 2.2, vy: Math.sin(a) * r * 2.2, rotate: a, fade: 0.35, depth: 13 })
+        }
         this.scatter('rock', some(9), x, 6 - footing(this.world), 380, 0.3, 0.8, 900)
         this.jolt(Math.min(28, r / 14))
         // Three in a row must not flicker, so only the large ones light up, and faintly

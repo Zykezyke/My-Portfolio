@@ -153,13 +153,13 @@ const WIDE = RUSH[0].wide
 /** The ring the centipede runs in as it closes: `k` from 0 to 1, and which of its segments, and how wide it starts. */
 export const ringOf = (k: number, i: number, wide: number = WIDE) => {
   // Behind the head comes a tail that is still further out, so the ring is a spiral until it has closed
-  const own = Math.max(0, k - i * 0.0085)
+  const own = Math.max(0, k - i * 0.007)
   const far = 1 - own ** 1.7
   const a = -1.9 + own * 15.5
   const r = 34 + (wide - 34) * far
   return { x: Math.cos(a) * r, y: -52 + Math.sin(a) * r * (0.3 + 0.12 * own), rotate: Math.atan2(Math.cos(a) * 0.36, -Math.sin(a)), near: Math.sin(a) > 0, size: 1.55 - 0.45 * own }
 }
-export const SEGMENTS = 46
+export const SEGMENTS = 56
 
 /** The centipede wraps around the player, longer the wider its ring is: it closes in, and everything inside is dragged along. */
 export const drawWreath = (fx: Effects, zone: Zone, at: { x: number; y: number }, between: number, density: number) => {

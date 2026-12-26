@@ -84,7 +84,7 @@ export const kits: Record<Blade, Kit> = {
     speed: 0.92,
     abilities: [
       { name: magatsumi.tonbo, sound: 'tonbo', does: 'A small dragonfly darts ahead. After 50,000 life, two pierce everyone and break wards. After 100,000, three great ones stun, for 1,000 life. After 200,000 they blind too, and every hit heals you a little.', cooldown: 170, windup: 9, lasts: 24 },
-      { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it wraps around you, drags everyone along and lets go in one round slash, for 2,500 life. After 200,000 it also breaks arrows and spells, and whoever the slash hits is slowed and takes 25% more damage.', cooldown: 390, windup: 12, lasts: 30 },
+      { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it wraps around you, drags everyone along and lets go in one great slash all around, above and below too, for 2,500 life. After 200,000 it also breaks arrows and spells, and whoever the slash hits is slowed and takes 25% more damage.', cooldown: 390, windup: 12, lasts: 30 },
       { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near and drinks from them, harder with three or fewer to share it. It takes 100 life a second, 650 at the third stage and 800 fully grown, and every enemy you beat gives some back, more at every stage. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },
