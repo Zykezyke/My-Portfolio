@@ -66,7 +66,7 @@ export const charged = (w: World) => {
 }
 
 /** How many times harder Kuregumo hits bosses, who wear down slowly and never freeze for long. */
-const STORMS = 1.2
+const STORMS = 1.35
 /** How many times harder the blade's passive makes a hit. */
 export const strength = (w: World, foe: Foe, slash: boolean) => {
   const p = w.player

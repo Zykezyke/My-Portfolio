@@ -1119,9 +1119,9 @@ describe('passives', () => {
     expect(at(POOL_CAP) / at(0)).toBeCloseTo(2, 1)
   })
 
-  it('Kuregumo: hits bosses 20% harder', () => {
+  it('Kuregumo: hits bosses 35% harder', () => {
     const against = (boss: boolean) => damage(({ foe }) => (foe.boss = boss), 'kuregumo')
-    expect(against(true) / against(false)).toBeCloseTo(1.2, 1)
+    expect(against(true) / against(false)).toBeCloseTo(1.35, 1)
   })
 
   it('Koyoi: hits harder the less health is left', () => {
