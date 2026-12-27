@@ -7,16 +7,18 @@ export const LAUNCH = { up: 10.8, falls: 0.42, fastest: 11 } as const
 const POP = { up: 6, tires: 0.145 } as const
 /** The share of it that the last slash of a combo gives, so that it doesn't end with them out of reach. */
 export const ENDS = 0.6
-/** How much of all that is left for a boss, who is far heavier. */
-export const HEAVY = 0.72
+/** How much of all that is left for a boss, who is far heavier, and for the rare strong enemies, who are heavier still for their size. */
+export const HEAVY = { boss: 0.72, rare: 0.6 } as const
+/** How many times as fast those tire of it, and ticks after they have come down until anything can throw them up again. */
+export const RARE = { tires: 2, plants: 480 } as const
 /** The upward speed that the blow after `count` others gives. */
-export const popOf = (count: number, boss = false) => Math.max(0, POP.up * (1 - POP.tires * count)) * (boss ? HEAVY : 1)
+export const popOf = (count: number, weight = 1) => Math.max(0, POP.up * (1 - POP.tires * count)) * weight
 /** How high above the player's feet a blow still lifts anyone, so that nobody is knocked out of reach. */
 export const CEILING = 170
 
 /** What a charged cut gives them instead, and the least that is left of it, however often they have been hit. */
 const DRAWN = { up: 9.4, least: 0.5 } as const
-export const drawnPopOf = (count: number, boss = false) => DRAWN.up * Math.max(DRAWN.least, 1 - POP.tires * count) * (boss ? HEAVY : 1)
+export const drawnPopOf = (count: number, weight = 1) => DRAWN.up * Math.max(DRAWN.least, 1 - POP.tires * count) * weight
 /** How high above the player's feet a charged cut still lifts them. */
 export const DRAWN_CEILING = 260
 
@@ -43,5 +45,9 @@ export const HOLDS = 3.6
 export const HANGS = { ticks: 16, weight: 0.4 } as const
 /** Ticks until another slash upwards can throw anyone up. Until then it takes the player up instead. */
 export const RISES_AGAIN = 90
-/** How far behind the last enemy on its way a cut as quick as lightning comes to a stop. */
-export const PAST = 52
+/** How far behind the last enemy on its way a charged cut comes to a stop. */
+export const PAST = 90
+
+/** Holding a direction as a charge is let go aims it. It still goes straight at someone in the air who is about there: the least the two
+    directions have to agree, with up or down held and without. Nobody is carried higher than `top`. */
+export const AIMS = { steep: 0.75, level: 0.45, top: 430 } as const

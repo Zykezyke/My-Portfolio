@@ -115,26 +115,30 @@ export interface Player extends Body {
   hush: number
   /** Ticks the ground stays frozen, from Awakened Frostlock. */
   glaze: number
-  /** Ticks for which the hunting crows answer every full charge. */
-  hunt: number
+  /** Scattered Feathers: where they are, ticks left of them, ticks left of the dashes from one to the next, and how many of those have hit someone so far, out of how many. */
+  plumes: Plume[]
+  plumesT: number
+  darts: number
+  darted: { hit: number; of: number }
+  /** How many of Awakened Plumeshift's strikes have hit. */
+  swooped: number
+  /** What the last use of each technique is known by, so that its later hits on the same enemy can do less. */
+  volleys: [number, number, number]
   /** The run's damage when Awakened Threefold Veil was put on. */
   veil: number
   dance: number
   rounds: number
   /** Ticks left of the rain. */
   rain: number
-  /** Variants. Ticks left of: the frost, the crows gathering, the night in which only the player moves, the
+  /** Variants. Ticks left of: the frost, the night in which only the player moves, the
       poison, the mask, the shared cup. */
   rime: number
-  crows: number
   night: number
   /** Ticks until the centipede bursts out once more. */
   burst: number
   venom: number
   mask: number
   share: number
-  /** Which foes this cast of Deep Shoal has hit, once for every burst. */
-  shoal: number[]
   /** Divine Protection: attacks kept, ticks left of the boost they gave, and how many times stronger it makes the player. */
   stored: number
   boost: number
@@ -177,6 +181,16 @@ export interface Player extends Body {
   elan: number
   elanT: number
   quick: 'no' | 'ready' | 'used'
+}
+
+/** A feather left in the air for the player to dash to: beside whom, how far off, and where it is now. */
+export interface Plume {
+  key: number
+  foe: number | null
+  side: Facing
+  high: number
+  x: number
+  y: number
 }
 
 export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'aloft' | 'land' | 'dead'
@@ -231,6 +245,10 @@ export interface Foe extends Body {
   lifted: [number, number, number]
   /** Ticks left of hanging in the air after a blow there. */
   hung: number
+  /** Rare enemies: ticks after coming down until they can be thrown up again. */
+  planted: number
+  /** The attacks that have hit it lately, once for every hit. */
+  worn: number[]
   /** What burning does each time. */
   heat: number
   /** White Requiem's lilies on it: ticks until they have burst and may take root again, and how hard they burst. */
@@ -276,8 +294,9 @@ export interface Shot {
   wait: number
   pierce: boolean
   struck: number[]
-  /** The technique it came from. */
+  /** The technique it came from, and which use of it. */
   from: Slot | null
+  volley?: number
   /** An enemy's: where a parry sends it. */
   home?: Origin
   /** How far the technique had evolved. */
@@ -340,7 +359,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap' | 'petals' | 'bloom' | 'union' | 'wings' | 'slash' | 'sever'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'dart' | 'strew' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap' | 'petals' | 'bloom' | 'union' | 'wings' | 'slash' | 'sever'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }

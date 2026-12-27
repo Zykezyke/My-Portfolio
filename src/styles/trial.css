@@ -1493,14 +1493,20 @@
       height: 100%;
       pointer-events: none;
     }
-    .trial-way path:first-child {
-      fill: color-mix(in srgb, var(--accent) 16%, rgb(8 8 11 / 0.6));
+    .trial-ring {
+      fill: color-mix(in srgb, var(--accent) 12%, rgb(8 8 11 / 0.5));
       stroke: color-mix(in srgb, var(--accent) 70%, #08080b);
       stroke-width: 2;
     }
-    .trial-way path:last-child {
+    .trial-knob {
+      fill: color-mix(in srgb, var(--accent) 45%, #101015);
+      stroke: var(--accent);
+      stroke-width: 2.5;
+      transform: translate(var(--stick-x, 0), var(--stick-y, 0));
+    }
+    .trial-way path {
       fill: none;
-      stroke: var(--text);
+      stroke: var(--text-muted);
       stroke-width: 4;
       stroke-linecap: round;
       stroke-linejoin: round;
@@ -1509,12 +1515,12 @@
     &[data-right] .trial-way-right,
     &[data-down] .trial-way-down,
     &[data-left] .trial-way-left {
-      path:first-child {
-        fill: var(--accent);
+      path {
+        stroke: var(--text);
       }
-      path:last-child {
-        stroke: var(--canvas);
-      }
+    }
+    &:is([data-up], [data-right], [data-down], [data-left]) .trial-knob {
+      fill: var(--accent);
     }
   }
   /* Round buttons fanned out around the thumb: slash in the corner, moves next to it, techniques beyond */
@@ -1806,9 +1812,9 @@
   outline: 3px solid var(--text);
   outline-offset: 3px;
 }
-.trial-pad [data-press] path:first-child {
+.trial-pad [data-press] path {
   stroke: var(--text);
-  stroke-width: 5;
+  stroke-width: 7;
 }
 .trial-pad [data-press] {
   outline: 0;

@@ -1,17 +1,20 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, floorOf, footing, has, heal, hurtFoe, hurtPlayer, ice, kindle, living, realm, united, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
+import { addShot, addZone, afflict, bounds, card, chill, clamp, crossed, emit, absorb, floorAt, floorOf, footing, has, heal, hurtFoe, hurtPlayer, ice, imbued, isSealed, kindle, living, realm, united, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, techniqueUsed } from './passives.ts'
 import { BOSS_DRINKS, costs, ECLOSION, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, DEVOURS, ENDLESS, ENDLESS_ENDS, GRUDGE, IRON, NEEDLES, RUSH, TIGHTER, WEARS, WINGS, type Slash } from '../rules/pool.ts'
 import { BOTH_WAYS, boltReach, CLONE_DAMAGE, clonesAt, FIELD, reachAt, regenAt, spikesAt, strikesAt } from '../rules/growth.ts'
 import { HOLDS } from '../rules/juggle.ts'
 import { UNITED, type Slot } from '../rules/realms.ts'
+import { roll } from '../rules/rng.ts'
 import { DOWN, UP, type Facing, type Foe, type Shot, type Stage, type World, type Zone } from './types.ts'
 
 /* What happens when a technique takes effect. `power` is below 1 for repeats of the Echo card. */
 
 /** Share of Plumeshift's wait that a hit takes off. */
 const SWOOPED = 0.45
+/** What the first strike of Awakened Plumeshift does, how many there are, and the share of its wait that is left once all of them have hit. */
+const FLOCK = { damage: 32, strikes: 5, left: 0.6 } as const
 
 type Effect = (w: World, power: number) => void
 
@@ -56,7 +59,7 @@ const centipede = (w: World, power: number) => {
   const p = w.player
   emit(w, { type: 'burst', kind: 'mukade', x: p.x, y: p.y + 45, face: p.face, r: 60 })
   for (const [dx, dy] of [[1, 0.05], [0.8, 0.6], [0.3, 0.95], [-0.3, 0.95], [-0.8, 0.6], [-1, 0.05]] as const)
-    addShot(w, { kind: 'segment', mine: true, x: p.x + dx * 40, y: p.y + 40 + dy * 30, vx: dx * 13, vy: dy * 11, w: 30, h: 26, damage: 19 * power, life: 40, pierce: true })
+    addShot(w, { kind: 'segment', mine: true, x: p.x + dx * 40, y: p.y + 40 + dy * 30, vx: dx * 13, vy: dy * 11, w: 30, h: 26, damage: 24 * power, life: 40, pierce: true })
 }
 
 /** One centipede along the ground. */
@@ -72,7 +75,7 @@ const evolved = (w: World, slot: 0 | 1, power = 1): Stage => {
   return stage < 2 || power < 1 || spend(w, costs[slot]) ? stage : 1
 }
 
-/** Lands beside a foe and cuts. */
+/** Lands beside a foe and cuts. Whether that hurt them. */
 const swoop = (w: World, foe: Foe, damage: number) => {
   const p = w.player
   const from = { x: p.x, y: p.y }
@@ -86,7 +89,9 @@ const swoop = (w: World, foe: Foe, damage: number) => {
   p.safe = Math.max(p.safe, 14)
   emit(w, { type: 'burst', kind: 'crow', x: p.x, y: p.y + 45, face: p.face, r: 80 })
   dashed(w, from)
-  hurtFoe(w, foe, { damage, push: p.face * 3, lift: 3 })
+  const { hp } = foe
+  hurtFoe(w, foe, { damage, push: p.face * 3, lift: 3, volley: p.volleys[0] })
+  return foe.hp < hp || foe.state === 'dead'
 }
 
 /** Brings along copies of the player, who go for whoever is nearest. */
@@ -124,6 +129,9 @@ const skybreak = (w: World, power: number) => {
 /** How much harder Kumeyuri's techniques hit when nobody else is there to drink. */
 const alone = (w: World) => (living(w).length === 1 ? 1.4 : 1)
 
+/** Awakened Puppet Waltz: the blow as they set off, and the one as they arrive. */
+const DANCE = { called: 84, dazed: 54 } as const
+
 /** Heady Haze: rolls out ahead, and in the end over everyone. */
 const haze = (w: World, power: number) => {
   const p = w.player
@@ -146,11 +154,13 @@ const highOf = (high: number, reach: number, from: number) => Math.min(420, high
 /** White Requiem: Unbound's lily. */
 const lily = (w: World, reach: number, life: number, damage: number) => addZone(w, { kind: 'lily', x: w.player.x, y: footing(w), w: reach, h: highOf(190, reach, 210), life, damage })
 
+/** What the first of Awakened Last Call's rounds does, and to the drunk. */
+const ROUNDS = [68, 106] as const
 /** One of Last Call's rounds. */
 const round = (w: World, damage: number, drunkDamage: number) => {
   emit(w, { type: 'burst', kind: 'call', x: w.player.x, y: w.player.y + 60, face: w.player.face, r: 700 })
   for (const foe of living(w)) {
-    hurtFoe(w, foe, { damage: (foe.status.drunk > 0 ? drunkDamage : damage) * alone(w), push: away(w, foe) * 6, lift: 7 })
+    hurtFoe(w, foe, { damage: (foe.status.drunk > 0 ? drunkDamage : damage) * alone(w), push: away(w, foe) * 6, lift: 7, volley: w.player.volleys[2] })
     afflict(foe, 'drunk', 300)
   }
 }
@@ -184,7 +194,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       for (const way of level >= BOTH_WAYS ? [face, -face] : [face])
         for (let i = 0; i < spikes; i++) {
           const at = crawl(w, x, y, way * (60 + i * 56))
-          addShot(w, { kind: 'spike', mine: true, x: at.x, y: at.y + 34, w: 32, h: 40, damage: 12, wait: i * 3 + Math.round(at.fell / 14), life: ICE, pierce: true })
+          addShot(w, { kind: 'spike', mine: true, x: at.x, y: at.y + 34, w: 32, h: 40, damage: 16, wait: i * 3 + Math.round(at.fell / 14), life: ICE, pierce: true })
         }
       emit(w, { type: 'burst', kind: 'ice', x, y, face, r: 24 + spikes * 56 })
     },
@@ -224,6 +234,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       }
     },
     (w) => {
+      ignite(w)
       w.player.flames = 240
       emit(w, { type: 'burst', kind: 'flames', x: w.player.x, y: w.player.y, face: w.player.face, r: 130 })
     },
@@ -234,8 +245,8 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const stage = evolved(w, 0, power)
       const fly = (from: number, up: number, shot: Partial<Shot> & Pick<Shot, 'damage'>) => addShot(w, aimed(w, { kind: 'dragonfly', mine: true, x: x + face * 30, y: y + 52 + up, vx: face * 24, w: 26, h: 30, wait: from, life: 34, pierce: true, stage, ...shot, damage: shot.damage * power }, 30))
       if (stage === 0) fly(0, 0, { damage: 13, vx: face * 17, w: 16, h: 20, life: 26, pierce: false })
-      else if (stage === 1) for (const i of [0, 1]) fly(i * 7, i * 26 - 10, { damage: 17 })
-      else for (const i of [0, 1, 2]) fly(i * 5, [0, 34, -30][i]!, { damage: 27, vx: face * 27, w: 38, h: 36, life: 90 })
+      else if (stage === 1) for (const i of [0, 1]) fly(i * 7, i * 26 - 10, { damage: 21 })
+      else for (const i of [0, 1, 2]) fly(i * 5, [0, 34, -30][i]!, { damage: 37, vx: face * 27, w: 38, h: 36, life: 90 })
     },
     (w) => {
       const p = w.player
@@ -281,7 +292,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       for (const foe of living(w)) {
         if (Math.abs(foe.x - spot) > reach) continue
         // Pushed just hard enough to end up at the spot
-        hurtFoe(w, foe, { damage: 26 * alone(w), push: clamp((spot - foe.x) * 0.11, -240, 240) * (foe.boss ? 0.4 : 1), lift: 5 })
+        hurtFoe(w, foe, { damage: (awake ? DANCE.called : 26) * alone(w), push: clamp((spot - foe.x) * 0.11, -240, 240) * (foe.boss ? 0.4 : 1), lift: 5 })
         afflict(foe, 'drunk', awake ? 300 : 180)
       }
     },
@@ -334,7 +345,8 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
   tobimune: [
     (w) => {
-      if (living(w).length) w.player.flock = 35
+      w.player.swooped = 0
+      if (living(w).length) w.player.flock = 7 * FLOCK.strikes
       else effects.tobimune[0](w, 1)
     },
     (w) => {
@@ -394,7 +406,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     },
     (w) => {
       w.player.rounds = 80
-      round(w, 50, 78)
+      round(w, ...ROUNDS)
       copy(w, CLONE_DAMAGE.awakened, clonesAt(w.run.skills[2]) + 1)
     },
   ],
@@ -404,12 +416,98 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
 export const NIGHT = 210
 const DAWN = 45
 
-/** Ticks the tailwind lasts after Hunting Flock. */
-const GUST = 480
 /** Ticks the ground stays frozen after Awakened Frostlock, and how often it freezes everyone again. */
 const GLAZE = { lasts: 240, every: 60 } as const
-/** Ticks the feathers take to cover everything. */
-export const GATHER = 46
+/** Scattered Feathers: how many there are, how long they stay, how far beside an enemy each hangs and how high, ticks from one dash to the next,
+    what the first cut of them does, how long the tailwind lasts after it, and the share of its wait that is left if every dash hit. */
+export const STREWN = { count: 6, stays: 600, beside: 76, high: [6, 64, 22, 88, 40, 10], every: 7, damage: 76, gust: 480, left: 0.6 } as const
+
+/** The phoenix wakes: a burst of healing. */
+const REKINDLED = 0.15
+const ignite = (w: World) => heal(w, w.stats.maxHp * REKINDLED)
+
+/** Whom the feathers go to: a boss, or those who keep it from being hurt, and otherwise everyone, the nearest first. */
+const quarry = (w: World) => {
+  const here = living(w).filter(({ state }) => state !== 'arrive' && state !== 'intro' && state !== 'rise').sort((a, b) => Math.abs(a.x - w.player.x) - Math.abs(b.x - w.player.x))
+  const boss = here.find((foe) => foe.boss)
+  return !boss ? here : isSealed(w, boss) ? here.filter(({ seals }) => seals === boss.key) : [boss]
+}
+/** Where the feather beside someone belongs. */
+const besideOf = (w: World, foe: Foe, side: Facing, high: number) => {
+  const { left, right } = bounds(w)
+  return { x: clamp(foe.x + side * (wide(foe) + STREWN.beside), left + 30, right - 30), y: foe.y + high }
+}
+/** Lets the feathers go. Everyone gets one in turn, first on one side and then on the other, so whoever stands alone has as many on both. */
+const strew = (w: World) => {
+  const p = w.player
+  const { left, right } = bounds(w)
+  const targets = quarry(w)
+  p.plumesT = STREWN.stays
+  p.plumes = Array.from({ length: STREWN.count }, (_, i) => {
+    const foe = targets[i % targets.length]
+    const side: Facing = ((i % (targets.length || 1)) + Math.floor(i / (targets.length || 1))) % 2 ? -1 : 1
+    const high = STREWN.high[i]!
+    const at = foe ? besideOf(w, foe, side, high) : { x: clamp(p.x + (i - (STREWN.count - 1) / 2) * 130, left + 30, right - 30), y: footing(w) + high }
+    return { key: w.nextKey++, foe: foe?.key ?? null, side, high, ...at }
+  })
+  emit(w, { type: 'burst', kind: 'strew', x: p.x, y: p.y + 45, face: p.face, r: 300 })
+}
+/** They drift along with whoever they hang beside, and on to someone else once that one has fallen. */
+const drift = (w: World) => {
+  const p = w.player
+  for (const plume of p.plumes) {
+    let foe = living(w).find(({ key }) => key === plume.foe)
+    if (!foe) {
+      foe = quarry(w).sort((a, b) => Math.abs(a.x - plume.x) - Math.abs(b.x - plume.x))[0]
+      plume.foe = foe?.key ?? null
+    }
+    if (!foe) continue
+    const at = besideOf(w, foe, plume.side, plume.high)
+    plume.x += (at.x - plume.x) * 0.14
+    plume.y += (at.y - plume.y) * 0.14
+  }
+}
+/** Sets out for the feathers. */
+export const swarm = (w: World) => {
+  const p = w.player
+  w.casts++
+  p.volleys[0] = w.nextKey++
+  p.darts = p.plumes.length * STREWN.every
+  p.darted = { hit: 0, of: p.plumes.length }
+}
+/** One dash, to any of the feathers, through everyone on the way. Past a boss, if there is one. */
+const dart = (w: World) => {
+  const p = w.player
+  const boss = living(w).find((foe) => foe.boss && !isSealed(w, foe))
+  const across = boss ? p.plumes.filter(({ x }) => (x - boss.x) * (p.x - boss.x) < 0) : []
+  const open = across.length ? across : p.plumes
+  const to = open[Math.floor(roll(w.run.rng) * open.length)]!
+  p.plumes = p.plumes.filter((one) => one !== to)
+  const from = { x: p.x, y: p.y }
+  const [dx, dy] = [to.x - p.x, to.y - p.y]
+  const far = Math.sqrt(dx * dx + dy * dy) || 1
+  const aim = { x: dx / far, y: dy / far }
+  if (Math.abs(dx) > 4) p.face = dx < 0 ? -1 : 1
+  Object.assign(p, { x: to.x, y: Math.max(0, to.y), vx: 0, vy: HOLDS })
+  dashed(w, from)
+  emit(w, { type: 'burst', kind: 'dart', x: from.x, y: from.y + 45, face: p.face, r: far, toX: p.x, toY: p.y + 45 })
+  // The blade reaches a little further than the feather on both ends
+  const [a, b] = [{ x: from.x - aim.x * 40, y: from.y + 46 - aim.y * 40 }, { x: p.x + aim.x * 70, y: p.y + 46 + aim.y * 70 }]
+  // Whoever it hangs beside is always within reach
+  const beside = to.foe
+  let hit = false
+  for (const foe of living(w)) {
+    if (!crossed(foe, a, b, aim.y) && !(foe.key === beside && touches(foe, p.x, p.y + 46, STREWN.beside + 30, 70))) continue
+    const { hp } = foe
+    if (!hurtFoe(w, foe, { damage: STREWN.damage, push: p.face * 2, lift: 3, volley: p.volleys[0] })) continue
+    if (foe.hp < hp) hit = true
+    afflict(foe, 'marked', 300)
+  }
+  if (hit) {
+    p.darted.hit++
+    w.hold = Math.max(w.hold, 2)
+  }
+}
 
 /** Black Lily and Golden Grove at once, whichever was used. Neither comes back before both are over. */
 const unite = (w: World) => {
@@ -424,7 +522,6 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       const { x, y } = w.player
       const { left, right } = bounds(w)
-      w.player.shoal = []
       const fish = Math.round((right - left) / 112)
       for (let i = 0; i < fish; i++) {
         // Spread evenly over the field, each reaching its place a little after the one before
@@ -464,7 +561,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
   ],
   tobimune: [
     (w) => {
-      w.player.crows = GATHER
+      strew(w)
     },
     (w) => {
       w.player.night = NIGHT
@@ -580,7 +677,7 @@ const closeIn = (w: World, zone: Zone) => {
   for (const foe of living(w)) {
     if (!within(foe, p.x, p.y + 50, reach)) continue
     // Those that another wreath will gather again aren't thrown far
-    hurtFoe(w, foe, { damage, push: away(w, foe) * (again ? 4 : 9), lift })
+    hurtFoe(w, foe, { damage, push: away(w, foe) * (again ? 4 : 9), lift, volley: p.volleys[1] })
     afflict(foe, 'stunned', stuns)
     if (slows) afflict(foe, 'slowed', slows)
     if (cracks) afflict(foe, 'cracked', cracks)
@@ -708,22 +805,31 @@ const unveil = (w: World) => {
   for (const foe of foes) hurtFoe(w, foe, { damage: each, exact: true, push: away(w, foe) * 6, lift: 6 })
 }
 
+/** How many times as fast health comes back while Awakened Skybreak runs through the sword, and with its black lightning. */
+const COURSES = { usual: 2, black: 3 } as const
+const courses = (w: World) => (!imbued(w, 'kuregumo') ? 1 : varied(w, 'kuregumo', 0) ? COURSES.black : COURSES.usual)
+
 /** Called every tick for the parts that last. */
 export const sustain = (w: World) => {
   const p = w.player
   tend(w)
   if (w.run.sever > 0) w.run.sever--
   // Every other blade heals by itself, too slowly to be shown
-  if (w.run.blade !== 'magatsumi' && p.state !== 'dead' && w.tick % 12 === 0) w.run.hp = Math.min(w.stats.maxHp, w.run.hp + regenAt(w.run.grade) / 5)
+  if (w.run.blade !== 'magatsumi' && p.state !== 'dead' && w.tick % 12 === 0) w.run.hp = Math.min(w.stats.maxHp, w.run.hp + (regenAt(w.run.grade) / 5) * courses(w))
+  if (p.plumes.length > 0 && p.darts === 0) {
+    if (--p.plumesT <= 0) p.plumes = []
+    else drift(w)
+  }
   w.from = 1
   if (p.guard > 0 && --p.guard === 0) releaseAka(w)
-  if (p.hunt > 0) p.hunt--
   if (p.cloak > 0 && --p.cloak === 0 && realm(w, 'enten', 2)) unveil(w)
   if (p.pollen > 0 && --p.pollen % 60 === 0 && varied(w, 'koyoi', 1)) heal(w, w.stats.maxHp * 0.02 * (united(w) ? UNITED.share : 1))
   if (p.imbue > 0) p.imbue--
   if (p.coil > 0) {
     const { crawls, lashes, ends } = IRON[p.tier]
     if (p.coil % 60 === 0) {
+      // Each time is an attack of its own
+      p.volleys[1] = w.nextKey++
       if (crawls) for (const way of [1, -1] as const) crawlOut(w, way, crawls)
       if (lashes) centipede(w, lashes)
     }
@@ -737,8 +843,12 @@ export const sustain = (w: World) => {
   w.from = 0
   if (p.flock > 0 && p.flock-- % 7 === 0) {
     const near = living(w)
-    if (near.length) swoop(w, near[(p.flock / 7 | 0) % near.length]!, 20)
+    if (near.length) p.swooped += Number(swoop(w, near[(p.flock / 7 | 0) % near.length]!, FLOCK.damage))
     else p.flock = 0
+    if (p.swooped === FLOCK.strikes) {
+      p.swooped = 0
+      p.cooldowns[0] *= FLOCK.left
+    }
   }
   w.from = 1
   if (p.hush > 0) {
@@ -785,15 +895,17 @@ export const sustain = (w: World) => {
       zap(w, foe)
     }
   w.from = 0
-  if (p.crows > 0 && --p.crows === 0) {
-    emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: 900 })
-    for (const foe of living(w)) {
-      hurtFoe(w, foe, { damage: 270, push: away(w, foe) * 6, lift: 8 })
-      afflict(foe, 'marked', 300)
+  if (p.darts > 0 && --p.darts % STREWN.every === 0) {
+    drift(w)
+    if (p.plumes.length) dart(w)
+    p.safe = Math.max(p.safe, STREWN.every + 12)
+    if (p.darts === 0 || !p.plumes.length) {
+      p.darts = 0
+      p.plumes = []
+      p.wind = STREWN.gust
+      if (p.darted.hit === p.darted.of) p.cooldowns[0] *= STREWN.left
+      emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: p.darted.hit === p.darted.of ? 1 : 0 })
     }
-    // The gust of so many wings carries on
-    p.wind = p.hunt = GUST
-    w.hold = Math.max(w.hold, 8)
   }
   if (p.night > 0) {
     p.night--
@@ -813,11 +925,11 @@ export const sustain = (w: World) => {
   // Dazed once they have all stumbled over
   if (p.dance > 0 && --p.dance === 0)
     for (const foe of living(w)) {
-      hurtFoe(w, foe, { damage: 110 * alone(w), lift: 4 })
+      hurtFoe(w, foe, { damage: DANCE.dazed * alone(w), lift: 4 })
       afflict(foe, 'stunned', 120)
     }
   w.from = 2
-  if (p.rounds > 0 && --p.rounds % 40 === 0) round(w, 50, 78)
+  if (p.rounds > 0 && --p.rounds % 40 === 0) round(w, ...ROUNDS)
   if (p.flames > 0) {
     const black = varied(w, 'tobimune', 2)
     const reach = black ? 220 : realm(w, 'tobimune', 2) ? 200 : 130
@@ -838,7 +950,7 @@ export const sustain = (w: World) => {
     }
   }
   w.from = 0
-  if (p.echo > 0 && --p.echo === 0) effects[w.run.blade][0](w, card(w, 'echo') + (w.run.skills[0] >= 6 ? 0.33 : 0))
+  if (p.echo > 0 && --p.echo === 0 && p.darts === 0) effects[w.run.blade][0](w, card(w, 'echo') + (w.run.skills[0] >= 6 ? 0.33 : 0))
   w.from = null
   if (p.zeal > 0) p.zeal--
 
@@ -924,7 +1036,7 @@ const signature = (w: World) => {
   const p = w.player
   switch (w.run.blade) {
     case 'enten':
-      addShot(w, aimed(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 11, w: 26, h: 38, damage: 12, wait: 9, life: 130, pierce: true }, 40))
+      addShot(w, aimed(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 11, w: 26, h: 38, damage: 16, wait: 9, life: 130, pierce: true }, 40))
       break
     case 'kuregumo':
       for (const foe of ahead(w, 5000, 5000).slice(-2)) {
@@ -957,6 +1069,7 @@ export const cast = (w: World, slot: Slot) => {
   w.from = slot
   emit(w, { type: 'cast', slot, x: p.x, y: p.y })
   w.casts++
+  p.volleys[slot] = w.nextKey++
   techniqueUsed(w)
   const other = varied(w, blade, slot)
   if (other || realm(w, blade, slot)) {

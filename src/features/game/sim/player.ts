@@ -1,14 +1,14 @@
 import type { Slot } from '../rules/realms.ts'
-import { cast, closeGarden, sever, unleash } from './abilities.ts'
+import { cast, closeGarden, sever, swarm, unleash } from './abilities.ts'
 import { UNITED } from '../rules/realms.ts'
 import { dashed, slashed, charged } from './passives.ts'
 import { BREAKS, chargeOf, FLURRY, LEAST, REND, STRIKE } from '../rules/charge.ts'
-import { HANGS, HOLDS, PAST, popOf, QUICKENS, RISES_AGAIN } from '../rules/juggle.ts'
+import { AIMS, HANGS, HOLDS, PAST, popOf, QUICKENS, RISES_AGAIN } from '../rules/juggle.ts'
 import { PARRY as TIMING, POISE } from '../rules/parry.ts'
 import { gaugeOf, slashGrowth, slashLevel } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
 import { ASCENDED, castTimes, ECLOSION, GARDEN_REST, INKS } from '../rules/pool.ts'
-import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, grove, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, restOf, small, tall, touches, united, varied, wide, zap } from './combat.ts'
+import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, crossed, emit, flow, floorAt, grove, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, restOf, small, tall, tiredness, touches, united, varied, wide, zap } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Foe, type Player, type World } from './types.ts'
 
 const RUN = 5
@@ -87,9 +87,9 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, risen: false, ran: 0, drop: 0, above: 0, follow: 0, followT: 0, aerial: 0, spare: 0, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
   guard: 0, fed: [], cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
-  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, grudge: 0, burst: 0, flock: 0, glaze: 0, hunt: 0, veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
-  rime: 0, crows: 0, night: 0, venom: 0, mask: 0, share: 0,
-  rain: 0, shoal: [], stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, wind: 0,
+  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, grudge: 0, burst: 0, flock: 0, glaze: 0, plumes: [], plumesT: 0, darts: 0, darted: { hit: 0, of: 0 }, swooped: 0, volleys: [0, 0, 0], veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
+  rime: 0, night: 0, venom: 0, mask: 0, share: 0,
+  rain: 0, stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, wind: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
   beat: 0, charge: 0, force: 0, travel: 0, outX: 0, outY: 0, aimX: 1, aimY: 0, lock: null, lunge: 0, began: 0,
   rising: 0, hang: 0, elan: 0, elanT: 0, quick: 'no',
@@ -114,6 +114,14 @@ const tryAbility = (w: World) => {
   const p = w.player
   for (const [slot, button] of [[2, SPECIAL], [0, PRIMARY], [1, SECONDARY]] as const) {
     if (!wants(w, button)) continue
+    // The feathers are out already: on to the first of them
+    if (slot === 0 && p.plumes.length > 0) {
+      if (p.darts > 0) continue
+      take(w, button)
+      enter(p, 'free')
+      swarm(w)
+      return true
+    }
     // What Divine Protection kept comes first
     if (slot === 1 && p.stored > 0 && p.guard === 0) {
       take(w, button)
@@ -226,15 +234,25 @@ const from = (p: Player, foe: Foe) => {
   const [x, y] = [foe.x - p.x, foe.y + tall(foe) / 2 - p.y - 46]
   return { x, y, far: Math.sqrt(x * x + y * y) }
 }
-/** Whoever a charged cut would go straight at if it were let go now: the nearest enemy in the air. */
+/** Which way a charged cut is aimed by what is held right now. Down only counts with room below, or on a ledge. */
+export const aimOf = (w: World) => {
+  const p = w.player
+  const x = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
+  const y = (w.held & UP ? 1 : 0) - (w.held & DOWN && p.y > 0 ? 1 : 0)
+  // Both at once is halfway between them
+  const long = x && y ? Math.SQRT1_2 : 1
+  return { x: x * long, y: y * long }
+}
+/** Whoever a charged cut would go straight at if it were let go now: the nearest enemy in the air, if they are about where it is aimed. */
 export const lockOf = (w: World) => {
   const p = w.player
-  const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
+  const aim = aimOf(w)
   let best: { foe: Foe; far: number } | null = null
   for (const foe of living(w)) {
     if (foe.state !== 'aloft') continue
-    const { x, far } = from(p, foe)
-    const counts = far + (way * x < 0 ? LOCKS.aside : 0)
+    const { x, y, far } = from(p, foe)
+    const counts = far + (p.face * x < 0 ? LOCKS.aside : 0)
+    if ((aim.x || aim.y) && far > 60 && x * aim.x + y * aim.y < far * (aim.y ? AIMS.steep : AIMS.level)) continue
     if (far <= LOCKS.reach && (!best || counts < best.far)) best = { foe, far: counts }
   }
   return best?.foe
@@ -245,14 +263,14 @@ const release = (w: World) => {
   const p = w.player
   const { style, ticks, near, far } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
   const lock = lockOf(w)
-  const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
-  if (way) p.face = way as Facing
+  const aim = aimOf(w)
+  if (aim.x) p.face = aim.x < 0 ? -1 : 1
   p.force = Math.min(1, p.charge / ticks)
   p.travel = near + (far - near) * p.force
   p.outX = p.x
   p.outY = p.y
-  p.aimX = p.face
-  p.aimY = 0
+  p.aimX = aim.y ? aim.x : p.face
+  p.aimY = aim.y
   p.lock = lock?.key ?? null
   if (lock) {
     const to = from(p, lock)
@@ -260,6 +278,9 @@ const release = (w: World) => {
     if (Math.abs(to.x) > 4) p.face = to.x < 0 ? -1 : 1
     p.travel = to.far + PAST
   }
+  // Not out of sight, and not into the ground
+  if (p.aimY > 0) p.travel = Math.min(p.travel, Math.max(60, (AIMS.top - p.y) / p.aimY))
+  if (p.aimY < 0) p.drop = 9
   p.began = 0
   p.lunge = style === 'flurry' ? p.travel : 0
   if (p.quick === 'ready') p.quick = 'used'
@@ -357,30 +378,29 @@ const sunder = (w: World, x: number, y: number, halfW: number, halfH: number) =>
   }
 }
 
-/** Whether someone is on the straight line between two places, or as close to it as `thick` allows. They are measured from the middle of a body. */
-const crossed = (foe: Foe, a: { x: number; y: number }, b: { x: number; y: number }, thick: number, aimY: number) => {
-  const [dx, dy] = [b.x - a.x, b.y - a.y]
-  const middle = foe.y + tall(foe) / 2
-  const along = clamp(((foe.x - a.x) * dx + (middle - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
-  // Ahead it is as thick as a slash is high, and the same to the sides the steeper it goes
-  return Math.abs(foe.x - a.x - along * dx) <= wide(foe) + thick * Math.abs(aimY) && Math.abs(middle - a.y - along * dy) <= tall(foe) / 2 + thick + (foe.state === 'aloft' ? STRETCH.y : 0)
+/** Moves the player along the line of a charged cut. Aimed down, it goes through ledges, and along the ground once it gets there. Whether it can go on. */
+const along = (p: Player, far: number) => {
+  p.vx = p.aimX * far
+  p.y = Math.max(0, p.y + p.aimY * far)
+  if (p.aimY >= 0 || p.y > 0) return true
+  p.aimY = 0
+  p.aimX = Math.sign(p.aimX)
+  return p.aimX !== 0
 }
-/** How far up and down a charged cut reaches from its line. */
-const THICK = 52
 
 /** The cut out of a charge, on the tick it covers `along` units more. */
-const strike = (w: World, along: number, again = false) => {
+const strike = (w: World, far: number, again = false) => {
   const p = w.player
   const { power } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
   const [x, y] = again ? [p.outX, p.outY] : [p.x, p.y]
   const a = { x: x - p.aimX * 26, y: y + 46 - p.aimY * 26 }
-  const b = { x: p.x + p.aimX * (along + DRAW.ahead), y: p.y + 46 + p.aimY * (along + DRAW.ahead) }
+  const b = { x: p.x + p.aimX * (far + DRAW.ahead), y: p.y + 46 + p.aimY * (far + DRAW.ahead) }
   sunder(w, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2 + 60)
   for (const foe of living(w)) {
-    if (p.struck.includes(foe.key) || !crossed(foe, a, b, THICK, p.aimY)) continue
+    if (p.struck.includes(foe.key) || !crossed(foe, a, b, p.aimY)) continue
     // In full, no shield is enough
     if (p.force === 1) foe.shield = Math.min(foe.shield, 2)
-    if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND : 1), push: p.face * 5, lift: 5, slash: true, drawn: true, last: true })) continue
+    if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND[again ? 1 : 0] : 1), push: p.face * 5, lift: 5, slash: true, drawn: true, last: true })) continue
     w.hold = Math.max(w.hold, p.struck.length ? 2 : p.force === 1 ? 8 : 5)
     p.struck.push(foe.key)
     if (p.force === 1 && w.run.blade === 'kumeyuri') afflict(foe, 'drunk', 240)
@@ -393,7 +413,7 @@ const onTheWay = (w: World, far: number) => {
   const p = w.player
   const [a, b] = [{ x: p.x, y: p.y + 46 }, { x: p.x + p.aimX * far, y: p.y + 46 + p.aimY * far }]
   return living(w)
-    .filter((foe) => foe.state !== 'intro' && foe.state !== 'rise' && crossed(foe, a, b, THICK, p.aimY))
+    .filter((foe) => foe.state !== 'intro' && foe.state !== 'rise' && crossed(foe, a, b, p.aimY))
     .map((foe) => ({ key: foe.key, away: (foe.x - p.x) * p.aimX + (foe.y + tall(foe) / 2 - p.y - 46) * p.aimY, half: wide(foe) }))
     .filter(({ away, half }) => away > -half && away <= far)
 }
@@ -409,13 +429,12 @@ const close = (w: World) => {
   const { speed } = chargeOf(w.run.blade, 0)
   // Past everyone else, if it is after someone in the air
   const room = Math.min(p.lunge, ...onTheWay(w, p.lunge).filter(({ key }) => p.lock === null || key === p.lock).map(({ away, half }) => away - half - RUSH.room))
-  const along = Math.max(0, Math.min(room, speed))
+  const far = Math.max(0, Math.min(room, speed))
   p.safe = Math.max(p.safe, 4)
-  p.vx = p.aimX * along
-  p.y = Math.max(0, p.y + p.aimY * along)
-  p.lunge -= along
+  const goes = along(p, far)
+  p.lunge -= far
   p.step = p.t
-  if (room > speed) return
+  if (room > speed && goes) return
   p.lunge = 0
   p.began = p.t + 1
 }
@@ -424,7 +443,7 @@ const close = (w: World) => {
 const rush = (w: World) => {
   const p = w.player
   const { power } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
-  const { cuts, every, finish, steps } = FLURRY
+  const { cuts, every, shares, steps } = FLURRY
   const t = p.t - p.began
   p.safe = Math.max(p.safe, 4)
   // Keeps its point on whoever it went for
@@ -438,16 +457,17 @@ const rush = (w: World) => {
   if (t % every === 0) {
     const n = t / every
     const last = n === cuts - 1
-    const each = (STRIKE * (1 + (power - 1) * p.force)) / (cuts - 1 + finish)
+    // The first of them does the most
+    const damage = STRIKE * (1 + (power - 1) * p.force) * shares[n]!
     const a = { x: p.x - p.aimX * RUSH.behind, y: p.y + 46 - p.aimY * RUSH.behind }
     const b = { x: p.x + p.aimX * RUSH.ahead, y: p.y + 46 + p.aimY * RUSH.ahead }
     emit(w, { type: 'cut', n, x: p.x, y: p.y, face: p.face, reach: RUSH.ahead, aimX: p.aimX, aimY: p.aimY })
     sunder(w, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.abs(b.x - a.x) / 2, Math.abs(b.y - a.y) / 2 + RUSH.tall)
     for (const foe of living(w)) {
-      if (!crossed(foe, a, b, RUSH.tall, p.aimY)) continue
+      if (!crossed(foe, a, b, p.aimY, RUSH.tall)) continue
       // In full, no shield outlasts the first cut
       if (p.force === 1) foe.shield = Math.min(foe.shield, 1)
-      if (!hurtFoe(w, foe, { damage: each * (last ? finish : 1), push: p.face * (last ? RUSH.throws : RUSH.push), lift: last ? RUSH.lift : 0, slash: true, drawn: true, last, light: !last })) continue
+      if (!hurtFoe(w, foe, { damage, push: p.face * (last ? RUSH.throws : RUSH.push), lift: last ? RUSH.lift : 0, slash: true, drawn: true, last, light: !last })) continue
       w.hold = Math.max(w.hold, last ? 5 : 1)
       if (last && electric(w)) shocked(w, foe)
     }
@@ -479,7 +499,7 @@ const swing = (w: World, { reach, damage, push, lift, from: low, to: high }: { r
     p.struck.push(foe.key)
     // Both stay up there for as long as the blows go on
     if (aloft && p.coyote > 0 && aim !== 'down') {
-      const share = popOf(foe.juggled) / popOf(0)
+      const share = popOf(tiredness(foe)) / popOf(0)
       p.vy = Math.max(p.vy, HOLDS * share)
       p.hang = Math.max(p.hang, Math.round(HANGS.ticks * share))
     }
@@ -804,13 +824,11 @@ export const movePlayer = (w: World) => {
         const { speed: pace } = chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo)
         // Whoever it has locked onto is as far as it goes
         if (p.t === DRAW.off && p.lock === null) p.travel = carries(w)
-        const along = Math.min(p.travel, pace)
+        const far = Math.min(p.travel, pace)
         p.safe = Math.max(p.safe, 4)
         if (p.t === DRAW.off) throwOff(w)
-        strike(w, along)
-        p.vx = p.aimX * along
-        if (p.aimY) p.y = Math.max(p.aimY < 0 ? floorAt(w, p.x, p.y) : 0, p.y + p.aimY * along)
-        p.travel -= along
+        strike(w, far)
+        p.travel = along(p, far) ? p.travel - far : 0
         if (p.travel <= 0 && p.y > 0) p.vy = HOLDS
         // Counts from where it arrives
         if (p.travel > 0) p.step = p.t

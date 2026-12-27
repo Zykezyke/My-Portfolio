@@ -65,17 +65,17 @@ const touch = (more: Partial<Touch> = {}): Touch => ({ blinds: 0, slows: 0, heal
 export const DARTS = touch({ blinds: 150, heals: 0.0025 })
 /** Needle Flight: how many dragonflies, how hard each hits, and how long whoever they pierce takes more damage. */
 export const NEEDLES = [
-  { count: 2, damage: 13, cracks: 120, besides: touch() },
-  { count: 3, damage: 21, cracks: 180, besides: touch() },
-  { count: 5, damage: 34, cracks: 300, besides: touch() },
-  { count: 5, damage: 34, cracks: 300, besides: touch({ blinds: 120, sooner: 4 }) },
+  { count: 2, damage: 16, cracks: 120, besides: touch() },
+  { count: 3, damage: 28, cracks: 180, besides: touch() },
+  { count: 5, damage: 50, cracks: 300, besides: touch() },
+  { count: 5, damage: 50, cracks: 300, besides: touch({ blinds: 120, sooner: 4 }) },
 ] as const
 /** Crimson Wings: how large it is, how hard it hits each way, whether it comes back, how long it stuns, and whether everyone it passes is thrown towards the player. */
 export const WINGS = [
   { size: 44, damage: 28, returns: false, stuns: 40, gathers: false, besides: touch() },
-  { size: 52, damage: 36, returns: true, stuns: 60, gathers: false, besides: touch() },
-  { size: 64, damage: 82, returns: true, stuns: 75, gathers: false, besides: touch() },
-  { size: 64, damage: 82, returns: true, stuns: 75, gathers: true, besides: touch({ slows: 240 }) },
+  { size: 52, damage: 42, returns: true, stuns: 60, gathers: false, besides: touch() },
+  { size: 64, damage: 98, returns: true, stuns: 75, gathers: false, besides: touch() },
+  { size: 64, damage: 98, returns: true, stuns: 75, gathers: true, besides: touch({ slows: 240 }) },
 ] as const
 
 /** The slash that ends a wreath: how far it goes to every side, above and below too, how hard it is, how high it throws, and how many more wreaths follow. */
@@ -119,8 +119,8 @@ export const GRUDGE = { each: 0.1, most: 10 } as const
 /** Endless Coil: a centipede each way at first, then two bursts, and then three wreaths in a row. */
 export const ENDLESS = { crawls: 16, bursts: 0.85, apart: 26 } as const
 export const ENDLESS_ENDS: Later = [
-  { wide: 270, slash: slash(370, 60, { lift: 11, life: 100, again: 2 }) },
-  { wide: 270, slash: slash(370, 60, { lift: 11, life: 100, again: 2, stuns: 100, sooner: 6, field: true, breaks: true }) },
+  { wide: 270, slash: slash(370, 74, { lift: 11, life: 100, again: 2 }) },
+  { wide: 270, slash: slash(370, 74, { lift: 11, life: 100, again: 2, stuns: 100, sooner: 6, field: true, breaks: true }) },
 ]
 /** How much wider and harder each of its slashes is than the one before. */
 export const TIGHTER = 0.2

@@ -46,18 +46,12 @@ export const dashed = (w: World, from?: { x: number; y: number }) => {
   shock(w)
 }
 
-/** What the crows and the phoenix add to a full charge. */
-const HUNT = 60
+/** What the phoenix adds to a full charge. */
 const BLAZE = { damage: 55, reach: 260, heals: 0.03 } as const
 /** After a full charge has gone through everyone. */
 export const charged = (w: World) => {
   const p = w.player
   if (w.run.blade !== 'tobimune') return
-  if (p.hunt > 0) {
-    w.from = 0
-    emit(w, { type: 'burst', kind: 'flutter', x: p.x, y: p.y + 45, face: p.face, r: 900 })
-    for (const foe of living(w)) hurtFoe(w, foe, { damage: HUNT, push: 0, lift: 3 })
-  }
   if (p.flames > 0 && realm(w, 'tobimune', 2)) {
     w.from = 2
     emit(w, { type: 'burst', kind: 'blaze', x: p.x, y: p.y, face: p.face, r: BLAZE.reach })
@@ -100,14 +94,12 @@ const harvest = (w: World, foe: Foe) => {
   absorb(w, (foe.boss ? PER_BOSS : PER_KILL) * gardens[run.evo].life * comboLife(w.combo) * (1 + card(w, 'encore')) * more)
 }
 
-/** Ticks by which a fall prolongs Torn Scales, up to where it started, and by which one brings Hunting Flock closer. */
+/** Ticks by which a fall prolongs Torn Scales, up to where it started. */
 const TORN = { more: 30, most: 360 } as const
-const HUNTED = 120
 /** What some True Realms gain from an enemy that falls. */
 const spoils = (w: World) => {
   const p = w.player
   if (p.cloak > 0 && varied(w, 'enten', 2)) p.cloak = Math.max(p.cloak, Math.min(TORN.most, p.cloak + TORN.more))
-  if (w.from === 0 && varied(w, 'tobimune', 0)) p.cooldowns[0] = Math.max(0, p.cooldowns[0] - HUNTED)
   if (blackFire(w)) p.spared++
   if (w.from === 0 && imbued(w, 'koyoi') && varied(w, 'koyoi', 0)) heal(w, w.stats.maxHp * 0.03 * (united(w) ? UNITED.share : 1))
 }

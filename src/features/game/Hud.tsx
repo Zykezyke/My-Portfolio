@@ -181,6 +181,8 @@ export function FightHud({ run, hud, settings, onPause, touch, instead }: FightH
 
 export type Touch = (button: number, down: boolean) => void
 
+/** How far the joystick's knob moves, out of the 120 its picture is wide. */
+const STICK = 32
 const ways = { up: UP, right: RIGHT, down: DOWN, left: LEFT } as const
 
 /** What the run has gathered so far, as a row of small signs. */
@@ -236,7 +238,7 @@ export function Buttons({ run, level, slash, hud, keys, touch, unlocked = ALL_BU
     },
     onContextMenu: (event: React.MouseEvent) => event.preventDefault(),
   })
-  // One pad for every direction, so a thumb can slide from one to the next
+  // A joystick: the knob follows the thumb, which can slide beyond its ring
   const steer = (event: React.PointerEvent<HTMLElement>) => {
     const pad = event.currentTarget
     if (event.type === 'pointerdown') pad.setPointerCapture(event.pointerId)
@@ -244,9 +246,12 @@ export function Buttons({ run, level, slash, hud, keys, touch, unlocked = ALL_BU
     const { left, top, width, height } = pad.getBoundingClientRect()
     const [x, y] = [(event.clientX - left) / width - 0.5, (event.clientY - top) / height - 0.5]
     const far = Math.hypot(x, y)
-    // Diagonals count as both, a little more readily sideways
-    const across = far > 0.1 && Math.abs(x) > far * 0.38 ? Math.sign(x) : 0
-    const along = far > 0.1 && Math.abs(y) > far * 0.5 ? Math.sign(y) : 0
+    // Eight ways, with a little more room for straight ahead. Up and down take a firmer push, so nobody crouches by accident
+    const across = far > 0.09 && Math.abs(x) > far * 0.36 ? Math.sign(x) : 0
+    const along = far > 0.16 && Math.abs(y) > far * 0.45 ? Math.sign(y) : 0
+    const out = Math.min(1, STICK / 120 / (far || 1)) * 120
+    pad.style.setProperty('--stick-x', `${x * out}px`)
+    pad.style.setProperty('--stick-y', `${y * out}px`)
     for (const [button, on, name] of [[LEFT, across < 0, 'left'], [RIGHT, across > 0, 'right'], [UP, along < 0, 'up'], [DOWN, along > 0, 'down']] as const) {
       touch(button, on)
       pad.toggleAttribute(`data-${name}`, on)
@@ -254,6 +259,7 @@ export function Buttons({ run, level, slash, hud, keys, touch, unlocked = ALL_BU
   }
   const letGo = (event: React.PointerEvent<HTMLElement>) => {
     for (const name of ['left', 'right', 'up', 'down']) event.currentTarget.removeAttribute(`data-${name}`)
+    for (const name of ['--stick-x', '--stick-y']) event.currentTarget.style.removeProperty(name)
     touch(LEFT | RIGHT | UP | DOWN, false)
   }
   // Fully grown, Thornswarm's garden never closes, and its button calls something else
@@ -264,12 +270,13 @@ export function Buttons({ run, level, slash, hud, keys, touch, unlocked = ALL_BU
     <div className="trial-controls">
       <div className="trial-pad" aria-hidden="true" onPointerDown={steer} onPointerMove={steer} onPointerUp={letGo} onPointerCancel={letGo} onContextMenu={(event) => event.preventDefault()}>
         <svg viewBox="0 0 120 120">
+          <circle className="trial-ring" cx="60" cy="60" r="55" />
           {(['up', 'right', 'down', 'left'] as const).map((way, i) => (
             <g key={way} className={`trial-way trial-way-${way}`} data-locked={!(unlocked & ways[way]) || undefined} data-press={(press & ways[way]) > 0 || undefined} transform={`rotate(${i * 90} 60 60)`}>
-              <path d="M46 8 h28 v30 l-14 14 l-14 -14z" />
-              <path d="M52 26 L60 17 L68 26" />
+              <path d="M52 18 L60 10 L68 18" />
             </g>
           ))}
+          <circle className="trial-knob" cx="60" cy="60" r="25" />
         </svg>
       </div>
       <ul className="trial-skills">

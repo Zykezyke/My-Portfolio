@@ -131,7 +131,7 @@ export const foes: Record<FoeId, FoeType> = {
   },
 
   ronin: {
-    name: 'The Wandering Edge', hp: 300, speed: 2.9, keeps: 110, size: 1.15, poise: 70, rest: 40, points: 1400, exp: 130,
+    name: 'The Wandering Edge', hp: 380, speed: 2.9, keeps: 110, size: 1.15, poise: 95, rest: 40, points: 1400, exp: 130,
     moves: [
       { kind: 'stance', windup: 16, active: 64, recover: 26, from: 0, to: 260, damage: 0, then: 1 },
       { kind: 'rush', windup: 10, active: 18, recover: 26, from: 60, to: 520, damage: 17, speed: 17 },
@@ -140,7 +140,7 @@ export const foes: Record<FoeId, FoeType> = {
     ],
   },
   puller: {
-    name: 'The Thread Drawer', hp: 280, speed: 2.1, keeps: 260, size: 1.15, poise: 70, rest: 48, points: 1400, exp: 130,
+    name: 'The Thread Drawer', hp: 350, speed: 2.1, keeps: 260, size: 1.15, poise: 95, rest: 48, points: 1400, exp: 130,
     moves: [
       { kind: 'pull', windup: 34, active: 6, recover: 4, from: 120, to: 560, damage: 5, reach: 580, then: 1 },
       strikes(128, 15, 22),
@@ -148,7 +148,7 @@ export const foes: Record<FoeId, FoeType> = {
     ],
   },
   mirror: {
-    name: 'The Third Reflection', hp: 260, speed: 2.8, keeps: 120, size: 1.1, poise: 60, rest: 44, points: 1400, exp: 130,
+    name: 'The Third Reflection', hp: 330, speed: 2.8, keeps: 120, size: 1.1, poise: 80, rest: 44, points: 1400, exp: 130,
     moves: [
       { kind: 'split', windup: 28, active: 4, recover: 10, ...anywhere, damage: 0, count: 2, who: ['double'] },
       strikes(122, 13, 24),
@@ -156,7 +156,7 @@ export const foes: Record<FoeId, FoeType> = {
     ],
   },
   drummer: {
-    name: 'The Thunder Drummer', hp: 340, speed: 1.6, keeps: 200, size: 1.3, poise: 90, rest: 56, points: 1400, exp: 130,
+    name: 'The Thunder Drummer', hp: 430, speed: 1.6, keeps: 200, size: 1.3, poise: 120, rest: 56, points: 1400, exp: 130,
     moves: [
       { kind: 'drum', windup: 40, active: 4, recover: 90, from: 60, to: 900, damage: 13, speed: 7, count: 3 },
       strikes(136, 16, 34),
@@ -221,8 +221,10 @@ export const RIFT = { every: 2292, calm: 18, shields: 0.5 } as const
 export const RIFT_POURS = [0.4, 0.8] as const
 /** Seconds before it at which the player is warned. */
 export const RIFT_OMEN = 10
+/** The place of his last phase, and what his fury adds there as his health runs out, up to this: how much harder he hits, and how much sooner. His cut stays as it is. */
+export const FURY = { phase: 2, damage: 0.6, haste: 0.6 } as const
 /** The share of the health that is left which it takes if nobody hurt him while he counted down, the least it ever takes, and the share of his own health that has to go for that. */
-export const RIFT_SHARE = { most: 0.99, least: 0.25, asks: 0.25 } as const
+export const RIFT_SHARE = { most: 0.99, least: 0.25, asks: 0.2 } as const
 
 /** Everything The Peerless One can do. Which of it he uses depends on the phase. */
 const shadowMoves = {

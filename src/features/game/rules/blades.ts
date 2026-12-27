@@ -72,7 +72,7 @@ export const kits: Record<Blade, Kit> = {
     abilities: [
       { name: tobimune.karasu, sound: 'karasu', does: 'Trade places with a feather behind the nearest enemy, and cut on arrival. If it lands, it comes back almost twice as soon.', cooldown: 170, windup: 5, lasts: 18 },
       { name: tobimune.fukuro, sound: 'fukuro', does: 'Owl eyes open in the sky. Enemies slow down, take more damage and hit you 15% weaker.', cooldown: 540, windup: 8, lasts: 20 },
-      { name: tobimune.suzaku, sound: 'suzaku', does: 'Flames circle you, burning enemies and healing you by a quarter of your health. Your slashes set enemies on fire, too.', cooldown: 0, windup: 10, lasts: 26 },
+      { name: tobimune.suzaku, sound: 'suzaku', does: 'Flames circle you, healing you at once and then on, by well over a third of your health in all. They burn enemies and take a fifth off every hit. Your slashes set enemies on fire, too.', cooldown: 0, windup: 10, lasts: 26 },
     ],
   },
   magatsumi: {
@@ -110,7 +110,7 @@ export const kits: Record<Blade, Kit> = {
     abilities: [
       { name: kumeyuri.en, sound: 'en', does: 'A banquet haze rolls out, further with each level until it fills the field. Enemies in it get drunk and hit each other, and each one heals you a little.', cooldown: 220, windup: 8, lasts: 24 },
       { name: kumeyuri.yu, sound: 'yu', does: 'Everyone nearby, and in the end on the whole field, is called to dance and stumbles into one spot in front of you. Nobody can hurt you as they come.', cooldown: 330, windup: 8, lasts: 24 },
-      { name: 'Last Call', sound: 'last-call', does: 'The whole field gets one last round, hardest on the drunk. Copies of you join in for 9 seconds, each doing 15% of your damage. You take a fifth less while they stand.', cooldown: 0, windup: 16, lasts: 36 },
+      { name: 'Last Call', sound: 'last-call', does: 'The whole field gets one last round, hardest on the drunk. Copies of you join in for 9 seconds, each doing 15% of your damage, and enemies other than bosses go for whichever of you is closest. You take a fifth less while they stand.', cooldown: 0, windup: 16, lasts: 36 },
     ],
   },
 }

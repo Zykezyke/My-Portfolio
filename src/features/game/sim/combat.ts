@@ -2,11 +2,12 @@ import { exitOf, YARD } from '../rules/levels.ts'
 import type { Blade } from '../../../content/sections.ts'
 import { extrasOf, statsOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
-import { RIFT, RIFT_SHARE, RIFT_WINDS } from '../rules/foes.ts'
+import { FURY, RIFT, RIFT_SHARE, RIFT_WINDS } from '../rules/foes.ts'
 import { difficulties } from '../rules/difficulty.ts'
-import { ENDS, AIR_COMBO, BOSS_OPENS, CEILING, DRAWN_CEILING, drawnPopOf, ELAN_LASTS, elanOf, HANGS, HEAVY, LAUNCH, popOf, QUICKENS } from '../rules/juggle.ts'
+import { ENDS, AIR_COMBO, BOSS_OPENS, CEILING, DRAWN_CEILING, drawnPopOf, ELAN_LASTS, elanOf, HANGS, HEAVY, LAUNCH, popOf, QUICKENS, RARE } from '../rules/juggle.ts'
 import { boltReach, CARD_EVERY, needed, skillCooldown, skillDamage, skillsAt } from '../rules/growth.ts'
 import { PARRY, POISE } from '../rules/parry.ts'
+import { waned } from '../rules/wanes.ts'
 import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
 import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, ECLOSION, IRON } from '../rules/pool.ts'
 import { rise } from './foes.ts'
@@ -72,10 +73,24 @@ export const living = (w: World) => w.foes.filter(alive)
 export const touches = (foe: Foe, x: number, y: number, halfW: number, halfH: number) =>
   Math.abs(foe.x - x) <= halfW + wide(foe) && foe.y <= y + halfH && foe.y + tall(foe) >= y - halfH
 
+/** How far up and down a charged cut reaches from its line, and how much further for someone in the air. */
+const THICK = { usual: 52, aloft: 46 } as const
+/** Whether someone is on the straight line between two places, or as close to it as `thick` allows. They are measured from the middle of a body. */
+export const crossed = (foe: Foe, a: { x: number; y: number }, b: { x: number; y: number }, aimY: number, thick: number = THICK.usual) => {
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const middle = foe.y + tall(foe) / 2
+  const along = clamp(((foe.x - a.x) * dx + (middle - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+  // Ahead it is as thick as a slash is high, and the same to the sides the steeper it goes
+  return Math.abs(foe.x - a.x - along * dx) <= wide(foe) + thick * Math.abs(aimY) && Math.abs(middle - a.y - along * dy) <= tall(foe) / 2 + thick + (foe.state === 'aloft' ? THICK.aloft : 0)
+}
+
 /** Whether helpers keep this boss from being hurt. */
 export const isSealed = (w: World, foe: Foe) => foe.boss && w.foes.some((other) => other.seals === foe.key && alive(other))
+/** Whether this is The Peerless One in his last phase, and how furious he has become in it: the share of his health that is gone. */
+export const final = ({ id, phase }: Foe) => id === 'shadow' && phase === FURY.phase
+export const fury = (foe: Foe) => (final(foe) ? clamp(1 - foe.hp / foe.maxHp, 0, 1) : 0)
 /** How hard an enemy hits right now. */
-export const might = (w: World, foe: Foe) => foe.strength * (w.rallied && !foe.type.rallies ? 1.3 : 1)
+export const might = (w: World, foe: Foe) => foe.strength * (w.rallied && !foe.type.rallies ? 1.3 : 1) * (final(foe) ? difficulties[w.run.difficulty].last.damage * (1 + FURY.damage * fury(foe)) : 1)
 
 export const heal = (w: World, amount: number) => {
   const before = w.run.hp
@@ -110,6 +125,8 @@ export const hushed = ({ player: p }: World) => p.state === 'sever' && p.t < ECL
 export const rifting = (foe: Foe) => attacking(foe) && foe.moves[foe.move]?.kind === 'rift'
 /** Whether he has made his cut, and it hasn't landed yet. */
 export const sheathing = (foe: Foe) => rifting(foe) && (foe.state === 'windup' ? foe.t >= RIFT_WINDS : foe.t === 0)
+/** Whether he has begun it, and it hasn't landed yet. Nobody else can move for as long as that takes. */
+export const cutting = (foe: Foe) => rifting(foe) && (foe.state === 'windup' || foe.t === 0)
 /** Whether he has stopped fighting for it, just before and after as well. */
 export const pausing = (foe: Foe) => rifting(foe) || (foe.state === 'recover' && foe.moves[foe.move]?.kind === 'rift') || (foe.doom > 0 && foe.doom <= RIFT.calm && foe.state === 'walk')
 /** The share of the player's health his cut takes, by what he has lost since he began to count. */
@@ -212,6 +229,8 @@ export interface Hit {
   stray?: boolean
   /** Already the full amount: nothing makes it more or less. */
   exact?: boolean
+  /** Which attack it belongs to, for those that can hit the same enemy more than once. Each hit after the first does less. */
+  volley?: number
 }
 
 /** Adds to the score, times what the combo is worth. */
@@ -357,19 +376,23 @@ const hindered = ({ status }: Foe) => status.frozen > 0 || status.stunned > 0 ||
 
 /**
  * Whether a slash upwards can throw it into the air. Never what is built or rooted in place, nor anyone behind a shield. Bosses
- * only after their own mechanic has brought them down, rare enemies while they are stunned, and nobody in the middle of an
+ * only after their own mechanic has brought them down, rare enemies while they are stunned and not again soon after, and nobody in the middle of an
  * attack, unless something hinders them.
  */
 const loose = (foe: Foe) => {
   const { type, boss, open, shield, status } = foe
   if (type.still || rifting(foe) || foe.state === 'land' || shield > 0) return false
-  if (boss || type.name) return status.stunned > 0 && (open || !boss)
+  if (boss || type.name) return status.stunned > 0 && (open || !boss) && foe.planted === 0
   return !attacking(foe) || hindered(foe)
 }
 
+/** The share of a throw that is left for someone this heavy, and how many blows it has taken in the air, as far as its weight goes. */
+const weightOf = ({ boss, type }: Foe) => (boss ? HEAVY.boss : type.name ? HEAVY.rare : 1)
+export const tiredness = ({ boss, type, juggled }: Foe) => juggled * (!boss && type.name ? RARE.tires : 1)
+
 /** Throws it up. */
 const toss = (w: World, foe: Foe) => {
-  Object.assign(foe, { state: 'aloft', t: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, shaken: 0, perch: null, leaps: 0, vx: 0, vy: LAUNCH.up * (foe.boss ? HEAVY : 1) })
+  Object.assign(foe, { state: 'aloft', t: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, shaken: 0, perch: null, leaps: 0, vx: 0, vy: LAUNCH.up * weightOf(foe) })
   foe.y += 0.1
   emit(w, { type: 'juggle', n: 0, x: foe.x, y: foe.y + tall(foe) / 2, key: foe.key })
 }
@@ -377,10 +400,11 @@ const toss = (w: World, foe: Foe) => {
 /** Keeps it up there a little longer, right in front of the player. A charged cut throws it higher. It makes the player stronger. */
 const pop = (w: World, foe: Foe, drawn = false, ends = false) => {
   const p = w.player
-  // Once a boss has recovered, nothing holds it any more
-  if (foe.boss && foe.status.stunned === 0) return
-  const share = popOf(foe.juggled) / popOf(0)
-  const up = drawn ? drawnPopOf(foe.juggled, foe.boss) : popOf(foe.juggled, foe.boss) * (ends ? ENDS : 1)
+  // Once a boss or a rare enemy has recovered, nothing holds it any more
+  if ((foe.boss || foe.type.name) && foe.status.stunned === 0) return
+  const tired = tiredness(foe)
+  const share = popOf(tired) / popOf(0)
+  const up = drawn ? drawnPopOf(tired, weightOf(foe)) : popOf(tired, weightOf(foe)) * (ends ? ENDS : 1)
   foe.juggled++
   const room = clamp((p.y + (drawn ? DRAWN_CEILING : CEILING) - foe.y) / 60, 0, 1)
   foe.hung = Math.round(HANGS.ticks * share)
@@ -440,7 +464,7 @@ const trigger = (foe: Foe, ticks: number) => {
   if (foe.petals > 0 && foe.fuse === 0) foe.fuse = ticks
 }
 
-export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, launch = false, light = false, drawn = false, lasting = false, ail = false, stray = false, exact = false }: Hit) => {
+export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, launch = false, light = false, drawn = false, lasting = false, ail = false, stray = false, exact = false, volley }: Hit) => {
   if (!alive(foe) || foe.state === 'intro' || foe.state === 'rise') return false
   const at = { x: foe.x, y: foe.y + tall(foe) * 0.6 }
   if (isSealed(w, foe)) {
@@ -511,6 +535,10 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   if (foe.status.charred > 0) power *= 1 + CHARRED.more
   if (ail && foe.status.drenched > 0) power *= DRENCHED
   if (pausing(foe)) power *= RIFT.shields
+  if (volley !== undefined) {
+    if (!exact) power *= waned(foe.worn.filter((one) => one === volley).length)
+    foe.worn = [...foe.worn.slice(-15), volley]
+  }
   const amount = Math.max(1, Math.round(power))
   w.run.damage += stray ? 0 : Math.min(amount, Math.max(0, foe.hp))
   foe.hp -= amount
@@ -759,6 +787,9 @@ const CHARGE_KEPT = 2 / 3
 /** How much more slashes hurt whoever is caught in Maelstrom. */
 const WHIRLED = 1.2
 
+/** What is left of a blow while Pyre Mantle burns. */
+const MANTLED = 0.8
+
 /** Hits the player, unless something stops it. Returns whether it was dealt with at all. */
 export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | Shot) => {
   const p = w.player
@@ -775,12 +806,12 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     stopped(w, fromX, by)
     return true
   }
-  if (p.safe > 0 || p.mask > 0 || p.crows > 0) return false
+  if (p.safe > 0 || p.mask > 0 || p.darts > 0) return false
   if (p.coil > 0) {
     p.grudge++
     if (IRON[p.tier].heals) heal(w, w.stats.maxHp * IRON[p.tier].heals)
   }
-  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.72 : 1) * (p.coil > 0 ? IRON[p.tier].shell : 1) * (w.run.blade === 'magatsumi' ? 1 - poolShield(w.run.pool) : 1) * (1 - POISE.tough * p.poise)
+  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.72 : 1) * (p.coil > 0 ? IRON[p.tier].shell : 1) * (w.run.blade === 'magatsumi' ? 1 - poolShield(w.run.pool) : 1) * (p.flames > 0 ? MANTLED : 1) * (1 - POISE.tough * p.poise)
   if (p.state === 'block') {
     if (p.step === 1 && p.t <= parryLasts(w)) {
       parry(w, by)
@@ -859,7 +890,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
 }
 
 export const addShot = (w: World, shot: Partial<Shot> & Pick<Shot, 'kind' | 'mine' | 'x' | 'y' | 'damage'>) =>
-  void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...(!shot.mine && { home: { key: w.by, x: shot.x, y: shot.y } }), ...(!shot.mine && shot.kind === 'arrow' && isGrand(w) && { grand: true }), ...shot })
+  void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...(shot.mine && w.from !== null && { volley: w.player.volleys[w.from] }), ...(!shot.mine && { home: { key: w.by, x: shot.x, y: shot.y } }), ...(!shot.mine && shot.kind === 'arrow' && isGrand(w) && { grand: true }), ...shot })
 
 /** Whether whoever is acting now is a boss or one of the rare enemies, whose arrows can't be broken. */
 const isGrand = (w: World) => w.foes.some(({ key, boss, type }) => key === w.by && (boss || type.name !== undefined))

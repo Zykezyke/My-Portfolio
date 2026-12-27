@@ -5,11 +5,11 @@ import { CARD_CAP, skillsAt } from '../rules/growth.ts'
 import { exitOf, isBossLevel, planLevel, STAGE, type LevelPlan } from '../rules/levels.ts'
 import { ECLOSION, POOL_START } from '../rules/pool.ts'
 import { forgedGift } from '../rules/forged.ts'
-import { foes, type FoeId } from '../rules/foes.ts'
+import { foes, RIFT_WINDS, type FoeId } from '../rules/foes.ts'
 import { kitWith } from '../rules/realms.ts'
 import { roll } from '../rules/rng.ts'
 import { burnOut, sustain } from './abilities.ts'
-import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, entering, has, heal, living, loseCombo, sheathing } from './combat.ts'
+import { blackFire, bounds, card, charge, clamp, comboLasts, cutting, earn, emit, entering, has, heal, living, loseCombo } from './combat.ts'
 import { moveClones } from './clones.ts'
 import { addFoe, moveFoes, moveShots, rise } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
@@ -202,7 +202,8 @@ const findGifts = (w: World) => {
   w.gifts = w.gifts.filter(({ t }) => t !== -Infinity)
 }
 
-/** Between a cut through the screen and what it does, only whoever made it moves, and only to put the sword away. True while that lasts. */
+/** From a cut through the screen until what it does, only whoever made it moves, and only to put the sword away. For The Peerless One's
+    it begins with the moment he gathers himself, so that nobody gets away from it. True while that lasts. */
 const stilled = (w: World) => {
   const { player: p } = w
   if (p.state === 'dead') return false
@@ -210,9 +211,11 @@ const stilled = (w: World) => {
     p.t++
     return true
   }
-  const foe = w.foes.find(sheathing)
+  const foe = w.foes.find(cutting)
   if (!foe) return false
-  if (foe.state === 'windup' && foe.t < foe.moves[foe.move]!.windup - 1) foe.t++
+  if (foe.state === 'windup' && foe.t < foe.moves[foe.move]!.windup - 1) {
+    if (++foe.t === RIFT_WINDS) emit(w, { type: 'burst', kind: 'slash', x: foe.x, y: foe.y + 60, face: foe.face, r: 1 })
+  }
   // The last of it is his own to do, before anyone else gets to move
   else moveFoes(w)
   return true

@@ -6,13 +6,13 @@ import { RECOVERS } from '../rules/juggle'
 import { haste, risesFor } from '../sim/foes'
 import type { Coach } from '../sim/coach'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
-import { BED, bedReach, BLOOMS, GATHER, ICE, LILY, WREATH } from '../sim/abilities'
+import { BED, bedReach, BLOOMS, ICE, LILY, STREWN, WREATH } from '../sim/abilities'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, RIFT_OMEN, RIFT_POURS, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, FLURRY, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
 import { POISE } from '../rules/parry'
-import { DRAW, gathersBy, lockOf, slashes } from '../sim/player'
+import { aimOf, DRAW, gathersBy, lockOf, slashes } from '../sim/player'
 import { castTimes, ECLOSION, IRON, RUSH } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
 import { exitOf, isBossLevel, musicFor, STAGE, YARD, type LevelPlan } from '../rules/levels'
@@ -729,7 +729,7 @@ export class TrialScene extends Scene {
     const { run, stats, player, kit, foes, phase, combo, plan } = world
     const boss = foes.find((foe) => foe.boss) ?? foes.find((foe) => foe.type.name && alive(foe))
     const known = plan.boss && bosses[plan.boss]
-    const left = (i: 0 | 1) => (i && player.stored > 0 && player.guard === 0 ? 0 : Math.min(1, player.cooldowns[i] / Math.max(1, kit.abilities[i].cooldown * stats.cooldown)))
+    const left = (i: 0 | 1) => (!i && player.plumes.length > 0 ? 0 : i && player.stored > 0 && player.guard === 0 ? 0 : Math.min(1, player.cooldowns[i] / Math.max(1, kit.abilities[i].cooldown * stats.cooldown)))
     this.options.onHud({
       hp: Math.ceil(run.hp),
       maxHp: stats.maxHp,
@@ -1020,8 +1020,15 @@ export class TrialScene extends Scene {
     this.above.fillStyle(0x08080b, 0.75).fillRect(x - wide / 2 - 1.5, low - 1.5, wide + 3, 6)
     this.above.fillStyle(k === 1 ? 0xfbf6ec : main, 1).fillRect(x - wide / 2, low, wide * k, 3)
     if (p.charge < LEAST) return
-    // Whoever it will go for
+    // Whoever it will go for, or the way it is aimed
     const lock = lockOf(this.world)
+    const aim = aimOf(this.world)
+    if (!lock && aim.y) {
+      const [ax, ay] = [aim.x, -aim.y]
+      const [cx, cy] = [x + ax * (74 + k * 12), y - 46 + ay * (74 + k * 12)]
+      for (const [color, extra] of [[0x08080b, 3], [k === 1 ? 0xfbf6ec : main, 0]] as const)
+        this.above.fillStyle(color, 1).fillTriangle(cx + ax * (13 + extra * 1.6), cy + ay * (13 + extra * 1.6), cx - ay * (8 + extra) - ax * extra, cy + ax * (8 + extra) - ay * extra, cx + ay * (8 + extra) - ax * extra, cy - ax * (8 + extra) - ay * extra)
+    }
     if (lock) {
       const at = this.spot(lock.key, lock.x, lock.y)
       const [cy, r] = [at.y - tall(lock) / 2, 44 - k * 10]
@@ -1162,11 +1169,13 @@ export class TrialScene extends Scene {
   }
 
   /** Magatsumi's final form looks back, and everything it passed is cut once more: two long crescents that cross, and flowers where it was. */
-  private drawnAgain(x: number, y: number, face: number, force: number, went: number) {
+  private drawnAgain(x: number, y: number, face: number, force: number, went: number, rose: number) {
     const { fx } = this
     const [main, second] = [toNumber(palettes.magatsumi.accent), toNumber(palettes.magatsumi.second)]
-    const half = Math.abs(went) / 2 + 74
-    const middle = { x: x + went / 2, y: -y }
+    const half = Math.hypot(went, rose) / 2 + 74
+    const middle = { x: x + went / 2, y: -y - rose / 2 }
+    // Along the way the first one went
+    const tilt = Math.abs(rose) < 4 ? 0 : Math.atan2(-rose, went)
     for (const way of [1, -1]) {
       const edges = Array.from({ length: 60 }, (_, i) => {
         const k = i / 59
@@ -1176,12 +1185,12 @@ export class TrialScene extends Scene {
         const at = -66 + along * 46 * way
         return { x: along * half, y: at - bow, inX: along * half * 0.9, inY: at - bow * 0.32, near: true, k }
       })
-      this.smears.add({ edges, sweep: 0.09, linger: 0.3 + force * 0.1, face, at: () => middle, shown: () => null, deep: 0.8, ...this.dressed() })
+      this.smears.add({ edges: tilt ? turned(edges, tilt) : edges, sweep: 0.09, linger: 0.3 + force * 0.1, face, at: () => middle, shown: () => null, deep: 0.8, ...this.dressed() })
     }
     const count = Math.round((5 + force * 7) * this.density)
     for (let i = 0; i < count; i++) {
-      const at = middle.x + ((i + 0.5) / count - 0.5) * 2 * half
-      fx.add({ key: i % 3 ? 'petal' : 'mote', x: at, y: middle.y - 40 - ((i * 37) % 60), life: 0.7 + (i % 3) * 0.12, delay: 0.05 + (i / count) * 0.08, from: 0.75, to: 0.2, vx: ((i * 29) % 80) - 40, vy: -90 - ((i * 41) % 70), gravity: 260, spin: i % 2 ? 5 : -5, rotate: i, tint: i % 2 ? main : second, fade: 0.4, depth: 12.9 })
+      const k = ((i + 0.5) / count - 0.5) * 2 * half
+      fx.add({ key: i % 3 ? 'petal' : 'mote', x: middle.x + k * Math.cos(tilt), y: middle.y + k * Math.sin(tilt) - 40 - ((i * 37) % 60), life: 0.7 + (i % 3) * 0.12, delay: 0.05 + (i / count) * 0.08, from: 0.75, to: 0.2, vx: ((i * 29) % 80) - 40, vy: -90 - ((i * 41) % 70), gravity: 260, spin: i % 2 ? 5 : -5, rotate: i, tint: i % 2 ? main : second, fade: 0.4, depth: 12.9 })
     }
     this.punch = Math.max(this.punch, 0.02 + force * 0.02)
     this.jolt(5 + force * 7)
@@ -1466,7 +1475,7 @@ export class TrialScene extends Scene {
       around(['spike'], 6, 74, 0.42, 1.2)
       this.fx.add({ key: 'ring', x, y, life: 0, from: (140 + 14 * this.world.run.skills[1]) / 130, tall: 0.2, alpha: 0.45, fade: 1, rotate: 0, depth: 5.5 })
     }
-    if (p.crows > 0) this.drawFeathers(p)
+    if (p.plumes.length > 0) this.drawPlumes(p)
     if (p.rain > 0) this.drawRain(p)
     if (shown(p.mask)) around(['fan'], 3, 52, 0.55, 3)
     if (shown(p.share)) around(['cup'], 5, 74, 0.62, 1.6)
@@ -1498,26 +1507,17 @@ export class TrialScene extends Scene {
     if (p.hush > 0) this.fx.add({ key: 'eye', x: this.cameraX, y: this.cameras.main.worldView.y + this.cameras.main.worldView.height * 0.2, life: 0, from: 1.5 + 0.05 * Math.sin(this.clock * 2), alpha: Math.min(0.55, p.hush / 60), fade: 1, depth: 3.5 })
   }
 
-  /** Hunting Crows: a mass of small feathers sweeps in from the left, dark where it is thickest, and is through before it can hide anything for long. */
-  private drawFeathers(p: Player) {
-    const view = this.cameras.main.worldView
-    const k = clamp(1 - (p.crows - this.between) / GATHER, 0, 1)
-    // Its front runs ahead of the view's far side by the end
-    const front = view.x + view.width * (k * 1.2 - 0.1)
-    for (let i = 0; i < 22; i++) {
-      // Fades in from its tail, and out again towards its front
-      const [left, right] = [Math.max(view.x - 20, front - view.width * (0.06 + i * 0.026)), front + view.width * (0.06 - i * 0.012)]
-      if (right > left) this.lines.fillStyle(0x08080b, 0.024 * Math.min(1, k * 3)).fillRect(left, view.y - 20, right - left, view.height + 40)
-    }
-    const stray = (i: number, n: number) => ((i * n) % 97) / 97
-    const count = Math.round(54 + 46 * this.density)
-    for (let i = 0; i < count; i++) {
-      // Most of them near the front, some strung out behind it
-      const behind = stray(i, 61) ** 1.8 * view.width * 0.55
-      const x = front - behind + stray(i, 37) * 40
-      if (x < view.x - 40 || x > view.x + view.width + 40) continue
-      const y = view.y + stray(i, 53) * view.height * 0.94 + Math.sin(k * 9 + i) * 14
-      this.fx.add({ key: 'plume', x, y, life: 0, from: 0.24 + stray(i, 29) * 0.2, alpha: 0.95, fade: 1, rotate: (stray(i, 71) - 0.5) * 1.3 + Math.sin(k * 14 + i * 1.3) * 0.35, depth: 14 })
+  /** Scattered Feathers: each hangs where a dash will take the player, behind everyone, swaying a little, and blinks before it is gone. */
+  private drawPlumes({ plumes, plumesT }: Player) {
+    if (plumesT < 90 && Math.floor(this.clock * 9) % 2) return
+    const still = this.options.motion === 'none'
+    const k = clamp((STREWN.stays - plumesT + this.between) / 16, 0, 1)
+    const accent = toNumber(palettes.tobimune.accent)
+    for (const { key, x, y } of plumes) {
+      const sway = still ? 0 : Math.sin(this.clock * 2.6 + key * 1.7)
+      const at = -y - 46 + sway * 4
+      this.fx.add({ key: 'halo', x, y: at, life: 0, from: 0.2 * k, alpha: 0.55 * k, fade: 1, tint: accent, depth: 5.6 })
+      this.fx.add({ key: 'plume', x, y: at, life: 0, from: 0.62 * k, alpha: 0.95 * k, fade: 1, rotate: -1.1 + sway * 0.16, depth: 9.4 })
     }
   }
 
@@ -2554,7 +2554,7 @@ export class TrialScene extends Scene {
       if (this.drawing.file) sound.silence(this.drawing.file)
       this.drawing = null
     }
-    const left = p.crows * TICK
+    const left = p.darts * TICK
     if (left > 0 && left <= moments.feathers! && !this.closing) this.closing = sound.playFile('feathers', 1, left)
   }
 
@@ -2945,7 +2945,7 @@ export class TrialScene extends Scene {
         this.jolt(8)
         break
       case 'rend':
-        this.drawnAgain(x, y, face, r, (toX ?? x) - x)
+        this.drawnAgain(x, y, face, r, (toX ?? x) - x, (toY ?? y) - y)
         break
       case 'crow':
         for (let i = 0; i < some(4); i++) fx.add({ key: i % 2 ? 'crow' : 'crow2', x, y: up, life: 0.6, from: 0.42, to: 0.3, vx: (i % 2 ? 1 : -1) * (120 + i * 60), vy: -90 - i * 45, flip: i % 2 === 0, fade: 0.3 })
@@ -3030,9 +3030,25 @@ export class TrialScene extends Scene {
       case 'blaze':
         for (let i = 0; i < some(6); i++) fx.add({ ...this.flame(), x: x + ((i / (some(6) - 1)) * 2 - 1) * r * 0.8, y: up - 8, life: 0.35 + (i % 3) * 0.06, from: 0.4, to: 0.1, vy: -90, fade: 0.4 })
         break
-      case 'flutter':
-        for (const foe of this.world.foes) if (alive(foe)) fx.add({ key: 'plume', x: foe.x, y: -foe.y - tall(foe) / 2, life: 0.35, from: 0.9, to: 0.6, vx: face * 260, vy: 40, rotate: foe.key, spin: 5, fade: 0.3, depth: 12 })
+      case 'strew':
+        for (const plume of this.world.player.plumes) {
+          const life = 0.26
+          fx.add({ key: 'plume', x, y: up, life, from: 0.3, to: 0.62, vx: (plume.x - x) / life, vy: (-plume.y - 46 - up) / life, rotate: plume.side, spin: 9 * plume.side, fade: 0.8, depth: 12 })
+        }
+        this.scatter('feather', 10, x, up, 240, 0.7, 0.8, 200)
         break
+      case 'dart': {
+        if (toX === undefined || toY === undefined) break
+        const [dx, dy] = [toX - x, -toY - up]
+        const [far, turn] = [Math.hypot(dx, dy), Math.atan2(dy, dx)]
+        // One thin line, dark in its middle, and the feather it went for blown apart
+        for (const [i, thin] of [0.75, 0.3].entries()) fx.add({ key: 'streak', x: x + dx / 2, y: up + dy / 2, life: 0.24 + i * 0.1, from: 1, wide: (far + 130) / 72, tall: thin, rotate: turn, tint: i ? undefined : toNumber(palettes.tobimune.accent), fade: 0.3, depth: 12.85 })
+        if (options.motion !== 'none') for (let i = 0; i < 3; i++) this.trail(x + dx * (i / 3), up + 45 + dy * (i / 3), face, 0.3 + i * 0.1)
+        this.scatter('feather', 6, toX, -toY, 230, 0.55, 0.8, 200)
+        fx.add({ key: 'plume', x: toX, y: -toY, life: 0.3, from: 0.62, to: 0.3, vx: Math.cos(turn) * 260, vy: Math.sin(turn) * 260 - 60, rotate: turn, spin: 8, fade: 0.2, depth: 12 })
+        this.jolt(5)
+        break
+      }
       case 'flames':
         for (let i = 0; i < some(12); i++) {
           const side = (i / (some(12) - 1) - 0.5) * 2
@@ -3111,20 +3127,15 @@ export class TrialScene extends Scene {
         }
         this.jolt(8)
         break
-      case 'feathers': {
-        const view = this.cameras.main.worldView
-        for (let i = 0; i < some(40); i++) {
-          const [across, down] = [((i * 61) % 97) / 97 - 0.5, ((i * 37) % 89) / 89 - 0.5]
-          const far = Math.hypot(across, down) + 0.08
-          fx.add({ key: 'plume', x: view.centerX + across * view.width, y: view.centerY + down * view.height, life: 0.45 + (i % 5) * 0.07, from: 0.4, to: 0.22, vx: 700 + (across / far) * 260, vy: (down / far) * 420, gravity: 260, rotate: i, spin: 7 - (i % 5) * 3, fade: 0.2, depth: 14 })
+      case 'feathers':
+        // The flock is off again, all the more of it if nobody got away
+        for (let i = 0; i < some(r ? 18 : 9); i++) {
+          const a = (i / some(r ? 18 : 9)) * Math.PI * 2
+          fx.add({ key: 'plume', x: x + Math.cos(a) * 20, y: up + Math.sin(a) * 20, life: 0.45 + (i % 4) * 0.07, from: 0.4, to: 0.2, vx: Math.cos(a) * 330, vy: Math.sin(a) * 260 - 60, gravity: 220, rotate: a, spin: 7 - (i % 5) * 3, fade: 0.2, depth: 9 })
         }
-        // One long cut through every enemy
-        for (const foe of this.world.foes) if (alive(foe)) fx.add({ key: 'streak', x: foe.x, y: -foe.y - tall(foe) / 2, life: 0.4, from: 3, to: 2, wide: 1.7, rotate: -0.5 + (foe.key % 3) * 0.5, fade: 0.4, depth: 15 })
-        if (options.motion === 'full') this.flash.setAlpha(0.28)
-        this.punch = Math.max(this.punch, 0.06)
-        this.jolt(22)
+        if (r) fx.add({ key: 'ring', x, y: up, life: 0.4, from: 0.2, to: 1.3, fade: 0.2 })
+        this.jolt(r ? 12 : 6)
         break
-      }
       case 'mimosa':
         fx.add({ key: 'puff', x, y: up - 40, life: 0.5, from: 0.6, to: 4.4, spin: 0.6, alpha: 0.6, fade: 0.4, depth: 6.8 })
         for (const [i, size] of [2.6, 1.7].entries()) fx.add({ key: 'ring', x, y: up - 40, life: 0.6, from: 0.3, to: size, delay: 0.1 * i, fade: 0.3 })

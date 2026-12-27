@@ -43,7 +43,7 @@ export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 
 /** What is heard when something takes effect by itself, and how loud: something picked up, a card at work, or a technique that goes on after its own sound. */
 const effects: Partial<Record<Burst, readonly [file: string, gain?: number]>> = {
   land: ['thud'], plunge: ['thud'], tide: ['tide'], steam: ['steam'], thorn: ['thorn'], cinder: ['cinder'],
-  shoal: ['enten-shoal', 0.5], boost: ['enten-unleash'], bolt: ['kuregumo-bolt'], crow: ['tobimune-crow'], flames: ['tobimune-rebirth'], ashes: ['tobimune-ashes'],
+  shoal: ['enten-shoal', 0.5], boost: ['enten-unleash'], bolt: ['kuregumo-bolt'], crow: ['tobimune-crow'], dart: ['tobimune-crow', 0.7], flames: ['tobimune-rebirth'], ashes: ['tobimune-ashes'],
   mukade: ['magatsumi-lash'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], petals: ['koyoi-petals'], bloom: ['koyoi-bloom', 0.8], union: ['koyoi-union'], call: ['kumeyuri-round'],
   // Only Echo and its like bring the haze up again
   haze: ['kumeyuri-en', 0.5],
