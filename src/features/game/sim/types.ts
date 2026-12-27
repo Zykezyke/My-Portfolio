@@ -115,11 +115,10 @@ export interface Player extends Body {
   hush: number
   /** Ticks the ground stays frozen, from Awakened Frostlock. */
   glaze: number
-  /** Scattered Feathers: where they are, ticks left of them, ticks left of the dashes from one to the next, and how many of those have hit someone so far, out of how many. */
+  /** Scattered Feathers: where they are, ticks until they come back by themselves, and how many have hit someone on the way back so far, out of how many. */
   plumes: Plume[]
   plumesT: number
-  darts: number
-  darted: { hit: number; of: number }
+  flown: { hit: number; of: number }
   /** How many of Awakened Plumeshift's strikes have hit. */
   swooped: number
   /** What the last use of each technique is known by, so that its later hits on the same enemy can do less. */
@@ -186,14 +185,18 @@ export interface Player extends Body {
   quick: 'no' | 'ready' | 'used'
 }
 
-/** A feather left in the air for the player to dash to: beside whom, how far off, and where it is now. */
+/** A thrown feather: ticks left of its flight out, or whether it is still on its way back, ticks until it sets off for that, whom it has cut on this way, and whether it has hurt anyone on the way back. */
 export interface Plume {
   key: number
-  foe: number | null
-  side: Facing
-  high: number
   x: number
   y: number
+  vx: number
+  vy: number
+  left: number
+  wait: number
+  back: boolean
+  struck: number[]
+  hit: boolean
 }
 
 export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'aloft' | 'land' | 'dead'
@@ -364,7 +367,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'dart' | 'strew' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap' | 'petals' | 'bloom' | 'union' | 'wings' | 'slash' | 'sever' | 'shadow' | 'mirror' | 'still' | 'ghost' | 'star' | 'thread' | 'jump'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'quill' | 'strew' | 'recall' | 'gather' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap' | 'petals' | 'bloom' | 'union' | 'wings' | 'slash' | 'sever' | 'shadow' | 'mirror' | 'still' | 'ghost' | 'star' | 'thread' | 'jump'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }

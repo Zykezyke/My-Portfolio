@@ -160,7 +160,7 @@ const first: Record<Blade, readonly [Key[], Key[], Key[]]> = {
 const awakened: Partial<Record<RealmId, Key[]>> = {
   'enten-0': anoint, 'enten-0-b': scatter, 'enten-1-b': drawIn, 'enten-2': hush, 'enten-2-b': ignite,
   'kuregumo-0': smite, 'kuregumo-0-b': anoint, 'kuregumo-1': pound, 'kuregumo-1-b': hush, 'kuregumo-2': offer, 'kuregumo-2-b': trace,
-  'tobimune-0-b': hush, 'tobimune-1-b': seal, 'tobimune-2-b': drawIn,
+  'tobimune-0-b': scatter, 'tobimune-1-b': seal, 'tobimune-2-b': drawIn,
   'magatsumi-0': scatter, 'magatsumi-0-b': heave, 'magatsumi-1': beckon, 'magatsumi-1-b': plant, 'magatsumi-2-b': lastCall,
   'koyoi-0': anoint, 'koyoi-0-b': drawIn, 'koyoi-1': scatter, 'koyoi-1-b': drawIn, 'koyoi-2-b': pound,
   'kumeyuri-0': anoint, 'kumeyuri-0-b': lastCall, 'kumeyuri-1-b': hush, 'kumeyuri-2-b': toast,

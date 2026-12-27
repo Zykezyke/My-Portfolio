@@ -517,7 +517,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     if (p.pollen > 0) power *= united(w) ? 1.4 : varied(w, 'koyoi', 1) ? 1.8 : breathing(w) ? 1.35 : 1.2
     if (p.boost > 0) power *= p.might
     if (blackFire(w)) power *= 1.75
-    if (p.night > 0) power *= 1.8
+    if (p.night > 0) power *= 1.4
     if (has(w, 'last-stand') && w.run.hp < w.stats.maxHp * 0.3) power *= 1 + card(w, 'last-stand')
     if (has(w, 'crescendo')) power *= 1 + Math.min(w.combo * 0.01, card(w, 'crescendo'))
     if (has(w, 'final-cut') && foe.hp < foe.maxHp / 4) power *= 1 + card(w, 'final-cut')
@@ -534,7 +534,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (imbued(w, 'kumeyuri') && foe.status.drunk > 0) power *= 2
     }
   }
-  if (foe.status.marked > 0) power *= p.hush > 0 ? 1.8 : 1.35
+  if (foe.status.marked > 0) power *= p.hush > 0 ? 1.4 : 1.35
   if (foe.status.cracked > 0) power *= 1 + CRACKS.more
   if (foe.status.charred > 0) power *= 1 + CHARRED.more
   if (ail && foe.status.drenched > 0) power *= DRENCHED
@@ -816,7 +816,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     stopped(w, fromX, by)
     return true
   }
-  if (p.safe > 0 || p.mask > 0 || p.darts > 0) return false
+  if (p.safe > 0 || p.mask > 0) return false
   if (p.coil > 0) {
     p.grudge++
     if (IRON[p.tier].heals) heal(w, w.stats.maxHp * IRON[p.tier].heals)

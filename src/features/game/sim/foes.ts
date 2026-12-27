@@ -462,8 +462,8 @@ const climb = (w: World, foe: Foe, distance: number) => {
 /** In the air, thrown there by a slash: it can do nothing until it has come down, and not much right after. */
 const tumble = (w: World, foe: Foe) => {
   const { left, right } = bounds(w)
-  // Moonless Night holds everything where it is
-  if (w.player.night > 0) return
+  // Moonless Night holds everyone but a boss where they are
+  if (w.player.night > 0 && !foe.boss) return
   foe.t++
   const before = foe.y
   foe.x = clamp(foe.x + foe.vx, left + 30, right - 30)
@@ -476,6 +476,9 @@ const tumble = (w: World, foe: Foe) => {
   emit(w, { type: 'fell', n: foe.juggled, x: foe.x, y: floor, key: foe.key })
   Object.assign(foe, { y: floor, vx: 0, vy: 0, state: 'land', t: 0, shaken: 0, planted: foe.type.name && !foe.boss ? RARE.plants : 0 })
 }
+
+/** Awakened Golden Gaze slows everything of the enemies' by a third. */
+const lags = (w: World) => w.player.hush > 0 && w.tick % 3 === 0
 
 /** What keeps someone from doing anything, or slows it. */
 const HOLDS = ['frozen', 'stunned', 'slowed', 'drenched', 'zapped', 'drunk', 'blinded'] as const satisfies readonly Status[]
@@ -518,6 +521,7 @@ const moveFoe = (w: World, foe: Foe) => {
   }
   // Slowed ones skip ticks, so everything they do takes longer
   if ((status.slowed > 0 || status.drenched > 0) && w.tick % 5 < 2 && foe.state !== 'flinch') return
+  if (lags(w) && foe.state !== 'flinch') return
   if (foe.shaken > 0) foe.shaken = Math.max(0, foe.shaken - type.poise / 240)
   if (foe.rest > 0) foe.rest--
   if (foe.drop > 0) foe.drop--
@@ -706,8 +710,8 @@ export const moveShots = (w: World) => {
     return hostileShots
   }
   for (const shot of [...w.shots]) {
-    // Under the owl's eyes, enemy shots only move every third tick, and in its night not at all
-    if (!shot.mine && (p.night > 0 || hushed(w) || (p.hush > 0 && w.tick % 3))) continue
+    // Under the owl's eyes, enemy shots miss every third tick, and in its night they don't move at all
+    if (!shot.mine && (p.night > 0 || hushed(w) || lags(w))) continue
     if (shot.wait > 0) {
       shot.wait--
       continue

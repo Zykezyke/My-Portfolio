@@ -1,5 +1,5 @@
 import type { Slot } from '../rules/realms.ts'
-import { cast, closeGarden, sever, swarm, unleash } from './abilities.ts'
+import { cast, closeGarden, recall, sever, unleash } from './abilities.ts'
 import { UNITED } from '../rules/realms.ts'
 import { dashed, slashed, charged, lifted, QUILLS, shed, singe, stretch } from './passives.ts'
 import { BREAKS, chargeOf, FLURRY, LEAST, REND, STRIKE } from '../rules/charge.ts'
@@ -87,7 +87,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, risen: false, ran: 0, drop: 0, above: 0, follow: 0, followT: 0, aerial: 0, spare: 0, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
   guard: 0, fed: [], cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
-  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, grudge: 0, burst: 0, flock: 0, glaze: 0, plumes: [], plumesT: 0, darts: 0, darted: { hit: 0, of: 0 }, swooped: 0, volleys: [0, 0, 0], veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
+  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, grudge: 0, burst: 0, flock: 0, glaze: 0, plumes: [], plumesT: 0, flown: { hit: 0, of: 0 }, swooped: 0, volleys: [0, 0, 0], veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, night: 0, venom: 0, mask: 0, share: 0,
   rain: 0, stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, quills: 0, plucks: 0, spent: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
@@ -114,13 +114,11 @@ const tryAbility = (w: World) => {
   const p = w.player
   for (const [slot, button] of [[2, SPECIAL], [0, PRIMARY], [1, SECONDARY]] as const) {
     if (!wants(w, button)) continue
-    // The feathers are out already: on to the first of them
-    if (slot === 0 && p.plumes.length > 0) {
-      if (p.darts > 0) continue
+    // The feathers are out already: back they come, whatever the player goes on doing
+    if (slot === 0 && p.plumes.some(({ back }) => !back)) {
       take(w, button)
-      enter(p, 'free')
-      swarm(w)
-      return true
+      recall(w)
+      continue
     }
     // What Divine Protection kept comes first
     if (slot === 1 && p.stored > 0 && p.guard === 0) {

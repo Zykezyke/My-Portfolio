@@ -44,7 +44,7 @@ const builds: Partial<Record<Blade, { health: number; healthier: number; stronge
   kumeyuri: { ...usual, health: 150, taken: 0.95 },
   enten: { ...usual, health: 188, taken: 0.92 },
   kuregumo: { ...usual, health: 115, healthier: 0.018, taken: 1 },
-  tobimune: { ...usual, health: 155, taken: 1.03 },
+  tobimune: { ...usual, health: 155, taken: 0.92 },
 }
 
 /** Health that every blade but Magatsumi gets back each second, more with every third level of the player's own. */

@@ -81,7 +81,7 @@ export const botInput = (w: World, skill: number, charges: boolean | 'mostly' = 
   if (tap && Math.abs(d) < 300) {
     if (w.run.blade === 'magatsumi' ? (w.run.evo === 3 ? w.run.sever === 0 && w.run.pool > 100_000 && (foe.boss || living(w).length > 2) : !w.run.open && w.run.pool > 3000 && p.gardenRest === 0) : p.gauge >= gaugeOf(w.run.blade)) held |= SPECIAL
     else if (p.stored > 0) held |= SECONDARY
-    else if (p.plumes.length > 0 ? p.darts === 0 : p.cooldowns[0] === 0) held |= PRIMARY
+    else if (p.plumes.some(({ back }) => !back) ? p.plumes.every(({ left }) => left === 0) : p.cooldowns[0] === 0) held |= PRIMARY
     else if (p.cooldowns[1] === 0) held |= SECONDARY
   }
   return held

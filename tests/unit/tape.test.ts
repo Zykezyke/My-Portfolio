@@ -77,7 +77,7 @@ describe('a tape', { timeout: 30_000 }, () => {
         "kumeyuri": 264614,
         "kuregumo": 321956,
         "magatsumi": 2393906,
-        "tobimune": 3676861,
+        "tobimune": 335805,
       }
     `)
   })

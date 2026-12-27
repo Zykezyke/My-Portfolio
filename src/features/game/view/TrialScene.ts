@@ -6,7 +6,7 @@ import { RECOVERS } from '../rules/juggle'
 import { haste, risesFor } from '../sim/foes'
 import type { Coach } from '../sim/coach'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
-import { BED, bedReach, BLOOMS, ICE, LILY, STREWN, WREATH } from '../sim/abilities'
+import { BED, bedReach, BLOOMS, ICE, LILY, WREATH } from '../sim/abilities'
 import { SHADOW } from '../sim/passives'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, RIFT_OMEN, RIFT_POURS, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
@@ -53,7 +53,6 @@ import { copyStrips, foeStrips } from './strips'
 import { Scale, Scene } from './phaser'
 import type { SoundKit } from './sound'
 import { castFile, effectOf, lands, lingeringIn, wreathFile } from '../sounds'
-import { moments } from '../../../sound/moments'
 import { setOf } from '../../../sound/sets'
 
 /** How many crescents make up the centipede's round slash. */
@@ -712,7 +711,7 @@ export class TrialScene extends Scene {
     const { run, stats, player, kit, foes, phase, combo, plan } = world
     const boss = foes.find((foe) => foe.boss) ?? foes.find((foe) => foe.type.name && alive(foe))
     const known = plan.boss && bosses[plan.boss]
-    const left = (i: 0 | 1) => (!i && player.plumes.length > 0 ? 0 : i && player.stored > 0 && player.guard === 0 ? 0 : Math.min(1, player.cooldowns[i] / Math.max(1, kit.abilities[i].cooldown * stats.cooldown)))
+    const left = (i: 0 | 1) => (!i && player.plumes.some(({ back }) => !back) ? 0 : i && player.stored > 0 && player.guard === 0 ? 0 : Math.min(1, player.cooldowns[i] / Math.max(1, kit.abilities[i].cooldown * stats.cooldown)))
     this.options.onHud({
       hp: Math.ceil(run.hp),
       maxHp: stats.maxHp,
@@ -1382,17 +1381,29 @@ export class TrialScene extends Scene {
     if (p.hush > 0) this.fx.add({ key: 'eye', x: this.cameraX, y: this.cameras.main.worldView.y + this.cameras.main.worldView.height * 0.2, life: 0, from: 1.5 + 0.05 * Math.sin(this.clock * 2), alpha: Math.min(0.55, p.hush / 60), fade: 1, depth: 3.5 })
   }
 
-  /** Scattered Feathers: each hangs where a dash will take the player, behind everyone, swaying a little, and blinks before it is gone. */
+  /** Scattered Feathers: quill first through the air, then standing where they landed or hanging there, with a gleam so they are easy to find again. */
   private drawPlumes({ plumes, plumesT }: Player) {
-    if (plumesT < 90 && Math.floor(this.clock * 9) % 2) return
     const still = this.options.motion === 'none'
-    const k = clamp((STREWN.stays - plumesT + this.between) / 16, 0, 1)
     const accent = toNumber(palettes.tobimune.accent)
-    for (const { key, x, y } of plumes) {
+    const late = plumesT < 90 && Math.floor(this.clock * 9) % 2 === 0
+    for (const { key, x: atX, y: atY, vx, vy, left, wait, back } of plumes) {
+      const flies = back ? wait === 0 : left > 0
+      const ahead = flies ? this.between - 1 : 0
+      const [x, y] = [atX + vx * ahead, -atY - vy * ahead]
+      if (flies) {
+        const turn = Math.atan2(-vy, vx)
+        const long = Math.min(1.5, Math.hypot(vx, vy) / 22)
+        this.fx.add({ key: 'streak', x: x - vx * 1.4, y: y + vy * 1.4, life: 0, from: 1, wide: long, tall: back ? 0.42 : 0.26, alpha: back ? 0.8 : 0.5, fade: 1, rotate: turn, tint: accent, depth: 12.4 })
+        this.fx.add({ key: 'plume', x, y, life: 0, from: 0.38, fade: 1, rotate: turn + Math.PI, depth: 12.5 })
+        continue
+      }
+      const lands = floorAt(this.world, atX, atY)
+      const stuck = atY - lands < 12
       const sway = still ? 0 : Math.sin(this.clock * 2.6 + key * 1.7)
-      const at = -y - 46 + sway * 4
-      this.fx.add({ key: 'halo', x, y: at, life: 0, from: 0.2 * k, alpha: 0.55 * k, fade: 1, tint: accent, depth: 5.6 })
-      this.fx.add({ key: 'plume', x, y: at, life: 0, from: 0.62 * k, alpha: 0.95 * k, fade: 1, rotate: -1.1 + sway * 0.16, depth: 9.4 })
+      if (late && !back) continue
+      this.fx.add({ key: 'halo', x, y: y - (stuck ? 22 : 0), life: 0, from: 0.17, alpha: 0.5 + 0.15 * sway, fade: 1, tint: accent, depth: 5.6 })
+      // In the ground at a slant, or adrift
+      this.fx.add({ key: 'plume', x: x + (stuck ? Math.sign(vx || 1) * -7 : 0), y: y - (stuck ? 22 : sway * 4), life: 0, from: 0.4, fade: 1, rotate: stuck ? (vx < 0 ? -1 : -2.1) + sway * 0.04 : -1.1 + sway * 0.16, depth: 9.4 })
     }
   }
 
@@ -2429,15 +2440,13 @@ export class TrialScene extends Scene {
       if (this.drawing.file) sound.silence(this.drawing.file)
       this.drawing = null
     }
-    const left = p.darts * TICK
-    if (left > 0 && left <= moments.feathers! && !this.closing) this.closing = sound.playFile('feathers', 1, left)
   }
 
   private show(event: GameEvent) {
     const { fx, options } = this
     const { sound } = options
     // Whatever carries the player off takes a beat of the wings
-    if (['jump', 'dash', 'slide', 'launch'].includes(event.type) || (event.type === 'burst' && (event.kind === 'crow' || event.kind === 'dart'))) this.quills.flap()
+    if (['jump', 'dash', 'slide', 'launch'].includes(event.type) || (event.type === 'burst' && (event.kind === 'crow' || event.kind === 'recall'))) this.quills.flap()
     switch (event.type) {
       case 'slash': {
         const { x, y, face, step: which } = event
@@ -2967,24 +2976,25 @@ export class TrialScene extends Scene {
         for (let i = 0; i < some(6); i++) fx.add({ ...this.flame(), x: x + ((i / (some(6) - 1)) * 2 - 1) * r * 0.8, y: up - 8, life: 0.35 + (i % 3) * 0.06, from: 0.4, to: 0.1, vy: -90, fade: 0.4 })
         break
       case 'strew':
-        for (const plume of this.world.player.plumes) {
-          const life = 0.26
-          fx.add({ key: 'plume', x, y: up, life, from: 0.3, to: 0.62, vx: (plume.x - x) / life, vy: (-plume.y - 46 - up) / life, rotate: plume.side, spin: 9 * plume.side, fade: 0.8, depth: 12 })
-        }
         this.scatter('feather', 10, x, up, 240, 0.7, 0.8, 200)
+        this.jolt(4)
         break
-      case 'dart': {
-        if (toX === undefined || toY === undefined) break
-        const [dx, dy] = [toX - x, -toY - up]
-        const [far, turn] = [Math.hypot(dx, dy), Math.atan2(dy, dx)]
-        // One thin line, dark in its middle, and the feather it went for blown apart
-        for (const [i, thin] of [0.75, 0.3].entries()) fx.add({ key: 'streak', x: x + dx / 2, y: up + dy / 2, life: 0.24 + i * 0.1, from: 1, wide: (far + 130) / 72, tall: thin, rotate: turn, tint: i ? undefined : toNumber(palettes.tobimune.accent), fade: 0.3, depth: 12.85 })
-        if (options.motion !== 'none') for (let i = 0; i < 3; i++) this.trail(x + dx * (i / 3), up + 45 + dy * (i / 3), face, 0.3 + i * 0.1)
-        this.scatter('feather', 6, toX, -toY, 230, 0.55, 0.8, 200)
-        fx.add({ key: 'plume', x: toX, y: -toY, life: 0.3, from: 0.62, to: 0.3, vx: Math.cos(turn) * 260, vy: Math.sin(turn) * 260 - 60, rotate: turn, spin: 8, fade: 0.2, depth: 12 })
-        this.jolt(5)
+      case 'recall':
+        fx.add({ key: 'ring', x, y: up, life: 0.3, from: 0.9, to: 0.15, tint: toNumber(palettes.tobimune.accent), fade: 0.5 })
+        for (const plume of this.world.player.plumes) this.scatter('feather', 2, plume.x, -plume.y, 120, 0.4, 0.6, 200)
+        this.options.sound.playFile('feathers', 1, r * TICK)
         break
-      }
+      case 'gather':
+        // Home again: down shaken off, and a ring if every one of them hit
+        this.scatter('feather', r ? 10 : 5, x, up, 180, 0.6, 0.7, 200)
+        if (r) fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.2, to: 1, tint: toNumber(palettes.tobimune.accent), fade: 0.3 })
+        break
+      case 'quill':
+        // One feather through someone: a thin line, and bits of down
+        fx.add({ key: 'streak', x, y: up, life: 0.2, from: 1, wide: r ? 1.9 : 1.2, tall: r ? 0.5 : 0.3, rotate: (Math.random() - 0.5) * 0.5, fade: 0.3, depth: 12.85 })
+        this.scatter('feather', r ? 3 : 1, x, up, 210, 0.5, 0.7, 200)
+        if (r) this.jolt(3)
+        break
       case 'flames':
         for (let i = 0; i < some(12); i++) {
           const side = (i / (some(12) - 1) - 0.5) * 2

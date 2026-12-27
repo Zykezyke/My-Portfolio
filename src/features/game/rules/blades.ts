@@ -65,8 +65,8 @@ export const kits: Record<Blade, Kit> = {
   },
   tobimune: {
     style: 'Dash and charge',
-    passive: { name: 'Growing Wings', does: 'Every dash, every technique and every second hit grows a feather on your back, up to six. Three lift your jumps a quarter higher, and all six charge attacks 30% faster. A charged attack spends them, each for 20% more damage and 5% more reach. Pyre Mantle grows all six and sets them on fire, so they burn whoever it cuts.' },
-    damage: 1.06,
+    passive: { name: 'Growing Wings', does: 'Every dash, every technique and every second hit grows a feather on your back, up to six. Three lift your jumps a quarter higher, and all six charge attacks 30% faster. A charged attack spends them, each for 25% more damage and 5% more reach. Pyre Mantle grows all six and sets them on fire, so they burn whoever it cuts.' },
+    damage: 1.2,
     reach: 0.95,
     speed: 1.1,
     abilities: [

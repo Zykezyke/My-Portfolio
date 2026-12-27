@@ -46,7 +46,7 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   ],
   tobimune: [
     realm('Dash', ['ghost-step', 'long-shadow'], 'You become the flock. Strike five times in a row, from feather to feather, and nothing can touch you. Each strike counts as a dash. If all five hit, it comes back 40% sooner.', 420, 5, 14),
-    realm('Openings', ['opening-cut', 'back-cut'], 'The owl sees everything. For 7 seconds enemies and their arrows crawl, even ones who arrive late, and every hit on them lands far harder, while theirs are 15% weaker. The time to strike as they begin an attack, or from behind.', 840, 8, 20),
+    realm('Openings', ['opening-cut', 'back-cut'], 'The owl sees everything. For 7 seconds enemies and their arrows are a third slower, even bosses and ones who arrive late. All the while they take 40% more damage, and hit 15% weaker. The time to strike as they begin an attack, or from behind.', 840, 8, 20),
     realm('Fire', ['kindling', 'ember-edge'], 'A far wider fire that burns for 7 seconds, sets everyone near alight, takes a fifth off every hit and heals you by over half of your health, some of it at once. Your slashes burn twice as hot. Every full charged attack blazes up around you, burning everyone close and healing you. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
   ],
   magatsumi: [
@@ -86,8 +86,8 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
     variant('Maelstrom', 'Gathering', ['falling-star', 'third-wave'], 'A whirlpool opens ahead for 4 seconds, wider with each level. It drags everyone in, drenches and grinds them, and your slashes hurt those inside 20% more. It takes half the gauge.', 0, 14, 30, 'maelstrom'),
   ],
   tobimune: [
-    variant('Scattered Feathers', 'Dash chain', ['final-cut', 'quick-sheath'], 'Six feathers scatter beside your enemies and hang there for 10 seconds. Use it again to flash from one to the next, in any order, cutting everyone on the way while nothing can touch you. A boss gets them on both sides, so every dash goes through it. Whoever is cut takes 35% more damage for 5 seconds, and every dash grows you a feather. If every dash hits, it comes back 40% sooner.', 720, 8, 20, 'hunting-crows'),
-    variant('Moonless Night', 'Time stop', ['shatter', 'crescendo'], 'The eyes close, and for three and a half seconds nothing moves but you. Every hit does 80% more damage, and as the eyes open again, everyone is cut at once.', 1260, 8, 20, 'moonless-night'),
+    variant('Scattered Feathers', 'Throw and return', ['final-cut', 'quick-sheath'], 'Throw six feathers ahead in a fan. They cut whoever they pass and stay where they land for 8 seconds. Use it again, and they all fly back to your wings from wherever they are, cutting far deeper, so stand where your enemies are in between. Whoever is cut takes 35% more damage for 5 seconds, and every feather that hits on the way back grows on your wings. If all six do, it comes back 40% sooner.', 600, 8, 20, 'hunting-crows'),
+    variant('Moonless Night', 'Time stop', ['shatter', 'crescendo'], 'The eyes close, and for one second nobody moves but you. Bosses only slow down. Every hit does 40% more damage in that second, and as the eyes open again, everyone is cut at once.', 720, 8, 20, 'moonless-night'),
     variant('Black Fire', 'Risk', ['last-stand', 'thorn-guard'], 'The phoenix burns black for 7 seconds, heals you at once and takes a fifth off every hit. Your slashes leave black flames, which burn less but make enemies take 20% more damage. Any damage you take grows straight back, and you are stronger, faster and recover sooner. When it dies down, it takes 15% of the health you have left, and a third of that less for every enemy you beat in the meantime. Beat three, and it’s free.', 0, 10, 26, 'black-fire'),
   ],
   magatsumi: [

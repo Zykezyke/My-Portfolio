@@ -14,7 +14,7 @@ import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, s
 import { crawl, spread } from '../../src/features/game/sim/ground'
 import { chargeOf, FLURRY, chargeText, FLASH_FROM, REND } from '../../src/features/game/rules/charge'
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
-import { gardenReach, STREWN, WREATH } from '../../src/features/game/sim/abilities'
+import { gardenReach, NIGHT, STREWN, WREATH } from '../../src/features/game/sim/abilities'
 import { QUILLS } from '../../src/features/game/sim/passives'
 import { gathersBy } from '../../src/features/game/sim/player'
 import { castFile, wreathFile } from '../../src/features/game/sounds'
@@ -696,62 +696,56 @@ describe('the fight', () => {
     })
 
     describe('Scattered Feathers', () => {
-      /** Lets them go, and then sets out for them. Which of the dashes hit whom. */
-      const chain = (w: World) => {
-        wait(w, 2, PRIMARY)
-        wait(w, 30)
-        expect(w.player.plumes).toHaveLength(STREWN.count)
-        const placed = w.player.plumes.map((one) => ({ ...one }))
-        const dashes: number[][] = []
-        const amounts: number[] = []
-        step(w, PRIMARY)
-        for (let i = 0; i < 90 && (w.player.darts > 0 || i < 2); i++) {
-          if (w.player.darts > 0) expect(hurtPlayer(w, 50, 0)).toBe(false)
-          step(w, 0)
-          if (w.events.some((e) => e.type === 'burst' && e.kind === 'dart')) dashes.push(w.events.flatMap((e) => (e.type === 'hit' ? [e.key] : [])))
-          for (const e of w.events) if (e.type === 'hit') amounts.push(e.amount)
+      /** Throws them, waits until they have landed, and calls them back from `at`. Whom they hurt on each way. */
+      const thrown = (w: World, at = w.player.x) => {
+        const hits: { out: number[]; back: number[]; amounts: number[] } = { out: [], back: [], amounts: [] }
+        const go = (way: 'out' | 'back', held: number) => {
+          step(w, held)
+          for (const e of w.events) if (e.type === 'hit') hits[way].push(e.key)
+          if (way === 'back') for (const e of w.events) if (e.type === 'hit') hits.amounts.push(e.amount)
         }
-        return { placed, dashes, amounts }
+        for (let i = 0; i < 50; i++) go('out', i < 2 ? PRIMARY : 0)
+        expect(w.player.plumes).toHaveLength(STREWN.count)
+        w.player.quills = 0
+        w.player.x = at
+        for (let i = 0; i < 90 && (i < 2 || w.player.plumes.length > 0); i++) go('back', i ? 0 : PRIMARY)
+        return hits
       }
 
-      it('hang beside every enemy, and each dash cuts whoever is on the way while nothing can touch the player', () => {
+      it('cut everyone on the way out and back, and grow on the wings again', () => {
         const { w, foe } = fight('tobimune-0-b')
-        const far = join(w, 700)
-        const { placed, dashes } = chain(w)
-        for (const one of [foe, far]) {
-          expect(placed.filter((plume) => plume.foe === one.key)).toHaveLength(STREWN.count / 2)
-          expect(one.hp).toBeLessThan(5000)
-        }
-        expect(dashes).toHaveLength(STREWN.count)
-        expect(dashes.every((hit) => hit.length > 0)).toBe(true)
-        expect(w.player).toMatchObject({ plumes: [], darts: 0 })
+        const far = join(w, 260)
+        const { out, back } = thrown(w)
+        for (const { key } of [foe, far]) for (const way of [out, back]) expect(way).toContain(key)
+        expect(w.player.plumes).toEqual([])
+        expect(w.player.quills).toBeGreaterThan(1)
       })
 
-      it('go through a boss with every dash, each one softer than the last, and come back sooner', () => {
-        for (const seed of [1, 2, 3, 4, 5]) {
-          const { run, w } = fight('tobimune-0-b')
-          run.rng.state = seed
-          w.foes = []
-          const boss = addFoe(w, 'gate', w.player.x + 300)
-          Object.assign(boss, { state: 'walk', rest: 9999, hp: 1e6, maxHp: 1e6 })
-          const { placed, dashes, amounts } = chain(w)
-          for (const side of [-1, 1]) expect(placed.filter((plume) => plume.side === side)).toHaveLength(STREWN.count / 2)
-          expect(dashes.every((hit) => hit.includes(boss.key))).toBe(true)
-          expect(amounts[1]).toBeLessThan(amounts[0]!)
-          expect(w.player.cooldowns[0]).toBeLessThan(restOf(w, 0) * 0.6)
-        }
+      it('go through a boss, each one softer than the last, and come back sooner if all of them hit', () => {
+        const { w } = fight('tobimune-0-b')
+        w.foes = []
+        const boss = addFoe(w, 'gate', w.player.x + 160)
+        Object.assign(boss, { state: 'walk', rest: 9999, hp: 1e6, maxHp: 1e6 })
+        const { back, amounts } = thrown(w)
+        expect(back.filter((key) => key === boss.key).length).toBeGreaterThanOrEqual(STREWN.count)
+        expect(amounts[1]).toBeLessThan(amounts[0]!)
+        expect(w.player.cooldowns[0]).toBeLessThan(restOf(w, 0) * 0.6)
       })
 
-      it('are gone if nobody uses them', () => {
+      it('miss whoever is not between them and the player', () => {
+        const { w, foe } = fight('tobimune-0-b')
+        const start = w.player.x
+        foe.x = start - 200
+        expect(thrown(w, start + 700).back).not.toContain(foe.key)
+      })
+
+      it('come back by themselves if nobody calls them', () => {
         const { w } = fight('tobimune-0-b')
         wait(w, 2, PRIMARY)
-        wait(w, STREWN.stays + 20)
+        wait(w, STREWN.stays - 20)
+        expect(w.player.plumes).toHaveLength(STREWN.count)
+        wait(w, 120)
         expect(w.player.plumes).toEqual([])
-        // The wait has gone on since they were scattered
-        const left = w.player.cooldowns[0]
-        expect(left).toBeLessThan(120)
-        wait(w, Math.ceil(left))
-        expect(w.player.cooldowns[0]).toBe(0)
       })
     })
 
@@ -810,16 +804,35 @@ describe('the fight', () => {
     })
   })
 
-  it('hides the player behind the mask, and stops the night for everyone else', () => {
+  it('hides the player behind the mask', () => {
     const masked = duel('kumeyuri', (r) => Object.assign(r, { realms: ['kumeyuri-1-b'] }))
     wait(masked.w, 20, SECONDARY)
     expect(hurtPlayer(masked.w, 30, 0)).toBe(false)
-    const night = duel('tobimune', (r) => Object.assign(r, { realms: ['tobimune-1-b'] }))
-    wait(night.w, 12, SECONDARY)
-    Object.assign(night.foe, { rest: 0, state: 'walk' })
-    const at = night.foe.x
-    wait(night.w, 100)
-    expect(night.foe.x).toBe(at)
+  })
+
+  it('Moonless Night: stops everyone for a second, but only slows a boss', () => {
+    const { w, foe } = duel('tobimune', (r) => Object.assign(r, { realms: ['tobimune-1-b'] }))
+    const boss = addFoe(w, 'gate', w.player.x + 600)
+    for (let i = 0; i < 60 && w.player.night === 0; i++) step(w, SECONDARY)
+    for (const one of [foe, boss]) Object.assign(one, { state: 'walk', rest: 999, x: w.player.x + 600, hp: 1e6, maxHp: 1e6 })
+    const at = foe.x
+    wait(w, NIGHT - 5)
+    expect(foe.x).toBe(at)
+    expect(boss.x).toBeLessThan(at)
+    wait(w, 40)
+    expect(foe.x).toBeLessThan(at)
+  })
+
+  it('Awakened Golden Gaze: everyone is a third slower, bosses too', () => {
+    const went = (hush: number) => {
+      const { w, foe } = duel('tobimune')
+      Object.assign(foe, { state: 'walk', rest: 999, x: w.player.x + 700 })
+      w.player.hush = hush
+      const { x } = foe
+      wait(w, 60)
+      return x - foe.x
+    }
+    expect(went(200) / went(0)).toBeCloseTo(2 / 3, 1)
   })
 
   it('sends a red goldfish at each attacker Aka stopped, behind the player too', () => {
@@ -1945,10 +1958,10 @@ describe('a charged attack', () => {
       expect(hits).toHaveLength(FLURRY.cuts)
     })
 
-    it('does about one and a half times Emberwing’s charged attack in all', () => {
+    it('does a good quarter more than Emberwing’s charged attack in all', () => {
       const one = rushed(chargeOf('tobimune', 0).ticks, 110, 'tobimune').took
-      expect(rushed(ticks, 110).took / one).toBeGreaterThan(1.4)
-      expect(rushed(ticks, 110).took / one).toBeLessThan(1.6)
+      expect(rushed(ticks, 110).took / one).toBeGreaterThan(1.2)
+      expect(rushed(ticks, 110).took / one).toBeLessThan(1.4)
     })
   })
 

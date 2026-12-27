@@ -13,7 +13,7 @@ export const INKED = 150
 /** Tobimune's wings: the most feathers on them, how many hits grow one, and what each adds to the damage and the reach of a charged attack.
     From `lifts` feathers on they carry the player higher, and a full pair gathers strength faster.
     While the phoenix burns they are on fire, and each burns whoever is cut for more damage, and for so many ticks longer. */
-export const QUILLS = { most: 6, hits: 2, power: 0.2, reach: 0.05, burns: 5, awakened: 8, lasts: 40, lifts: 3, jump: 1.12, gathers: 1.3 } as const
+export const QUILLS = { most: 6, hits: 2, power: 0.25, reach: 0.05, burns: 5, awakened: 8, lasts: 40, lifts: 3, jump: 1.12, gathers: 1.3 } as const
 /** Long Shadow: ticks from the end of a dash until its cut strikes, and how far up and down that reaches from its line. */
 export const SHADOW = { waits: 30, thick: 16 } as const
 const SOAKED = 240
