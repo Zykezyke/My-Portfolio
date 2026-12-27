@@ -678,6 +678,13 @@ export const CRAWLS = 16
 export const moveShots = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
+  // What ice can catch. Looked up again only when something was sent, since a long row of spikes going through everything is slow
+  let hostileShots: Shot[] = []
+  let known = -1
+  const catchable = () => {
+    if (known !== w.shots.length) [hostileShots, known] = [w.shots.filter((one) => !one.mine), w.shots.length]
+    return hostileShots
+  }
   for (const shot of [...w.shots]) {
     // Under the owl's eyes, enemy shots only move every third tick, and in its night not at all
     if (!shot.mine && (p.night > 0 || hushed(w) || (p.hush > 0 && w.tick % 3))) continue
@@ -727,7 +734,7 @@ export const moveShots = (w: World) => {
     // Ice that is only there to be seen
     if (shot.mine && shot.kind === 'spike' && shot.damage === 0) continue
     if (shot.mine) {
-      if (shot.kind === 'spike') for (const other of w.shots) if (Math.abs(other.x - shot.x) < shot.w + 12 && other.y > shot.y - 60 && other.y < shot.y + CHILLS) ice(other)
+      if (shot.kind === 'spike') for (const other of catchable()) if (Math.abs(other.x - shot.x) < shot.w + 12 && other.y > shot.y - 60 && other.y < shot.y + CHILLS) ice(other)
       for (const foe of living(w)) {
         if (shot.life <= 0 || shot.struck.includes(foe.key) || !touches(foe, shot.x, shot.y, shot.w, shot.h)) continue
         shot.struck.push(foe.key)
