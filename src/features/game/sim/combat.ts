@@ -777,7 +777,7 @@ const ICED = 100
 /** The effects that weaken what an enemy does to the player, for the blades that have it. */
 const weakens: Partial<Record<Blade, readonly Status[]>> = { kumeyuri: ['drunk'], tobimune: ['marked'], kuregumo: ['soaked', 'drenched', 'zapped', 'frozen'] }
 /** How much of a blow is left then. Kuregumo has more ways to do it, and nearly everyone is under one of them. */
-const WEAK: Partial<Record<Blade, number>> = { kumeyuri: 0.5, kuregumo: 0.6, tobimune: 0.85, koyoi: 0.75 }
+const WEAK: Partial<Record<Blade, number>> = { kumeyuri: 0.5, kuregumo: 0.75, tobimune: 0.85, koyoi: 0.75 }
 /** Whether White Requiem's flowers are on it, which is what its mark shows. */
 export const marked = (foe: Foe) => foe.petals > 0 || foe.lilies > 0
 

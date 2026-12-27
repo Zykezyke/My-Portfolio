@@ -230,8 +230,8 @@ describe('what the blades gained', () => {
       return (run.hp - 10) / (2 * regenAt(1))
     }
     expect(healed('kuregumo-0', 0)).toBeCloseTo(1)
-    expect(healed('kuregumo-0', 400)).toBeCloseTo(2)
-    expect(healed('kuregumo-0-b', 400)).toBeCloseTo(3)
+    expect(healed('kuregumo-0', 400)).toBeCloseTo(1.5)
+    expect(healed('kuregumo-0-b', 400)).toBeCloseTo(2)
   })
 
   it('draws enemies to Nightrevel’s copies, but no boss', () => {

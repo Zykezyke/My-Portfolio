@@ -1118,9 +1118,9 @@ describe('passives', () => {
     expect(at(POOL_CAP) / at(0)).toBeCloseTo(2, 1)
   })
 
-  it('Kuregumo: hits bosses 12% harder', () => {
+  it('Kuregumo: hits bosses 20% harder', () => {
     const against = (boss: boolean) => damage(({ foe }) => (foe.boss = boss), 'kuregumo')
-    expect(against(true) / against(false)).toBeCloseTo(1.12, 1)
+    expect(against(true) / against(false)).toBeCloseTo(1.2, 1)
   })
 
   it('Koyoi: hits harder the less health is left', () => {
@@ -1620,7 +1620,7 @@ describe('debuffs', () => {
       return lost(run, () => hurtPlayer(w, 40, foe.x, foe))
     }
     // Hits are whole numbers
-    expect(Math.abs(hurt(100) - hurt(0) * (blade === 'kuregumo' ? 0.6 : blade === 'tobimune' ? 0.85 : 0.5))).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(hurt(100) - hurt(0) * (blade === 'kuregumo' ? 0.75 : blade === 'tobimune' ? 0.85 : 0.5))).toBeLessThanOrEqual(0.5)
   })
 
   it('every blade but Thornswarm heals by itself, more with every third level', () => {

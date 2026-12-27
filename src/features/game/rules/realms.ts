@@ -40,7 +40,7 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
     realm('Healing', ['red-thread', 'quick-sheath'], 'A longer, deeper cloak. Your techniques recover twice as fast and every slash heals you. As it falls, 30% of all the damage you did under it comes again, shared among everyone left.', 0, 10, 24),
   ],
   kuregumo: [
-    realm('Dash', ['second-step', 'ghost-step'], 'Skybreak strikes, and the lightning stays in you for 8 seconds: health that comes back twice as fast, faster slashes, longer reach, quicker feet, and a dash that shocks and stuns everyone it passes through, ready again twice as soon.', 1080, 8, 18),
+    realm('Dash', ['second-step', 'ghost-step'], 'Skybreak strikes, and the lightning stays in you for 8 seconds: health that comes back half as fast again, faster slashes, longer reach, quicker feet, and a dash that shocks and stuns everyone it passes through, ready again twice as soon.', 1080, 8, 18),
     realm('Breaking ice', ['shatter', 'heavy-hand'], 'The whole field freezes over for 3 seconds, even arrows and spells in the air, and for 4 seconds after that the ground freezes whoever breaks free. Hit a frozen enemy and the ice shatters: a hard blow, cuts for everyone beside it, and 25% more damage taken for 5 seconds. Every shatter brings the next Frostlock a second closer.', 480, 14, 30),
     realm('Drenching', ['ember-edge', 'steam-burst'], 'Rain pours over the whole field for 10 seconds. It keeps hurting, drenching and slowing everyone under it, and fire and lightning hurt the drenched far more. Every second, lightning strikes the two with the most health left. It takes half the gauge.', 0, 14, 30),
   ],
@@ -81,7 +81,7 @@ const second: Record<Blade, readonly [Variant, Variant, Variant]> = {
     variant('Torn Scales', 'Snowball', ['final-cut', 'last-stand'], 'For 6 seconds you hit more than twice as hard, slash twice as fast and your techniques recover four times as fast, but you take 15% more damage. Every enemy you beat keeps it up half a second longer.', 0, 10, 24, 'torn-scales'),
   ],
   kuregumo: [
-    variant('Dark Current', 'Chain lightning', ['fifth-spark', 'crescendo'], 'Skybreak strikes, and black lightning runs through your sword for only 5 seconds. Your health comes back three times as fast, slashes are faster, hit far harder and jump to two more enemies, or up to five at higher levels. It takes longer to come back.', 1260, 8, 18, 'black-lightning'),
+    variant('Dark Current', 'Chain lightning', ['fifth-spark', 'crescendo'], 'Skybreak strikes, and black lightning runs through your sword for only 5 seconds. Your health comes back twice as fast, slashes are faster, hit far harder and jump to two more enemies, or up to five at higher levels. It takes longer to come back.', 1260, 8, 18, 'black-lightning'),
     variant('Rime', 'Untouchable', ['mirror-edge', 'turning-tide'], 'Frost covers you for 5 seconds. Nothing can hurt you, enemies close by slow down, and arrows and spells freeze in the air around you. Every attack the frost stops brings the next Rime a second and a half closer.', 900, 10, 22, 'rime'),
     variant('Maelstrom', 'Gathering', ['falling-star', 'third-wave'], 'A whirlpool opens ahead for 4 seconds, wider with each level. It drags everyone in, drenches and grinds them, and your slashes hurt those inside 20% more. It takes half the gauge.', 0, 14, 30, 'maelstrom'),
   ],

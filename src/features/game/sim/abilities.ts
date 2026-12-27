@@ -806,7 +806,7 @@ const unveil = (w: World) => {
 }
 
 /** How many times as fast health comes back while Awakened Skybreak runs through the sword, and with its black lightning. */
-const COURSES = { usual: 2, black: 3 } as const
+const COURSES = { usual: 1.5, black: 2 } as const
 const courses = (w: World) => (!imbued(w, 'kuregumo') ? 1 : varied(w, 'kuregumo', 0) ? COURSES.black : COURSES.usual)
 
 /** Called every tick for the parts that last. */
