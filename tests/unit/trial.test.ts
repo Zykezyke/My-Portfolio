@@ -1144,6 +1144,21 @@ describe('passives', () => {
       expect(w.player.quills).toBe(QUILLS.most)
     })
 
+    it('so does every technique, and each dash that is part of one', () => {
+      const used = (held: number, change: (run: ReturnType<typeof startRun>) => void = () => {}, ticks = 30) => {
+        const { w, foe } = duel('tobimune', change)
+        foe.hp = foe.maxHp = 1e6
+        foe.x = w.player.x + 2000
+        w.player.gauge = 100
+        step(w, held)
+        wait(w, ticks)
+        return w.player.quills
+      }
+      expect(used(SECONDARY)).toBe(1)
+      expect(used(PRIMARY)).toBe(2)
+      expect(used(SPECIAL)).toBe(QUILLS.most)
+    })
+
     it('a charged attack spends them all, for more damage', () => {
       const plain = charged(0)
       const full = charged(6)

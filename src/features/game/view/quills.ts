@@ -1,10 +1,9 @@
 import { blazes, burntQuills, burntTo, FIRE, licks, QUILL, quill, sparkOf, type Heat } from '../../../powers/feathers'
 import { clamp, sprite } from '../../../powers/kit'
 import { band, dice, type Joint } from './bolts'
-import { BLACK_FIRE, FIRE as SWORD_FIRE } from './coats'
 import type { Effect } from './effects'
 import { backOf, type Look, type Pose } from './figure'
-import type { Fire, Pen } from './smears'
+import type { Pen } from './smears'
 
 /* Emberwing's wings: the six parts that grow on its back, how they burn, and the feathers a charged attack takes off them.
    They sit on the back and lean with it, in a fight and on the start page alike. */
@@ -51,115 +50,178 @@ export const onBack = (look: Look, pose: Pose, x: number, y: number, [wide, tall
   return { x: x + back.x * wide, y: y + back.y * tall, lean: back.lean * face, face }
 }
 
-/** The wing is one piece in six parts, from the shoulder out to its tip: which way each points, in degrees above straight back, and how long and how wide it is.
-    Every part brings its own stretch of the arm along, so they always fit together. */
-const PARTS = [[-52, 34, 7.6], [-34, 42, 8.6], [-16, 49, 9.4], [2, 56, 9.8], [20, 62, 9.6], [38, 67, 8.8]] as const
+/** The wing is one piece in six parts, from the shoulder out to its tip: how long and how wide each is. */
+const PARTS = [[34, 7.6], [42, 8.6], [49, 9.4], [56, 9.8], [62, 9.6], [67, 8.8]] as const
 export const WING = PARTS.length
-/** The arm they grow from: straight back, and up. */
-const armAt = (k: number) => [34 * k ** 1.25, 34 * Math.sin(k * 1.25)] as const
+/** The two bones of the arm they grow from. */
+const BONES = [25, 23] as const
 const INKY = { rim: 0xc9c3ba, fill: 0x0c0b10, shaft: 0x6d6876 } as const
-const flamesOf: Record<Blaze, Fire> = { fire: SWORD_FIRE, awake: { edge: 0xd2400f, deep: 0xf0671c, mid: 0xffab33, bright: 0xfff0a0 }, black: BLACK_FIRE }
+const toNumbers = (heat: Heat) => heat.map((color) => parseInt(color.slice(1), 16)) as [number, number, number, number]
+const fires: Record<Blaze, [number, number, number, number]> = { fire: toNumbers(heats.fire), awake: toNumbers(heats.awake), black: toNumbers(heats.black) }
 
 /** From one color to another. */
 const between = (a: number, b: number, k: number) => {
   const mix = (shift: number) => Math.round(((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * k) << shift
   return mix(16) | mix(8) | mix(0)
 }
-/** One beat of the wing, `t` seconds after it began: up, hard down, and back to rest. */
-const BEAT = 0.52
-const beating = (t: number) => {
-  const ease = (k: number) => k * k * (3 - 2 * k)
-  if (t < 0.07) return 0.6 * ease(t / 0.07)
-  if (t < 0.19) return 0.6 - 1.65 * ease((t - 0.07) / 0.12)
-  return t < BEAT ? -1.05 * (1 - ease((t - 0.19) / (BEAT - 0.19))) : 0
+
+/** How a wing is held, in degrees above straight back: its upper and lower arm, then its innermost and its outermost feather.
+    Then how long the feathers look, and how far the other wing reaches back: below 0 it opens to the front. And how far the arms are stretched. */
+type Hold = readonly [upper: number, lower: number, inner: number, outer: number, reach: number, other: number, bones: number]
+const HOLDS = {
+  rest: [64, 30, -46, 38, 1, 0.5, 1],
+  /** Swept back while running. */
+  run: [46, 6, -44, 12, 1, 0.75, 1],
+  /** Spread out to catch the air on the way down. */
+  glide: [66, 40, -14, 62, 1.06, -0.45, 1.05],
+  up: [90, 74, 18, 94, 1.05, -0.6, 1.1],
+  down: [-14, -44, -26, -86, 1.05, 0.35, 1.1],
+  /** On the way back up from a beat, the elbow leads and the feathers trail below it. */
+  tuck: [62, -24, -58, -80, 0.84, 0.6, 0.95],
+  /** Folded up for a charged attack: arched over the shoulders, the feathers hanging down on both sides like a cloak. */
+  fold: [88, 6, -60, -92, 1.16, -0.8, 1.6],
+} as const satisfies Record<string, Hold>
+const toward = (a: Hold, b: Hold, k: number) => a.map((v, i) => v + (b[i]! - v) * k) as unknown as Hold
+const ease = (k: number) => clamp(k) ** 2 * (3 - 2 * clamp(k))
+/** One beat of the wings: how they are held, and by when, in seconds. */
+const BEAT = [['up', 0.08], ['down', 0.21], ['down', 0.27], ['tuck', 0.39]] as const
+const BEATS = 0.57
+/** Letting go of a charge throws them open, and then the feathers leave, from the tip in. */
+const OPENS = { leaves: 0.24, every: 0.045 } as const
+
+/** Follows where it should be like something with weight: `k` is how quick it is, `soft` how little it swings past. */
+interface Swing {
+  at: number
+  v: number
+}
+const pull = (one: Swing, to: number, k: number, soft: number, dt: number) => {
+  one.v += ((to - one.at) * k * k - 2 * soft * k * one.v) * dt
+  one.at += one.v * dt
 }
 
 interface Worn {
   /** How far each part has grown. */
   grown: readonly number[]
-  /** Which way the beat carries it, from -1, all the way down, to 1. */
-  flap: number
-  /** How much of the fire is left, and how far it has spread out from the shoulder. */
+  /** Upper arm, lower arm, reach, the other wing, and how far the arms are stretched. */
+  arm: readonly number[]
+  /** Which way each feather points at its root, and at its tip. */
+  roots: readonly number[]
+  tips: readonly number[]
+  /** How much of the fire is left, and how far it has spread. */
   heat: number
   caught: number
   blaze: Blaze
   clock: number
+  /** Which way the air pushes the flames. */
+  wind: readonly [number, number]
 }
-/** The wing on one side of the body. The other one is behind it, darker, and a little further ahead. */
-const drawWing = (g: Pen, { x, y, lean, face }: Back, { grown, flap, heat, caught, blaze, clock }: Worn, behind: boolean) => {
-  const size = behind ? 0.8 : 0.9
-  const turn = lean * face * 0.6 + flap * 0.95 + (behind ? 0.34 : 0) + Math.sin(clock * 2.1 + (behind ? 0.5 : 0)) * 0.04
-  const put = (u: number, v: number, by = turn) => {
-    const [cos, sin] = [Math.cos(by), Math.sin(by)]
-    return [x - face * ((u * cos - v * sin) * size - (behind ? 5 : 0)), y - (u * sin + v * cos) * size] as const
+/** The wing on one side of the body. The other one is behind it, and darker. */
+const drawWing = (g: Pen, { x, y, lean, face }: Back, { grown, arm: [upper, lower, stretched, other, bones], roots, tips, heat, caught, blaze, clock, wind }: Worn, behind: boolean) => {
+  const size = behind ? 0.82 : 0.9
+  const wide = behind ? other! : 1
+  const rad = Math.PI / 180
+  const turn = lean * face * 0.5 + Math.sin(clock * 2.1 + (behind ? 0.5 : 0)) * 0.035
+  const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+  const put = (u: number, v: number) => [x - face * ((u * cos - v * sin) * size * wide - (behind ? 6 : 0)), y - (u * sin + v * cos) * size] as const
+  // A bend at the elbow, not a corner
+  const elbow = [Math.cos(upper! * rad) * BONES[0] * bones!, Math.sin(upper! * rad) * BONES[0] * bones!] as const
+  const wrist = [elbow[0] + Math.cos(lower! * rad) * BONES[1] * bones!, elbow[1] + Math.sin(lower! * rad) * BONES[1] * bones!] as const
+  const armAt = (k: number) => {
+    const [a, b] = [2 * k * (1 - k) * 1.25, k * k]
+    return [elbow[0] * a + wrist[0] * b, elbow[1] * a + wrist[1] * b] as const
   }
-  const fire = flamesOf[blaze]
-  const parts = PARTS.map(([angle, long, half], i) => {
+  const fire = fires[blaze]
+  const dim = (color: number) => (behind ? between(color, 0x08080b, 0.4) : color)
+  const parts = PARTS.map(([long, half], i) => {
     const k = grown[i]!
     // Springs out a little too far, and settles
-    const reach = k === 0 ? 0 : long * (1 + 1.9 * (k - 1) ** 3 + 0.9 * (k - 1) ** 2)
+    const reach = k === 0 ? 0 : long * stretched! * (1 + 1.9 * (k - 1) ** 3 + 0.9 * (k - 1) ** 2)
     const [u, v] = armAt((i + 0.6) / WING)
-    // The outer ones lag behind a beat
-    const a = (angle * Math.PI) / 180 - flap * 0.1 * i
-    const curl = 0.12 - flap * 0.3
-    const at = (n: number) => put(u + Math.cos(a + curl * n) * reach * n, v + Math.sin(a + curl * n) * reach * n)
-    const joints: Joint[] = Array.from({ length: 11 }, (_, n) => {
-      const s = n / 10
-      const [jx, jy] = at(s)
-      return { x: jx, y: jy, w: k * half * size * Math.min(1, 0.6 + s * 1.2) * Math.min(1, ((1 - s) / 0.3) ** 0.6), lit: 0 }
-    })
+    const [root, bend] = [roots[i]! * rad, clamp((tips[i]! - roots[i]!) * rad, -1.3, 1.3)]
+    const spots = [[u, v]]
+    for (let n = 1; n <= 10; n++) {
+      const a = root + bend * ((n - 0.5) / 10) ** 1.4
+      spots.push([spots[n - 1]![0]! + (Math.cos(a) * reach) / 10, spots[n - 1]![1]! + (Math.sin(a) * reach) / 10])
+    }
+    const at = (s: number) => {
+      const n = Math.min(9, Math.floor(s * 10))
+      const [a, b] = [spots[n]!, spots[n + 1]!]
+      return put(a[0]! + (b[0]! - a[0]!) * (s * 10 - n), a[1]! + (b[1]! - a[1]!) * (s * 10 - n))
+    }
+    const wideAt = (s: number) => k * half * size * Math.min(1, 0.6 + s * 1.2) * Math.min(1, ((1 - s) / 0.3) ** 0.6)
     const burns = heat * clamp(caught * 1.8 - i / WING)
-    return { i, k, joints, at, burns, reach }
+    // The fire eats it from the tip, and as it dies down, the feather is whole again
+    const edge = burns < 0.02 ? 1 : clamp(1 - burns * (0.3 + 0.035 * i + 0.1 * dice(i, 3)) - Math.sin(clock * 3 + i * 2.3) * 0.02 * Math.min(1, burns), 0.3, 1)
+    const upTo = (end: number): Joint[] => Array.from({ length: 11 }, (_, n) => {
+      const s = (n / 10) * end
+      const [jx, jy] = at(s)
+      return { x: jx, y: jy, w: wideAt(s), lit: 0 }
+    })
+    return { i, k, at, upTo, wideAt, burns, edge, reach }
   }).filter(({ k }) => k > 0)
   const arm = (i: number): Joint[] => Array.from({ length: 5 }, (_, n) => {
     const [ax, ay] = put(...armAt((i + (n / 4) * 1.15) / WING))
     return { x: ax, y: ay, w: size * (4.6 - (i + n / 4) * 0.45), lit: 0 }
   })
-  const all = (color: (burns: number) => number, more: number) => {
-    // The outermost lies at the bottom, as on a real wing
-    for (const { i, joints, burns } of [...parts].reverse()) {
-      band(() => g, joints, ({ w }) => (w > 0.2 ? w : 0) + more, color(burns), 1)
-      band(() => g, arm(i), ({ w }) => w + more, color(burns), 1)
-    }
+  const fill = (joints: Joint[], wider: (w: number) => number, color: number) => band(() => g, joints, ({ w }) => wider(w), dim(color), 1)
+  // The outermost lies at the bottom, as on a real wing
+  const order = [...parts].reverse()
+  for (const { i, edge, upTo } of order) {
+    fill(upTo(edge), (w) => (w > 0.2 ? w + 1.9 : 1.2), 0x08080b)
+    fill(arm(i), (w) => w + 1.9, 0x08080b)
   }
-  const dim = (color: number) => (behind ? between(color, 0x08080b, 0.4) : color)
-  // Fire stands on it, behind the feathers, higher the more of it is left
-  const tongues = (color: number, share: number) => {
-    for (const { i, at, burns, reach } of parts) {
-      if (burns < 0.03) continue
-      for (const n of [0, 1, 2]) {
-        const seed = i * 3 + n
-        const [fx, fy] = at([0.45, 0.76, 0.98][n]!)
-        const tall = (13 + dice(seed, 1) * 10 + reach * 0.09) * burns ** 0.7 * (0.75 + 0.25 * Math.sin(clock * 11 + seed * 1.9)) * share
-        const joints: Joint[] = Array.from({ length: 6 }, (_, m) => {
-          const s = m / 5
-          return { x: fx - face * s * tall * 0.4 + Math.sin(s * 4 - clock * 9 + seed * 1.3) * 3 * s, y: fy + 3 - s * tall, w: 5.4 * share * Math.min(1, burns * 2) * (1 - s) ** 0.75 * Math.min(1, 0.7 + s), lit: 0 }
-        })
-        band(() => g, joints, ({ w }) => w, dim(color), 1)
-      }
-    }
-  }
-  if (heat > 0) {
-    tongues(fire.edge, 1.18)
-    tongues(blaze === 'black' ? fire.mid : fire.mid, 0.92)
-    tongues(fire.bright, 0.5)
-  }
-  all((burns) => dim(between(INKY.rim, 0x08080b, Math.min(1, burns * 2))), 1.2)
-  for (const { i, joints, burns, at } of [...parts].reverse()) {
-    // Like the sword: a burning edge, and what is left of the feather between
-    const lit = Math.min(1, burns * 2.2)
-    const tone = (inky: number, hot: number) => dim(between(inky, hot, lit))
-    band(() => g, joints, ({ w }) => (w > 0.2 ? w + 0.7 : 0), dim(between(INKY.rim, fire.edge, lit)), 1)
-    band(() => g, joints, ({ w }) => w, tone(INKY.fill, blaze === 'black' ? fire.edge : fire.bright), 1)
-    band(() => g, joints, ({ w }) => Math.max(0, w - 1.5 * lit), tone(INKY.fill, fire.mid), 1)
-    band(() => g, joints, ({ w }) => Math.max(0, w * (0.72 + 0.1 * Math.sin(clock * 7 + i)) - 1.4 * lit), tone(INKY.fill, fire.deep), 1)
-    const shaft: Joint[] = [0.1, 0.35, 0.6, 0.88].map((n, m) => {
-      const [sx, sy] = at(n)
+  for (const { i, at, upTo, wideAt, burns, edge, reach } of order) {
+    const lit = Math.min(1, burns * 3)
+    fill(upTo(edge), (w) => (w > 0.2 ? w + 0.8 : 0), INKY.rim)
+    if (burns >= 0.02) {
+      // The burning edge, from its bright end to where it only smolders
+      const deep = Math.min(0.2, (1 - edge) * 0.9)
+      for (const [n, color] of [fire[3], fire[2], fire[1], fire[0]].entries()) fill(upTo(edge - deep * [0, 0.2, 0.45, 0.68][n]!), (w) => (w > 0.2 ? w + 0.8 : 0), color)
+      fill(upTo(edge - deep), (w) => (w > 0.2 ? w + 0.8 : 0), INKY.rim)
+      fill(upTo(edge - deep), (w) => w, INKY.fill)
+    } else fill(upTo(1), (w) => w, INKY.fill)
+    const shaft = [0.1, 0.35, 0.6, 0.88].map((n, m) => {
+      const [sx, sy] = at(n * Math.max(0.3, edge - (burns >= 0.02 ? 0.16 : 0)))
       return { x: sx, y: sy, w: [0.9, 0.8, 0.6, 0][m]!, lit: 0 }
     })
-    band(() => g, shaft, ({ w }) => w, tone(INKY.shaft, fire.bright), 1)
-    band(() => g, arm(i), ({ w }) => w, tone(INKY.fill, fire.mid), 1)
-    band(() => g, arm(i), ({ w }) => w * 0.35, tone(INKY.shaft, fire.bright), 1)
+    fill(shaft, (w) => w, INKY.shaft)
+    fill(arm(i), (w) => w + 0.8, between(INKY.rim, fire[1], lit * 0.8))
+    fill(arm(i), (w) => w, INKY.fill)
+    if (burns < 0.02) continue
+    // Flames stand on that edge: they leave it the way the feather points, and then rise
+    const [ex, ey] = at(edge)
+    const [bx, by] = at(edge - 0.08)
+    const long = Math.hypot(ex - bx, ey - by) || 1
+    const [dx, dy] = [(ex - bx) / long, (ey - by) / long]
+    const half = Math.max(3.4 * size, wideAt(edge))
+    const strong = Math.min(1.25, burns) ** 0.55
+    for (const layer of [0, 1, 2])
+      for (const side of [-1, 1, 0]) {
+        const seed = i * 3 + side + (behind ? 7 : 0)
+        const flicker = 0.8 + 0.2 * Math.sin(clock * 9 + seed * 1.9)
+        const tall = (side ? 0.62 : 1) * (15 + reach * 0.27) * strong * flicker * (1 - layer * 0.25) * size
+        const thick = half * 0.92 * (1 - layer * 0.25) * Math.min(1, 0.45 + strong * 0.6)
+        const [sx, sy] = [ex - dy * side * half * 0.52 - dx * 2.5, ey + dx * side * half * 0.52 - dy * 2.5]
+        const joints: Joint[] = Array.from({ length: 9 }, (_, m) => {
+          const s = m / 8
+          const along = (s - s * s * 0.5) * 0.95
+          const sway = Math.sin(s * 4.4 - clock * 8 + seed * 1.3) * thick * 0.6 * s
+          return {
+            x: sx + dx * tall * along + sway + wind[0] * s * s * 0.8, y: sy + dy * tall * along - tall * (0.3 * s + 0.45 * s * s) + wind[1] * s * s * 0.5,
+            w: thick * Math.sin(Math.min(1, s * 2 + 0.5) * Math.PI * 0.5) * (1 - s) ** 0.8, lit: 0,
+          }
+        })
+        fill(joints, (w) => w, fire[layer + 1]!)
+      }
+    // Sparks drift up from it, round and small
+    if (clock > 0)
+      for (const n of [0, 2]) {
+        const spark = sparkOf(n, clock, i + (behind ? 5 : 0))
+        const r = spark.r * 0.7 * strong * Math.min(1, spark.left * 2)
+        const [cx, cy] = [ex + spark.x * 0.6 + wind[0] * (1 - spark.left), ey + spark.y * 0.55]
+        g.fillStyle(dim(fire[1 + ((i + n) % 3)]!), spark.left)
+        for (let a = 0; a < 6; a++) g.fillTriangle(cx, cy, cx + Math.cos((a * Math.PI) / 3) * r, cy + Math.sin((a * Math.PI) / 3) * r, cx + Math.cos(((a + 1) * Math.PI) / 3) * r, cy + Math.sin(((a + 1) * Math.PI) / 3) * r)
+      }
   }
   return parts
 }
@@ -179,8 +241,46 @@ interface Loose {
 
 export const createQuills = () => {
   const grown = PARTS.map(() => 0)
-  /** Seconds since the last beat began, and since the fire caught. */
-  let [beat, caught] = [BEAT, 0]
+  /** Seconds since the last beat began, and how far the fire has spread. */
+  let [beat, caught] = [BEATS, 0]
+  /** What holds the wings, and every feather's root and tip. The tips follow the roots, so a beat runs through them. */
+  const arm: Swing[] = [0, 1, 4, 5, 6].map((n) => ({ at: HOLDS.rest[n]!, v: 0 }))
+  const rootAt = ([, , inner, outer]: Hold, i: number) => inner + ((outer - inner) * i) / (WING - 1)
+  const roots: Swing[] = PARTS.map((_, i) => ({ at: rootAt(HOLDS.rest, i), v: 0 }))
+  const tips: Swing[] = PARTS.map((_, i) => ({ at: rootAt(HOLDS.rest, i), v: 0 }))
+  /** Where the back was, and how fast it moves. */
+  let was: readonly [number, number] | null = null
+  let speed: readonly [number, number] = [0, 0]
+  /** The feathers that a charged attack has just used up: they leave the wing once it has opened. */
+  let leaving: { t: number; count: number; way: readonly [number, number]; blaze: Blaze | null } | null = null
+
+  /** How the wings should be held right now. */
+  const held = (clock: number, face: number, fold: number): Hold => {
+    const [vx, vy] = speed
+    const running = clamp(Math.abs(vx) / 420)
+    const stride = Math.sin(clock * 15) * 5 * running
+    let to = toward(HOLDS.rest, HOLDS.run, vx * face > 0 ? running : running * 0.4)
+    // They catch the air on the way down, and beat a little to hold it
+    to = toward(to, HOLDS.glide, clamp((vy - 40) / 260))
+    to = toward(to, HOLDS.run, clamp((-vy - 60) / 500))
+    const flutter = clamp((vy - 90) / 260) * Math.sin(clock * 11) * 16
+    to = [to[0] + stride + flutter * 0.6, to[1] + stride + flutter, to[2] - stride + flutter, to[3] + stride + flutter * 1.3, to[4], to[5], to[6]]
+    if (leaving) return leaving.t < 0 ? HOLDS.fold : toward(HOLDS.glide, HOLDS.up, 0.45)
+    if (beat < BEATS) {
+      const next = BEAT.findIndex(([, by]) => beat < by)
+      if (next < 0) to = toward(HOLDS.tuck, to, ease((beat - 0.39) / (BEATS - 0.39)))
+      else {
+        const [name, by] = BEAT[next]!
+        const [before, since] = next ? BEAT[next - 1]! : (['rest', 0] as const)
+        to = toward(HOLDS[before], HOLDS[name], ease((beat - since) / (by - since)))
+      }
+    }
+    // Drawn tighter and tighter, and trembling a little once it can't go any further
+    const drawn = fold > 0 ? ease(0.12 + fold * 1.25) : 0
+    const tremble = fold >= 0.95 ? Math.sin(clock * 40) * 1.2 : 0
+    to = toward(to, HOLDS.fold, drawn)
+    return tremble ? [to[0] + tremble, to[1] + tremble, to[2], to[3] - tremble, to[4], to[5], to[6]] : to
+  }
   let loose: Loose[] = []
 
   /** One feather, whole or on fire, with `burnt` from 0 to 1. */
@@ -204,22 +304,58 @@ export const createQuills = () => {
   }
 
   return {
-    /** Shows the wings, `count` parts of them, and whatever has come off. `heat` is how much of the fire that burns them is left, from 1 down to 0.
-        `clock` stands still for visitors who want no movement. */
-    draw: (g: Pen, add: Add, dt: number, clock: number, back: Back | null, count: number, heat: number, blaze: Blaze) => {
+    /** Shows the wings, `count` parts of them, and whatever has come off. `heat` is how much of the fire that burns them is left, from 1 down to 0,
+        and `fold` how far a charged attack has been gathered. `clock` stands still for visitors who want no movement but that of the fighters. */
+    draw: (g: Pen, add: Add, dt: number, clock: number, back: Back | null, count: number, heat: number, blaze: Blaze, fold = 0) => {
       beat += dt
       caught = heat > 0 ? Math.min(1, caught + dt * 2.6) : 0
-      grown.forEach((k, i) => (grown[i] = i < count ? Math.min(1, k + dt * 5) : 0))
-      if (back && count > 0) {
-        // It flares up as it catches fire
-        const worn = { grown, flap: beating(beat), heat: heat * (1 + 0.7 * Math.sin(Math.PI * caught)), caught, blaze, clock }
-        drawWing(g, back, worn, true)
-        const parts = drawWing(g, back, worn, false)
-        if (heat > 0 && dt > 0 && Math.random() < dt * (10 + 34 * heat)) {
-          const { at } = parts[Math.floor(Math.random() * parts.length)]!
-          const [x, y] = at(0.4 + Math.random() * 0.6)
-          add({ key: blaze === 'black' && Math.random() < 0.5 ? 'emberBlack' : 'ember', x, y, life: 0.5 + Math.random() * 0.4, from: 0.2 + Math.random() * 0.22, to: 0.04, vx: -back.face * (20 + Math.random() * 50), vy: -50 - Math.random() * 60, gravity: -50, rotate: Math.random() * 6, spin: 4, fade: 0.5, depth: 12.1 })
+      if (back && dt > 0) {
+        const [dx, dy] = was ? [back.x - was[0], back.y - was[1]] : [0, 0]
+        // Whoever turns up somewhere else hasn't moved there
+        const moved = Math.hypot(dx, dy) < 90 ? 1 : 0
+        const k = 1 - Math.exp(-dt * 16)
+        speed = [speed[0] + ((moved * dx) / dt - speed[0]) * k, speed[1] + ((moved * dy) / dt - speed[1]) * k]
+        was = [back.x, back.y]
+      }
+      if (leaving) {
+        leaving.t += dt
+        const { t, count: had, way, blaze: own } = leaving
+        const gone = t < OPENS.leaves ? 0 : Math.floor((t - OPENS.leaves) / OPENS.every) + 1
+        for (let i = had - 1; i >= 0; i--) {
+          if (had - i > gone || grown[i] === 0) continue
+          grown[i] = 0
+          if (!back) continue
+          const a = ((roots[i]!.at + tips[i]!.at) / 2) * (Math.PI / 180)
+          const out = [-back.face * Math.cos(a), -Math.sin(a)] as const
+          const far = 30 + PARTS[i]![0] * 0.5
+          loose.push({
+            x: back.x + out[0] * far, y: back.y + out[1] * far, vx: out[0] * 200 - way[0] * (120 + i * 35), vy: out[1] * 170 - way[1] * 120 - 40,
+            size: 50 + ((i * 29) % 14), turn: Math.atan2(out[1], out[0]), age: 0, lasts: (own ? 1.15 : 0.85) + (i % 3) * 0.14, seed: i, blaze: own,
+          })
         }
+        if (gone >= had) leaving = null
+      }
+      const shown = leaving ? leaving.count : count
+      grown.forEach((k, i) => (grown[i] = i < shown ? (leaving ? k : Math.min(1, k + dt * 5)) : 0))
+      if (back && grown[0]! > 0) {
+        const to = held(clock, back.face, fold)
+        const steps = Math.max(1, Math.ceil(dt * 160))
+        for (let n = 0; n < steps; n++) {
+          const step = Math.min(dt, 0.1) / steps
+          for (const [j, one] of arm.entries()) pull(one, to[[0, 1, 4, 5, 6][j]!]!, 34, 0.85, step)
+          // The outer ones are longer, and come after
+          for (const [i, one] of roots.entries()) {
+            pull(one, rootAt(to, i), 34 - i * 1.6, 0.72, step)
+            pull(tips[i]!, one.at, 21 - i, 0.62, step)
+          }
+        }
+        const worn = {
+          grown, arm: arm.map(({ at }) => at), roots: roots.map(({ at }) => at), tips: tips.map(({ at }) => at), blaze, clock, caught,
+          // It flares up as it catches fire
+          heat: heat * (1 + 0.8 * Math.sin(Math.PI * caught)), wind: [clamp(-speed[0] * 0.035, -20, 20), clamp(-speed[1] * 0.03, -10, 16)] as const,
+        }
+        drawWing(g, back, worn, true)
+        drawWing(g, back, worn, false)
       }
       loose = loose.filter((one) => (one.age += dt) < one.lasts)
       for (const { x, y, vx, vy, size, turn, age, lasts, seed, blaze: own } of loose) {
@@ -234,23 +370,17 @@ export const createQuills = () => {
     },
     /** One beat of the wings. */
     flap: () => {
-      if (beat > 0.12) beat = 0
+      if (beat > 0.16 && !leaving) beat = 0
     },
-    /** A charged attack takes `count` of them along, and they come off along its way. */
-    shed: (x: number, y: number, dx: number, dy: number, count: number, blaze: Blaze | null, wait: number) => {
-      const far = Math.hypot(dx, dy) || 1
-      for (let i = 0; i < count; i++) {
-        const k = (i + 0.7) / (count + 0.4)
-        const side = i % 2 ? 1 : -1
-        const speed = 130 + ((i * 37) % 60)
-        loose.push({
-          x: x + dx * k - (dy / far) * side * 12, y: y + dy * k + (dx / far) * side * 12, vx: (dx / far) * speed - (dy / far) * side * 90, vy: (dy / far) * speed + (dx / far) * side * 90 - 70,
-          size: 50 + ((i * 29) % 14), turn: Math.atan2(dy, dx) + side * 0.35, age: -wait - k * 0.06, lasts: (blaze ? 1.15 : 0.85) + (i % 3) * 0.14, seed: i, blaze,
-        })
-      }
+    /** A charged attack lets go in the direction of `way`: the wings fly open, and the `count` feathers it uses up come off them. */
+    shed: (way: readonly [number, number], count: number, blaze: Blaze | null, wait: number) => {
+      leaving = { t: -wait, count, way, blaze }
+      beat = BEATS
     },
     clear: () => {
       loose = []
+      leaving = was = null
+      speed = [0, 0]
       grown.fill(0)
     },
   }

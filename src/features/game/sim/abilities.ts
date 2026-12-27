@@ -905,7 +905,6 @@ export const sustain = (w: World) => {
     if (p.darts === 0 || !p.plumes.length) {
       p.darts = 0
       p.plumes = []
-      fledge(w, QUILLS.most)
       if (p.darted.hit === p.darted.of) p.cooldowns[0] *= STREWN.left
       emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: p.darted.hit === p.darted.of ? 1 : 0 })
     }

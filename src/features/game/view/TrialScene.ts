@@ -841,6 +841,11 @@ export class TrialScene extends Scene {
       this.trail(x, y, p.face, motion === 'full' ? 0.5 : 0.28)
     }
     this.shade(0, x, seen * (1 - 0.42 * away), floorAt(this.world, p.x, p.y))
+    // Wings, and whatever covers the sword, go into the gate along with the player
+    const nearer = 1 - 0.42 * away
+    for (const g of [this.plumage, this.aura]) g.setPosition(x * (1 - nearer), y * (1 - nearer) - 16 * away).setScale(nearer).setAlpha(seen)
+    if (this.world.run.blade === 'tobimune') this.drawWings(p, x, y, dt, seen === 0)
+    if (this.entered > 0) this.drawAura(p, x, y)
     if (this.entered > 0) return this.hush()
     this.kickUp(p, x, y)
 
@@ -861,7 +866,6 @@ export class TrialScene extends Scene {
     this.drawAura(p, x, y)
     if (p.state === 'sever') this.drawEclosion(p, x, y)
     if (p.flames > 0) this.drawFlames(p, x, y)
-    if (this.world.run.blade === 'tobimune') this.drawWings(p, x, y, dt, seen < 1)
     if (drowned) {
       // What is left of them on the way: one great drop, with smaller ones after it
       for (let i = 0; i < 4; i++) this.fx.add({ key: 'blot', x: x + p.face * (14 - i * 24), y: y - 46 + Math.sin(this.clock * 30 + i * 2) * 7, life: 0, from: 1.5 - i * 0.3, tall: 0.8, fade: 1, rotate: (p.face * Math.PI) / 2, depth: 13 })
@@ -1105,7 +1109,7 @@ export class TrialScene extends Scene {
       if (motion === 'full' && force === 1) this.flash.setAlpha(0.18)
       this.punch = Math.max(this.punch, 0.02 + force * 0.03)
     }
-    if (quills > 0 && motion !== 'none') this.quills.shed(x, up, aimX * far, -aimY * far, quills, this.blaze(), waits)
+    if (quills > 0) this.quills.shed([aimX, -aimY], quills, this.blaze(), waits)
     const { key, size, life, gravity, spin, tinted } = sheds[blade]
     const count = Math.round((5 + force * 9) * this.density)
     // Spread to both sides of its way, whichever way that is
@@ -1206,7 +1210,7 @@ export class TrialScene extends Scene {
     this.lit = p.flames > this.lit || p.flames === 0 ? p.flames : this.lit
     const still = this.options.motion === 'none'
     const back = hidden || p.state === 'dead' ? null : onBack(this.look, this.posed, x, y, this.stretch)
-    this.quills.draw(this.plumage.clear(), this.fx.add, still ? 0.2 : dt, still ? 0 : this.clock, back, p.quills, this.lit ? p.flames / this.lit : 0, this.blaze() ?? 'fire')
+    this.quills.draw(this.plumage.clear(), this.fx.add, dt, still ? 0 : this.clock, back, p.quills, this.lit ? p.flames / this.lit : 0, this.blaze() ?? 'fire', p.state === 'charge' ? Math.max(0.01, full({ p, run: this.world.run })) : 0)
   }
 
   /** What burns the feathers on the player's back right now. */
@@ -1271,9 +1275,10 @@ export class TrialScene extends Scene {
   /** What the sword itself gives off for as long as it is imbued. */
   private drawAura(p: Player, x: number, y: number) {
     const g = this.aura.clear()
-    if (p.state === 'sever' || p.state === 'dead' || p.state === 'charge' && this.housed || this.entered > 0) return
+    if (p.state === 'sever' || p.state === 'dead' || p.state === 'charge' && this.housed) return
+    const going = this.entered > 0
     // Enten's goldfish swims along for as long as the next slashes carry its ink, imbued or not
-    if (p.wake > 0) {
+    if (p.wake > 0 && !going) {
       const blade = this.onBlade(x, y)
       if (blade) swim(this.fx.add, blade, this.options.motion === 'none' ? 0 : this.clock)
     }
@@ -1287,7 +1292,8 @@ export class TrialScene extends Scene {
     const time = still ? 0 : this.clock
     const at = this.onBlade(x, y)
     if (!at) return
-    wear(g, this.fx.add, at, dress, time)
+    wear(g, going ? () => {} : this.fx.add, at, dress, time)
+    if (going) return
     if (blade === 'enten' && p.imbue > 0 && p.wake === 0) swim(this.fx.add, at, time)
     if (still || this.clock < this.sheddings) return
     this.sheddings = this.clock + shedsEvery(dress) / (0.4 + this.density * 0.6)
@@ -2431,7 +2437,7 @@ export class TrialScene extends Scene {
     const { fx, options } = this
     const { sound } = options
     // Whatever carries the player off takes a beat of the wings
-    if (['jump', 'dash', 'slide', 'launch', 'draw'].includes(event.type) || (event.type === 'burst' && (event.kind === 'crow' || event.kind === 'dart'))) this.quills.flap()
+    if (['jump', 'dash', 'slide', 'launch'].includes(event.type) || (event.type === 'burst' && (event.kind === 'crow' || event.kind === 'dart'))) this.quills.flap()
     switch (event.type) {
       case 'slash': {
         const { x, y, face, step: which } = event

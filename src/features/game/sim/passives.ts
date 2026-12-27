@@ -18,9 +18,10 @@ export const QUILLS = { most: 6, hits: 2, power: 0.2, reach: 0.05, burns: 5, awa
 export const SHADOW = { waits: 30, thick: 16 } as const
 const SOAKED = 240
 
-/** Enten: a technique leaves goldfish behind. */
+/** Enten: a technique leaves goldfish behind. Tobimune: it grows a feather, and any dash that is part of it grows its own. */
 export const techniqueUsed = (w: World) => {
   if (w.run.blade === 'enten') w.player.wake = WAKE
+  fledge(w, 1)
 }
 export const slashed = (w: World) => {
   const p = w.player

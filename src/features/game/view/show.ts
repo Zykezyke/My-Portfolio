@@ -640,7 +640,7 @@ export const createShow = (blade: Blade, density: number) => {
       const from = 1.2
       const edges = bow(138, 82, !flash).map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
       smears.add({ edges, sweep: (DRAW.off + 0.2 - from) * TICK, linger: 0.4, face: 1, at: () => ({ x: 0, y: 0 }), shown: shown(GATHERS + from * TICK), deep: 0.98, ...dressed(isPowered()) })
-      if (blade === 'tobimune') quills.shed(0, -48, 215, 0, 6, isPowered() ? 'fire' : null, waits)
+      if (blade === 'tobimune') quills.shed([1, 0], 6, isPowered() ? 'fire' : null, waits)
       loose(Math.round(14 * density), 200, waits)
     }
     return going ? { pose: letGo(style, after, after < 12 ? -1 : after - (style === 'flurry' ? 28 : 20)), name: 'let go' } : null
@@ -767,8 +767,8 @@ export const createShow = (blade: Blade, density: number) => {
         const calls = acts.findIndex(({ slot }) => slot === 2)
         const since = powered ? acts.slice(calls, act).reduce((sum, { lasts }) => sum + lasts + REST, 0) + t - acts[calls]!.powered! : 0
         const all = acts.slice(calls).reduce((sum, { lasts }) => sum + lasts + REST, 0) - acts[calls]!.powered!
-        for (const at of doing.slot === 'charge' ? [GATHERS] : doing.slot === 0 ? [0.12, 0.36, 1.32] : doing.slot === null ? [0.05, 0.4, 0.75] : [0.1]) if (last < at && t >= at) quills.flap()
-        quills.draw(plumage, (e) => void (e.life ? live.push({ e, age: 0 }) : now.push(e)), dt, clock, seen ? back : null, count, powered ? Math.max(0.05, 1 - since / all) : 0, 'fire')
+        for (const at of doing.slot === 'charge' ? [] : doing.slot === 0 ? [0.12, 0.36, 1.32] : doing.slot === null ? [0.05, 0.4, 0.75] : [0.1]) if (last < at && t >= at) quills.flap()
+        quills.draw(plumage, (e) => void (e.life ? live.push({ e, age: 0 }) : now.push(e)), dt, clock, seen ? back : null, count, powered ? Math.max(0.05, 1 - since / all) : 0, 'fire', doing.slot === 'charge' && t < GATHERS ? Math.max(0.01, t / GATHERS) : 0)
       }
       smears.update(dt)
       bolts.update(dt)
