@@ -422,7 +422,7 @@ const DAWN = 45
 const GLAZE = { lasts: 240, every: 60 } as const
 /** Scattered Feathers: how many are thrown, how fast and for how many ticks they fly, how far apart they spread, how long they stay out,
     what each does on the way out and back, how fast they come back, and the share of the wait that is left if all of them hit on the way back. */
-export const STREWN = { count: 6, speed: 30, flies: 15, apart: 0.1, stays: 480, out: 28, damage: 88, starts: 12, gains: 1.8, fastest: 32, every: 2, left: 0.6 } as const
+export const STREWN = { count: 6, speed: 30, flies: 15, apart: 0.1, stays: 180, out: 28, damage: 88, starts: 12, gains: 1.8, fastest: 32, every: 2, left: 0.6 } as const
 
 /** The phoenix wakes: a burst of healing. */
 const REKINDLED = 0.15
@@ -454,7 +454,7 @@ export const recall = (w: World) => {
   const far = Math.max(...p.plumes.map(({ x, y }) => Math.abs(x - p.x) + Math.abs(y - p.y) / 2))
   emit(w, { type: 'burst', kind: 'recall', x: p.x, y: p.y + NAPE, face: p.face, r: Math.round(far / 27) + 16 })
 }
-/** Feathers on their way out or back cut everyone they pass. The ones that hit on the way back grow on the wings again. */
+/** Feathers on their way out or back cut everyone they pass. Every one that comes back grows on the wings again. */
 const drift = (w: World) => {
   const p = w.player
   const { left, right } = bounds(w)
@@ -488,9 +488,9 @@ const drift = (w: World) => {
       afflict(foe, 'marked', 300)
       emit(w, { type: 'burst', kind: 'quill', x: foe.x, y: plume.y, face: plume.vx < 0 ? -1 : 1, r: plume.back ? 1 : 0 })
     }
-    if (!plume.back || plume.left > 0 || !plume.hit) continue
-    p.flown.hit++
+    if (!plume.back || plume.left > 0) continue
     fledge(w, 1)
+    if (plume.hit) p.flown.hit++
   }
   const out = p.plumes.length
   p.plumes = p.plumes.filter(({ back, wait, left: more }) => !back || wait > 0 || more > 0)

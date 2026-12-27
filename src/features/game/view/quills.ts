@@ -66,28 +66,52 @@ const between = (a: number, b: number, k: number) => {
 }
 
 /** How a wing is held, in degrees above straight back: its upper and lower arm, then its innermost and its outermost feather.
-    Then how long the feathers look, and how far the other wing reaches back: below 0 it opens to the front. And how far the arms are stretched. */
-type Hold = readonly [upper: number, lower: number, inner: number, outer: number, reach: number, other: number, bones: number]
+    Then how long the feathers look, and how far the other wing reaches back: below 0 it opens to the front. How far the arms are stretched. And how close together the feathers grow at the wrist, up to 1. */
+type Hold = readonly [upper: number, lower: number, inner: number, outer: number, reach: number, other: number, bones: number, bunch: number]
 const HOLDS = {
-  rest: [64, 30, -46, 38, 1, 0.5, 1],
+  rest: [64, 30, -46, 38, 1, 0.5, 1, 0],
   /** Swept back while running. */
-  run: [46, 6, -44, 12, 1, 0.75, 1],
+  run: [46, 6, -44, 12, 1, 0.75, 1, 0],
   /** Spread out to catch the air on the way down. */
-  glide: [66, 40, -14, 62, 1.06, -0.45, 1.05],
-  up: [90, 74, 18, 94, 1.05, -0.6, 1.1],
-  down: [-14, -44, -26, -86, 1.05, 0.35, 1.1],
+  glide: [66, 40, -14, 62, 1.06, -0.45, 1.05, 0],
+  up: [90, 74, 18, 94, 1.05, -0.6, 1.1, 0],
+  down: [-14, -44, -26, -86, 1.05, 0.35, 1.1, 0],
   /** On the way back up from a beat, the elbow leads and the feathers trail below it. */
-  tuck: [62, -24, -58, -80, 0.84, 0.6, 0.95],
-  /** Folded up for a charged attack: arched over the shoulders, the feathers hanging down on both sides like a cloak. */
-  fold: [88, 6, -60, -92, 1.16, -0.8, 1.6],
+  tuck: [62, -24, -58, -80, 0.84, 0.6, 0.95, 0],
+  /** Folded up for a charged attack, both on the back: up to a sharp peak behind the head, and from there all feathers straight down and back. */
+  fold: [62, 56, -65, -59, 1.42, 0.66, 1.25, 1],
+  /** Wide open, one to each side. */
+  wide: [76, 52, -4, 80, 1.08, -0.75, 1.12, 0],
+  /** What a slash does to them: thrown up and back as the body turns into it, or raked down behind it. */
+  whip: [80, 60, 4, 78, 1.05, 0.2, 1.08, 0],
+  rake: [22, -14, -56, -36, 1.05, 0.85, 1.05, 0],
+  /** Held in front of whoever blocks. */
+  guard: [78, 4, -56, -74, 1, -0.95, 1.25, 0.3],
+  crumple: [34, -44, -84, -104, 0.9, 0.35, 0.9, 0.2],
+  /** Straight up behind someone who comes down sword first. */
+  dive: [84, 74, 52, 86, 1.05, 0.4, 1.05, 0.2],
 } as const satisfies Record<string, Hold>
 const toward = (a: Hold, b: Hold, k: number) => a.map((v, i) => v + (b[i]! - v) * k) as unknown as Hold
 const ease = (k: number) => clamp(k) ** 2 * (3 - 2 * clamp(k))
-/** One beat of the wings: how they are held, and by when, in seconds. */
-const BEAT = [['up', 0.08], ['down', 0.21], ['down', 0.27], ['tuck', 0.39]] as const
-const BEATS = 0.57
-/** Letting go of a charge throws them open, and then the feathers leave, from the tip in. */
-const OPENS = { leaves: 0.24, every: 0.045 } as const
+/** What the wings do along with the rest of the body: how they are held, and by when, in seconds. After the last of these they go back to rest. */
+const MOVES = {
+  beat: { keys: [['up', 0.08], ['down', 0.21], ['down', 0.27], ['tuck', 0.39]], lasts: 0.57 },
+  /** The three slashes of a combo, the last of them the heavy one. */
+  cut: { keys: [['whip', 0.05], ['rake', 0.17], ['rake', 0.22]], lasts: 0.5 },
+  back: { keys: [['rake', 0.05], ['whip', 0.16], ['whip', 0.23]], lasts: 0.52 },
+  heavy: { keys: [['wide', 0.08], ['wide', 0.12], ['down', 0.24], ['down', 0.32]], lasts: 0.66 },
+  /** A technique, and a special. */
+  spread: { keys: [['tuck', 0.06], ['wide', 0.18], ['wide', 0.44]], lasts: 0.8 },
+  rise: { keys: [['tuck', 0.1], ['up', 0.26], ['wide', 0.5], ['wide', 0.6], ['down', 0.76]], lasts: 1.05 },
+  parry: { keys: [['guard', 0.04], ['wide', 0.18], ['wide', 0.32]], lasts: 0.65 },
+  flinch: { keys: [['crumple', 0.06], ['crumple', 0.16]], lasts: 0.5 },
+  settle: { keys: [['whip', 0.09], ['whip', 0.12]], lasts: 0.4 },
+} as const satisfies Record<string, { keys: readonly (readonly [keyof typeof HOLDS, number])[]; lasts: number }>
+export type WingMove = keyof typeof MOVES
+/** What they are held like for as long as the body does something. */
+export type WingMood = 'guard' | 'dive' | 'rake' | null
+/** Letting go of a charge throws them open. They stay like that for a moment, and then the feathers leave, from the tip in. */
+const OPENS = { leaves: 0.75, every: 0.06 } as const
 
 /** Follows where it should be like something with weight: `k` is how quick it is, `soft` how little it swings past. */
 interface Swing {
@@ -102,7 +126,7 @@ const pull = (one: Swing, to: number, k: number, soft: number, dt: number) => {
 interface Worn {
   /** How far each part has grown. */
   grown: readonly number[]
-  /** Upper arm, lower arm, reach, the other wing, and how far the arms are stretched. */
+  /** Upper arm, lower arm, reach, the other wing, how far the arms are stretched, and how close together the feathers are. */
   arm: readonly number[]
   /** Which way each feather points at its root, and at its tip. */
   roots: readonly number[]
@@ -116,11 +140,12 @@ interface Worn {
   wind: readonly [number, number]
 }
 /** The wing on one side of the body. The other one is behind it, and darker. */
-const drawWing = (g: Pen, { x, y, lean, face }: Back, { grown, arm: [upper, lower, stretched, other, bones], roots, tips, heat, caught, blaze, clock, wind }: Worn, behind: boolean) => {
+const drawWing = (g: Pen, { x, y, lean, face }: Back, { grown, arm: [upper, lower, stretched, other, bones, bunch], roots, tips, heat, caught, blaze, clock, wind }: Worn, behind: boolean) => {
   const size = behind ? 0.82 : 0.9
   const wide = behind ? other! : 1
   const rad = Math.PI / 180
-  const turn = lean * face * 0.5 + Math.sin(clock * 2.1 + (behind ? 0.5 : 0)) * 0.035
+  // Folded, they hang straight down however far the back leans
+  const turn = lean * face * 0.5 * (1 - clamp(bunch!)) + Math.sin(clock * 2.1 + (behind ? 0.5 : 0)) * 0.035
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
   const put = (u: number, v: number) => [x - face * ((u * cos - v * sin) * size * wide - (behind ? 6 : 0)), y - (u * sin + v * cos) * size] as const
   // A bend at the elbow, not a corner
@@ -136,7 +161,7 @@ const drawWing = (g: Pen, { x, y, lean, face }: Back, { grown, arm: [upper, lowe
     const k = grown[i]!
     // Springs out a little too far, and settles
     const reach = k === 0 ? 0 : long * stretched! * (1 + 1.9 * (k - 1) ** 3 + 0.9 * (k - 1) ** 2)
-    const [u, v] = armAt((i + 0.6) / WING)
+    const [u, v] = armAt((i + 0.6) / WING + (0.8 + 0.035 * i - (i + 0.6) / WING) * clamp(bunch!))
     const [root, bend] = [roots[i]! * rad, clamp((tips[i]! - roots[i]!) * rad, -1.3, 1.3)]
     const spots = [[u, v]]
     for (let n = 1; n <= 10; n++) {
@@ -241,10 +266,12 @@ interface Loose {
 
 export const createQuills = () => {
   const grown = PARTS.map(() => 0)
-  /** Seconds since the last beat began, and how far the fire has spread. */
-  let [beat, caught] = [BEATS, 0]
+  /** Seconds since the last move began, and how far the fire has spread. */
+  let [since, caught] = [Infinity, 0]
+  let move: WingMove = 'beat'
+  const moving = () => since < MOVES[move].lasts
   /** What holds the wings, and every feather's root and tip. The tips follow the roots, so a beat runs through them. */
-  const arm: Swing[] = [0, 1, 4, 5, 6].map((n) => ({ at: HOLDS.rest[n]!, v: 0 }))
+  const arm: Swing[] = [0, 1, 4, 5, 6, 7].map((n) => ({ at: HOLDS.rest[n]!, v: 0 }))
   const rootAt = ([, , inner, outer]: Hold, i: number) => inner + ((outer - inner) * i) / (WING - 1)
   const roots: Swing[] = PARTS.map((_, i) => ({ at: rootAt(HOLDS.rest, i), v: 0 }))
   const tips: Swing[] = PARTS.map((_, i) => ({ at: rootAt(HOLDS.rest, i), v: 0 }))
@@ -255,31 +282,41 @@ export const createQuills = () => {
   let leaving: { t: number; count: number; way: readonly [number, number]; blaze: Blaze | null } | null = null
 
   /** How the wings should be held right now. */
-  const held = (clock: number, face: number, fold: number): Hold => {
+  const held = (clock: number, face: number, fold: number, mood: WingMood): Hold => {
     const [vx, vy] = speed
     const running = clamp(Math.abs(vx) / 420)
-    const stride = Math.sin(clock * 15) * 5 * running
+    const stride = Math.sin(clock * 15) * 8 * running
+    // Breathing, and now and then they are shaken out
+    const calm = 1 - running
+    const breath = Math.sin(clock * 1.9) * 5 * calm
+    const shake = clock % 5.3 < 0.5 ? Math.sin(clock * 38) * 7 * Math.sin(((clock % 5.3) / 0.5) * Math.PI) * calm : 0
     let to = toward(HOLDS.rest, HOLDS.run, vx * face > 0 ? running : running * 0.4)
     // They catch the air on the way down, and beat a little to hold it
     to = toward(to, HOLDS.glide, clamp((vy - 40) / 260))
     to = toward(to, HOLDS.run, clamp((-vy - 60) / 500))
     const flutter = clamp((vy - 90) / 260) * Math.sin(clock * 11) * 16
-    to = [to[0] + stride + flutter * 0.6, to[1] + stride + flutter, to[2] - stride + flutter, to[3] + stride + flutter * 1.3, to[4], to[5], to[6]]
-    if (leaving) return leaving.t < 0 ? HOLDS.fold : toward(HOLDS.glide, HOLDS.up, 0.45)
-    if (beat < BEATS) {
-      const next = BEAT.findIndex(([, by]) => beat < by)
-      if (next < 0) to = toward(HOLDS.tuck, to, ease((beat - 0.39) / (BEATS - 0.39)))
+    to = [to[0] + stride + breath + flutter * 0.6, to[1] + stride + breath * 1.3 + flutter, to[2] - stride - breath * 0.5 + shake + flutter, to[3] + stride + breath * 1.6 + shake + flutter * 1.3, to[4], to[5], to[6], to[7]]
+    if (mood) to = toward(to, HOLDS[mood], 0.85)
+    if (leaving && leaving.t < 0) return HOLDS.fold
+    // Open, they sink a little under their own weight until the feathers leave
+    if (leaving) to = toward(HOLDS.wide, HOLDS.glide, ease(leaving.t / OPENS.leaves) * 0.7)
+    if (moving()) {
+      const { lasts } = MOVES[move]
+      const keys: readonly (readonly [keyof typeof HOLDS, number])[] = MOVES[move].keys
+      const next = keys.findIndex(([, by]) => since < by)
+      const [end, ended] = keys.at(-1)!
+      if (next < 0) to = toward(HOLDS[end], to, ease((since - ended) / (lasts - ended)))
       else {
-        const [name, by] = BEAT[next]!
-        const [before, since] = next ? BEAT[next - 1]! : (['rest', 0] as const)
-        to = toward(HOLDS[before], HOLDS[name], ease((beat - since) / (by - since)))
+        const [name, by] = keys[next]!
+        const from = next ? keys[next - 1]! : null
+        to = toward(from ? HOLDS[from[0]] : to, HOLDS[name], ease((since - (from?.[1] ?? 0)) / (by - (from?.[1] ?? 0))))
       }
     }
     // Drawn tighter and tighter, and trembling a little once it can't go any further
     const drawn = fold > 0 ? ease(0.12 + fold * 1.25) : 0
     const tremble = fold >= 0.95 ? Math.sin(clock * 40) * 1.2 : 0
     to = toward(to, HOLDS.fold, drawn)
-    return tremble ? [to[0] + tremble, to[1] + tremble, to[2], to[3] - tremble, to[4], to[5], to[6]] : to
+    return tremble ? [to[0] + tremble, to[1] + tremble, to[2], to[3] - tremble, to[4], to[5], to[6], to[7]] : to
   }
   let loose: Loose[] = []
 
@@ -305,9 +342,9 @@ export const createQuills = () => {
 
   return {
     /** Shows the wings, `count` parts of them, and whatever has come off. `heat` is how much of the fire that burns them is left, from 1 down to 0,
-        and `fold` how far a charged attack has been gathered. `clock` stands still for visitors who want no movement but that of the fighters. */
-    draw: (g: Pen, add: Add, dt: number, clock: number, back: Back | null, count: number, heat: number, blaze: Blaze, fold = 0) => {
-      beat += dt
+        `fold` how far a charged attack has been gathered, and `mood` what else the body is holding still for. `clock` stands still for visitors who want no movement but that of the fighters. */
+    draw: (g: Pen, add: Add, dt: number, clock: number, back: Back | null, count: number, heat: number, blaze: Blaze, fold = 0, mood: WingMood = null) => {
+      since += dt
       caught = heat > 0 ? Math.min(1, caught + dt * 2.6) : 0
       if (back && dt > 0) {
         const [dx, dy] = was ? [back.x - was[0], back.y - was[1]] : [0, 0]
@@ -338,11 +375,11 @@ export const createQuills = () => {
       const shown = leaving ? leaving.count : count
       grown.forEach((k, i) => (grown[i] = i < shown ? (leaving ? k : Math.min(1, k + dt * 5)) : 0))
       if (back && grown[0]! > 0) {
-        const to = held(clock, back.face, fold)
+        const to = held(clock, back.face, fold, mood)
         const steps = Math.max(1, Math.ceil(dt * 160))
         for (let n = 0; n < steps; n++) {
           const step = Math.min(dt, 0.1) / steps
-          for (const [j, one] of arm.entries()) pull(one, to[[0, 1, 4, 5, 6][j]!]!, 34, 0.85, step)
+          for (const [j, one] of arm.entries()) pull(one, to[[0, 1, 4, 5, 6, 7][j]!]!, 34, 0.85, step)
           // The outer ones are longer, and come after
           for (const [i, one] of roots.entries()) {
             pull(one, rootAt(to, i), 34 - i * 1.6, 0.72, step)
@@ -368,14 +405,17 @@ export const createQuills = () => {
         })
       }
     },
-    /** One beat of the wings. */
-    flap: () => {
-      if (beat > 0.16 && !leaving) beat = 0
+    /** Has them go along with something the body does. Landing is the least of it, and a beat cuts off anything but another beat. */
+    act: (next: WingMove) => {
+      if (leaving && leaving.t < 0.2) return
+      if (moving() && (next === 'settle' || (since < 0.12 && (next !== 'beat' || move === 'beat')))) return
+      move = next
+      since = 0
     },
     /** A charged attack lets go in the direction of `way`: the wings fly open, and the `count` feathers it uses up come off them. */
     shed: (way: readonly [number, number], count: number, blaze: Blaze | null, wait: number) => {
       leaving = { t: -wait, count, way, blaze }
-      beat = BEATS
+      since = Infinity
     },
     clear: () => {
       loose = []

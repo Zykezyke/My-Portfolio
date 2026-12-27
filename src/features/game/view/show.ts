@@ -19,7 +19,7 @@ import { blend, drawFigure, type Pose } from './figure'
 import { palettes, playerLook } from './looks'
 import { flourish, sweepOf } from './moves'
 import { ready, readyBreath, stand } from './poses'
-import { createQuills, onBack } from './quills'
+import { createQuills, onBack, type WingMove } from './quills'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { bow, createSmears, sample, spike, type Pen } from './smears'
 import { drawWings } from './stagecraft'
@@ -452,6 +452,15 @@ const createPen = () => {
   }
 }
 
+/** What Emberwing's wings do in each act, and when, in seconds. */
+const wingMoves: Record<Slot | 'charge' | 'slashes', readonly (readonly [at: number, move: WingMove])[]> = {
+  slashes: [[0.05, 'cut'], [0.4, 'back'], [0.75, 'heavy']],
+  0: [[0.12, 'beat'], [0.36, 'beat'], [1.32, 'beat']],
+  1: [[0.1, 'spread']],
+  2: [[0.1, 'rise']],
+  charge: [],
+}
+
 interface Act {
   slot: Slot | 'charge' | null
   lasts: number
@@ -767,7 +776,7 @@ export const createShow = (blade: Blade, density: number) => {
         const calls = acts.findIndex(({ slot }) => slot === 2)
         const since = powered ? acts.slice(calls, act).reduce((sum, { lasts }) => sum + lasts + REST, 0) + t - acts[calls]!.powered! : 0
         const all = acts.slice(calls).reduce((sum, { lasts }) => sum + lasts + REST, 0) - acts[calls]!.powered!
-        for (const at of doing.slot === 'charge' ? [] : doing.slot === 0 ? [0.12, 0.36, 1.32] : doing.slot === null ? [0.05, 0.4, 0.75] : [0.1]) if (last < at && t >= at) quills.flap()
+        for (const [at, move] of wingMoves[doing.slot ?? 'slashes']) if (last < at && t >= at) quills.act(move)
         quills.draw(plumage, (e) => void (e.life ? live.push({ e, age: 0 }) : now.push(e)), dt, clock, seen ? back : null, count, powered ? Math.max(0.05, 1 - since / all) : 0, 'fire', doing.slot === 'charge' && t < GATHERS ? Math.max(0.01, t / GATHERS) : 0)
       }
       smears.update(dt)

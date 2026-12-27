@@ -737,6 +737,8 @@ describe('the fight', () => {
         const start = w.player.x
         foe.x = start - 200
         expect(thrown(w, start + 700).back).not.toContain(foe.key)
+        // They grow again all the same
+        expect(w.player.quills).toBe(STREWN.count)
       })
 
       it('come back by themselves if nobody calls them', () => {

@@ -34,7 +34,7 @@ import { drawPeerless, peerlessDetail } from './peerless'
 import { SHEATHING } from '../rules/sheathing'
 import { createRift, riftLine } from './rift'
 import { drawFloating } from './stagecraft'
-import { createQuills, onBack, type Blaze } from './quills'
+import { createQuills, onBack, type Blaze, type WingMood, type WingMove } from './quills'
 import { createStrokes, hang } from './strokes'
 import { createWings, type Wings } from './wings'
 import { housedAt, stabs } from './charge'
@@ -172,6 +172,28 @@ const doomOf = (foe: Foe) => {
   return left > 0 ? Math.ceil(left * TICK) : null
 }
 
+/** What Emberwing's wings do along with something that happens, if anything. */
+const wingsFor = (event: GameEvent): WingMove | null => {
+  switch (event.type) {
+    case 'jump': case 'dash': case 'slide': case 'launch': case 'sprint':
+      return 'beat'
+    case 'slash':
+      return event.aim === 'low' ? 'heavy' : event.aim === 'side' ? (['cut', 'back', 'heavy'] as const)[event.step % 3]! : 'back'
+    case 'cast':
+      return event.slot === 2 ? 'rise' : 'spread'
+    case 'block':
+      return 'parry'
+    case 'hurt':
+      return 'flinch'
+    case 'burst':
+      return event.kind === 'crow' || event.kind === 'recall' ? 'beat' : event.kind === 'parry' ? 'parry' : null
+    default:
+      return null
+  }
+}
+/** And while the player holds still for something. */
+const moods: Partial<Record<Player['state'], WingMood>> = { block: 'guard', plunge: 'dive', crouch: 'rake' }
+
 export class TrialScene extends Scene {
   private options: SceneOptions
   private world!: World
@@ -301,6 +323,7 @@ export class TrialScene extends Scene {
   private wings = 0
   /** The feathers on the player's back. */
   private quills = createQuills()
+  private grounded = true
   private plumage!: GameObjects.Graphics
   /** How long the fire that burns them lasts in all. */
   private lit = 0
@@ -1207,9 +1230,12 @@ export class TrialScene extends Scene {
   /** Tobimune's wings. They burn down as slowly as Suzaku's fire runs out. */
   private drawWings(p: Player, x: number, y: number, dt: number, hidden: boolean) {
     this.lit = p.flames > this.lit || p.flames === 0 ? p.flames : this.lit
+    const lands = p.y <= floorAt(this.world, p.x, p.y)
+    if (lands && !this.grounded) this.quills.act('settle')
+    this.grounded = lands
     const still = this.options.motion === 'none'
     const back = hidden || p.state === 'dead' ? null : onBack(this.look, this.posed, x, y, this.stretch)
-    this.quills.draw(this.plumage.clear(), this.fx.add, dt, still ? 0 : this.clock, back, p.quills, this.lit ? p.flames / this.lit : 0, this.blaze() ?? 'fire', p.state === 'charge' ? Math.max(0.01, full({ p, run: this.world.run })) : 0)
+    this.quills.draw(this.plumage.clear(), this.fx.add, dt, still ? 0 : this.clock, back, p.quills, this.lit ? p.flames / this.lit : 0, this.blaze() ?? 'fire', p.state === 'charge' ? Math.max(0.01, full({ p, run: this.world.run })) : 0, moods[p.state] ?? null)
   }
 
   /** What burns the feathers on the player's back right now. */
@@ -2445,8 +2471,8 @@ export class TrialScene extends Scene {
   private show(event: GameEvent) {
     const { fx, options } = this
     const { sound } = options
-    // Whatever carries the player off takes a beat of the wings
-    if (['jump', 'dash', 'slide', 'launch'].includes(event.type) || (event.type === 'burst' && (event.kind === 'crow' || event.kind === 'recall'))) this.quills.flap()
+    const wings = this.world.run.blade === 'tobimune' ? wingsFor(event) : null
+    if (wings) this.quills.act(wings)
     switch (event.type) {
       case 'slash': {
         const { x, y, face, step: which } = event
