@@ -47,7 +47,7 @@ export const DRAW = { off: 3, ahead: 62, next: 5, again: 9, rests: 20 } as const
 export const REND_AFTER = 7
 /** Each cut of a flurry: how far it reaches behind, ahead and up, how hard it pushes, and how hard the last one does.
     The dash before it stops `room` before whoever is in the way, so every cut lands. */
-export const RUSH = { behind: 40, ahead: 112, tall: 60, push: 2, throws: 9, lift: 7, room: 34 } as const
+export const RUSH = { behind: 40, ahead: 112, tall: 60, push: 2, throws: 9, lift: 7, room: 54 } as const
 
 /** The three slashes: when they start and stop hitting, when they end, and what they do. */
 export const slashes = [
@@ -428,7 +428,7 @@ const close = (w: World) => {
   const p = w.player
   const { speed } = chargeOf(w.run.blade, 0)
   // Past everyone else, if it is after someone in the air
-  const room = Math.min(p.lunge, ...onTheWay(w, p.lunge).filter(({ key }) => p.lock === null || key === p.lock).map(({ away, half }) => away - half - RUSH.room))
+  const room = Math.min(p.lunge, ...onTheWay(w, p.lunge + RUSH.room + 60).filter(({ key }) => p.lock === null || key === p.lock).map(({ away, half }) => away - half - RUSH.room))
   const far = Math.max(0, Math.min(room, speed))
   p.safe = Math.max(p.safe, 4)
   const goes = along(p, far)

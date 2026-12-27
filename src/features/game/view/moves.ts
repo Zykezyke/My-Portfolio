@@ -137,7 +137,7 @@ const wait = (clock: number, tense: boolean, since: number): Pose => {
 
 const aloft = (p: Player) => p.y > 0 && Math.abs(p.vy) > 0.01
 
-/** The tick of a flurry's own track. It is wound up for as long as the dash before it goes on. */
+/** The tick of a flurry's own track. Its point is out ahead for as long as the dash before it goes on. */
 export const flurryAt = (p: Pick<Player, 'began' | 'lunge'>, t: number) => (p.began === 0 || p.lunge > 0 ? Math.min(t, DRAW.off - 1) : Math.max(0, t - p.began) + DRAW.off)
 
 /** Turned the way a charged attack goes, and upright again soon after. */

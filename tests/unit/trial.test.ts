@@ -1799,19 +1799,22 @@ describe('a charged attack', () => {
       const from = w.player.x
       Object.assign(foe, { x: from + away, y: 0, hp: 1e6, maxHp: 1e6, shield: 0 })
       const hits: number[] = []
-      let cuts = 0
+      let [cuts, pushed, near] = [0, 0, Infinity]
       for (let i = 0; i < 90; i++) {
         step(w, 0)
+        // The furthest it flies, before it walks back
+        pushed = Math.max(pushed, foe.x - from - away)
+        if (cuts > 0) near = Math.min(near, foe.x - w.player.x)
         for (const event of w.events) {
           if (event.type === 'hit') hits.push(event.amount)
           if (event.type === 'cut') cuts++
         }
       }
-      return { hits, cuts, took: 1e6 - foe.hp, went: w.player.x - from, pushed: foe.x - from - away }
+      return { hits, cuts, took: 1e6 - foe.hp, went: w.player.x - from, pushed, near }
     }
     const { ticks } = chargeOf('koyoi', 0)
 
-    it('moves forward with eight cuts, and further the longer it was held', () => {
+    it('moves forward with five thrusts, and further the longer it was held', () => {
       const [short, full] = [rushed(30, 3000), rushed(ticks, 3000)]
       expect([short.cuts, full.cuts]).toEqual([FLURRY.cuts, FLURRY.cuts])
       expect(full.went).toBeGreaterThan(260)
@@ -1819,12 +1822,18 @@ describe('a charged attack', () => {
       expect(full.went).toBeGreaterThan(short.went * 1.4)
     })
 
-    it.each([60, 90, 120])('lands every cut on an enemy %i ahead, the first one hardest, and throws them back with the last', (away) => {
+    it.each([60, 90, 120])('lands every thrust on an enemy %i ahead, the first one hardest, and throws them back with the last', (away) => {
       const { hits, pushed } = rushed(ticks, away)
       expect(hits).toHaveLength(FLURRY.cuts)
       expect(hits[0]).toBe(Math.max(...hits))
       expect(hits[0]).toBeGreaterThan(hits[1]! * 2)
       expect(pushed).toBeGreaterThan(15)
+    })
+
+    it.each([150, 240, 320])('stops in front of an enemy %i ahead instead of running into them', (away) => {
+      const { near, hits } = rushed(ticks, away)
+      expect(near).toBeGreaterThan(60)
+      expect(hits).toHaveLength(FLURRY.cuts)
     })
 
     it('does about one and a half times Emberwing’s charged attack in all', () => {

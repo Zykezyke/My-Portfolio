@@ -32,7 +32,7 @@ import { SHEATHING } from '../rules/sheathing'
 import { createRift, riftLine } from './rift'
 import { drawFloating } from './stagecraft'
 import { createWings, type Wings } from './wings'
-import { flurrySweep, flurryTrack, housedAt } from './charge'
+import { housedAt, slants, stabbing, stabs } from './charge'
 import { createMover, flurryAt, full, sweepOf } from './moves'
 import { arrival } from './arrivals'
 import { bossAct } from './bossMoves'
@@ -43,7 +43,7 @@ import { createBody } from './body'
 import type { Pose } from './figure'
 import { stand } from './poses'
 import { band, BLUE, course, createBolts, DARK, dice, spark, type Joint } from './bolts'
-import { bow, createSmears, floated, sample, turned, type Fire, type Smear, type Vein } from './smears'
+import { bow, createSmears, floated, sample, spike, turned, type Fire, type Smear, type Vein } from './smears'
 import { copyStrips, foeStrips } from './strips'
 import { Scale, Scene } from './phaser'
 import type { SoundKit } from './sound'
@@ -1073,8 +1073,11 @@ export class TrialScene extends Scene {
   private bites = false
   /** The flurry's latest cut, and whether it is still going on: its hits land too fast to be shown one by one. */
   private cuts = 0
+  private stabs() {
+    return this.world.player.state === 'draw' && this.world.run.blade === 'koyoi'
+  }
   private rushing() {
-    return this.world.player.state === 'draw' && this.world.run.blade === 'koyoi' && this.cuts < FLURRY.cuts - 1
+    return this.stabs() && this.cuts < FLURRY.cuts - 1
   }
   /** When the next drop of ink leaves the shadow, and the blade. */
   private seeps = 0
@@ -1127,22 +1130,25 @@ export class TrialScene extends Scene {
     this.jolt(6 + force * (flash ? 14 : flurry ? 3 : 8))
   }
 
-  /** One cut of the flurry, down and up by turns like the arm that makes it. */
+  /** One thrust of the flurry: a stroke along the blade, out to its point and past it. */
   private flurried({ n, x, y, face, reach, aimX, aimY }: Extract<GameEvent, { type: 'cut' }>) {
     const { fx, round } = this
     const { player, run: { blade } } = this.world
     const main = toNumber(palettes[blade].accent)
     const last = n === FLURRY.cuts - 1
+    const strong = last || n === 0
     this.cuts = n
-    const { from, to } = flurrySweep(n)
-    const plain = sample(this.look, flurryTrack, from, to, 1)
-    const size = clamp((reach * (last ? 1.15 : 1)) / Math.max(...plain.map((edge) => edge.x)), 1, 2)
-    const aimed = turned(sample(this.look, flurryTrack, from, to, size), Math.atan2(-aimY, aimX * face))
-    const edges = y > 4 ? aimed : aimed.map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
-    this.smears.add({ edges, sweep: (to - from) * TICK, linger: last ? 0.24 : 0.12, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round && player.state === 'draw' ? (flurryAt(player, this.since(0, 'draw', player.t)) - from) * TICK : null), deep: last ? 0.95 : 0.78, ...this.dressed() })
+    // The way the blade points in this one, in screen directions
+    const slant = (-slants[n]! * Math.PI) / 180
+    const lasts = 2 * TICK
+    const long = reach * (last ? 1.4 : n ? 1.12 : 1.25)
+    this.smears.add({ edges: turned(spike(this.look, stabbing(n), long, last ? 17 : strong ? 14 : 10), Math.atan2(-aimY, aimX * face)), sweep: lasts, linger: last ? 0.24 : 0.11, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round && player.state === 'draw' ? Math.min(lasts, Math.max(0.4, flurryAt(player, this.since(0, 'draw', player.t)) - stabs(n) + 0.6) * TICK) : null), deep: 1, ...this.dressed() })
+    const turn = Math.atan2(-aimY, aimX) + slant * face
+    const [tipX, tipY] = [x + Math.cos(turn) * long, -y - 44 + Math.sin(turn) * long]
+    // The air opens in front of the point
+    if (strong && this.density > 0) fx.add({ key: 'halo', x: tipX - Math.cos(turn) * 22, y: tipY - Math.sin(turn) * 22, life: last ? 0.28 : 0.2, from: 0.08, to: last ? 0.5 : 0.32, wide: 0.32, rotate: turn, tint: main, fade: 0.2, depth: 12.8 })
     if (last) {
-      fx.add({ key: 'streak', x: x + aimX * (reach * 0.62 + 8), y: -y - 50 - aimY * reach * 0.62, life: 0.24, from: 1, wide: 2.6, tall: 0.6, rotate: Math.atan2(-aimY, aimX) + 0.8 * face, fade: 0.2, tint: main, depth: 12.85 })
-      if (this.density > 0) fx.add({ key: 'ring', x: x + aimX * reach * 0.6, y: -y - 46 - aimY * reach * 0.6, life: 0.3, from: 0.2, to: 0.9, alpha: 0.6, fade: 0.2 })
+      fx.add({ key: 'streak', x: x + Math.cos(turn) * long * 0.75, y: -y - 44 + Math.sin(turn) * long * 0.75, life: 0.24, from: 1, wide: 3, tall: 0.45, rotate: turn, vx: Math.cos(turn) * 200, vy: Math.sin(turn) * 200, fade: 0.2, tint: main, depth: 12.85 })
       if (this.options.motion !== 'none') this.punch = Math.max(this.punch, 0.03)
     }
     this.jolt(last ? 10 : 2)
@@ -1300,14 +1306,16 @@ export class TrialScene extends Scene {
     const time = still ? 0 : this.clock
     const at = this.onBlade(x, y)
     if (!at) return
-    if (ink) this.inkSword(g, at, ink, time)
+    if (ink) this.inkSword(g, at, ink, time, blade === 'enten')
     if (blade === 'enten' && p.imbue > 0 && p.wake === 0) this.swim(at, time)
     if (fire) this.burnSword(g, at, fire, time)
     // Petals come off a sword that has taken on their colors
     if (own && coat) {
-      band(() => g, this.lined(at, () => 2.4), ({ w }) => w, 0x08080b, 1)
-      band(() => g, this.lined(at, () => 1.5), ({ w }) => w, coat.core!, 1)
-      band(() => g, this.lined(at, () => 0.3), ({ w }) => w, coat.color!, 1)
+      band(() => g, this.lined(at, () => 2), ({ w }) => w, 0x08080b, 1)
+      band(() => g, this.lined(at, () => 1.1), ({ w }) => w, coat.core!, 1)
+      band(() => g, this.lined(at, () => 0), ({ w }) => w, coat.color!, 1)
+      this.wind(g, at, [0x08080b, 0x08080b], [coat.core!, own.tints!.at(-1)!], time)
+      this.leaf(at, own.tints!, time)
     }
     for (const [n, { kind, color, core, rim = 0x08080b }] of veins.entries()) {
       if (kind !== 'bolt') continue
@@ -1358,7 +1366,7 @@ export class TrialScene extends Scene {
   private swim(at: BladePoint, time: number) {
     const place = (t: number) => {
       const a = t * 2.6
-      return at(0.55 + 0.47 * Math.sin(a), 15 * Math.cos(a) + 2.5 * Math.sin(t * 7))
+      return at(0.55 + 0.47 * Math.sin(a), 10 * Math.cos(a) + 1.5 * Math.sin(t * 7))
     }
     const [now, next] = [place(time), place(time + 0.04)]
     const turn = Math.atan2(next.y - now.y, next.x - now.x)
@@ -1387,34 +1395,50 @@ export class TrialScene extends Scene {
     // The steel between the two burning edges
     coat(fire.deep, 0.2)
     coat(fire.mid, -0.4, 0.4)
-    for (const n of [0, 1]) {
+    this.wind(g, at, [fire.edge, fire.edge], black ? [fire.edge, fire.edge] : [fire.bright, fire.bright], time, 7.5)
+  }
+
+  /** Two strands that wind around the blade up to its point, seen only where they pass in front of it. */
+  private wind(g: GameObjects.Graphics, at: BladePoint, rims: readonly [number, number], colors: readonly [number, number], time: number, wide = 5.5) {
+    for (const n of [0, 1] as const) {
       const joints: Joint[] = Array.from({ length: 19 }, (_, i) => {
         const k = i / 18
         const a = k * 9 - time * 8 + n * Math.PI
         // Only in front of the blade, and thinner towards its edges
-        return { ...at(0.1 + k * 0.8, Math.sin(a) * (7.5 - k * 3.5)), w: Math.max(0, Math.cos(a) + 0.35) * 0.8 * Math.min(1, (1 - k) * 4), lit: 0 }
+        return { ...at(0.1 + k * 0.8, Math.sin(a) * wide * (1 - k * 0.47)), w: Math.max(0, Math.cos(a) + 0.35) * 0.8 * Math.min(1, (1 - k) * 4), lit: 0 }
       })
-      band(() => g, joints, ({ w }) => (w > 0.1 ? w + 0.7 : 0), fire.edge, 1)
-      band(() => g, joints, ({ w }) => w, black ? fire.edge : fire.bright, 1)
+      band(() => g, joints, ({ w }) => (w > 0.1 ? w + 0.7 : 0), rims[n], 1)
+      band(() => g, joints, ({ w }) => w, colors[n], 1)
     }
   }
 
-  /** A sword covered in wet ink: a black coat with a ragged edge, two more colors flowing through it towards the point, and drops that gather under it. */
-  private inkSword(g: GameObjects.Graphics, at: BladePoint, [body, second, third]: readonly [number, number, number], time: number) {
-    const coat = (more: number) => this.lined(at, (k) => 2.1 + Math.sin(k * 15 - time * 5) * 0.7 + Math.sin(k * 31 + time * 3) * 0.5 + more)
+  /** Petals that wind up around the blade, close to the steel, now before it and now behind. */
+  private leaf(at: BladePoint, tints: readonly number[], time: number) {
+    for (let i = 0; i < 5; i++) {
+      const k = (i / 5 + time * 0.32) % 1
+      const a = k * 13 + i
+      const { x, y, on } = at(0.08 + k * 0.92, Math.sin(a) * 4)
+      this.fx.add({ key: 'petal', x, y, life: 0, from: 0.3 * Math.min(1, k * 6, (1 - k) * 6), fade: 1, rotate: Math.atan2(on[1], on[0]) + Math.cos(a) * 0.7, tint: tints[i % tints.length], depth: Math.cos(a) > 0 ? 12.15 : 9.8 })
+    }
+  }
+
+  /** A sword covered in wet ink: a black coat with a ragged edge, two more colors flowing through it towards the point, and drops that gather under it. `close` keeps it all tight around the steel. */
+  private inkSword(g: GameObjects.Graphics, at: BladePoint, [body, second, third]: readonly [number, number, number], time: number, close: boolean) {
+    const [thick, loose] = close ? [0.9, 0.35] : [2.1, 1]
+    const coat = (more: number) => this.lined(at, (k) => thick + (Math.sin(k * 15 - time * 5) * 0.7 + Math.sin(k * 31 + time * 3) * 0.5) * loose + more)
     // Drops hang from its lower side and grow long before they fall
     const drops = Array.from({ length: 5 }, (_, i) => {
       const turn = time * (0.7 + dice(i, 1) * 0.5) + dice(i, 2)
       const k = turn % 1
-      return { ...at(0.2 + ((i + dice(Math.floor(turn), i)) / 5) * 0.72), long: 15 * k ** 1.6 + 3, color: [body, second, third][i % 3]! }
+      return { ...at(0.2 + ((i + dice(Math.floor(turn), i)) / 5) * 0.72), long: (close ? 6 : 15) * k ** 1.6 + 3, color: [body, second, third][i % 3]! }
     })
     const hang = (x: number, y: number, long: number, color: number, more: number) => {
-      const joints: Joint[] = [0, 0.45, 0.72, 0.88, 1].map((k, i) => ({ x, y: y + (long + more) * k, w: [3.2, 1.3, 2.1, 1.9, 0.2][i]! + more, lit: 0 }))
+      const joints: Joint[] = [0, 0.45, 0.72, 0.88, 1].map((k, i) => ({ x, y: y + (long + more) * k, w: [3.2, 1.3, 2.1, 1.9, 0.2][i]! * (close ? 0.6 : 1) + more, lit: 0 }))
       band(() => g, joints, ({ w }) => w, color, 1)
     }
     const edge = third
-    for (const { x, y, long } of drops) hang(x, y, long, edge, 1.1)
-    band(() => g, coat(1.2), ({ w }) => w, edge, 1)
+    for (const { x, y, long } of drops) hang(x, y, long, edge, close ? 0.8 : 1.1)
+    band(() => g, coat(close ? 0.9 : 1.2), ({ w }) => w, edge, 1)
     for (const { x, y, long, color } of drops) hang(x, y, long, color === third ? body : color, 0)
     band(() => g, coat(0), ({ w }) => w, body, 1)
     for (let i = 0; i < 5; i++) {
@@ -1427,6 +1451,7 @@ export class TrialScene extends Scene {
       })
       band(() => g, joints, ({ w }) => w, i % 2 ? third : second, 1)
     }
+    if (close) this.wind(g, at, [body, body], [third, second], time * 0.6)
   }
 
   /** What moves around the player while a True Realm lasts. */
@@ -1455,7 +1480,6 @@ export class TrialScene extends Scene {
       // Blinks when it is about to run out
       if (p.imbue < 70 && Math.floor(this.clock * 10) % 2) return
       if (blade === 'koyoi') {
-        around(['petal'], 5, 60, 0.9, 2.4, false, BLACK)
         this.fx.add({ key: 'lily', x, y: y + 2, life: 0, from: 0.62, tall: 0.3, fade: 1, depth: 5.5, tint: BLACK })
       }
       if (blade === 'kumeyuri') around(['cup', 'fan'], 4, 64, 0.5, 2)
@@ -2522,7 +2546,7 @@ export class TrialScene extends Scene {
     felt.flash = quick ? 0.025 : strong ? 0.1 : 0.065
     felt.jar = clamp(felt.jar + way * (strong ? 17 : 10) * (foe.boss ? 0.5 : 1), -22, 22)
     // One clean line through the enemy, a glint where it lands, and ink thrown off the far side
-    if (slash && !quick) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 1.9 : 1.4, to: strong ? 2.4 : 1.8, tall: strong ? 0.85 : 0.65, rotate: way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
+    if (slash && !quick) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 1.9 : 1.4, to: strong ? 2.4 : 1.8, tall: strong ? 0.85 : 0.65, rotate: this.stabs() ? 0 : way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
     this.fx.add({ key: 'mark', x, y: -y, life: strong && !quick ? 0.18 : 0.12, from: quick ? 0.8 : strong ? 2 : 1.25, to: 0.3, rotate: 0.4 + (key % 3) * 0.3, depth: 13.5 })
     this.scatter('ink', strong ? 6 : 3, x + way * 12, -y, 300, 0.42, 0.45)
     this.sparks(x, -y, quick ? 2 : strong ? 8 : 4, strong ? 640 : 430)

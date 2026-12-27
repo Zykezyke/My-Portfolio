@@ -6,7 +6,7 @@ import type { Evo } from './pool.ts'
    go spends it all on a cut that carries the player along, or on a whole flurry of them. The longer the hold, the harder and further. */
 
 /** `draw` starts from the hip. `flash` holds the sheathed sword out in front, and is over before anyone has seen it.
-    `flurry` is many quick cuts while moving forward. */
+    `flurry` is a dash up to the first enemy, and many quick thrusts from there. */
 export type DrawStyle = 'draw' | 'flash' | 'flurry'
 
 export interface Charge {
@@ -65,12 +65,12 @@ const seconds = (ticks: number) => `${Math.round(ticks / 6) / 10}`
 /** The same in one line, for the menu. */
 export const chargeLine = (blade: Blade) => {
   const { style, ticks, power } = chargeOf(blade, 0)
-  return `Hold, then let go to ${style === 'flash' ? 'cut across the field in a flash' : style === 'flurry' ? 'dash at the first enemy with a flurry of cuts' : 'dash with one cut'}. Up to ${Math.round(power * 100)}% damage after ${seconds(ticks)} seconds.`
+  return `Hold, then let go to ${style === 'flash' ? 'cut across the field in a flash' : style === 'flurry' ? 'dash at the first enemy with a flurry of thrusts' : 'dash with one cut'}. Up to ${Math.round(power * 100)}% damage after ${seconds(ticks)} seconds.`
 }
 /** What holding the button does, for the player. */
 export const chargeText = (blade: Blade, level: number, evo: Evo = 0) => {
   const { style, ticks, power } = chargeOf(blade, level, evo)
   const twice = blade === 'magatsumi' && evo === 3
-  const what = style === 'flash' ? 'Hold it to hold the sheathed sword out in front, and let go to pass through everyone in an instant, right up to just behind the last of them.' : style === 'flurry' ? `Hold it to wind up, and let go to dash up to the first enemy with ${FLURRY.cuts} quick cuts. The last one throws back everyone in front of you.` : 'Hold it to sheathe the sword and gather strength, and let go to dash just past whoever is ahead with one cut.'
+  const what = style === 'flash' ? 'Hold it to hold the sheathed sword out in front, and let go to pass through everyone in an instant, right up to just behind the last of them.' : style === 'flurry' ? `Hold it to draw the blade back for a thrust, and let go to dash up to the first enemy and stab ${FLURRY.cuts} times. The last one throws back everyone in front of you.` : 'Hold it to sheathe the sword and gather strength, and let go to dash just past whoever is ahead with one cut.'
   return `${what} Hold a direction as you let go to aim it. Full after ${seconds(ticks)} seconds, ${twice ? `for two cuts of ${Math.round(power * REND[0] * 100)}% and ${Math.round(power * REND[1] * 100)}% damage` : `for ${Math.round(power * 100)}% damage${style === 'flurry' ? ' in all' : ''}`}.${blade === 'enten' && level < FLASH_FROM ? ` From level ${FLASH_FROM} it takes about a second and goes much further.` : ''}${blade === 'magatsumi' && !twice ? ' It gets faster every time your garden evolves, and in its final form cuts twice.' : ''}`
 }

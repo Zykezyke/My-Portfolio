@@ -7,14 +7,14 @@ import { detailOf, drawArt } from './art'
 import { createBody } from './body'
 import { chargeOf, FLURRY } from '../rules/charge'
 import { castTrack } from './casts'
-import { cutSweep, cutTrack, flurrySweep, flurryTrack, gathering, letGo } from './charge'
+import { cutSweep, cutTrack, gathering, letGo, stabbing, stabs } from './charge'
 import type { Effect } from './effects'
 import { blend, drawFigure, type Pose } from './figure'
 import { palettes, playerLook } from './looks'
 import type { Track } from './tracks'
 import { flourish, sweepOf } from './moves'
 import { ready, readyBreath, stand } from './poses'
-import { createSmears, sample } from './smears'
+import { createSmears, sample, spike } from './smears'
 import { ringOf, SEGMENTS } from './garden'
 import { along } from './tracks'
 
@@ -479,11 +479,12 @@ export const createShow = (blade: Blade, density: number) => {
         } else if (after < (style === 'flurry' ? 50 : 44)) [pose, name] = [letGo(style, after, after < 12 ? -1 : after - (style === 'flurry' ? 28 : 20)), 'let go']
         const trail = (track: Track, { from, to }: { from: number; to: number }, size: number, linger: number) =>
           smears.add({ edges: sample(look, track, from, to, size).map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) })), sweep: (to - from) * TICK, linger, face: 1, at: () => ({ x: 0, y: 0 }), shown: () => (name === 'let go' ? t - GATHERS - from * TICK : null), color: main, core: light, deep: 0.98 })
-        // Each cut of a flurry as its turn comes
+        // Each thrust of a flurry as its turn comes
         if (style === 'flurry') {
           for (let n = 0; n < FLURRY.cuts; n++) {
-            const at = GATHERS + flurrySweep(n).from * TICK
-            if (last < at && t >= at) trail(flurryTrack, flurrySweep(n), n === FLURRY.cuts - 1 ? 1.6 : 1.3, n === FLURRY.cuts - 1 ? 0.3 : 0.14)
+            const at = GATHERS + stabs(n) * TICK
+            const final = n === FLURRY.cuts - 1
+            if (last < at && t >= at) smears.add({ edges: spike(look, stabbing(n), final ? 158 : 134, final ? 17 : 11), sweep: 2 * TICK, linger: final ? 0.3 : 0.14, face: 1, at: () => ({ x: 0, y: 0 }), shown: () => (name === 'let go' ? t - at : null), color: main, core: light, deep: 1 })
           }
         } else if (last < GATHERS && t >= GATHERS) {
           live.push({ e: { key: 'streak', x: 60, y: -46, life: 0.4, from: 1, wide: 4.6, tall: 0.9, fade: 0.35, tint: main }, age: -0.04 })

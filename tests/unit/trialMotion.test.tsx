@@ -11,7 +11,7 @@ import { bladeNames, type Blade } from '../../src/content/sections'
 import { ROOM } from '../../src/features/game/Opening'
 import { foeLooks, playerLook } from '../../src/features/game/view/looks'
 import { flourish } from '../../src/features/game/view/moves'
-import { gathering, housedAt, letGo } from '../../src/features/game/view/charge'
+import { gathering, housedAt, letGo, stabbing } from '../../src/features/game/view/charge'
 import { along } from '../../src/features/game/view/tracks'
 import { INTRO, SHADOW_INTRO } from '../../src/features/game/sim/world'
 
@@ -57,6 +57,17 @@ it.each(['draw', 'flash', 'flurry'] as const)('a charged attack (%s) has a whole
   for (let t = 0; t < 60; t++) for (const after of [-1, 0, t]) expect(sound(letGo(style, t, after)), `tick ${t}`).toBe(true)
   // It rises back up into standing on guard
   expect(Math.abs(letGo(style, 60, 60).lean - stand.lean)).toBeLessThan(15)
+})
+
+it('Palebloom draws the blade back level with the enemy to charge, and every thrust reaches much further', () => {
+  const look = playerLook('koyoi')
+  const [held, ...hits] = [gathering('flurry', 1, 0), ...[0, 1, 2, 3, 4].map(stabbing)].map((pose) => edgeOf(look, pose))
+  expect(Math.abs(held!.tip[1] - held!.hand[1])).toBeLessThan(12)
+  expect(held!.tip[0]).toBeGreaterThan(held!.hand[0])
+  for (const { hand, tip } of hits) {
+    expect(hand[0]).toBeGreaterThan(held!.hand[0] + 30)
+    expect(Math.abs(tip[1] - hand[1])).toBeLessThan((tip[0] - hand[0]) * 0.35)
+  }
 })
 
 it('the sword is home in the scabbard before the charge is full, and Koyoi never puts it away', () => {

@@ -1,6 +1,6 @@
 import { clamp } from '../../../powers/kit'
 import { band, course, dice, spark, type Joint } from './bolts'
-import { edgeOf, type Look } from './figure'
+import { edgeOf, type Look, type Pose } from './figure'
 import { along, type Track } from './tracks'
 
 /* The trail a blade leaves. It is made from where the blade really goes, so a slash and the arm behind
@@ -94,6 +94,19 @@ export const bow = (wide: number, tall: number, up: boolean): Edge[] => {
     const a = up ? to + (from - to) * k : from + (to - from) * k
     const [cos, sin] = [Math.cos(a), Math.sin(a)]
     return { x: 6 + cos * wide, y: -52 + sin * tall, inX: 6 + cos * wide * 0.6, inY: -52 + sin * tall * 0.6, near: true, k }
+  })
+}
+
+/** A thrust: one narrow stroke along the blade of `pose` and on past its point, broadest a little before its end. */
+export const spike = (look: Look, pose: Pose, reach: number, half: number): Edge[] => {
+  const { hand, tip } = edgeOf(look, pose)
+  const slope = (tip[1] - hand[1]) / Math.max(1, tip[0] - hand[0])
+  return Array.from({ length: 40 }, (_, i) => {
+    const k = i / 39
+    const x = hand[0] + 6 + k * (reach - hand[0] - 6)
+    const y = hand[1] + (x - hand[0]) * slope
+    const wide = half * (k < 0.72 ? 0.12 + 0.88 * (k / 0.72) ** 1.3 : ((1 - k) / 0.28) ** 0.8)
+    return { x, y: y - wide, inX: x, inY: y + wide, near: true, k }
   })
 }
 
