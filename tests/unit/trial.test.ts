@@ -1538,14 +1538,14 @@ describe('debuffs', () => {
     expect(shared({ zapped: 50 }, 100)).toBe(0)
   })
 
-  it.each([['kuregumo', 'soaked'], ['kuregumo', 'drenched'], ['kuregumo', 'zapped'], ['kuregumo', 'frozen'], ['kumeyuri', 'drunk']] as const)('%s: %s enemies do half the damage', (blade, status) => {
+  it.each([['kuregumo', 'soaked'], ['kuregumo', 'drenched'], ['kuregumo', 'zapped'], ['kuregumo', 'frozen'], ['kumeyuri', 'drunk']] as const)('%s: %s enemies hit weaker', (blade, status) => {
     const hurt = (ticks: number) => {
       const { run, w, foe } = duel(blade)
       foe.status[status] = ticks
       return lost(run, () => hurtPlayer(w, 40, foe.x, foe))
     }
     // Hits are whole numbers
-    expect(Math.abs(hurt(100) - hurt(0) / 2)).toBeLessThanOrEqual(0.5)
+    expect(Math.abs(hurt(100) - hurt(0) * (blade === 'kuregumo' ? 0.6 : 0.5))).toBeLessThanOrEqual(0.5)
   })
 
   it('every blade but Thornswarm heals by itself, more with every third level', () => {

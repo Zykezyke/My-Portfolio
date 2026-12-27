@@ -36,7 +36,7 @@ export const needed = (grade: number) => 50 + 24 * (grade - 1)
 /** What a run starts with, and what each level of the player's own adds to it. */
 const usual = { health: 150, healthier: 0.035, stronger: 0.024, taken: 0.92 } as const
 /** Magatsumi's life pool makes up for a weaker start, and it gains the most strength with each level. Koyoi has to stand closer than anyone and pays for its skills with health, so it has the most health.
-    It gains less of it than the others later on, since it heals the most. Kumeyuri and Kuregumo have less, because whoever is under their effects hurts them half as much, and Kumeyuri cuts through enemies out of their reach.
+    It gains less of it than the others later on, since it heals the most. Kumeyuri and Kuregumo have less, because whoever is under their effects hurts them far less, and Kumeyuri cuts through enemies out of their reach.
     Enten and Tobimune have nothing like that, so less of each attack gets through. */
 const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number; taken: number }>> = {
   magatsumi: { health: 95, healthier: 0.026, stronger: 0.026, taken: 1 },

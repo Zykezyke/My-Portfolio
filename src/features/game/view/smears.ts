@@ -126,23 +126,6 @@ export interface Fire {
   bright: number
 }
 
-/** One flame on a sword: it goes up from its foot, bends over by `lean`, and ends in a point. */
-export const lick = (g: Pen, x: number, y: number, high: number, half: number, lean: number, color: number, more = 0) => {
-  g.fillStyle(color, 1)
-  let was: readonly [number, number, number] | null = null
-  for (let i = 0; i <= 7; i++) {
-    const k = i / 7
-    // Hollow on its way up, and hooked at the tip
-    const wide = (half + more) * (1 - k) ** 1.35 + more * 0.4 * (1 - k)
-    const now = [x + lean * (k ** 1.6 - 0.35 * Math.sin(k * Math.PI)), y - (high + more * 2.4) * k + more * 0.6 * (1 - k), wide] as const
-    if (was) {
-      g.fillTriangle(was[0] - was[2], was[1], was[0] + was[2], was[1], now[0] - now[2], now[1])
-      g.fillTriangle(was[0] + was[2], was[1], now[0] - now[2], now[1], now[0] + now[2], now[1])
-    }
-    was = now
-  }
-}
-
 /** The streaks a trail of fire or ink is made of: from where to where along it, how far in from its outer edge, how thick, and how far its end whips out. */
 type Streak = readonly [from: number, to: number, into: number, half: number, whip: number]
 /** Tongues that leave its edges, so that it is ragged on both sides. */

@@ -691,8 +691,10 @@ export const ice = (shot: Shot) => {
 /** Ticks it hangs there. */
 const ICED = 100
 
-/** The effects that halve what an enemy does to the player, for the blades that have it. */
+/** The effects that weaken what an enemy does to the player, for the blades that have it. */
 const weakens: Partial<Record<Blade, readonly Status[]>> = { kumeyuri: ['drunk'], kuregumo: ['soaked', 'drenched', 'zapped', 'frozen'] }
+/** How much of a blow is left then. Kuregumo has more ways to do it, and nearly everyone is under one of them. */
+const WEAK: Partial<Record<Blade, number>> = { kumeyuri: 0.5, kuregumo: 0.6 }
 
 /** Share of a charged attack that is left after a hit. */
 const CHARGE_KEPT = 2 / 3
@@ -742,7 +744,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   // Whoever is under the blade's own effects can't put much behind a blow, or behind what they sent before
   const from = by && ('status' in by ? by : w.foes.find(({ key }) => key === by.home?.key))
   const weak = from !== undefined && weakens[w.run.blade]?.some((status) => from.status[status] > 0)
-  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (weak ? 0.5 : 1) * (w.clones.length ? DECOYS : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.15 : 1)))
+  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (weak ? WEAK[w.run.blade] ?? 1 : 1) * (w.clones.length ? DECOYS : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.15 : 1)))
   if (p.poise > 0 && --p.poise === 0) p.poiseT = 0
   if (blackFire(w)) {
     // It hurts, but it all grows back

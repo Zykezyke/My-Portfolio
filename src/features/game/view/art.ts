@@ -285,6 +285,8 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
     }),
     splinter: sprite(50, (ctx) => paint(ctx, new Path2D('M-20 -5 L6 -9 L20 -3 L8 1 L16 7 L-10 9z'), '#8a7355', INK, 2)),
     link: sprite(40, (ctx) => paint(ctx, new Path2D('M0 -13 L9 0 L0 13 L-9 0z'), PAPER, INK, 2.4)),
+    ember: sprite(24, (ctx) => paint(ctx, new Path2D('M0 -10 L5 -1 L1 9 L-5 2z'), '#ffb133', '#f47a22', 2)),
+    emberBlack: sprite(24, (ctx) => paint(ctx, new Path2D('M0 -10 L5 -1 L1 9 L-5 2z'), '#15101a', '#e2602c', 3)),
     streak: sprite(80, (ctx) => paint(ctx, new Path2D('M-36 0 C-10 -4 20 -4.5 36 0 C20 4.5 -10 4 -36 0z'), PAPER, accent, 2)),
     drop: sprite(36, (ctx) => paint(ctx, new Path2D('M-14 0 C-4 -7 6 -7 14 0 C6 7 -4 7 -14 0z'), PAPER, INK, 1.4)),
     ink: sprite(40, (ctx) => paint(ctx, blob([[-12, -3], [-2, -12], [11, -6], [12, 7], [0, 12], [-11, 7]]), INK, 'rgba(235,231,223,.5)', 1.4)),

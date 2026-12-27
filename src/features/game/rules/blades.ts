@@ -53,7 +53,7 @@ export const kits: Record<Blade, Kit> = {
   },
   kuregumo: {
     style: 'Control the field',
-    passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer. Soaked, drenched, zapped and frozen enemies hit you half as hard.' },
+    passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer. Soaked, drenched, zapped and frozen enemies do 40% less damage to you.' },
     damage: 0.79,
     reach: 1,
     speed: 1,
