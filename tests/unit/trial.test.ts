@@ -16,7 +16,7 @@ import { chargeOf, FLURRY, chargeText, FLASH_FROM, REND } from '../../src/featur
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
 import { gardenReach, NIGHT, STREWN, WREATH } from '../../src/features/game/sim/abilities'
 import { BORROWS, QUILLS } from '../../src/features/game/sim/passives'
-import { gathersBy } from '../../src/features/game/sim/player'
+import { gathersBy, slashes } from '../../src/features/game/sim/player'
 import { castFile, wreathFile } from '../../src/features/game/sounds'
 import { GROWN, grownHealth, grownSkills, poolShield, poolStrength, costs, focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { kits } from '../../src/features/game/rules/blades'
@@ -2113,6 +2113,33 @@ describe('a charged attack', () => {
     Object.assign(other.w.player, { state: 'dash', safe: 10 })
     hurtPlayer(other.w, 20, other.foe.x, other.foe)
     expect(other.w.player.borrowed).toBe(0)
+  })
+
+  it("lets Palebloom dash out of a cut, three times in a row, and slip through attacks for a while after", () => {
+    const dashes = (blade: Blade) => {
+      const { w, foe } = duel(blade)
+      foe.x = w.player.x + 3000
+      w.player.dashes = 0
+      // In the very middle of the first cut
+      while (w.player.state !== 'slash' || w.player.t < slashes[0]!.from) step(w, SLASH)
+      step(w, DASH)
+      const early = w.player.dashes === 1
+      let most = w.player.dashes
+      for (let i = 0; i < 45; i++) {
+        step(w, i % 2 ? DASH : 0)
+        most = Math.max(most, w.player.dashes)
+      }
+      return { early, most }
+    }
+    expect(dashes('koyoi')).toEqual({ early: true, most: 3 })
+    expect(dashes('enten')).toEqual({ early: false, most: 1 })
+
+    const { w, foe } = duel('koyoi')
+    foe.x = w.player.x + 3000
+    step(w, DASH)
+    for (let i = 0; i < 16; i++) step(w, 0)
+    expect(hurtPlayer(w, 20, w.player.x + 20, foe)).toBe(false)
+    expect(w.player.borrowed).toBeGreaterThan(0)
   })
 
   it('keeps two thirds of its strength through a hit, and ends with a dash', () => {

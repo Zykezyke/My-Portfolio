@@ -90,7 +90,7 @@ export const kits: Record<Blade, Kit> = {
   },
   koyoi: {
     style: 'Short reach, heals the most',
-    passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 35%. Parry an attack or dash through one, and you heal a little and hit as if you had no health left, for 6 seconds or until a hit hurts you.' },
+    passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 35%. Parry an attack or dash through one, and you heal a little and hit as if you had no health left, for 6 seconds or until a hit hurts you. Its dash starts even in the middle of a cut, keeps you safe for longer, and can be used three times in a row.' },
     // Its blade is short: it reaches about two thirds as far as the others, and makes up for that up close
     damage: 1.1,
     reach: 0.7,

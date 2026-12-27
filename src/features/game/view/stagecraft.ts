@@ -32,7 +32,7 @@ export const drawFloating = (fx: Effects, foe: Foe, t: number, x: number, y: num
   const bob = Math.sin(clock * 2.1) * 5
   const front = x + face * 50
   const high = y - 70 + bob
-  const put = (key: string, bx: number, by: number, angle: number, alpha = 1, size = 0.8) => fx.add({ key, x: bx, y: by, life: 0, from: size, tall: face, alpha, fade: 1, rotate: angle, depth: 12.1 })
+  const put = (key: string, bx: number, by: number, angle: number, alpha = 1, size = 0.8, depth = 12.1) => fx.add({ key, x: bx, y: by, life: 0, from: size, tall: face, alpha, fade: 1, rotate: angle, depth })
   /** How it hangs in the air before him: straight down. */
   const DOWN = Math.PI / 2
   /** Angles are for facing right, and mirrored otherwise. */
@@ -49,7 +49,8 @@ export const drawFloating = (fx: Effects, foe: Foe, t: number, x: number, y: num
     const [out, home, back] = [smooth(clamp((changing - 0.2) / 0.28)), smooth(clamp((changing - 0.44) / (BELTED - 0.44))), smooth(clamp((changing - 0.6) / 0.4))]
     put('px-drawn', front, high - 14 * out - 100 * out * (1 - back), DOWN)
     const to = hip ?? { x, y: y - 50, angle: DOWN + 0.6, size: 0.65 }
-    if (changing <= BELTED) put('px-scabbard', lerp(front, to.x, home), lerp(high, to.y, home), turned(lerp(DOWN, to.angle, home)), 1, lerp(0.8, to.size, home))
+    // Over the blade, which slides out of it. From the same tick on that he is drawn with it at his hip
+    if (foe.t <= rises * BELTED) put('px-scabbard', lerp(front, to.x, home), lerp(high, to.y, home), turned(lerp(DOWN, to.angle, home)), 1, lerp(0.8, to.size, home), 12.15)
     return
   }
   if (foe.phase === 2) {

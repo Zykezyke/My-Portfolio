@@ -1,7 +1,7 @@
 import { segmentSprites } from '../../../powers/garden'
 import { at, blob, clamp, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { canvasOf } from './art'
-import { drawSheath, drawSword, paintGrip } from './swords'
+import { drawGlow, drawSheath, drawSword, paintGrip } from './swords'
 
 /* What belongs to The Peerless One alone. He brings it to every blade's trial, so it doesn't depend on the player's. */
 
@@ -161,8 +161,8 @@ const body = (ctx: Ctx) => {
 export const HELD = 1.55
 /** His blade, pointing right from the middle. */
 const drawn = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M-44 0 C0 -1 60 -4 90 -9'), undefined, 'rgba(176,150,230,.4)', 11)
   at(ctx, -52, 0, 0, HELD, () => {
+    drawGlow(ctx, 'magatsumi', 'rgba(176,150,230,.55)', 9)
     // The same black one as Thornswarm at its last
     drawSword(ctx, 'magatsumi', 3)
   })

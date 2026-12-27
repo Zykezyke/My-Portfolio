@@ -822,7 +822,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     return true
   }
   if (p.safe > 0 || p.mask > 0) {
-    if (by && (p.state === 'dash' || p.state === 'slide')) borrow(w)
+    if (by && (p.flit > 0 || p.state === 'dash' || p.state === 'slide')) borrow(w)
     return false
   }
   if (p.coil > 0) {

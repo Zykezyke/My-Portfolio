@@ -668,11 +668,11 @@ export const createShow = (blade: Blade, density: number) => {
     }
     // What they were made of streams into the blade
     if (at && folding > 0 && folding < 1)
-      for (let i = 0; i < 1 + Math.round(2 * density); i++) {
+      for (let i = 0; i < Math.round(1 + density); i++) {
         const a = -Math.PI * Math.random()
         const to = at(0.15 + Math.random() * 0.85)
         const [x, y] = [Math.cos(a) * 170 * (0.4 + Math.random() * 0.6), -60 + Math.sin(a) * 170 * (0.3 + Math.random() * 0.7)]
-        add({ key: 'px-drop', x, y, life: 0.2, from: 0.3 + Math.random() * 0.4, to: 0.2, wide: 2, tall: 0.7, vx: (to.x - x) / 0.2, vy: (to.y - y) / 0.2, rotate: Math.atan2(to.y - y, to.x - x), fade: 0.9 })
+        add({ key: 'px-drop', x, y, life: 0.2, from: 0.22 + Math.random() * 0.2, to: 0.12, wide: 2, tall: 0.6, vx: (to.x - x) / 0.2, vy: (to.y - y) / 0.2, rotate: Math.atan2(to.y - y, to.x - x), fade: 0.9 })
       }
     const heavy = folding * (1 - clamp((ticks - ECLOSION.cuts) / 11))
     if (at && heavy > 0) coatSword(coat, at, heavy, clock, ticks >= ECLOSION.pressed && ticks < ECLOSION.cuts)

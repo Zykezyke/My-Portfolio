@@ -836,7 +836,7 @@ export class TrialScene extends Scene {
     const { player: p } = this.world
     const { motion } = this.options
     const { x, y } = this.spot(0, p.x, p.y)
-    const blink = p.safe > 0 && p.state !== 'dash' && p.state !== 'cast' && p.state !== 'draw' && p.state !== 'sever' && this.world.hold === 0 && Math.floor(this.clock * 14) % 2 === 0
+    const blink = p.safe > 0 && p.flit === 0 && p.state !== 'dash' && p.state !== 'cast' && p.state !== 'draw' && p.state !== 'sever' && this.world.hold === 0 && Math.floor(this.clock * 14) % 2 === 0
     this.stood = { x, y }
     this.pose(p, dt)
 
@@ -894,6 +894,9 @@ export class TrialScene extends Scene {
       // What is left of them on the way: one great drop, with smaller ones after it
       for (let i = 0; i < 4; i++) this.fx.add({ key: 'blot', x: x + p.face * (14 - i * 24), y: y - 46 + Math.sin(this.clock * 30 + i * 2) * 7, life: 0, from: 1.5 - i * 0.3, tall: 0.8, fade: 1, rotate: (p.face * Math.PI) / 2, depth: 13 })
       if (motion !== 'none') for (let i = 0; i < 2; i++) this.fx.add({ key: 'blot', x: x - p.face * Math.random() * 40, y: y - 20 - Math.random() * 56, life: 0.4, from: 0.3 + Math.random() * 0.35, to: 0.06, vx: -p.face * 60, vy: -30 - Math.random() * 60, fade: 0.5, depth: 12.2 })
+    } else if (this.world.run.blade === 'koyoi' && (p.state === 'dash' || p.state === 'slide')) {
+      // Petals come loose along the way, and hang in the air for a moment
+      if (motion !== 'none' && this.density > 0 && p.t < 12) this.fx.add({ key: 'petal', x: x - p.face * Math.random() * 18, y: y - (p.state === 'slide' ? 8 : 18) - Math.random() * (p.state === 'slide' ? 24 : 62), life: 0.45 + Math.random() * 0.25, from: 0.5 + Math.random() * 0.35, to: 0.2, vx: p.face * (20 + Math.random() * 50), vy: -20 + Math.random() * 30, gravity: 50, rotate: Math.random() * 6, spin: 4 - Math.random() * 8, fade: 0.5, depth: Math.random() < 0.5 ? 12.2 : 9.3 })
     } else if (p.state === 'dash' && this.density > 0 && p.t % 3 === 1) this.fx.add({ key: 'dust', x: x - p.face * 20, y: y - 20, life: 0.35, from: 0.12, to: 0.4, alpha: 0.4, fade: 0, depth: 9 })
   }
 
@@ -914,7 +917,7 @@ export class TrialScene extends Scene {
     if (heavy > 0) coatSword(this.aura, at, heavy, still ? 0 : this.clock, t >= ECLOSION.pressed && t < ECLOSION.cuts)
     if (still || folding === 0 || folding === 1) return
     // What the wings were made of streams into it
-    for (let i = 0; i < 1 + Math.round(3 * this.density); i++) this.pour(at, x, y - 84, 230 * (1 - folding * 0.6))
+    for (let i = 0; i < Math.round(1 + this.density); i++) this.pour(at, x, y - 84, 230 * (1 - folding * 0.6))
   }
 
   /** A drop on its way from somewhere on the wings to the sword. */
@@ -923,7 +926,7 @@ export class TrialScene extends Scene {
     const to = at(0.15 + Math.random() * 0.85)
     const [fromX, fromY] = [x + Math.cos(a) * far * (0.4 + Math.random() * 0.6), y + Math.sin(a) * far * (0.3 + Math.random() * 0.7) + 40]
     const life = 0.16 + Math.random() * 0.08
-    this.fx.add({ key: 'px-drop', x: fromX, y: fromY, life, from: 0.3 + Math.random() * 0.4, to: 0.2, wide: 2, tall: 0.7, vx: (to.x - fromX) / life, vy: (to.y - fromY) / life, rotate: Math.atan2(to.y - fromY, to.x - fromX), fade: 0.9, depth: 12.7 })
+    this.fx.add({ key: 'px-drop', x: fromX, y: fromY, life, from: 0.22 + Math.random() * 0.2, to: 0.12, wide: 2, tall: 0.6, vx: (to.x - fromX) / life, vy: (to.y - fromY) / life, rotate: Math.atan2(to.y - fromY, to.x - fromX), fade: 0.9, depth: 12.7 })
   }
 
   /** The cut shakes the butterfly off the blade: it goes up in ink and small butterflies, which drift off through the silence. `since` is the ticks since the cut. */
@@ -1170,6 +1173,18 @@ export class TrialScene extends Scene {
     }
     this.jolt(last ? 10 : 2)
     this.options.sound.playFile(last ? 'slash-3' : n % 2 ? 'slash-2' : 'slash-1', last ? 0.9 : 0.4)
+  }
+
+  /** Palebloom's dash: where the player stood, a wreath of petals bursts open and drifts apart, and a breath of wind follows them. */
+  private flutter(x: number, y: number) {
+    const { face } = this.world.player
+    this.fx.add({ key: 'ring', x, y: -y - 46, life: 0.24, from: 0.12, to: 0.62, wide: 0.45, alpha: 0.9, tint: toNumber(palettes.koyoi.accent), fade: 0.2, depth: 9.2 })
+    const count = Math.round(5 + 6 * this.density)
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2
+      this.fx.add({ key: 'petal', x: x + Math.cos(a) * 12, y: -y - 46 + Math.sin(a) * 30, life: 0.42 + (i % 3) * 0.1, from: 0.85 - (i % 3) * 0.15, to: 0.25, vx: Math.cos(a) * 85 + face * 45, vy: Math.sin(a) * 85 - 15, gravity: 90, rotate: a, spin: (i % 2 ? 1 : -1) * 5, fade: 0.5, depth: i % 2 ? 12.2 : 9.3 })
+    }
+    if (this.density > 0) for (const high of [30, 62]) this.fx.add({ key: 'streak', x: x - face * 10, y: -y - high, life: 0.2, from: 0.9, to: 0.5, wide: 1.6, alpha: 0.7, tint: toNumber(palettes.koyoi.accent), vx: face * 260, fade: 0.2, depth: 9 })
   }
 
   /** Its final form dives into its own ink to dash: a pool breaks open where it was, and one long stroke of the brush runs ahead with it. */
@@ -2325,7 +2340,7 @@ export class TrialScene extends Scene {
       if (k >= RIFT_POURS[1] - 0.03 && k < 1) this.imbue(at, (k - RIFT_POURS[1] + 0.03) / (1.03 - RIFT_POURS[1]))
       if (pressed > 0) coatSword(this.riftAura, at, pressed, still ? 0 : this.clock, !folding && k < 1)
       if (!still) this.shed(at, (k - 1) * RIFT_WINDS, foe.face)
-      if (!still && pressed > 0 && folding) for (let i = 0; i < 1 + Math.round(3 * this.density); i++) this.pour(at, x, y - 80, 300 * (1 - pressed * 0.6))
+      if (!still && pressed > 0 && folding) for (let i = 0; i < Math.round(1 + this.density); i++) this.pour(at, x, y - 80, 300 * (1 - pressed * 0.6))
     }
     if (k >= 1) return
     const [fromX, fromY, toX, toY] = riftLine(this.cameras.main.worldView)
@@ -2654,6 +2669,11 @@ export class TrialScene extends Scene {
       case 'jump':
       case 'dash':
         if (event.type === 'dash' && this.world.run.evo === 3) this.inked(event.x, event.y)
+        if (event.type === 'dash' && this.world.run.blade === 'koyoi') {
+          this.flutter(event.x, event.y)
+          sound.playFile(event.type)
+          break
+        }
         if (event.type === 'jump') this.spring = event.big ? 0.2 : 0.15
         if (event.big) {
           // The air itself gives under the second jump

@@ -37,7 +37,7 @@ export const botInput = (w: World, skill: number, charges: boolean | 'mostly' = 
   // Close enough to stand and parry, some of the time
   if (danger && Math.floor(w.tick / 90) % 2) return PARRY | (d > 0 ? RIGHT : LEFT)
   if (danger) {
-    if (p.dashes === 0) return DASH | (d > 0 ? LEFT : RIGHT)
+    if (w.run.blade === 'koyoi' ? p.dashes < 3 && p.flit === 0 : p.dashes === 0) return DASH | (d > 0 ? LEFT : RIGHT)
     if (tap) return JUMP | (d > 0 ? LEFT : RIGHT)
   }
   // A short blade has to come closer

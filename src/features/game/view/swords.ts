@@ -180,6 +180,17 @@ export const drawSword = (ctx: Ctx, blade: Blade, ink = 0) => {
   own.guard(ctx, own.metal)
 }
 
+/** A soft light all along its blade, as curved as that is. To go under it. */
+export const drawGlow = (ctx: Ctx, blade: Blade, color: string, wide: number) => {
+  const { long, curve } = swords[blade]
+  const line = new Path2D()
+  for (let i = 0; i <= 12; i++) {
+    const k = (i / 12) * 0.96
+    line.lineTo(BASE + k * (long - BASE), -curve * k ** 1.7)
+  }
+  paint(ctx, line, undefined, color, wide)
+}
+
 /** Its scabbard, from the mouth along +x: lacquer the color of the grip, with metal at the mouth and the tip. */
 export const drawSheath = (ctx: Ctx, blade: Blade, cord?: string) => {
   const { long, curve, metal, wrap } = swords[blade]

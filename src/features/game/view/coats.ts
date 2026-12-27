@@ -105,18 +105,13 @@ const wind = (g: Pen, at: BladePoint, rims: readonly [number, number], colors: r
   }
 }
 
-/** A sword that has taken in more ink than it can hold: black, swollen, and with a pale edge that trembles just before the cut. */
+/** A sword that has taken in more ink than it can hold: black, a little swollen but still a sword, and with a pale edge that trembles just before the cut. */
 export const coatSword = (g: Pen, at: BladePoint, k: number, time: number, tense: boolean) => {
-  const swell = (n: number) => 1 + 5.2 * k * Math.sin(Math.PI * clamp(n * 0.92 + 0.06, 0, 1)) ** 0.7 + Math.sin(n * 19 - time * 16) * 0.7 * k + Math.sin(n * 37 + time * 23) * 0.5 * k
-  band(() => g, lined(at, (n) => swell(n) + 2.4 + (tense ? 1 + Math.sin(time * 60) * 0.8 : 0)), ({ w }) => w, 0xd9ccf8, 1)
+  const swell = (n: number) => k * (0.7 + 0.8 * Math.sin(Math.PI * clamp(n, 0, 1)) + Math.sin(n * 15 - time * 9) * 0.25)
+  band(() => g, lined(at, (n) => swell(n) + 1.2 + (tense ? 0.4 + Math.sin(time * 60) * 0.4 : 0)), ({ w }) => w, 0xd9ccf8, 1)
   band(() => g, lined(at, swell), ({ w }) => w, 0x060508, 1)
-  for (const side of [-1, 1]) {
-    const joints: Joint[] = Array.from({ length: 12 }, (_, i) => {
-      const n = i / 11
-      return { ...at(0.12 + n * 0.8, side * (1.4 + Math.sin(n * 11 - time * 18) * 1.3)), w: Math.sin(Math.PI * n) * 0.9 * k, lit: 0 }
-    })
-    band(() => g, joints, ({ w }) => w, side > 0 ? 0x3f3060 : 0xffffff, 1)
-  }
+  // The ink still flows around it, close to the steel
+  wind(g, at, [0x060508, 0x060508], [0x8a6fc4, 0xd9ccf8], time, 3.6 * k)
 }
 
 /** The small black goldfish that keeps to the sword: up one side of it, around the point and back down the other, now before it and now behind. */

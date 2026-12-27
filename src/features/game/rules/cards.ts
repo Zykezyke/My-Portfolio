@@ -45,7 +45,7 @@ export const techniqueCards = {
   'quick-sheath': { name: 'Quick Sheath', does: 'Each defeated enemy takes {} off your cooldowns.', value: [0.5, 0.15], unit: 's', extras: ['quick', 'leech'] },
   'falling-star': { name: 'Falling Star', does: 'Slashing downwards in the air drops you hard and shakes the ground for {} damage.', value: [22, 6], unit: 'n', extras: ['sharp', 'shock'] },
   'ghost-step': { name: 'Ghost Step', does: 'Dashing through enemies cuts them for {} damage.', value: [13, 5], unit: 'n', extras: ['swift', 'crit'] },
-  'second-step': { name: 'Second Step', does: 'Dash twice before it needs to recover, which takes {} less time.', value: [0.1, 0.08], unit: '%', extras: ['swift', 'shock'] },
+  'second-step': { name: 'Second Step', does: 'Dash once more before you need to recover, which takes {} less time.', value: [0.1, 0.08], unit: '%', extras: ['swift', 'shock'] },
   'sky-step': { name: 'Sky Step', does: 'Jump a third time in the air. Slashes in the air do {} more damage.', value: [0.1, 0.05], unit: '%', extras: ['swift', 'sharp'] },
   'thorn-guard': { name: 'Thorn Guard', does: 'Getting hit bursts back at everyone close for {} damage.', value: [16, 6], unit: 'n', extras: ['tough', 'shock'] },
   'ember-edge': { name: 'Ember Edge', does: 'Slashes set enemies on fire for {}.', value: [3, 0.5], unit: 's', extras: ['sharp', 'ember'] },
