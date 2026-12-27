@@ -1,6 +1,7 @@
 import type { Kit } from '../rules/blades'
 import type { Slot } from '../rules/realms'
-import { aimedSlashes, slashes } from '../sim/player'
+import type { Blade } from '../../../content/sections'
+import { aimedSlashes, airSlashes, DRAW, slashes } from '../sim/player'
 import { chargeOf } from '../rules/charge'
 import { castTimes } from '../rules/pool'
 import { slashLevel } from '../rules/growth'
@@ -8,9 +9,10 @@ import type { Aim, Player, Run } from '../sim/types'
 import { castTrack } from './casts'
 import { coiled, ascendedSweeps, hovering, rending } from './ascended'
 import { createBody } from './body'
-import { afloat, gathering, letGo } from './charge'
+import { bearing, eyeing } from './aiming'
+import { afloat, gathering, letGo, stabbing } from './charge'
 import { blend, type Cloth, type Look, type Pose } from './figure'
-import { beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, fall, float, hurt, kneel, lowCut, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, stand, stride, tuck, upCut, wheel, whirl } from './poses'
+import { air1, air2, air3, backhand, beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, dive, fall, float, heave, heave2, hurt, kneel, lowCut, lunge, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, overCut, stand, stride, tuck } from './poses'
 import { along, type Track } from './tracks'
 
 /* How the player's figure moves from one key pose to the next. It is worked out for every frame
@@ -26,9 +28,20 @@ const cuts: readonly Track[] = [
   [[0, blend(cut1.held, cut2.coil, 0.3)], [3, cut2.coil, 'out'], [second.from + 2, cut2.hit, 'even'], [second.to, cut2.through, 'out'], [second.next + 2, cut2.held], [second.end + 6, ready]],
   [[0, blend(cut2.held, cut3.coil, 0.4)], [2.6, cut3.coil, 'out'], [6.6, cut3.lifted, 'out'], [third.from + 0.6, blend(cut3.lifted, cut3.hit, 0.12)], [third.from + 2.4, cut3.hit, 'in'], [third.to, cut3.through, 'out'], [third.next, cut3.held], [third.end + 7, ready]],
 ]
-const wheelTrack: Track = [[0, blend(rise, wheel.coil, 0.5)], [2.4, wheel.coil, 'out'], [8, wheel.round, 'even'], [13, wheel.done, 'out'], [20, { ...fall, flip: 360 }]]
-const whirlTrack: Track = [[0, blend(rise, whirl.coil, 0.4)], [2.4, whirl.coil, 'out'], [6.5, whirl.round, 'even'], [13, whirl.done, 'out'], [20, { ...fall, spin: 360 }]]
-const upTrack: Track = [[0, upCut.coil], [1.6, upCut.coil], [aimedSlashes.up.from + 2, upCut.hit, 'in'], [aimedSlashes.up.from + 5, upCut.through, 'out'], [aimedSlashes.up.end - 1, upCut.round], [aimedSlashes.up.end + 6, { ...float, spin: 360 }]]
+/** Three cuts in the air, timed by what they do in the fight. */
+const flown = (keys: readonly { coil: Pose; hit: Pose; through: Pose }[]): readonly Track[] =>
+  keys.map(({ coil, hit, through }, i) => {
+    const { from, to, end } = airSlashes[i]!
+    const winds = i === 2 ? from - 0.6 : from - 1
+    return [[0, blend(i ? keys[i - 1]!.through : rise, coil, 0.5)], [winds, coil, 'out'], [from + 1.6, hit, i === 1 ? 'even' : 'in'], [to - 0.5, through, 'out'], [end - 2, blend(through, fall, 0.2)], [end + 6, fall]]
+  })
+const airCuts = flown([air1, air2, air3])
+const airCloseCuts = flown([lunge, backhand, dive])
+const airOf = (step: number, blade: Blade) => (blade === 'koyoi' ? airCloseCuts : airCuts)[step]!
+const { launch } = aimedSlashes
+/** Upwards from the ground, one way and then the other. */
+const heaves: readonly Track[] = [heave, heave2].map(({ coil, hit, through, held }, i) => [[0, blend(i ? heave.held : ready, coil, 0.45)], [launch.from - 1, coil, 'out'], [launch.from + 1.6, hit, 'in'], [launch.from + 4.4, through, 'out'], [launch.next + 2, held], [launch.end + 6, ready]])
+const upTrack: Track = [[0, overCut.coil], [1.6, overCut.coil], [aimedSlashes.up.from + 2, overCut.hit, 'in'], [aimedSlashes.up.from + 7, overCut.through, 'even'], [aimedSlashes.up.end - 4, overCut.round, 'out'], [aimedSlashes.up.end + 6, { ...float, flip: -360 }]]
 const sweepTrack: Track = [[0, blend(crouch, lowCut.coil, 0.5)], [3.6, lowCut.coil, 'out'], [aimedSlashes.sweep.from + 2, lowCut.hit, 'even'], [aimedSlashes.sweep.to + 1, lowCut.through, 'out'], [aimedSlashes.sweep.end + 4, { ...crouch, spin: 360 }]]
 const slamTrack: Track = [[0, blend(rise, plunge.coil, 0.5)], [3.5, plunge.coil, 'out'], [6, plunge.down, 'in']]
 const dashTrack: Track = [[0, dash.push], [2, dash.push], [4, dash.through, 'snap'], [9, dash.through], [13, blend(dash.through, stride[0]!, 0.6)]]
@@ -50,14 +63,18 @@ export const flourish = (t: number): Pose => {
 }
 
 /** The part of a swing in which the blade cuts, for the trail behind it. In the ticks of its state. */
-export const sweepOf = (aim: Aim, step: number, turn: number, grown = false): { track: Track; from: number; to: number } | null => {
+export const sweepOf = (aim: Aim, step: number, turn: number, blade: Blade, grown = false): { track: Track; from: number; to: number } | null => {
   if (grown) return ascendedSweeps(aim, step, turn)
   if (aim === 'side') {
-    if (step === 3) return { track: turn % 2 ? whirlTrack : wheelTrack, from: 2.4, to: 10 }
+    if (step > 2) {
+      const { from, to } = airSlashes[step - 3]!
+      return { track: airOf(step - 3, blade), from: from - 1, to: to - 0.5 }
+    }
     const { from, to } = slashes[step]!
     return { track: cuts[step]!, from: step === 2 ? from + 0.6 : from - 1, to: to + 0.5 }
   }
-  if (aim === 'up') return { track: upTrack, from: 1.8, to: aimedSlashes.up.from + 5 }
+  if (aim === 'up' && step === 1) return { track: heaves[turn % 2]!, from: launch.from - 1, to: launch.from + 4.4 }
+  if (aim === 'up') return { track: upTrack, from: 4.2, to: aimedSlashes.up.from + 7 }
   if (aim === 'low') return { track: sweepTrack, from: 3.6, to: aimedSlashes.sweep.to + 1 }
   return null
 }
@@ -69,13 +86,15 @@ export interface Moment {
   kit: Kit
   /** Ticks in the current state, with the part of the next one that has passed. */
   t: number
-  /** Which slash in the air this is, since they take turns. */
+  /** Which slash upwards this is, since they take turns. */
   turn: number
   /** Counts up whenever the player starts something, even the same thing again. */
   round: number
   clock: number
   /** Whether anyone is left to fight. */
   tense: boolean
+  /** How far up a charged attack is aimed, in degrees. */
+  aims: number
 }
 /** What the mover keeps track of by itself. */
 interface Going {
@@ -88,6 +107,9 @@ interface Going {
   armed: number
   /** How much of a charged attack has been gathered, evenly. */
   gathered: number
+  /** How far up or down it points, evenly, and whether it went that way at all. */
+  up: number
+  steep: boolean
 }
 
 /** How the sword is carried on the run between two blows: low and ahead, ready for the next one. */
@@ -121,14 +143,36 @@ const wait = (clock: number, tense: boolean, since: number): Pose => {
 
 const aloft = (p: Player) => p.y > 0 && Math.abs(p.vy) > 0.01
 
+/** The tick of a flurry's own track. Its point is out ahead for as long as the dash before it goes on. */
+export const flurryAt = (p: Pick<Player, 'began' | 'lunge'>, t: number) => (p.began === 0 || p.lunge > 0 ? Math.min(t, DRAW.off - 1) : Math.max(0, t - p.began) + DRAW.off)
+
+/** How high in the air the hips are when nothing else says so. */
+const HIGH = 48
+/** How far up a direction points, in degrees, or down below 0. */
+export const steepness = (x: number, y: number) => (Math.atan2(y, Math.abs(x)) * 180) / Math.PI
+/** The body as a thrust of the flurry lands, for the stroke it leaves. */
+export const thrusting = (n: number, up: number, flies: boolean) => bearing(flies || up !== 0 ? afloat(stabbing(n), HIGH) : stabbing(n), up)
+
+/** On the way of a charged attack, and out of it again: falling, or with the knees taking the landing. */
+const heading = (p: Player, pose: Pose, up: number, after: number): Pose => {
+  const flies = p.y > 0 || p.travel > 0
+  const on = bearing(pose, up)
+  if (flies) return after < 0 ? on : blend(on, blend(fall, float, share(p.vy, -7, 3)), ease(share(after, 9, 20)))
+  const low = { ...kneel, arm: on.arm, off: on.off, both: on.both, blade: on.blade, spin: on.spin }
+  return blend(blend(on, low, share(after, -1, 3)), ready, ease(share(after, 9, 20)))
+}
+
 const aim = (moment: Moment, going: Going): Pose => {
   const { p, run, kit, t, turn, clock, tense } = moment
   const { since, rolled } = going
   if (p.state === 'charge' || p.state === 'draw') {
     const { style } = chargeOf(run.blade, slashLevel(run.grade), run.evo)
-    const pose = p.state === 'charge' ? gathering(style, going.gathered, clock) : letGo(style, t, p.travel > 0 || p.t < p.step ? -1 : t - p.step)
-    if (run.evo === 3) return p.state === 'charge' ? coiled(pose, going.gathered, clock) : rending(t, p.travel > 0 || p.t < p.step ? -1 : t - p.step)
-    return aloft(p) ? afloat(pose, 48) : p.state === 'charge' ? carried(pose, p, going) : pose
+    const after = p.travel > 0 || p.t < p.step ? -1 : t - p.step
+    const pose = p.state === 'charge' ? gathering(style, going.gathered, clock) : letGo(style, style === 'flurry' ? flurryAt(p, t) : t, after)
+    if (run.evo === 3) return p.state === 'charge' ? eyeing(coiled(pose, going.gathered, clock), going.up, 0) : rending(t, after, going.up)
+    if (p.state === 'draw') return going.steep ? heading(p, afloat(pose, HIGH), going.up, after) : aloft(p) ? afloat(pose, HIGH) : pose
+    const eyed = eyeing(pose, going.up, style === 'flurry' ? 1 : pose.out)
+    return aloft(p) ? afloat(eyed, HIGH) : carried(eyed, p, going)
   }
   if (run.evo === 3) return hovering(moment, rolled)
   switch (p.state) {
@@ -147,9 +191,9 @@ const aim = (moment: Moment, going: Going): Pose => {
     case 'slash':
       return carried(along(cuts[p.step]!, t), p, going)
     case 'air':
-      return along(turn % 2 ? whirlTrack : wheelTrack, t)
+      return along(airOf(p.step, run.blade), t)
     case 'up':
-      return along(upTrack, t)
+      return p.step === 1 && !aloft(p) ? carried(along(heaves[turn % 2]!, t), p, going) : along(p.step === 1 ? heaves[turn % 2]! : upTrack, t)
     case 'sweep':
       return along(sweepTrack, t)
     case 'cast': {
@@ -177,7 +221,7 @@ const aim = (moment: Moment, going: Going): Pose => {
 }
 
 /** Seconds over which whatever was going on before fades into each state. */
-const settles: Partial<Record<Player['state'], number>> = { free: 0.26, slash: 0.1, air: 0.11, up: 0.09, sweep: 0.11, plunge: 0.11, dash: 0.1, block: 0.11, hurt: 0.06, dead: 0.1, cast: 0.15, crouch: 0.18, slide: 0.12, charge: 0.24, draw: 0.01 }
+const settles: Partial<Record<Player['state'], number>> = { free: 0.26, slash: 0.1, air: 0.11, up: 0.09, sweep: 0.11, plunge: 0.11, dash: 0.1, block: 0.11, hurt: 0.06, dead: 0.1, cast: 0.15, crouch: 0.18, slide: 0.12, charge: 0.24, draw: 0.01, sever: 0.04 }
 
 /** How much of a charged attack there is, 0 to 1. */
 export const full = ({ p, run }: Pick<Moment, 'p' | 'run'>) => Math.min(1, p.charge / chargeOf(run.blade, slashLevel(run.grade), run.evo).ticks)
@@ -208,6 +252,8 @@ export const createMover = (look: Look) => {
   let steps = 0
   let armed = 0
   let gathered = 0
+  let bears = 0
+  let steep = false
   /** Haste makes ticks pass in ones and twos. The body goes at their even pace. */
   const paced = ({ p, t, round: now }: Moment, dt: number) => {
     const swinging = p.state === 'slash' || p.state === 'air' || p.state === 'up' || p.state === 'sweep'
@@ -224,7 +270,7 @@ export const createMover = (look: Look) => {
   }
   return (moment: Moment, dt: number, smooth: boolean): { pose: Pose; cloth?: Cloth } => {
     const { p } = moment
-    if (!smooth) return { pose: aim(moment, { since: 0, rolled: 1, steps: 0, armed: 0, gathered: full(moment) }) }
+    if (!smooth) return { pose: aim(moment, { since: 0, rolled: 1, steps: 0, armed: 0, gathered: full(moment), up: moment.aims, steep: moment.aims !== 0 }) }
     const up = aloft(p)
     if (p.face !== face) body.mirror()
     face = p.face
@@ -245,10 +291,14 @@ export const createMover = (look: Look) => {
     const t = paced(moment, dt)
     // A hit knocks some of it loose again, but not in one frame
     gathered = p.state !== 'charge' ? 0 : full(moment) === 1 && gathered > 0.96 ? 1 : gathered + (full(moment) - gathered) * (1 - Math.exp(-dt * 16))
+    // Gets there at once when it is let go, and turns smoothly otherwise
+    if (p.state !== 'draw') steep = false
+    else if (moment.aims !== 0) steep = true
+    bears = p.state === 'charge' || p.state === 'draw' ? bears + (moment.aims - bears) * (1 - Math.exp(-dt * (p.state === 'draw' ? 45 : 14))) : 0
     // The faster the blows, the sooner each has to have taken over from the last
     const hurried = Math.max(0.6, Math.min(1, 60 / pace))
     const busy = p.state === 'free' && !up && quick > 1
-    let pose = body.follow(aim({ ...moment, t }, { since, rolled, steps, armed: Math.min(1, armed * 2), gathered }), `${moment.round}${up}${p.sprint}${moment.tense}${rolled < 1}`, (settles[p.state] ?? 0.12) * (p.state === 'free' && up ? 0.7 : 1) * hurried, dt, busy ? 1.7 : 1.15)
+    let pose = body.follow(aim({ ...moment, t }, { since, rolled, steps, armed: Math.min(1, armed * 2), gathered, up: bears, steep }), `${moment.round}${up}${p.sprint}${moment.tense}${rolled < 1}`, (settles[p.state] ?? 0.12) * (p.state === 'free' && up ? 0.7 : 1) * hurried, dt, busy ? 1.7 : 1.15)
     // Leans into speeding up and away from slowing down
     push += ((dt > 0 ? (p.vx - speed) * p.face : 0) - push) * (1 - Math.exp(-dt * 9))
     speed = p.vx

@@ -1,6 +1,6 @@
 import type { Blade } from '../../../content/sections'
 import { at, fuse, INK, lerp, paint, PAPER, place, ribbon, type Ctx } from '../../../powers/kit'
-import { drawPlain, drawSheath, drawSword, swordLength } from './swords'
+import { drawPlain, drawSheath, drawSword, outlineOf, swordLength } from './swords'
 
 /* Every fighter is one jointed figure in ink, dressed differently. It faces right, stands on
    the origin and is about 90 tall. Angles are in degrees from straight down, forward positive. */
@@ -58,6 +58,10 @@ export interface Look {
   weapon: Weapon
   /** One of the six swords, drawn in place of a plain weapon. */
   sword?: Blade
+  /** How far ink has taken over the blade, 0 to 3. */
+  ink?: number
+  /** Carries no scabbard, but for the moment in which the sword goes into it. */
+  bare?: boolean
   steel: string
   metal: string
   /** How wide the body is drawn. */
@@ -100,7 +104,7 @@ const drawWeapon = (ctx: Ctx, look: Look, hand: Point, angle: number, size: numb
         ctx.rect(-60, -40, 60 + shows, 80)
         ctx.clip()
       }
-      drawSword(ctx, look.sword)
+      drawSword(ctx, look.sword, look.ink)
       return
     }
     const { steel, metal } = look
@@ -413,6 +417,25 @@ export const edgeOf = (look: Look, pose: Pose, other = false) => {
   return { hand: overturned(hand, pose, joints), tip: overturned(tip, pose, joints), near: joints.near >= -6 }
 }
 
+/** The player's drawn sword as it is held: a point on it, from the guard at 0 to its point at 1 and so far towards its edge, with half its width there. Nothing while it is put away. */
+export const bladeOf = (look: Look, pose: Pose) => {
+  const joints = skeleton(look, pose)
+  const { hand } = joints.sword
+  const [dx, dy] = [joints.tip[0] - hand[0], joints.tip[1] - hand[1]]
+  const outline = outlineOf(look.sword!, look.ink)
+  const size = Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look))
+  const [ux, uy] = [dx / (Math.hypot(dx, dy) || 1), dy / (Math.hypot(dx, dy) || 1)]
+  // What is in the scabbard can't be seen
+  const shows = joints.saya?.shows ?? Infinity
+  if (shows < outline(0.12).x) return null
+  return (k: number, off = 0) => {
+    const { x, y, half } = outline(k)
+    const [along, side] = [Math.min(x, shows) * size, y + off]
+    const [px, py] = overturned([hand[0] + ux * along - uy * side, hand[1] + uy * along + ux * side], pose, joints)
+    return { x: px, y: py, half }
+  }
+}
+
 /** What each weapon adds around its point, and behind the hand. */
 const around: Partial<Record<Weapon, readonly [tip: number, butt: number]>> = { spear: [18, 50], bow: [46, 46], mallet: [34, 26], staff: [46, 54], bell: [52, 20], fan: [34, 8], gate: [44, 20], flag: [62, 46], rings: [30, 52], thread: [30, 12] }
 
@@ -624,7 +647,7 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
   const away = turnX < -0.1
   const { saya } = joints
   const scabbard = () => {
-    if (!saya || !look.sword) return
+    if (!saya || !look.sword || (look.bare && pose.sheath === 0)) return
     const [dx, dy] = [saya.end[0] - saya.mouth[0], saya.end[1] - saya.mouth[1]]
     at(ctx, saya.mouth[0], saya.mouth[1], Math.atan2(dy, dx), 1, () => {
       ctx.scale(Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look)), 1)

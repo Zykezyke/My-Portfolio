@@ -3,15 +3,15 @@ import { dealAgain, deriveStats, extrasOf, HAND, MAX_TECHNIQUES, noStats, offerC
 import type { Difficulty } from '../rules/difficulty.ts'
 import { CARD_CAP, skillsAt } from '../rules/growth.ts'
 import { exitOf, isBossLevel, planLevel, STAGE, type LevelPlan } from '../rules/levels.ts'
-import { POOL_START } from '../rules/pool.ts'
+import { ECLOSION, POOL_START } from '../rules/pool.ts'
 import { forgedGift } from '../rules/forged.ts'
-import { foes, type FoeId } from '../rules/foes.ts'
+import { foes, RIFT_WINDS, type FoeId } from '../rules/foes.ts'
 import { kitWith } from '../rules/realms.ts'
 import { roll } from '../rules/rng.ts'
 import { burnOut, sustain } from './abilities.ts'
-import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, entering, has, heal, living, loseCombo } from './combat.ts'
+import { blackFire, bounds, card, charge, clamp, comboLasts, cutting, earn, emit, entering, has, heal, living, loseCombo } from './combat.ts'
 import { moveClones } from './clones.ts'
-import { addFoe, moveFoes, moveShots } from './foes.ts'
+import { addFoe, moveFoes, moveShots, rise } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
 
@@ -35,7 +35,7 @@ export const startRun = (blade: Blade, seed: number, forged = false, difficulty:
   const stats = { ...noStats(), ...(forged && forgedGift[blade].stats) }
   return {
     v: 3, blade, difficulty, seed, forged, rng: { state: seed | 0 }, level: 1, hp: deriveStats(stats, 1, {}, blade).maxHp, gauge: 0,
-    pool: blade === 'magatsumi' ? POOL_START : 0, evo: 0, open: false,
+    pool: blade === 'magatsumi' ? POOL_START : 0, evo: 0, open: false, sever: 0,
     stats, techniques: forged ? [forgedGift[blade].card] : [], stacks: {}, latest: null, hand: null, rerolls: [], gone: [], realms: [], skills: skillsAt(1),
     grade: 1, exp: 0, cards: 0, score: 0, beaten: 0, bosses: 0, damage: 0, combo: 0, bestCombo: 0, ticks: 0,
   }
@@ -72,6 +72,7 @@ export const createWorld = (run: Run, plan: LevelPlan = planLevel(run.rng, run.l
     slips: 0,
     extras,
     from: null,
+    casts: 0,
     by: null,
     rallied: false,
     sent: 0,
@@ -143,6 +144,11 @@ const direct = (w: World) => {
     if (w.phaseT < lasts && !(w.phaseT > 24 && w.held & SKIPS)) return
     go(w, 'fight')
     for (const foe of w.foes) Object.assign(foe, { state: 'walk', t: 0, rest: 30 })
+    const his = w.run.meets ? w.foes.find(({ id }) => id === 'shadow') : undefined
+    if (his) {
+      his.phase = w.run.meets! - 1
+      rise(w, his)
+    }
     return
   }
   const stretch = w.plan.stretches[w.stretch]!
@@ -196,6 +202,25 @@ const findGifts = (w: World) => {
   w.gifts = w.gifts.filter(({ t }) => t !== -Infinity)
 }
 
+/** From a cut through the screen until what it does, only whoever made it moves, and only to put the sword away. For The Peerless One's
+    it begins with the moment he gathers himself, so that nobody gets away from it. True while that lasts. */
+const stilled = (w: World) => {
+  const { player: p } = w
+  if (p.state === 'dead') return false
+  if (p.state === 'sever' && p.t >= ECLOSION.cuts && p.t < ECLOSION.lands - 1) {
+    p.t++
+    return true
+  }
+  const foe = w.foes.find(cutting)
+  if (!foe) return false
+  if (foe.state === 'windup' && foe.t < foe.moves[foe.move]!.windup - 1) {
+    if (++foe.t === RIFT_WINDS) emit(w, { type: 'burst', kind: 'slash', x: foe.x, y: foe.y + 60, face: foe.face, r: 1 })
+  }
+  // The last of it is his own to do, before anyone else gets to move
+  else moveFoes(w)
+  return true
+}
+
 /** One tick. `held` is the buttons held down now. */
 export const step = (w: World, held: number) => {
   w.events = []
@@ -212,6 +237,7 @@ export const step = (w: World, held: number) => {
   }
   w.tick++
   w.run.ticks++
+  if (w.phase === 'fight' && stilled(w)) return
   // It only runs out while there is someone to hit
   if (w.combo > 0 && w.phase === 'fight' && w.foes.some((foe) => foe.state !== 'arrive' && foe.state !== 'rise') && --w.comboT <= 0) loseCombo(w)
   if (w.phase === 'intro') {

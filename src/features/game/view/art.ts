@@ -2,10 +2,10 @@ import type { Blade } from '../../../content/sections'
 import { drawPuff } from '../../../powers/bloom'
 import { crow } from '../../../powers/birds'
 import { dragonfly, lilySprite, segmentSprites } from '../../../powers/garden'
-import { gauze, plants } from './plants'
-import { at, blob, brushed, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
+import { plants } from './plants'
+import { at, blob, brushed, clamp, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { drawKoi } from '../../../powers/koi'
-import { boltStrokes, inkBolt } from '../../../powers/storm'
+import { BLUE, forked, spark } from './bolts'
 import { boundsOf, drawFigure, things, type Look } from './figure'
 import type { Dressed } from './strips'
 import { palettes } from './looks'
@@ -101,6 +101,57 @@ const koi = (kind: 'black' | 'red' | 'tricolour', bend: number) =>
     drawKoi(ctx, spine, 160, kind, bend * 3)
   }, 1.5)
 
+/** A goldfish small enough to swim along a sword, so with only what can be seen at that size. Swims to the right. */
+const smallKoi = (beat: number) =>
+  sprite(64, (ctx) => {
+    const [ink, rim] = ['#0a090d', '#d8d3cb']
+    const fin = (d: string) => new Path2D(d)
+    const parts = [
+      // The forked tail, soft as a brush lets go, then two fins, the body and its bulging eyes
+      fin(`M-7 -1 C-12 ${-3 + beat} -16 ${-10 + beat * 4} -27 ${-8 + beat * 8} C-24 ${-3 + beat * 6} -20 ${1 + beat * 3} -12 ${1 + beat} C-19 ${4 + beat * 3} -21 ${8 + beat * 5} -25 ${12 + beat * 7} C-15 ${12 + beat * 4} -10 6 -7 2z`),
+      fin(`M4 -6 C1 -11 -4 -13 -9 ${-12 + beat * 2} C-6 -9 -4 -6 -3 -4z`),
+      fin(`M4 6 C1 11 -3 13 -8 ${12 + beat * 2} C-6 9 -4 6 -3 4z`),
+      fin('M19 0 C18 -7 10 -8.6 3 -7 C-3 -5.6 -7 -2.6 -10 0 C-7 2.6 -3 5.6 3 7 C10 8.6 18 7 19 0z'),
+      fin('M13 -10.4 a4 4 0 1 0 .1 0z M13 2.4 a4 4 0 1 0 .1 0z'),
+    ]
+    for (const part of parts) paint(ctx, part, rim, rim, 2.2)
+    for (const part of parts) paint(ctx, part, ink)
+    paint(ctx, fin('M14 -8 a1.7 1.7 0 1 0 .1 0z M14 4.8 a1.7 1.7 0 1 0 .1 0z'), rim)
+    paint(ctx, fin('M5 -2 q-4 2 -8 1 M4 2 q-3 1.4 -6 .8'), undefined, '#8b8792', 0.9)
+  })
+
+/**
+ * A flying slash of nothing but wet black ink, to the right: a full crescent, and behind it the long strokes in
+ * which the brush ran dry, each at its own length, with drops that didn't keep up.
+ */
+const inkSlash = (seed: number) =>
+  sprite(250, (ctx) => {
+    const rand = seeded(seed)
+    const [ink, wet, rim] = ['#0a090d', '#8b8792', '#c9c4bd']
+    /** On the back of the crescent, from its upper tip at 0 to its lower one at 1. */
+    const back = (k: number): [number, number] => [34 + 52 * Math.sin(k * Math.PI) ** 0.8 - 26 * (k - 0.5) ** 2 * 4, -80 + 160 * k]
+    // A few long ones that wind like ink in water, with short ragged ones between them
+    const tails = Array.from({ length: 11 }, (_, i) => {
+      const k = clamp(0.05 + (i / 10) * 0.9 + (rand() - 0.5) * 0.05)
+      const [x, y] = back(k)
+      const great = i % 3 === 1
+      const long = (great ? 104 + rand() * 40 : 26 + rand() * 30) * (0.62 + 0.42 * Math.sin(k * Math.PI))
+      const [bend, thick, sway, turn] = [(k - 0.5) * (great ? 44 : 18), great ? 7.5 + rand() * 2.5 : 5 + rand() * 3, great ? 7 + rand() * 4 : 2, rand() * 6]
+      const at = (t: number) => [x + 7 - long * t, y - bend * t ** 1.3 + (Math.sin(t * 5.2 + turn) - Math.sin(turn)) * sway * t] as const
+      return { path: ribbon(Array.from({ length: 22 }, (_, n) => at(n / 21)), (t) => thick * (1 - t) ** 1.25 * (1 + 0.22 * Math.sin(t * 13 + turn)) + 0.3), end: at(1.06), great }
+    })
+    const body = new Path2D('M12 -88 C70 -78 112 -40 112 2 C112 44 68 82 6 90 C44 66 64 40 66 6 C68 -28 50 -62 12 -88z')
+    // One pale edge around all of it, then the black on top
+    for (const { path } of tails) paint(ctx, path, rim, rim, 3)
+    paint(ctx, body, rim, rim, 4)
+    for (const { path } of tails) paint(ctx, path, ink)
+    paint(ctx, body, ink)
+    for (const { end: [x, y], great } of tails)
+      if (great) paint(ctx, new Path2D(`M${x} ${y} q-4 -3.6 -9 0 q4 3.6 9 0z M${x - 14} ${y + 2} q-2 -2 -5 0 q2 2 5 0z`), ink, rim, 1.2)
+    // Where the bristles left it a little thinner
+    paint(ctx, new Path2D('M30 -74 C74 -60 100 -30 101 0 M44 -50 C74 -34 84 -14 85 4 M97 26 C90 48 66 66 40 76'), undefined, wet, 1.7)
+  }, 1.5)
+
 const ring = (ctx: Ctx, color: string) => {
   ctx.strokeStyle = color
   for (const [r, a, w] of [[118, 0.2, 7], [112, 2.5, 4], [120, 4.4, 5]] as const) {
@@ -158,9 +209,26 @@ const spike = (ctx: Ctx) => {
   paint(ctx, new Path2D('M2 -42 L6 40 L-4 40z M-22 -6 L-18 40 M24 -14 L22 40'), '#93c4d9', 'rgba(20,50,70,.6)', 1.2)
 }
 
-const flame = (ctx: Ctx, deep = '#d8461f', bright = '#ffb14a', edge = INK) => {
-  paint(ctx, new Path2D('M0 -40 C10 -20 26 -8 22 14 C20 32 6 38 -2 38 C-18 38 -26 24 -20 8 C-16 -2 -8 -4 -10 -18 C-2 -14 2 -26 0 -40z'), deep, edge, 2)
-  paint(ctx, new Path2D('M2 -14 C8 0 16 6 12 20 C8 32 -6 34 -10 24 C-14 12 0 6 2 -14z'), bright)
+/** A drop of ink. */
+const BLOT = () => blob([[-9, -1], [-5, -14], [3, -19], [6, -8], [13, 1], [5, 12], [-6, 10]])
+
+/** Two moments of the same fire: hooked tips, hollow sides, and bits that have come off above it. */
+const FLAMES = [
+  {
+    body: 'M-3 -34 C1 -26 11 -24 9 -13 C13 -15 15 -19 14 -24 C23 -14 19 -4 24 2 C24 -2 26 -6 28 -8 C33 8 30 22 21 31 C14 38 5 40 -4 40 C-18 40 -29 33 -30 20 C-31 12 -27 6 -26 0 C-23 5 -20 7 -17 5 C-13 -2 -19 -9 -15 -18 C-12 -13 -9 -12 -7 -14 C-4 -19 -6 -27 -3 -34z',
+    heart: 'M0 -18 C3 -9 9 -7 8 3 C12 2 15 -1 16 -4 C22 10 19 21 13 28 C8 34 -3 35 -11 32 C-20 28 -23 21 -21 13 C-17 17 -12 15 -10 9 C-6 1 -8 -9 0 -18z',
+    bits: 'M9 -42 C15 -39 16 -33 12 -30 C12 -34 8 -36 9 -42z M-13 -31 C-9 -30 -9 -25 -12 -23 C-12 -26 -15 -28 -13 -31z',
+  },
+  {
+    body: 'M6 -36 C7 -26 0 -22 3 -13 C8 -10 14 -14 15 -20 C22 -10 18 0 23 6 C25 3 26 0 26 -3 C32 12 28 26 19 33 C12 39 4 40 -4 40 C-17 40 -27 34 -28 22 C-29 15 -26 11 -27 4 C-23 8 -20 9 -17 7 C-14 0 -20 -6 -18 -14 C-13 -10 -10 -9 -8 -12 C-6 -22 2 -26 6 -36z',
+    heart: 'M1 -16 C2 -7 8 -4 11 -7 C16 2 12 8 17 12 C20 22 15 30 8 33 C-1 37 -13 34 -18 26 C-21 21 -20 16 -20 12 C-15 15 -11 13 -9 7 C-8 0 -4 -8 1 -16z',
+    bits: 'M-6 -42 C0 -38 0 -32 -5 -29 C-4 -33 -8 -36 -6 -42z M18 -34 C21 -32 21 -28 18 -26 C18 -29 16 -31 18 -34z',
+  },
+] as const
+const flame = (ctx: Ctx, deep = '#e04a1c', bright = '#ffc93c', edge = INK, moment: 0 | 1 = 0) => {
+  const { body, heart, bits } = FLAMES[moment]
+  paint(ctx, new Path2D(`${body} ${bits}`), deep, edge, 2)
+  paint(ctx, new Path2D(heart), bright)
 }
 
 const FLAME = { edge: '#7d1f0c', deep: '#cf3f1b', mid: '#f0792b', bright: '#ffc766' }
@@ -226,6 +294,7 @@ const icons: Record<string, (ctx: Ctx) => void> = {
   drunk: (ctx) => paint(ctx, new Path2D('M1 1 C-3 -3 5 -7 7 0 C9 9 -7 10 -9 1 C-10 -8 2 -13 9 -8'), undefined, '#ea9f45', 2.6),
   marked: (ctx) => at(ctx, 0, 0, 0, 0.14, () => eye(ctx)),
   stunned: (ctx) => paint(ctx, new Path2D('M0 -11 L3 -3 L11 -3 L5 2 L7 10 L0 5 L-7 10 L-5 2 L-11 -3 L-3 -3z'), '#f0d35e', INK, 1.6),
+  charred: (ctx) => at(ctx, 0, 0, 0, 0.26, () => flame(ctx, BLACK_FLAME.deep, BLACK_FLAME.bright, BLACK_FLAME.edge)),
   blinded: (ctx) => paint(ctx, new Path2D('M-11 -3 C-6 5 6 5 11 -3 M-8 2 L-11 7 M-3 4 L-4 10 M3 4 L4 10 M8 2 L11 7'), undefined, '#f0a3c2', 2.4),
 }
 
@@ -267,11 +336,14 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
     }),
     splinter: sprite(50, (ctx) => paint(ctx, new Path2D('M-20 -5 L6 -9 L20 -3 L8 1 L16 7 L-10 9z'), '#8a7355', INK, 2)),
     link: sprite(40, (ctx) => paint(ctx, new Path2D('M0 -13 L9 0 L0 13 L-9 0z'), PAPER, INK, 2.4)),
+    ember: sprite(24, (ctx) => paint(ctx, new Path2D('M0 -10 L5 -1 L1 9 L-5 2z'), '#ffb133', '#f47a22', 2)),
+    emberBlack: sprite(24, (ctx) => paint(ctx, new Path2D('M0 -10 L5 -1 L1 9 L-5 2z'), '#15101a', '#e2602c', 3)),
     streak: sprite(80, (ctx) => paint(ctx, new Path2D('M-36 0 C-10 -4 20 -4.5 36 0 C20 4.5 -10 4 -36 0z'), PAPER, accent, 2)),
     drop: sprite(36, (ctx) => paint(ctx, new Path2D('M-14 0 C-4 -7 6 -7 14 0 C6 7 -4 7 -14 0z'), PAPER, INK, 1.4)),
     ink: sprite(40, (ctx) => paint(ctx, blob([[-12, -3], [-2, -12], [11, -6], [12, 7], [0, 12], [-11, 7]]), INK, 'rgba(235,231,223,.5)', 1.4)),
     dust: sprite(210, (ctx) => smokePuff(ctx, 7, '#8f8a86', INK), 1),
     flame: sprite(90, (ctx) => flame(ctx)),
+    flame2: sprite(90, (ctx) => flame(ctx, undefined, undefined, undefined, 1)),
     // The blade's own color, and one without a color of its own for everyone else's
     ring: sprite(260, (ctx) => ring(ctx, accent)),
     halo: sprite(260, (ctx) => ring(ctx, PAPER)),
@@ -305,6 +377,12 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
 
   const own: Record<Blade, () => void> = {
     enten: () => {
+      for (const [name, fill, line] of [['blot', '#0a090d', '#c9c4bd'], ['blotRed', '#d63a31', INK], ['blotWhite', '#fbf6ec', INK]] as const) art[name] = sprite(44, (ctx) => paint(ctx, BLOT(), fill, line, 1.8))
+      art.smallKoi = smallKoi(0)
+      art.smallKoi2 = smallKoi(0.9)
+      art.smallKoi3 = smallKoi(-0.9)
+      art.inkSlash = inkSlash(11)
+      art.inkSlash2 = inkSlash(29)
       art.fishBlack = koi('black', 0.6)
       art.fishBlack2 = koi('black', -0.6)
       art.fishRed = koi('red', 0.5)
@@ -312,15 +390,27 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
       art.fishMixed2 = koi('tricolour', -0.6)
     },
     kuregumo: () => {
-      for (const i of [0, 1, 2]) art[`bolt${i}`] = canvasOf(160, 480, (ctx) => inkBolt(ctx, boltStrokes(11 + i * 7, [80 + (i - 1) * 30, 0], [80, 474], 8, 3)), 1.5)
-      // The other way round: a dark core in a pale violet glow
       for (const i of [0, 1, 2])
-        art[`dark${i}`] = canvasOf(160, 480, (ctx) => {
-          const strokes = boltStrokes(11 + i * 7, [80 + (i - 1) * 30, 0], [80, 474], 9, 3)
-          const thick = (scale: number) => strokes.map(({ points, width, tip }) => ribbon(points, (k) => width * scale * lerp(1, tip, k)))
-          for (const path of thick(1)) paint(ctx, path, undefined, '#b79cf0', 7)
-          for (const path of thick(1)) paint(ctx, path, '#efe6ff')
-          for (const path of thick(0.72)) paint(ctx, path, '#120c1c')
+        art[`bolt${i}`] = canvasOf(160, 480, (ctx) => {
+          const pen = {
+            fillStyle: (color: number) => void (ctx.fillStyle = ctx.strokeStyle = `#${color.toString(16).padStart(6, '0')}`),
+            fillTriangle: (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => {
+              ctx.beginPath()
+              ctx.moveTo(ax, ay)
+              ctx.lineTo(bx, by)
+              ctx.lineTo(cx, cy)
+              ctx.closePath()
+              ctx.fill()
+              // Hides the seams between them
+              ctx.lineWidth = 0.6
+              ctx.stroke()
+            },
+          }
+          // Narrow enough for its loose ends to fit
+          ctx.translate(80, 0)
+          ctx.scale(0.76, 1)
+          ctx.translate(-80, 0)
+          spark(() => pen, forked(3 + i * 5, [80 + (i - 1) * 24, 0], [80, 476], 9), BLUE, 3)
         }, 1.5)
       art.spike = sprite(96, spike)
       art.shard = sprite(40, (ctx) => paint(ctx, new Path2D('M-15 4 L-3 -10 L15 -3 L4 9z'), '#cfe9f2', INK, 1.8))
@@ -356,6 +446,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
         paint(ctx, new Path2D('M-88 19 C-60 10 -30 2 6 -4 C36 -9 62 -11 84 -8'), undefined, 'rgba(205,200,210,.7)', 1.8)
       }, 1.5)
       art.flameBlack = sprite(90, (ctx) => flame(ctx, BLACK_FLAME.deep, BLACK_FLAME.bright, BLACK_FLAME.edge))
+      art.flameBlack2 = sprite(90, (ctx) => flame(ctx, BLACK_FLAME.deep, BLACK_FLAME.bright, BLACK_FLAME.edge, 1))
       art.eye = sprite(180, eye)
       art.wing = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx, FLAME)))
       art.phoenix = sprite(290, (ctx) => phoenixBody(ctx, FLAME))
@@ -395,7 +486,13 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
       )
       Object.assign(art, plants())
       art.petal = sprite(40, (ctx) => paint(ctx, new Path2D('M-15 0 C-6 -10 8 -9 15 0 C8 8 -6 9 -15 0z'), '#f3f0ea', 'rgba(60,40,50,.7)', 1.4))
-      art.gauze = canvasOf(210, 90, gauze)
+      // A shadow with frayed edges, and the ink that comes out of it
+      art.gloom = sprite(270, (ctx) => {
+        const edge = (r: number) => blob(Array.from({ length: 26 }, (_, i) => [Math.cos((i / 26) * TAU) * r * (1 - ((i * 7) % 5) * 0.045), Math.sin((i / 26) * TAU) * r * (1 - ((i * 11) % 6) * 0.04)] as const))
+        for (const [r, alpha] of [[126, 0.3], [108, 0.5], [84, 0.8]] as const) paint(ctx, edge(r), `rgba(5,4,8,${alpha})`)
+        paint(ctx, edge(124), undefined, 'rgba(176,150,230,.4)', 2)
+      }, 1)
+      art.blot = sprite(44, (ctx) => paint(ctx, BLOT(), '#060508', 'rgba(176,150,230,.42)', 1.4))
       art.mote = sprite(40, (ctx) => paint(ctx, new Path2D('M-16 0 C-6 -9 8 -8 15 0 C8 8 -6 9 -16 0z'), accent, INK, 2))
     },
     koyoi: () => {
@@ -423,7 +520,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
 
 /** Pixels for each unit of a picture that drawArt makes. */
 export const detailOf = (key: string) =>
-  key.startsWith('fish') || key.startsWith('bolt') || key.startsWith('dark') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2
+  key.startsWith('fish') || key.startsWith('inkSlash') || key.startsWith('bolt') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2
 
 /** Digits for damage numbers, in the site's display type. */
 export const drawDigits = () =>

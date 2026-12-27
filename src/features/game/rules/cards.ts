@@ -2,6 +2,7 @@ import { draw, roll, type Rng } from './rng.ts'
 import type { Blade } from '../../../content/sections.ts'
 import { pairedWith, realmsLeft, type RealmId } from './realms.ts'
 import { AWAKENED, CARD_CAP, CARD_EXTRAS, growth, MASTERED, SKILL_CAP, skillsAt } from './growth.ts'
+import { GROWN } from './pool.ts'
 import { power } from './steady.ts'
 
 /* Cards offered between levels, one for every four of the player's own. Stat cards come once five ability cards are held, and stack without limit,
@@ -136,12 +137,12 @@ export interface Stats {
 }
 
 /** What the cards, the player's own level and so many Awakened techniques come to. */
-export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record<ExtraId, number>> = {}, blade?: Blade, awakened = 0): Stats => {
+export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record<ExtraId, number>> = {}, blade?: Blade, awakened = 0, evo = 0): Stats => {
   const { base, health, damage, taken } = growth(grade, blade)
   const awake = blade === 'magatsumi' ? 0 : awakened
   const mastered = skillsAt(grade)[0] === SKILL_CAP ? 1 : 0
   return {
-    maxHp: Math.round((base + towards(200, counts.vigor, 0.15)) * health * (1 + AWAKENED.health * awake + MASTERED.health * mastered)),
+    maxHp: Math.round((base + towards(200, counts.vigor, 0.15)) * health * (1 + AWAKENED.health * awake + MASTERED.health * mastered)) + (blade === 'magatsumi' && evo === 3 ? GROWN.health : 0),
     damage: (1 + towards(1.3, counts.edge, 0.13)) * damage * (1 + 0.05 * (small.sharp ?? 0)),
     speed: 1 + towards(0.3, counts.stride, 0.2) + 0.05 * (small.swift ?? 0),
     mend: 0.14 + towards(0.36, counts.mend, 0.2),
@@ -151,8 +152,8 @@ export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record
 }
 
 /** The same for a run. Without its small effects, for comparing what one card changes. */
-export const statsOf = (run: { stats: StatCounts; grade: number; blade: Blade; realms: readonly RealmId[] }, small?: Partial<Record<ExtraId, number>>) =>
-  deriveStats(run.stats, run.grade, small, run.blade, run.realms.length)
+export const statsOf = (run: { stats: StatCounts; grade: number; blade: Blade; realms: readonly RealmId[]; evo: number }, small?: Partial<Record<ExtraId, number>>) =>
+  deriveStats(run.stats, run.grade, small, run.blade, run.realms.length, run.evo)
 
 /** How likely each place of an offer is a True Realm, after a normal level and after a boss, for as long as any of the
     blade's techniques is without one. That makes about two in three offers have one, and after a boss five in six. */

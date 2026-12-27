@@ -1,4 +1,5 @@
-import type { Move, MoveKind } from '../rules/foes'
+import { RIFT_POURS, RIFT_WINDS, type Move, type MoveKind } from '../rules/foes'
+import { SHEATHING } from '../rules/sheathing'
 import { blend, type Pose } from './figure'
 import { cut1, cut2, cut3, dash, lowCut, p, stand, stride } from './poses'
 import { along, type Ease, type Track } from './tracks'
@@ -239,6 +240,38 @@ const wills = (manner: 'peerless' | 'armed', kind: MoveKind): Act => {
     case 'harvest':
       // Slowly, one hand across the whole field. Then a fist
       return blow(manner, f({ lean: -4, off: [-86, -92], nod: -10, lift: 18, wind: 0.8 }), f({ lean: 4, off: [96, 150], nod: 4, lift: 14, wind: 1 }), f({ lean: 6, off: [80, 160], nod: 8, lift: 12 }), { hold: f({ lean: 2, off: [90, 92], nod: -4, lift: 22, wind: 1 }), ease: 'snap' })
+    case 'coil':
+      // Folded in on himself while it tightens, and open to both sides as it lets go
+      return blow(manner, f({ lean: 26, front: [46, -46], back: [14, -74], arm: [-24, 60], off: [10, 96], blade: -80, nod: 20, lift: 9, wind: 0.2 }), f({ lean: 6, front: [40, -14], back: [-34, -50], arm: [92, 94], off: [-90, -98], blade: 94, spin: 360, nod: -8, lift: 12, wind: 1 }), f({ lean: 4, front: [36, -14], back: [-30, -48], arm: [96, 104], off: [-92, -102], blade: 108, spin: 360, nod: -6, lift: 12, wind: 0.8 }), { ease: 'snap' })
+    case 'crimson':
+      // Offers it the back of his hand, and it is gone
+      return blow(manner, f({ lean: -8, off: [74, 128], nod: 10, spin: -14, lift: 12 }), f({ lean: 10, off: [98, 92], nod: -8, spin: 18, lift: 13, wind: 1 }), f({ lean: 6, off: [118, 146], nod: -18, spin: 10, lift: 12, wind: 0.7 }), { ease: 'snap' })
+    case 'rift': {
+      const cut = f({ lean: 14, shift: 14, front: [30, -18], back: [-34, -58], arm: [98, 100], off: [-88, -100], blade: 102, spin: 22, nod: -10, lift: 24, wind: 1 })
+      // Then it goes back into its scabbard, slowly, with his head bowed over it
+      const home = f({ lean: 12, shift: 2, front: [20, -14], back: [-16, -44], arm: [-20, 60], off: [-30, 42], blade: -80, nod: 28, lift: 14, wind: 0.15, sheath: 1, saya: -66 })
+      const all = RIFT_WINDS + SHEATHING.lands
+      const [before, after] = [(k: number) => (k * RIFT_WINDS) / all, (ticks: number) => (RIFT_WINDS + ticks) / all]
+      return {
+        wind: [
+          [0, guards[manner]],
+          [before(0.1), f({ lean: 26, front: [44, -44], back: [16, -70], arm: [10, 70], off: [20, 84], blade: 40, nod: 22, lift: 12, wind: 0.2 }), 'out'],
+          [before(0.3), f({ lean: -24, front: [24, 0], back: [-14, -34], arm: [112, 124], off: [-108, -122], blade: 150, nod: -32, lift: 30, wind: 1 }), 'over'],
+          [before(RIFT_POURS[0]), f({ lean: -20, front: [24, -2], back: [-14, -36], arm: [110, 122], off: [-106, -120], blade: 148, nod: -28, lift: 34, wind: 1 })],
+          [before(RIFT_POURS[1]), f({ lean: 22, shift: -5, front: [46, -40], back: [8, -70], arm: [-34, 34], off: [-20, 52], blade: -96, spin: -38, nod: 12, lift: 22, wind: 0.3 }), 'even'],
+          [before(0.98), f({ lean: 26, shift: -6, front: [46, -40], back: [8, -72], arm: [-46, 22], off: [-24, 48], blade: -112, spin: -50, nod: 12, lift: 22, wind: 0.2 })],
+          [after(1), cut, 'snap'],
+          [after(SHEATHING.starts - 8), { ...cut, lean: 11, arm: [104, 108], off: [-82, -92], blade: 112, lift: 22, wind: 0.5 }],
+          [after(SHEATHING.starts + 12), f({ lean: 6, shift: 4, front: [24, -14], back: [-20, -46], arm: [70, 96], off: [-26, 44], blade: -80, nod: 14, lift: 16, wind: 0.25, sheath: 0.2, saya: -66 })],
+          [after(SHEATHING.home - 6), { ...home, lean: 13, nod: 26, sheath: 0.9 }],
+          [after(SHEATHING.home), home, 'in'],
+          [1, home],
+        ],
+        hit: [[0, home], [1, home]],
+        // It is out again before he looks up
+        rest: [[0, home], [0.12, { ...home, lean: -4, nod: -10, wind: 1 }, 'out'], [0.6, { ...home, lean: -2, nod: -6, wind: 0.6 }], [1, guards[manner]]],
+      }
+    }
     case 'stance':
       return blow(manner, f({ lean: -6, arm: [-36, 30], off: [-42, 16], nod: 10, lift: 5, wind: 0.2 }), f({ lean: -6, arm: [-36, 30], off: [-42, 16], nod: 12, lift: 5, wind: 0.1 }), f({ lean: -4, nod: 8, lift: 5, wind: 0.2 }))
     default:
@@ -289,6 +322,17 @@ export const downTrack: Track = [
   [0.86, p({ hip: 30, lean: -14, front: [58, -4], back: [30, 0], arm: [130, 150], off: [104, 130], blade: 172, turn: -78, air: 1, wind: 0 }), 'out'],
   [1, p({ hip: 24, lean: -6, front: [34, -14], back: [2, 4], arm: [146, 160], off: [114, 140], blade: 178, turn: -84, air: 1, wind: 0 }), 'in'],
 ]
+/** From flat on the back, over one hand and a low crouch, to standing. */
+export const upTrack = (manner: Manner): Track => {
+  const [, lying] = downTrack.at(-1)!
+  return [
+    [0, lying],
+    [0.34, lying],
+    [0.58, p({ hip: 30, lean: 6, front: [78, -8], back: [58, -40], arm: [60, 90], off: [-50, -20], blade: 100, turn: -26, nod: 6, wind: 0.2 }), 'out'],
+    [0.78, p({ shift: -2, lean: 34, front: [88, -10], back: [-12, -100], arm: [30, 60], off: [30, 70], blade: 80, nod: -14, wind: 0.2 }), 'out'],
+    [1, guards[manner]],
+  ]
+}
 /** Down on one knee, and slowly up again to show it isn't over: a boss with more to give. */
 export const riseTrack = (manner: Manner, roar?: Pose, guard = guards[manner]): Track => [
   [0, along(hurtTrack(manner), 0)],

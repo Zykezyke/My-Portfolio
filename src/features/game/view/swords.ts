@@ -31,11 +31,17 @@ const RIM = 'rgba(235,231,223,.6)'
 /** Where the blade leaves the guard. */
 const BASE = 6
 
+/** Where a blade runs: how far it has risen at a place along it, and half its width there. */
+const run = ({ long, curve, half = 2 }: Pick<Steel, 'long' | 'curve' | 'half'>) => ({
+  rise: (x: number) => -curve * (Math.max(0, x - BASE) / (long - BASE)) ** 1.7,
+  wide: (x: number) => half * (1 - 0.2 * ((x - BASE) / (long - BASE))),
+  /** Where the edge turns up to the point. */
+  cut: long - half * 3.4,
+})
+
 /** A katana's blade: slim, evenly curved, with a waving temper line and a point cut at an angle. */
 export const paintBlade = (ctx: Ctx, { long, curve, half = 2, steel, edge, groove, rim = INK, metal }: Steel) => {
-  const rise = (x: number) => -curve * ((x - BASE) / (long - BASE)) ** 1.7
-  const wide = (x: number) => half * (1 - 0.2 * ((x - BASE) / (long - BASE)))
-  const cut = long - half * 3.4
+  const { rise, wide, cut } = run({ long, curve, half })
   const line = (path: Path2D, off: (x: number) => number, from: number, to: number) => {
     for (let i = 0; i <= 14; i++) {
       const x = from + ((to - from) * i) / 14
@@ -146,9 +152,30 @@ const swords: Record<Blade, Sword> = {
 }
 
 export const swordLength = (blade: Blade) => swords[blade].long
-export const drawSword = (ctx: Ctx, blade: Blade) => {
-  const own = swords[blade]
+/** The outline of a sword's steel, from the guard at 0 to its point at 1: the middle of it, along +x from the hand, and half its width. */
+export const outlineOf = (blade: Blade, ink = 0) => {
+  const own = { ...swords[blade], ...inked[ink] }
+  const { rise, wide, cut } = run(own)
+  return (k: number) => {
+    const x = BASE + (own.long - BASE) * k
+    // From the cut on, only its back goes on to the point
+    const tip = Math.min(1, Math.max(0, (x - cut) / (own.long - cut)))
+    const half = wide(x) * (1 - tip ** 1.6)
+    return { x, y: rise(x) - wide(x) + half, half }
+  }
+}
+/** What ink does to a blade, stage by stage, until it is black all over with only a pale rim to tell it by. */
+const inked: readonly Partial<Steel>[] = [{}, { steel: '#77718a', edge: '#cbc4dc' }, { steel: '#37303f', edge: '#7d709a', half: 2.2, rim: 'rgba(196,178,240,.45)' }, { steel: '#060508', edge: '#0d0a13', half: 2.7, rim: 'rgba(196,178,240,.5)' }]
+export const drawSword = (ctx: Ctx, blade: Blade, ink = 0) => {
+  const own = { ...swords[blade], ...inked[ink] }
   paintBlade(ctx, own)
+  // It runs along the edge and hangs from it in drops
+  for (let i = 0; i < ink + 1 && ink > 0; i++) {
+    const x = own.long * (0.26 + ((i * 0.37) % 0.66))
+    const y = -own.curve * ((x - BASE) / (own.long - BASE)) ** 1.7 + 1
+    const [wide, long] = [1.3 + (i % 3) * 0.35, 2 + ((i * 7) % 4)]
+    paint(ctx, shape(`M${x - wide * 2} ${y - 1} Q${x - wide} ${y} ${x - wide * 0.7} ${y + long * 0.6} A${wide} ${wide} 0 0 0 ${x + wide * 0.7} ${y + long * 0.6} Q${x + wide} ${y} ${x + wide * 2} ${y - 1}z`), '#060508')
+  }
   paintGrip(ctx, own, blade === 'koyoi' ? 17 : 22)
   own.guard(ctx, own.metal)
 }

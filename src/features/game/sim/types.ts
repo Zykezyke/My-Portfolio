@@ -44,7 +44,7 @@ export interface Body {
 /** How far one of Magatsumi's techniques has evolved. */
 export type Stage = Evo
 
-export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'charge' | 'draw' | 'block' | 'hurt' | 'dead'
+export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'charge' | 'draw' | 'block' | 'sever' | 'hurt' | 'dead'
 
 export interface Player extends Body {
   gauge: number
@@ -72,6 +72,10 @@ export interface Player extends Body {
   /** The next slash of the combo, and the ticks left to carry on with it. */
   follow: number
   followT: number
+  /** The next slash of the combo in the air, which starts over on the ground. */
+  aerial: number
+  /** What hits on enemies in the air have added to the combo beyond whole ones. */
+  spare: number
   /** Which way the player sprints, or 0. */
   sprint: Facing | 0
   /** Ticks left of being dragged, and which way. */
@@ -111,26 +115,30 @@ export interface Player extends Body {
   hush: number
   /** Ticks the ground stays frozen, from Awakened Frostlock. */
   glaze: number
-  /** Ticks for which the hunting crows answer every full charge. */
-  hunt: number
+  /** Scattered Feathers: where they are, ticks left of them, ticks left of the dashes from one to the next, and how many of those have hit someone so far, out of how many. */
+  plumes: Plume[]
+  plumesT: number
+  darts: number
+  darted: { hit: number; of: number }
+  /** How many of Awakened Plumeshift's strikes have hit. */
+  swooped: number
+  /** What the last use of each technique is known by, so that its later hits on the same enemy can do less. */
+  volleys: [number, number, number]
   /** The run's damage when Awakened Threefold Veil was put on. */
   veil: number
   dance: number
   rounds: number
   /** Ticks left of the rain. */
   rain: number
-  /** Variants. Ticks left of: the frost, the crows gathering, the night in which only the player moves, the
+  /** Variants. Ticks left of: the frost, the night in which only the player moves, the
       poison, the mask, the shared cup. */
   rime: number
-  crows: number
   night: number
   /** Ticks until the centipede bursts out once more. */
   burst: number
   venom: number
   mask: number
   share: number
-  /** Which foes this cast of Deep Shoal has hit, once for every burst. */
-  shoal: number[]
   /** Divine Protection: attacks kept, ticks left of the boost they gave, and how many times stronger it makes the player. */
   stored: number
   boost: number
@@ -157,12 +165,36 @@ export interface Player extends Body {
   travel: number
   outX: number
   outY: number
+  /** Which way it goes, as a direction one unit long: ahead, or straight at whoever it has locked onto, and who that is. */
+  aimX: number
+  aimY: number
+  lock: number | null
+  /** A flurry's dash: the way left to go, and the tick after it on which the cuts begin. */
+  lunge: number
+  began: number
   /** Whether the fire can still bring the player back. */
   ashes: boolean
+  /** Ticks until another slash upwards can throw anyone up, and left of hanging in the air after a blow there. */
+  rising: number
+  hang: number
+  /** Blows on enemies in the air that have made the player stronger, ticks left of that, and whether it still has a quick charge to give. */
+  elan: number
+  elanT: number
+  quick: 'no' | 'ready' | 'used'
 }
 
-export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'dead'
-export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drenched', 'drunk', 'marked', 'cracked', 'blinded', 'zapped', 'stunned'] as const
+/** A feather left in the air for the player to dash to: beside whom, how far off, and where it is now. */
+export interface Plume {
+  key: number
+  foe: number | null
+  side: Facing
+  high: number
+  x: number
+  y: number
+}
+
+export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'aloft' | 'land' | 'dead'
+export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drenched', 'drunk', 'marked', 'cracked', 'charred', 'blinded', 'zapped', 'stunned'] as const
 export type Status = (typeof statuses)[number]
 
 export interface Foe extends Body {
@@ -208,10 +240,34 @@ export interface Foe extends Body {
   settles: number
   /** How well it holds its ground, from being hit again and again. */
   brace: number
+  /** In the air: the blows that have kept it up, and the use of each technique that last did, since each only does once. */
+  juggled: number
+  lifted: [number, number, number]
+  /** Ticks left of hanging in the air after a blow there. */
+  hung: number
+  /** Rare enemies: ticks after coming down until they can be thrown up again. */
+  planted: number
+  /** The attacks that have hit it lately, once for every hit. */
+  worn: number[]
+  /** What burning does each time. */
+  heat: number
+  /** White Requiem's lilies on it: ticks until they have burst and may take root again, and how hard they burst. */
+  lilies: number
+  sown: number
+  /** Petals stuck in it, ticks left of that, and ticks until they burst once something has set them off. */
+  petals: number
+  petalsT: number
+  fuse: number
+  /** The Peerless One: ticks until he cuts through everything, or 0 while he can't. */
+  doom: number
+  /** The health he had when he began to count, since whatever he loses until he cuts makes that weaker. */
+  braced: number
+  /** Bosses: whether what kept it from being hurt has just been broken, and it hasn't recovered yet. */
+  open: boolean
   status: Record<Status, number>
 }
 
-export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent'
+export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'petal' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent' | 'shear' | 'redwing'
 
 /** Who sent something, if anyone, and from where. */
 export interface Origin {
@@ -238,8 +294,9 @@ export interface Shot {
   wait: number
   pierce: boolean
   struck: number[]
-  /** The technique it came from. */
+  /** The technique it came from, and which use of it. */
   from: Slot | null
+  volley?: number
   /** An enemy's: where a parry sends it. */
   home?: Origin
   /** How far the technique had evolved. */
@@ -248,6 +305,12 @@ export interface Shot {
   iced?: number
   /** The drunk enemy that let it go. It hits whoever is in the way. */
   wild?: number
+  /** A petal on its way from someone who has fallen: whom it is meant for. */
+  seeks?: number
+  /** Let go by someone blinded, so it doesn't follow the player. */
+  blind?: true
+  /** An arrow of a boss or a rare enemy, which no blade can break. */
+  grand?: true
 }
 
 export type ZoneKind = 'haven' | 'tide' | 'wreath' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare' | 'garden'
@@ -296,7 +359,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'dart' | 'strew' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap' | 'petals' | 'bloom' | 'union' | 'wings' | 'slash' | 'sever'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
@@ -306,8 +369,12 @@ export type GameEvent =
   | { type: 'ward' | 'clang' | 'block' | 'beaten' | 'arrive' | 'blink' | 'warn' | 'strike' | 'heal' | 'jump' | 'dash' | 'sprint' | 'launch' | 'slide' | 'leap' | 'charge' | 'charged'; x: number; y: number; key?: number; big?: boolean }
   /** The charged attack is let go. `force` is how full it was, 0 to 1, and `far` how far it goes. */
   /** One cut of a flurry, counted from 0. `reach` is how far ahead it goes. */
-  | { type: 'cut'; n: number; x: number; y: number; face: Facing; reach: number }
-  | { type: 'draw'; style: DrawStyle; x: number; y: number; face: Facing; force: number; far: number }
+  | { type: 'cut'; n: number; x: number; y: number; face: Facing; reach: number; aimX: number; aimY: number }
+  /** An enemy is thrown up, with `n` at 0, or kept in the air by its `n`th blow. */
+  | { type: 'juggle'; n: number; x: number; y: number; key: number }
+  /** It comes down again after that many. */
+  | { type: 'fell'; n: number; x: number; y: number; key: number }
+  | { type: 'draw'; style: DrawStyle; x: number; y: number; face: Facing; force: number; far: number; aimX: number; aimY: number }
   /** The player reached this level of their own. */
   | { type: 'grown'; grade: number; x: number; y: number }
   /** The combo reached a new rank, or was lost. */
@@ -330,6 +397,8 @@ export interface Run {
   pool: number
   evo: Evo
   open: boolean
+  /** Ticks until its final form can cut through everything again. Carried from level to level. */
+  sever: number
   stats: StatCounts
   techniques: TechniqueCardId[]
   /** Copies of the held ability cards, and the one taken last. */
@@ -347,6 +416,8 @@ export interface Run {
   cards: number
   /** Played with the blade The Forge gave, so it started with that blade's gift. */
   forged: boolean
+  /** The phase The Peerless One stands up into as soon as his fight begins. Only the playtest page sets it. */
+  meets?: number
   realms: RealmId[]
   score: number
   beaten: number
@@ -395,6 +466,8 @@ export interface World {
   extras: Partial<Record<ExtraId, number>>
   /** Which technique is behind what is happening now, or null for slashes and cards. */
   from: Slot | null
+  /** How often a technique has been used. */
+  casts: number
   /** The enemy whose turn it is, which is behind whatever is let go of. */
   by: number | null
   /** Whether a flag bearer stands. */

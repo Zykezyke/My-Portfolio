@@ -40,7 +40,7 @@ export const lessons: readonly Lesson[] = [
   { id: 'jump', title: 'Jump', scene: 'look', press: JUMP, ask: 'Press [jump] to jump.', hint: 'Jump with [jump]. Hold it to go higher.', foes: 0 },
   { id: 'double', title: 'Double jump', scene: 'leap', press: JUMP, ask: 'You are in the air. Press [jump] again.', hint: 'Jump, then press [jump] once more in the air.', foes: 0 },
   { id: 'slash', title: 'Slash', scene: 'near', press: SLASH, ask: 'It is close enough. Press [slash] to cut.', hint: 'Hit it with [slash]. Every third cut in a row hits hardest.', foes: 1 },
-  { id: 'launch', title: 'Rising slash', scene: 'near', press: UP | SLASH, ask: 'Hold [up] and press [slash] to leap up cutting.', hint: 'Hold [up] and press [slash], from the ground or in the air.', foes: 1 },
+  { id: 'launch', title: 'Rising slash', scene: 'near', press: UP | SLASH, ask: 'Hold [up] and press [slash] to cut upwards.', hint: 'Hold [up] and press [slash], from the ground or in the air.', foes: 1 },
   { id: 'slam', title: 'Slam', scene: 'leap', press: DOWN, ask: 'From up here, press [down] to slam into the ground.', hint: 'Jump, then press [down] in the air. The higher you are, the harder it hits.', foes: 1 },
   { id: 'charge', title: 'Charged attack', scene: 'near', press: SLASH, ask: 'Hold [slash] until your charge is full, then let go.', hint: 'Hold [slash] until your charge is full, then let go.', foes: 1 },
   { id: 'dash', title: 'Dash', scene: 'strike', early: 9, press: DASH, ask: 'An attack is about to land. Press [dash]: nothing can hit you while you dash.', hint: 'Wait for the red to fill, then dash through the attack with [dash].', foes: 1, fierce: true },

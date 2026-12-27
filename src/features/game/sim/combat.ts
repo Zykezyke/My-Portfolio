@@ -2,11 +2,14 @@ import { exitOf, YARD } from '../rules/levels.ts'
 import type { Blade } from '../../../content/sections.ts'
 import { extrasOf, statsOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
+import { FURY, RIFT, RIFT_SHARE, RIFT_WINDS } from '../rules/foes.ts'
 import { difficulties } from '../rules/difficulty.ts'
-import { boltReach, CARD_EVERY, needed, skillDamage, skillsAt } from '../rules/growth.ts'
+import { ENDS, AIR_COMBO, BOSS_OPENS, CEILING, DRAWN_CEILING, drawnPopOf, ELAN_LASTS, elanOf, HANGS, HEAVY, LAUNCH, popOf, QUICKENS, RARE } from '../rules/juggle.ts'
+import { boltReach, CARD_EVERY, needed, skillCooldown, skillDamage, skillsAt } from '../rules/growth.ts'
 import { PARRY, POISE } from '../rules/parry.ts'
+import { waned } from '../rules/wanes.ts'
 import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
-import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, IRON } from '../rules/pool.ts'
+import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, ECLOSION, IRON, GROWN } from '../rules/pool.ts'
 import { rise } from './foes.ts'
 import { floorAt } from './ground.ts'
 import { fallen, soaking, strength } from './passives.ts'
@@ -37,6 +40,12 @@ export const paired = (w: World, slot: Slot) => {
 }
 /** The blade whose first True Realm is running through the sword right now. */
 export const imbued = (w: World, blade: Blade) => w.player.imbue > 0 && w.run.blade === blade
+/** Whether golden pollen is at work, and whether it works together with a black lily, which halves both. */
+export const grove = (w: World) => w.player.pollen > 0 && varied(w, 'koyoi', 1)
+export const united = (w: World) => grove(w) && imbued(w, 'koyoi')
+/** Ticks one of the first two techniques takes to come back. */
+export const restOf = (w: World, slot: 0 | 1) =>
+  Math.round(w.kit.abilities[slot].cooldown * w.stats.cooldown * skillCooldown(w.run.skills[slot]) * (1 - paired(w, slot)) * (slot === 1 ? 1 - card(w, 'open-sleeve') : w.run.blade === 'tobimune' && !w.kit.abilities[0].realm ? 1 - card(w, 'second-step') : 1))
 /** Whether Suzaku burns black right now. */
 export const blackFire = (w: World) => w.player.flames > 0 && varied(w, 'tobimune', 2)
 /** Whether the giant mimosa's pollen is at work. */
@@ -64,10 +73,24 @@ export const living = (w: World) => w.foes.filter(alive)
 export const touches = (foe: Foe, x: number, y: number, halfW: number, halfH: number) =>
   Math.abs(foe.x - x) <= halfW + wide(foe) && foe.y <= y + halfH && foe.y + tall(foe) >= y - halfH
 
+/** How far up and down a charged cut reaches from its line, and how much further for someone in the air. */
+const THICK = { usual: 52, aloft: 46 } as const
+/** Whether someone is on the straight line between two places, or as close to it as `thick` allows. They are measured from the middle of a body. */
+export const crossed = (foe: Foe, a: { x: number; y: number }, b: { x: number; y: number }, aimY: number, thick: number = THICK.usual) => {
+  const [dx, dy] = [b.x - a.x, b.y - a.y]
+  const middle = foe.y + tall(foe) / 2
+  const along = clamp(((foe.x - a.x) * dx + (middle - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1)
+  // Ahead it is as thick as a slash is high, and the same to the sides the steeper it goes
+  return Math.abs(foe.x - a.x - along * dx) <= wide(foe) + thick * Math.abs(aimY) && Math.abs(middle - a.y - along * dy) <= tall(foe) / 2 + thick + (foe.state === 'aloft' ? THICK.aloft : 0)
+}
+
 /** Whether helpers keep this boss from being hurt. */
 export const isSealed = (w: World, foe: Foe) => foe.boss && w.foes.some((other) => other.seals === foe.key && alive(other))
+/** Whether this is The Peerless One in his last phase, and how furious he has become in it: the share of his health that is gone. */
+export const final = ({ id, phase }: Foe) => id === 'shadow' && phase === FURY.phase
+export const fury = (foe: Foe) => (final(foe) ? clamp(1 - foe.hp / foe.maxHp, 0, 1) : 0)
 /** How hard an enemy hits right now. */
-export const might = (w: World, foe: Foe) => foe.strength * (w.rallied && !foe.type.rallies ? 1.3 : 1)
+export const might = (w: World, foe: Foe) => foe.strength * (w.rallied && !foe.type.rallies ? 1.3 : 1) * (final(foe) ? difficulties[w.run.difficulty].last.damage * (1 + FURY.damage * fury(foe)) : 1)
 
 export const heal = (w: World, amount: number) => {
   const before = w.run.hp
@@ -88,17 +111,49 @@ export const absorb = (w: World, life: number) => {
   while (run.evo < 3 && run.pool >= EVOLVES[run.evo as 0 | 1 | 2]) {
     run.evo++
     // Fully grown, it never closes again
-    if (run.evo === 3) run.open = true
+    if (run.evo === 3) {
+      run.open = true
+      w.stats = statsOf(run, w.extras)
+      run.hp += GROWN.health
+    }
     p.safe = Math.max(p.safe, 60)
     w.hold = Math.max(w.hold, 12)
     emit(w, { type: 'burst', kind: 'evolve', x: p.x, y: p.y + 45, face: p.face, r: run.evo })
   }
 }
+/** What healing and techniques leave in the pool. Only the final form's own move takes it lower than that. */
+export const floorOf = ({ run }: World) => (run.evo === 3 ? Math.min(POOL_FLOOR, run.pool) : 0)
+/** Whether the player's final form is cutting, and everything else stands still until that takes effect. */
+export const hushed = ({ player: p }: World) => p.state === 'sever' && p.t < ECLOSION.lands
+/** Whether The Peerless One is about to. Nothing stops him any more. */
+export const rifting = (foe: Foe) => attacking(foe) && foe.moves[foe.move]?.kind === 'rift'
+/** Whether he has made his cut, and it hasn't landed yet. */
+export const sheathing = (foe: Foe) => rifting(foe) && (foe.state === 'windup' ? foe.t >= RIFT_WINDS : foe.t === 0)
+/** Whether he has begun it, and it hasn't landed yet. Nobody else can move for as long as that takes. */
+export const cutting = (foe: Foe) => rifting(foe) && (foe.state === 'windup' || foe.t === 0)
+/** Whether he has stopped fighting for it, just before and after as well. */
+export const pausing = (foe: Foe) => rifting(foe) || (foe.state === 'recover' && foe.moves[foe.move]?.kind === 'rift') || (foe.doom > 0 && foe.doom <= RIFT.calm && foe.state === 'walk')
+/** The share of the player's health his cut takes, by what he has lost since he began to count. */
+export const riftShare = ({ braced, hp, maxHp }: Foe) => RIFT_SHARE.most - (RIFT_SHARE.most - RIFT_SHARE.least) * clamp((braced - hp) / (maxHp * RIFT_SHARE.asks), 0, 1)
+/** His cut goes through whatever protects the player, but never takes the last of their health. */
+export const cleave = (w: World, foe: Foe) => {
+  const p = w.player
+  if (p.state === 'dead') return
+  const lost = Math.min(w.run.hp * riftShare(foe), w.run.hp - 1)
+  w.run.hp -= Math.max(0, lost)
+  w.tookDamage = true
+  w.hold = Math.max(w.hold, 26)
+  p.safe = Math.max(p.safe, 70)
+  if (p.state !== 'cast' && p.state !== 'draw' && p.state !== 'sever') Object.assign(p, { state: 'hurt', t: 0, vx: 0 })
+  emit(w, { type: 'burst', kind: 'sever', x: foe.x, y: foe.y + 60, face: foe.face, r: 1 })
+  emit(w, { type: 'hurt', x: p.x, y: p.y + 50, amount: Math.round(Math.max(0, lost)) })
+}
+
 /** Takes life out of the pool. False, and nothing is taken, if there isn't enough. The final form always has enough, but never goes below its floor. */
 export const spend = (w: World, life: number) => {
   const { run } = w
   if (run.evo < 3 && run.pool < life) return false
-  run.pool = Math.max(run.evo === 3 ? POOL_FLOOR : 0, run.pool - life)
+  run.pool = Math.max(floorOf(w), run.pool - life)
   return true
 }
 /** Whether Magatsumi has reached its final form. */
@@ -106,8 +161,19 @@ export const ascended = ({ run }: Pick<World, 'run'>) => run.blade === 'magatsum
 
 export const afflict = (foe: Foe, status: Status, ticks: number) => {
   // Bosses shake things off sooner
-  const kept = foe.boss && status !== 'marked' && status !== 'soaked' && status !== 'cracked' ? ticks * (status === 'drunk' ? 0.6 : status === 'drenched' ? 0.4 : 0.3) : ticks
+  const kept = foe.boss && status !== 'marked' && status !== 'soaked' && status !== 'cracked' && status !== 'charred' ? ticks * (status === 'drunk' ? 0.6 : status === 'drenched' ? 0.4 : 0.3) : ticks
   foe.status[status] = Math.max(foe.status[status], Math.round(kept))
+}
+
+/** What Emberwing's fire does each half second: usually, out of Pyre Mantle, and out of the Awakened one. Everything else burns as usual. */
+export const HEATS = { usual: 3, mantle: 5, awakened: 10 } as const
+/** What its black fire does each time, and how much more those it burns take from everything. */
+export const CHARRED = { damage: 3, more: 0.2, lasts: 240 } as const
+/** The fire that Pyre Mantle puts into every slash, and around the player. */
+export const kindle = (w: World, foe: Foe, ticks: number) => {
+  if (blackFire(w)) return afflict(foe, 'charred', CHARRED.lasts)
+  afflict(foe, 'burning', ticks)
+  foe.heat = Math.max(foe.heat, realm(w, 'tobimune', 2) ? HEATS.awakened : HEATS.mantle)
 }
 
 /** What Stormcoil's lightning leaves behind. sim/foes.ts plays it. */
@@ -139,6 +205,8 @@ export const ZAPS = { lasts: 180, every: 18, damage: 3, halts: 1, drenched: 5 / 
 
 /** How many times an enemy can be made to flinch before it shrugs that off for a while. */
 export const FIRM = 3
+/** The least it takes to stop anyone in the middle of an attack: about a whole combo on Steady. */
+const SET = 18
 
 export interface Hit {
   damage: number
@@ -151,12 +219,22 @@ export interface Hit {
   last?: boolean
   /** Damage that shouldn't flinch, count towards the combo or trigger anything. */
   quiet?: boolean
+  /** A slash upwards, which throws whoever it can into the air. */
+  launch?: boolean
+  /** One of many cuts of the same blow, which doesn't keep anyone in the air by itself. */
+  light?: boolean
+  /** Out of a charge, which shakes even those in the middle of an attack. */
+  drawn?: boolean
+  /** From something that goes on by itself, like a bed of lilies. It doesn't keep anyone in the air, either. */
+  lasting?: boolean
   /** From a status effect, which hurts the drenched more. */
   ail?: boolean
   /** Hit by another foe, so it earns no gauge. */
   stray?: boolean
   /** Already the full amount: nothing makes it more or less. */
   exact?: boolean
+  /** Which attack it belongs to, for those that can hit the same enemy more than once. Each hit after the first does less. */
+  volley?: number
 }
 
 /** Adds to the score, times what the combo is worth. */
@@ -169,13 +247,16 @@ const SHARED = 0.9
 /** Zapped and drenched at once: how far a hit runs on, to how many, and the share of it they take. */
 export const CONDUCTS = { reach: 220, most: 4, share: 0.3 } as const
 
-/** Counts a hit that landed, and keeps the combo going. */
-export const chain = (w: World) => {
-  const before = rankOf(w.combo)
-  w.combo++
+/** Counts a hit that landed, and keeps the combo going. One on an enemy in the air is worth more, and what is over adds up. */
+export const chain = (w: World, worth = 1) => {
+  const p = w.player
+  const [before, was] = [rankOf(w.combo), w.combo]
+  p.spare += worth - 1
+  w.combo += 1 + Math.floor(p.spare)
+  p.spare -= Math.floor(p.spare)
   w.comboT = comboLasts(w)
   // A long clean stretch makes up for a mistake
-  if (w.combo % 25 === 0 && w.slips > 0) w.slips--
+  if (passes(was, w.combo, 25) && w.slips > 0) w.slips--
   w.run.bestCombo = Math.max(w.run.bestCombo, w.combo)
   const rank = rankOf(w.combo)
   if (rank === before) return
@@ -185,12 +266,15 @@ export const chain = (w: World) => {
     charge(w, 10)
   }
 }
+/** Whether counting on from one number to the other gets to a multiple of `every`. */
+const passes = (from: number, to: number, every: number) => Math.floor(to / every) > Math.floor(from / every)
+
 /** Ticks the combo waits for the next hit. */
 export const comboLasts = (w: World) => Math.round(COMBO_TICKS * (1 + card(w, 'long-breath')) + small(w, 'linger') * 30)
 
 export const loseCombo = (w: World) => {
   if (w.combo >= 10) emit(w, { type: 'comboLost' })
-  w.combo = w.comboT = w.slips = 0
+  w.combo = w.comboT = w.slips = w.player.spare = 0
 }
 
 /** Being hit takes half of the time left, and too many hits take the combo. */
@@ -242,6 +326,8 @@ export const hostile = ({ kind }: Zone) => kind === 'garden' || kind === 'snare'
 const beat = (w: World, foe: Foe) => {
   foe.state = 'dead'
   foe.t = 0
+  if (foe.petals > 0 && !onward(w, foe, foe.petals)) scatter(w, foe)
+  foe.petals = 0
   if (!foe.type.still && foe.id !== 'double') w.run.beaten++
   if (foe.boss) w.run.bosses++
   earn(w, foe.type.points * (1 + w.run.level * 0.05))
@@ -264,8 +350,8 @@ const beat = (w: World, foe: Foe) => {
   const freed = foe.seals === null ? undefined : w.foes.find((other) => other.key === foe.seals)
   if (freed && alive(freed) && !isSealed(w, freed)) {
     // Open for a while, for everyone who worked for it
-    Object.assign(freed, { state: 'flinch', t: 0, line: [], vx: 0 })
-    freed.status.stunned = 110
+    Object.assign(freed, { state: 'flinch', t: 0, line: [], vx: 0, open: true })
+    freed.status.stunned = BOSS_OPENS
     emit(w, { type: 'burst', kind: 'unseal', x: freed.x, y: freed.y + tall(freed) / 2, face: 1, r: 160 })
   }
   // Whatever a boss called in leaves with it
@@ -285,7 +371,104 @@ const shatter = (w: World, foe: Foe, { damage, beside }: { damage: number; besid
   for (const near of living(w)) if (near === foe || touches(near, foe.x, foe.y + 40, 120, 90)) hurtFoe(w, near, { damage: near === foe ? damage : beside, quiet: true, ail: true })
 }
 
-export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, ail = false, stray = false, exact = false }: Hit) => {
+/** In the middle of an attack. */
+const attacking = ({ state }: Foe) => state === 'windup' || state === 'strike'
+/** Unable to do anything at all, for longer than a jolt of lightning takes. */
+const helpless = ({ status }: Foe) => status.frozen > 0 || status.stunned > ZAPS.halts
+/** Hindered on its feet, or in its head. */
+const hindered = ({ status }: Foe) => status.frozen > 0 || status.stunned > 0 || status.slowed > 0 || status.drenched > 0 || status.zapped > 0 || status.drunk > 0 || status.marked > 0
+
+/**
+ * Whether a slash upwards can throw it into the air. Never what is built or rooted in place, nor anyone behind a shield. Bosses
+ * only after their own mechanic has brought them down, rare enemies while they are stunned and not again soon after, and nobody in the middle of an
+ * attack, unless something hinders them.
+ */
+const loose = (foe: Foe) => {
+  const { type, boss, open, shield, status } = foe
+  if (type.still || rifting(foe) || foe.state === 'land' || shield > 0) return false
+  if (boss || type.name) return status.stunned > 0 && (open || !boss) && foe.planted === 0
+  return !attacking(foe) || hindered(foe)
+}
+
+/** The share of a throw that is left for someone this heavy, and how many blows it has taken in the air, as far as its weight goes. */
+const weightOf = ({ boss, type }: Foe) => (boss ? HEAVY.boss : type.name ? HEAVY.rare : 1)
+export const tiredness = ({ boss, type, juggled }: Foe) => juggled * (!boss && type.name ? RARE.tires : 1)
+
+/** Throws it up. */
+const toss = (w: World, foe: Foe) => {
+  Object.assign(foe, { state: 'aloft', t: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, shaken: 0, perch: null, leaps: 0, vx: 0, vy: LAUNCH.up * weightOf(foe) })
+  foe.y += 0.1
+  emit(w, { type: 'juggle', n: 0, x: foe.x, y: foe.y + tall(foe) / 2, key: foe.key })
+}
+
+/** Keeps it up there a little longer, right in front of the player. A charged cut throws it higher. It makes the player stronger. */
+const pop = (w: World, foe: Foe, drawn = false, ends = false) => {
+  const p = w.player
+  // Once a boss or a rare enemy has recovered, nothing holds it any more
+  if ((foe.boss || foe.type.name) && foe.status.stunned === 0) return
+  const tired = tiredness(foe)
+  const share = popOf(tired) / popOf(0)
+  const up = drawn ? drawnPopOf(tired, weightOf(foe)) : popOf(tired, weightOf(foe)) * (ends ? ENDS : 1)
+  foe.juggled++
+  const room = clamp((p.y + (drawn ? DRAWN_CEILING : CEILING) - foe.y) / 60, 0, 1)
+  foe.hung = Math.round(HANGS.ticks * share)
+  p.elan++
+  p.elanT = ELAN_LASTS
+  if (p.elan >= QUICKENS.from && p.quick === 'no') p.quick = 'ready'
+  // The last few no longer slow its fall
+  if (up > 0) foe.vy = Math.max(foe.vy, up * room)
+  foe.vx = clamp((p.x + p.face * 46 - foe.x) * 0.07, -3.2, 3.2)
+  emit(w, { type: 'juggle', n: foe.juggled, x: foe.x, y: foe.y + tall(foe) / 2, key: foe.key })
+}
+
+/** Petals: what each does as they burst, to whoever they are stuck in and to those beside, how far, and the share of full health it heals. */
+export const PETALS = { most: 8, lasts: 600, damage: 20, beside: 10, reach: 130, heals: 0.01, up: 26, lands: 6, flies: 620 } as const
+/** Petals that whoever they were stuck in no longer needs burst out and fly on to the nearest others. False if there is nobody for them. */
+const onward = (w: World, foe: Foe, count: number) => {
+  const others = living(w)
+    .filter((other) => other !== foe && other.state !== 'arrive' && Math.abs(other.x - foe.x) < PETALS.flies)
+    .sort((a, b) => Math.abs(a.x - foe.x) - Math.abs(b.x - foe.x))
+  if (!others.length) return false
+  const before = w.from
+  w.from = 0
+  const y = foe.y + tall(foe) * 0.55
+  const room = others.map(({ petals }) => Math.max(0, PETALS.most - petals))
+  for (let i = 0; i < count; i++) {
+    const at = Math.max(0, room.findIndex((left) => left > 0))
+    room[at]!--
+    // Up and out in a fan first
+    const side = count === 1 ? 0 : (2 * i) / (count - 1) - 1
+    addShot(w, { kind: 'petal', mine: true, x: foe.x + side * 14, y, vx: side * 7, vy: 9 - Math.abs(side) * 4, w: 18, h: 22, damage: PETALS.lands, wait: i * 2, life: 130, seeks: others[at]!.key })
+  }
+  emit(w, { type: 'burst', kind: 'petals', x: foe.x, y, face: 1, r: PETALS.reach * 0.6, step: 0 })
+  w.from = before
+  return true
+}
+/** All petals stuck in someone burst at once. */
+export const scatter = (w: World, foe: Foe) => {
+  const count = foe.petals
+  foe.petals = foe.fuse = 0
+  if (count === 0) return
+  const before = w.from
+  w.from = 0
+  // They keep someone in the air up, whatever else has
+  foe.lifted[0] = -1
+  emit(w, { type: 'burst', kind: 'petals', x: foe.x, y: foe.y + tall(foe) / 2, face: 1, r: PETALS.reach, step: count })
+  const left = foe.hp
+  hurtFoe(w, foe, { damage: PETALS.damage * count, lift: 4 })
+  // More than it took to beat it, so the rest is for someone else
+  const spare = alive(foe) || left <= 0 ? 0 : count - Math.min(count, Math.ceil(left / ((left - foe.hp) / count)))
+  if (spare > 0) onward(w, foe, spare)
+  for (const near of living(w)) if (near !== foe && touches(near, foe.x, foe.y + 40, PETALS.reach, 100)) hurtFoe(w, near, { damage: PETALS.beside * (count - spare), push: Math.sign(near.x - foe.x) * 3, lift: 4 })
+  heal(w, w.stats.maxHp * PETALS.heals * count)
+  w.from = before
+}
+/** Sets them off, a moment later. */
+const trigger = (foe: Foe, ticks: number) => {
+  if (foe.petals > 0 && foe.fuse === 0) foe.fuse = ticks
+}
+
+export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash = false, last = false, quiet = false, launch = false, light = false, drawn = false, lasting = false, ail = false, stray = false, exact = false, volley }: Hit) => {
   if (!alive(foe) || foe.state === 'intro' || foe.state === 'rise') return false
   const at = { x: foe.x, y: foe.y + tall(foe) * 0.6 }
   if (isSealed(w, foe)) {
@@ -330,7 +513,8 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     power *= 1 + POISE.damage * p.poise
     if (w.rallied && !foe.type.rallies) power *= 0.8
     if (p.cloak > 0) power *= varied(w, 'enten', 2) ? 2.2 : 1.4
-    if (p.pollen > 0) power *= varied(w, 'koyoi', 1) ? 1.8 : breathing(w) ? 1.35 : 1.2
+    power *= 1 + elanOf(p.elan)
+    if (p.pollen > 0) power *= united(w) ? 1.4 : varied(w, 'koyoi', 1) ? 1.8 : breathing(w) ? 1.35 : 1.2
     if (p.boost > 0) power *= p.might
     if (blackFire(w)) power *= 1.75
     if (p.night > 0) power *= 1.8
@@ -352,7 +536,13 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   }
   if (foe.status.marked > 0) power *= p.hush > 0 ? 1.8 : 1.35
   if (foe.status.cracked > 0) power *= 1 + CRACKS.more
+  if (foe.status.charred > 0) power *= 1 + CHARRED.more
   if (ail && foe.status.drenched > 0) power *= DRENCHED
+  if (pausing(foe)) power *= RIFT.shields
+  if (volley !== undefined) {
+    if (!exact) power *= waned(foe.worn.filter((one) => one === volley).length)
+    foe.worn = [...foe.worn.slice(-15), volley]
+  }
   const amount = Math.max(1, Math.round(power))
   w.run.damage += stray ? 0 : Math.min(amount, Math.max(0, foe.hp))
   foe.hp -= amount
@@ -360,7 +550,8 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
 
   if (!quiet && !stray) {
     p.counted++
-    chain(w)
+    const before = w.combo
+    chain(w, foe.state === 'aloft' ? AIR_COMBO : 1)
     earn(w, 5)
     // The stronger specials that last would otherwise pay for themselves and never end
     const special = w.kit.abilities[2].realm !== undefined
@@ -381,7 +572,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (beside.length && w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: beside[0]!.x, toY: beside[0]!.y + tall(beside[0]!) * 0.6 })
     }
     charge(w, (slash ? 3 : 1.2) * spent * (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge') + paired(w, 2)), true)
-    if (has(w, 'red-thread') && w.combo % 10 === 0) heal(w, w.stats.maxHp * card(w, 'red-thread'))
+    if (has(w, 'red-thread') && passes(before, w.combo, 10)) heal(w, w.stats.maxHp * card(w, 'red-thread'))
     if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || foe.status.drenched > 0 || ailing(foe))) {
       foe.status.burning = foe.status.slowed = foe.status.frozen = 0
       emit(w, { type: 'burst', kind: 'steam', ...at, face: 1, r: 120 })
@@ -401,6 +592,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
           zap(w, other)
         }
       if (p.cloak > 0 && realm(w, 'enten', 2)) heal(w, w.stats.maxHp * 0.004)
+      if (p.flames > 0) kindle(w, foe, 180)
       if (has(w, 'ember-edge')) afflict(foe, 'burning', card(w, 'ember-edge') * 60)
       if (small(w, 'ember') && p.counted % 4 === 0) afflict(foe, 'burning', 90 + 60 * small(w, 'ember'))
       if (small(w, 'chill') && p.counted % 4 === 2) afflict(foe, 'slowed', 60 + 45 * small(w, 'chill'))
@@ -429,13 +621,39 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     }
     return true
   }
+  if (drawn && !light) trigger(foe, 4)
+  else if (w.from === 1 || w.from === 2) trigger(foe, 6)
   // Whoever is still running in from out of view gets hurt, but isn't stopped
   if (quiet || foe.state === 'arrive') return true
+  // Back on its feet first, whatever happens
+  if (foe.state === 'land') return true
+  if (foe.state === 'aloft') {
+    // Blows of the sword always keep it up, and each use of a technique does once
+    if (slash && !light) pop(w, foe, drawn, last && !drawn)
+    // One of many just holds it where it is
+    else if (slash) Object.assign(foe, { vx: 0, vy: Math.max(foe.vy, 0.9) })
+    else if (!slash && !lasting && !stray && w.from !== null && foe.lifted[w.from] !== w.casts) {
+      foe.lifted[w.from] = w.casts
+      pop(w, foe)
+    }
+    return true
+  }
+  if (launch && loose(foe)) {
+    toss(w, foe)
+    // On the way up, so the petals keep it there
+    trigger(foe, PETALS.up)
+    return true
+  }
+  if (foe.type.still || rifting(foe)) return true
   const heavy = slash ? 1 + card(w, 'heavy-hand') : 1
-  foe.shaken += damage * heavy * (last ? 1.5 : 1)
-  if (foe.type.still) return true
+  // Whoever is attacking keeps their footing, above all against plain slashes
+  const { footing } = difficulties[w.run.difficulty]
+  const set = attacking(foe) && !helpless(foe)
+  if (set && footing === 0) return true
+  foe.shaken += damage * heavy * (last ? 1.5 : 1) * (set && slash && !drawn ? footing : 1)
   // Whoever has been knocked about for long enough stands firm and strikes back through the blows
-  const firm = foe.boss ? foe.type.poise * (1 + foe.brace * 0.7) : foe.brace >= FIRM ? Infinity : foe.type.poise
+  const poise = set ? Math.max(SET, foe.type.poise) : foe.type.poise
+  const firm = foe.boss ? poise * (1 + foe.brace * 0.7) : foe.brace >= FIRM ? Infinity : poise
   if (foe.shaken >= firm) {
     foe.shaken = 0
     foe.brace++
@@ -509,6 +727,7 @@ const parry = (w: World, by: Foe | Shot | undefined) => {
     by.vx = Math.sign(by.x - p.x) * 4
     if (by.perch !== null) by.perch = null
     afflict(by, 'stunned', 70)
+    trigger(by, 2)
   }
   counter(w)
 }
@@ -559,14 +778,21 @@ export const ice = (shot: Shot) => {
 /** Ticks it hangs there. */
 const ICED = 100
 
-/** The effects that halve what an enemy does to the player, for the blades that have it. */
-const weakens: Partial<Record<Blade, readonly Status[]>> = { kumeyuri: ['drunk'], kuregumo: ['soaked', 'drenched', 'zapped', 'frozen'] }
+/** The effects that weaken what an enemy does to the player, for the blades that have it. */
+const weakens: Partial<Record<Blade, readonly Status[]>> = { kumeyuri: ['drunk'], tobimune: ['marked'], kuregumo: ['soaked', 'drenched', 'zapped', 'frozen'] }
+/** How much of a blow is left then. Kuregumo has more ways to do it, and nearly everyone is under one of them. */
+const WEAK: Partial<Record<Blade, number>> = { kumeyuri: 0.5, kuregumo: 0.75, tobimune: 0.85, koyoi: 0.75 }
+/** Whether White Requiem's flowers are on it, which is what its mark shows. */
+export const marked = (foe: Foe) => foe.petals > 0 || foe.lilies > 0
 
 /** Share of a charged attack that is left after a hit. */
 const CHARGE_KEPT = 2 / 3
 
 /** How much more slashes hurt whoever is caught in Maelstrom. */
 const WHIRLED = 1.2
+
+/** What is left of a blow while Pyre Mantle burns. */
+const MANTLED = 0.8
 
 /** Hits the player, unless something stops it. Returns whether it was dealt with at all. */
 export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | Shot) => {
@@ -584,12 +810,12 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     stopped(w, fromX, by)
     return true
   }
-  if (p.safe > 0 || p.mask > 0 || p.crows > 0) return false
+  if (p.safe > 0 || p.mask > 0 || p.darts > 0) return false
   if (p.coil > 0) {
     p.grudge++
     if (IRON[p.tier].heals) heal(w, w.stats.maxHp * IRON[p.tier].heals)
   }
-  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.72 : 1) * (p.coil > 0 ? IRON[p.tier].shell : 1) * (1 - poolShield(w.run.pool)) * (1 - POISE.tough * p.poise)
+  const tough = (p.boost > 0 ? 1 / p.might : 1) * (breathing(w) ? 0.72 : 1) * (p.coil > 0 ? IRON[p.tier].shell : 1) * (w.run.blade === 'magatsumi' ? 1 - poolShield(w.run.pool) : 1) * (p.flames > 0 ? MANTLED : 1) * (1 - POISE.tough * p.poise)
   if (p.state === 'block') {
     if (p.step === 1 && p.t <= parryLasts(w)) {
       parry(w, by)
@@ -609,8 +835,8 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   const sheltered = w.zones.some((zone) => zone.kind === 'lily' && Math.abs(zone.x - p.x) < SHELTER)
   // Whoever is under the blade's own effects can't put much behind a blow, or behind what they sent before
   const from = by && ('status' in by ? by : w.foes.find(({ key }) => key === by.home?.key))
-  const weak = from !== undefined && weakens[w.run.blade]?.some((status) => from.status[status] > 0)
-  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (weak ? 0.5 : 1) * (w.clones.length ? DECOYS : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.15 : 1)))
+  const weak = from !== undefined && (w.run.blade === 'koyoi' ? marked(from) : weakens[w.run.blade]?.some((status) => from.status[status] > 0))
+  const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (weak ? WEAK[w.run.blade] ?? 1 : 1) * (w.clones.length ? DECOYS : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.15 : 1)))
   if (p.poise > 0 && --p.poise === 0) p.poiseT = 0
   if (blackFire(w)) {
     // It hurts, but it all grows back
@@ -650,7 +876,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   // Whoever is gathering strength stands through it, but loses some
   if (w.run.hp > 0 && p.state === 'charge') p.charge = Math.floor(p.charge * CHARGE_KEPT)
   // It hurts, but a technique or a charged cut that has begun is seen through
-  else if (w.run.hp === 0 || (p.state !== 'cast' && p.state !== 'draw')) {
+  else if (w.run.hp === 0 || (p.state !== 'cast' && p.state !== 'draw' && !(imbued(w, 'koyoi') && varied(w, 'koyoi', 0)))) {
     p.state = w.run.hp > 0 ? 'hurt' : 'dead'
     p.t = 0
     p.vx = (p.x < fromX ? -1 : 1) * 5
@@ -668,7 +894,10 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
 }
 
 export const addShot = (w: World, shot: Partial<Shot> & Pick<Shot, 'kind' | 'mine' | 'x' | 'y' | 'damage'>) =>
-  void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...(!shot.mine && { home: { key: w.by, x: shot.x, y: shot.y } }), ...shot })
+  void w.shots.push({ key: w.nextKey++, vx: 0, vy: 0, w: 14, h: 14, gravity: 0, life: 200, wait: 0, pierce: false, struck: [], from: w.from, ...(shot.mine && w.from !== null && { volley: w.player.volleys[w.from] }), ...(!shot.mine && { home: { key: w.by, x: shot.x, y: shot.y } }), ...(!shot.mine && shot.kind === 'arrow' && isGrand(w) && { grand: true }), ...shot })
+
+/** Whether whoever is acting now is a boss or one of the rare enemies, whose arrows can't be broken. */
+const isGrand = (w: World) => w.foes.some(({ key, boss, type }) => key === w.by && (boss || type.name !== undefined))
 
 
 export const addZone = (w: World, zone: Omit<Zone, 'key' | 't' | 'from'>) => void w.zones.push({ key: w.nextKey++, t: 0, from: w.from, ...zone })

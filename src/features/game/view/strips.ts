@@ -1,6 +1,6 @@
 import type { Move } from '../rules/foes'
 import { createCloth, type Cloth, type Look, type Pose } from './figure'
-import { actOf, downTrack, hurtTrack, idlePose, walkPose, type Manner } from './foeMoves'
+import { actOf, downTrack, hurtTrack, idlePose, upTrack, walkPose, type Manner } from './foeMoves'
 import { along } from './tracks'
 import { flourish } from './moves'
 import { stride } from './poses'
@@ -42,6 +42,7 @@ export const foeStrips = (look: Look, manner: Manner, moves: readonly Move[], ru
     walk: strip(look, (k) => walkPose(manner, k, runs), 10, 0.7, { loops: true, laps: 3, drift: runs ? -230 : -110 }),
     hurt: strip(look, (k) => along(hurtTrack(manner), k), 4, 0.36, { drift: 160 }),
     down: strip(look, (k) => along(downTrack, k), 6, 0.6, { drift: 120 }),
+    up: strip(look, (k) => along(upTrack(manner), k), 9, 0.5),
   }
   moves.forEach((move, i) => {
     const { wind, hit, rest } = actOf(manner, moves, i)

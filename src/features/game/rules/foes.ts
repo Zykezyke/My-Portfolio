@@ -1,3 +1,4 @@
+import { SHEATHING } from './sheathing.ts'
 /* Enemies and bosses as data. sim/foes.ts plays the moves; view/looks.ts draws them.
    All are original to this game. Times are in ticks, 60 a second. */
 
@@ -38,6 +39,9 @@ export type MoveKind =
   | 'garden' // Drains the player in an area, and heals from it
   | 'gale' // Crescents as tall as the field: over the low ones, under the high ones
   | 'storm' // Needles from both sides
+  | 'coil' // A centipede tightens around him and lets go in a slash each way, between the player's knees and shoulders
+  | 'crimson' // A great red dragonfly, low as it leaves and high as it comes back
+  | 'rift' // Cuts through everything. Only its own clock brings it
   | 'harvest' // The whole field is cut, apart from a few gaps
 
 export interface Move {
@@ -127,7 +131,7 @@ export const foes: Record<FoeId, FoeType> = {
   },
 
   ronin: {
-    name: 'The Wandering Edge', hp: 300, speed: 2.9, keeps: 110, size: 1.15, poise: 70, rest: 40, points: 1400, exp: 130,
+    name: 'The Wandering Edge', hp: 380, speed: 2.9, keeps: 110, size: 1.15, poise: 95, rest: 40, points: 1400, exp: 130,
     moves: [
       { kind: 'stance', windup: 16, active: 64, recover: 26, from: 0, to: 260, damage: 0, then: 1 },
       { kind: 'rush', windup: 10, active: 18, recover: 26, from: 60, to: 520, damage: 17, speed: 17 },
@@ -136,7 +140,7 @@ export const foes: Record<FoeId, FoeType> = {
     ],
   },
   puller: {
-    name: 'The Thread Drawer', hp: 280, speed: 2.1, keeps: 260, size: 1.15, poise: 70, rest: 48, points: 1400, exp: 130,
+    name: 'The Thread Drawer', hp: 350, speed: 2.1, keeps: 260, size: 1.15, poise: 95, rest: 48, points: 1400, exp: 130,
     moves: [
       { kind: 'pull', windup: 34, active: 6, recover: 4, from: 120, to: 560, damage: 5, reach: 580, then: 1 },
       strikes(128, 15, 22),
@@ -144,7 +148,7 @@ export const foes: Record<FoeId, FoeType> = {
     ],
   },
   mirror: {
-    name: 'The Third Reflection', hp: 260, speed: 2.8, keeps: 120, size: 1.1, poise: 60, rest: 44, points: 1400, exp: 130,
+    name: 'The Third Reflection', hp: 330, speed: 2.8, keeps: 120, size: 1.1, poise: 80, rest: 44, points: 1400, exp: 130,
     moves: [
       { kind: 'split', windup: 28, active: 4, recover: 10, ...anywhere, damage: 0, count: 2, who: ['double'] },
       strikes(122, 13, 24),
@@ -152,7 +156,7 @@ export const foes: Record<FoeId, FoeType> = {
     ],
   },
   drummer: {
-    name: 'The Thunder Drummer', hp: 340, speed: 1.6, keeps: 200, size: 1.3, poise: 90, rest: 56, points: 1400, exp: 130,
+    name: 'The Thunder Drummer', hp: 430, speed: 1.6, keeps: 200, size: 1.3, poise: 120, rest: 56, points: 1400, exp: 130,
     moves: [
       { kind: 'drum', windup: 40, active: 4, recover: 90, from: 60, to: 900, damage: 13, speed: 7, count: 3 },
       strikes(136, 16, 34),
@@ -209,6 +213,19 @@ const far = (kind: MoveKind, windup: number, recover: number, damage: number, mo
 const rush = (damage: number, speed: number, windup: number, more: Partial<Move> = {}): Move => ({ kind: 'rush', windup, active: 24, recover: 18, from: 60, to: 1400, damage, speed, ...more })
 const leap = (damage: number, windup: number, recover = 30): Move => ({ kind: 'leap', windup, active: 42, recover, ...anywhere, damage })
 
+/** The Peerless One's last: ticks from the moment he begins it until he cuts. It lands once his sword is put away. */
+export const RIFT_WINDS = 108
+/** Ticks from one landing until he begins the next, for how many he holds back before it, and the share of any damage that reaches him while he doesn't fight. */
+export const RIFT = { every: 2292, calm: 18, shields: 0.5 } as const
+/** The share of his wind-up at which his wings start to run into his sword, and at which they are all in it. */
+export const RIFT_POURS = [0.4, 0.8] as const
+/** Seconds before it at which the player is warned. */
+export const RIFT_OMEN = 10
+/** The place of his last phase, and what his fury adds there as his health runs out, up to this: how much harder he hits, and how much sooner. His cut stays as it is. */
+export const FURY = { phase: 2, damage: 0.6, haste: 0.6 } as const
+/** The share of the health that is left which it takes if nobody hurt him while he counted down, the least it ever takes, and the share of his own health that has to go for that. */
+export const RIFT_SHARE = { most: 0.99, least: 0.25, asks: 0.2 } as const
+
 /** Everything The Peerless One can do. Which of it he uses depends on the phase. */
 const shadowMoves = {
   // His powers alone, with the blade still in its sheath
@@ -234,6 +251,11 @@ const shadowMoves = {
   chase: rush(20, 19, 14, { recover: 10 }),
   vanish: far('blink', 10, 2, 0),
   pierce: strikes(170, 19, 14, { recover: 12, with: 10 }),
+  // Thornswarm's own, from his second phase on. New ones go last, since others name their places
+  coil: far('coil', 46, 26, 20, { speed: 12, count: 1 }),
+  coils: far('coil', 42, 30, 18, { speed: 13, count: 2 }),
+  crimson: far('crimson', 36, 30, 18, { speed: 17, count: 2 }),
+  rift: far('rift', RIFT_WINDS + SHEATHING.lands, 60, 0),
 } as const
 type ShadowMove = keyof typeof shadowMoves
 
@@ -254,13 +276,13 @@ const shadowPhases: readonly Phase[] = [
   ),
   phase<ShadowMove>(
     shadowMoves,
-    [['float1', 'float2'], ['volley', 'thrown'], ['snare', 'flurry', 'float1'], ['garden', 'shoal'], ['behind', 'float1', 'float2', 'volley'], ['thrown', 'shoal']],
-    { hp: 0.9, late: [['thrown', 'thrown', 'float2']], seals: [{ at: 0.55, who: ['shade', 'shade'] }] },
+    [['float1', 'float2'], ['volley', 'thrown'], ['snare', 'flurry', 'float1'], ['garden', 'shoal'], ['behind', 'float1', 'float2', 'volley'], ['thrown', 'shoal'], ['coil', 'float1'], ['crimson', 'float2']],
+    { hp: 0.95, late: [['thrown', 'thrown', 'float2']], seals: [{ at: 0.55, who: ['shade', 'shade'] }] },
   ),
   phase<ShadowMove>(
     shadowMoves,
-    [['cut1', 'cut2', 'heavy'], ['charge', 'vanish', 'cut1', 'pierce'], ['snare', 'chase', 'heavy'], ['garden', 'charge', 'chase'], ['vanish', 'pierce', 'vanish', 'heavy'], ['volley', 'charge', 'cut1', 'cut2']],
-    { hp: 0.9, late: [['chase', 'chase', 'charge', 'heavy']], seals: [{ at: 0.4, who: ['thorn', 'shade', 'thorn'] }] },
+    [['cut1', 'cut2', 'heavy'], ['charge', 'vanish', 'cut1', 'pierce'], ['snare', 'chase', 'heavy'], ['garden', 'charge', 'chase'], ['vanish', 'pierce', 'vanish', 'heavy'], ['volley', 'charge', 'cut1', 'cut2'], ['coils', 'cut1', 'heavy'], ['crimson', 'chase', 'cut1']],
+    { hp: 3.2, late: [['chase', 'chase', 'charge', 'heavy']], seals: [{ at: 0.4, who: ['thorn', 'shade', 'thorn'] }] },
   ),
 ]
 
@@ -365,7 +387,7 @@ export const bosses: Record<BossId, BossType> = {
   // A fan's own take on the kind of swordsman Akemura Soga is. Not official.
   shadow: boss({
     name: 'The Peerless One', title: 'The garden was his', tier: 'special',
-    hp: 840, speed: 3.2, keeps: 120, size: 1.3, poise: 190, rest: 30, points: 25000, exp: 1200,
+    hp: 720, speed: 3.2, keeps: 120, size: 1.3, poise: 190, rest: 30, points: 25000, exp: 1200,
     phases: shadowPhases,
   }),
 }

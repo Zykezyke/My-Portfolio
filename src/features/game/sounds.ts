@@ -35,7 +35,7 @@ export const wreathFile = ({ kit, zones }: Pick<World, 'kit' | 'zones'>) => {
   return coils[Math.max(1, 2 - again)]!
 }
 /** What only Magatsumi's garden and its stages sound like. */
-const garden = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', ...coils, 'magatsumi-iron', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn']
+const garden = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', ...coils, 'magatsumi-iron', 'magatsumi-eclosion', 'magatsumi-eclosion-cut', 'magatsumi-eclosion-sheath', 'magatsumi-eclosion-after', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn']
 
 /** Seconds from a technique taking effect until what its sound is about: Aka giving back what it swallowed, the water reaching the player, the first eruption. */
 export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-3': WREATH.closes * TICK, 'magatsumi-coil': WREATH.closes * TICK }
@@ -43,8 +43,8 @@ export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 
 /** What is heard when something takes effect by itself, and how loud: something picked up, a card at work, or a technique that goes on after its own sound. */
 const effects: Partial<Record<Burst, readonly [file: string, gain?: number]>> = {
   land: ['thud'], plunge: ['thud'], tide: ['tide'], steam: ['steam'], thorn: ['thorn'], cinder: ['cinder'],
-  shoal: ['enten-shoal', 0.5], boost: ['enten-unleash'], bolt: ['kuregumo-bolt'], crow: ['tobimune-crow'], flames: ['tobimune-rebirth'], ashes: ['tobimune-ashes'],
-  mukade: ['magatsumi-lash'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], call: ['kumeyuri-round'],
+  shoal: ['enten-shoal', 0.5], boost: ['enten-unleash'], bolt: ['kuregumo-bolt'], crow: ['tobimune-crow'], dart: ['tobimune-crow', 0.7], flames: ['tobimune-rebirth'], ashes: ['tobimune-ashes'],
+  mukade: ['magatsumi-lash'], erupt: ['magatsumi-erupt', 0.7], lily: ['koyoi-lily'], petals: ['koyoi-petals'], bloom: ['koyoi-bloom', 0.8], union: ['koyoi-union'], call: ['kumeyuri-round'],
   // Only Echo and its like bring the haze up again
   haze: ['kumeyuri-en', 0.5],
 }
@@ -122,10 +122,11 @@ const common = [
   ...['charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-flesh', 'charge-flesh-2', 'charge-flesh-3'],
   ...['e', 'd', 'c', 'b', 'a'].map((rank) => `rank-${rank}`),
   ...['jump', 'jump-air', 'ward', 'block', 'warn', 'beaten', 'clear', ...gifts, 'steam', 'thorn', 'cinder'],
+  ...['juggle-launch', 'juggle-fall', 'arrow-snap'],
   ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
 ]
 const forBosses = ['beaten-boss', 'tide', 'boss-intro', 'seal-up', 'seal-break', 'boss-rise']
-const forShadow = ['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest'].map((name) => `shadow-${name}`)
+const forShadow = ['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest', 'coil', 'crimson', 'eclosion', 'eclosion-cut', 'eclosion-sheath', 'eclosion-after', 'omen'].map((name) => `shadow-${name}`)
 
 /** Whether a fight can start without it: the music and the lingering sounds are most of the download. */
 export const canWait = (name: string) => /-(loop(-\d+)?|linger)$/.test(name)
@@ -138,5 +139,5 @@ export const fightFiles = (run: Pick<Run, 'blade' | 'realms'> & { level?: number
   ...(isShadow(run.level ?? 1) || isShadow((run.level ?? 1) + 1) ? forShadow : []),
   ...kitWith(run.blade, run.realms).abilities.map((ability) => techniqueFile(run.blade, ability)),
   ...lingers.filter((name) => name.startsWith(run.blade)),
-  ...{ enten: ['enten-aka-parry', 'enten-shoal', 'enten-return', 'enten-unleash'], kuregumo: ['shatter', 'zap', 'kuregumo-bolt'], tobimune: ['feathers', 'black-fire', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes'], magatsumi: [...garden, 'magatsumi-lash', 'magatsumi-erupt'], koyoi: ['bloom', 'koyoi-lily'], kumeyuri: ['kumeyuri-round'] }[run.blade],
+  ...{ enten: ['enten-aka-parry', 'enten-shoal', 'enten-return', 'enten-unleash'], kuregumo: ['shatter', 'zap', 'kuregumo-bolt'], tobimune: ['feathers', 'black-fire', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes'], magatsumi: [...garden, 'magatsumi-lash', 'magatsumi-erupt'], koyoi: ['bloom', 'koyoi-lily', 'koyoi-petals', 'koyoi-bloom', 'koyoi-union'], kumeyuri: ['kumeyuri-round'] }[run.blade],
 ]

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { chargeOf } from '../../src/features/game/rules/charge'
+import { slashLevel } from '../../src/features/game/rules/growth'
 import { crowdSize, GOAL, lessons } from '../../src/features/game/rules/lessons'
 import { gateOpen } from '../../src/features/game/sim/combat'
 import { createCoach, tutorialRun, type Guide, type Part } from '../../src/features/game/sim/coach'
@@ -29,7 +31,7 @@ const follow = (w: World, { title }: Guide, t: number) => {
     case 'Slam':
       return p.y === 0 ? (tap ? JUMP : 0) : p.y > 60 ? DOWN : JUMP
     case 'Charged attack':
-      return p.state === 'charge' && w.player.charge >= 210 ? 0 : p.state === 'draw' ? 0 : SLASH
+      return p.state === 'charge' && p.charge >= chargeOf(w.run.blade, slashLevel(w.run.grade), w.run.evo).ticks ? 0 : p.state === 'draw' ? 0 : SLASH
     case 'Dash':
       return near && landsSoon(w, near, 9) ? DASH : 0
     case 'Block':

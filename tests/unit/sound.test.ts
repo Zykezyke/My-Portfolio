@@ -124,16 +124,17 @@ test('every file has a name the sound guide lists', async () => {
   const fights = [
     ...['trial-loop-2', 'trial-loop-3', 'trial-loop-4', 'boss-loop', 'boss-loop-2', 'shadow-loop', 'shadow-loop-2', 'shadow-loop-3', 'meadow-loop'],
     ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
+    ...['juggle-launch', 'juggle-fall', 'arrow-snap'],
     ...['pogo', 'sprint', 'level-up', 'train', 'rank-e', 'rank-d', 'rank-c', 'rank-b', 'rank-a', 'combo-lost'],
     ...['encore', 'momentum', 'long-breath', 'unbroken', 'fever-pitch', 'grand-finale', 'applause'].map((card) => `card-${card}`),
     ...['boss-intro', 'seal-up', 'seal-break', 'boss-rise'],
-    ...['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest'].map((move) => `shadow-${move}`),
+    ...['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest', 'coil', 'crimson', 'eclosion', 'eclosion-cut', 'eclosion-sheath', 'eclosion-after', 'omen'].map((move) => `shadow-${move}`),
   ]
-  const grown = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'magatsumi-coil', 'magatsumi-coil-2', 'magatsumi-coil-3', 'magatsumi-iron', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn', 'zap', 'charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-flesh', 'charge-flesh-2', 'charge-flesh-3', 'parry-2', 'parry-3', 'enten-aka-parry']
+  const grown = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'magatsumi-coil', 'magatsumi-coil-2', 'magatsumi-coil-3', 'magatsumi-iron', 'magatsumi-eclosion', 'magatsumi-eclosion-cut', 'magatsumi-eclosion-sheath', 'magatsumi-eclosion-after', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn', 'zap', 'charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-flesh', 'charge-flesh-2', 'charge-flesh-3', 'parry-2', 'parry-3', 'enten-aka-parry']
   // In place of what the game used to make in the browser, and for cards that shared one sound
   const last = [
     ...['jump', 'jump-air', 'ward', 'block', 'warn', 'beaten', 'beaten-boss', 'clear', 'gift-heal', 'gift-gauge', 'gift-might', 'tide', 'steam', 'thorn', 'cinder'],
-    ...['enten-shoal', 'enten-return', 'enten-unleash', 'kuregumo-bolt', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes', 'magatsumi-lash', 'magatsumi-erupt', 'koyoi-lily', 'kumeyuri-round'],
+    ...['enten-shoal', 'enten-return', 'enten-unleash', 'kuregumo-bolt', 'tobimune-crow', 'tobimune-rebirth', 'tobimune-ashes', 'magatsumi-lash', 'magatsumi-erupt', 'koyoi-lily', 'koyoi-petals', 'koyoi-bloom', 'koyoi-union', 'kumeyuri-round'],
     ...['vigor', 'edge', 'stride', 'mend', 'guard', 'focus', 'long-cut', 'echo', 'second-step', 'overflow', 'open-palm', 'swallow-cut', 'back-cut', 'open-sleeve'].map((card) => `card-${card}`),
   ]
   const later = [...lingers, 'trial-opening', ...fights, ...grown, ...last]

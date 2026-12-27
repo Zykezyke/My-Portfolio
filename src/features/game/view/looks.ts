@@ -52,5 +52,5 @@ export const foeLooks: Record<Fighter, { look: Look; manner: Manner }> = {
   gate: { look: { ...base, robe: '#5e5148', under: '#3a312c', trim: '#c2b79c', headgear: 'horns', weapon: 'gate', bulk: 1.8 }, manner: 'heavy' },
   shadow: { look: shadowLook, manner: 'peerless' },
   // The same man once he has taken hold of his blade
-  armed: { look: { ...shadowLook, weapon: 'katana', steel: '#eef0f2' }, manner: 'armed' },
+  armed: { look: { ...shadowLook, weapon: 'katana', sword: 'magatsumi', ink: 3, bare: true, steel: '#eef0f2' }, manner: 'armed' },
 }
