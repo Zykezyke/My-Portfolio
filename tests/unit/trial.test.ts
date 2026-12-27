@@ -41,7 +41,7 @@ const duel = (blade: Blade, change: (run: ReturnType<typeof startRun>) => void =
 }
 
 describe('levels', () => {
-  it('sizes The Peerless One to the blade on Fierce and Peerless, and to nothing below', () => {
+  it('sizes The Peerless One to the blade on Fierce and Peerless, and only to Thornswarm on Steady', () => {
     const his = (blade: Blade, difficulty: Difficulty) => {
       const w = createWorld(Object.assign(startRun(blade, 7, false, difficulty), { level: 25 }))
       return addFoe(w, 'shadow', 0)
@@ -53,7 +53,8 @@ describe('levels', () => {
         expect(his(blade, difficulty).strength / his('enten', difficulty).strength).toBeCloseTo(more(blade) / more('enten'), 2)
       }
     }
-    expect(Object.keys(RIVALRY)).toEqual(['fierce', 'peerless'])
+    expect(Object.keys(RIVALRY)).toEqual(['steady', 'fierce', 'peerless'])
+    expect(Object.entries(RIVALRY.steady!).filter(([, more]) => more !== 1)).toEqual([['magatsumi', 0.9]])
   })
 
   it('puts a boss every 10, and starts counting again after The Peerless One', () => {
