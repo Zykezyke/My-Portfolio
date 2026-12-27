@@ -1,6 +1,6 @@
 import type { GameObjects, Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, breathing, card, clamp, comboLasts, entering, floorAt, footing, gateOpen, isSealed, parryLasts, PETALS, realm, rifting, riftShare, sheathing, tall, united, varied } from '../sim/combat'
+import { alive, breathing, card, claiming, clamp, comboLasts, entering, floorAt, footing, gateOpen, isSealed, parryLasts, PETALS, realm, rifting, riftShare, sheathing, tall, united, varied } from '../sim/combat'
 import { caught, covered, crawl } from '../sim/ground'
 import { RECOVERS } from '../rules/juggle'
 import { haste, risesFor } from '../sim/foes'
@@ -9,7 +9,7 @@ import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '.
 import { BED, bedReach, BLOOMS, ICE, LILY, WREATH } from '../sim/abilities'
 import { SHADOW } from '../sim/passives'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
-import { bosses, foes as kinds, RIFT_OMEN, RIFT_POURS, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
+import { bosses, CLAIMS, foes as kinds, RIFT_OMEN, RIFT_POURS, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, FLURRY, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
 import { POISE } from '../rules/parry'
@@ -654,9 +654,11 @@ export class TrialScene extends Scene {
     // Everything behind the fighters turns to blank paper while the wings are out, his or the player's
     const his = this.peerless()
     const mine = w.player.state === 'sever' && w.player.t <= ECLOSION.lands
-    const cuts = mine || (his !== undefined && his.state !== 'dead' && rifting(his) && (his.state === 'windup' || his.t === 0 || w.hold > 0))
+    const cuts = mine || (his !== undefined && his.state !== 'dead' && (claiming(his) || (rifting(his) && (his.state === 'windup' || his.t === 0 || w.hold > 0))))
     const waits = this.waiting()
-    this.rift.update(dt, this.cameras.main.worldView, cuts ? 1 : 0, waits !== null, this.density)
+    // It is still night while he gets up for his last phase, until the blade is in his hand
+    const pale = cuts && !(his && claiming(his) && his.t < CLAIMS.at)
+    this.rift.update(dt, this.cameras.main.worldView, pale ? 1 : 0, waits !== null, this.density)
     this.sheathe(waits)
     if (cuts !== this.cutting) {
       this.cutting = cuts
@@ -1629,7 +1631,7 @@ export class TrialScene extends Scene {
 
   /** How a boss looks. The Peerless One changes once he holds his blade. */
   private guise(foe: Foe) {
-    return foeLooks[foe.id === 'shadow' && foe.phase === 2 && (foe.state !== 'rise' || foe.t > risesFor(foe) * 0.6) ? 'armed' : (foe.id as BossId)]
+    return foeLooks[foe.id === 'shadow' && foe.phase === 2 && (foe.state !== 'rise' || foe.t > CLAIMS.at) ? 'armed' : (foe.id as BossId)]
   }
 
   /** Draws a boss as it stands right now. */
@@ -1655,7 +1657,7 @@ export class TrialScene extends Scene {
     context.translate(FRAME.footX, FRAME.footY)
     drawFigure(context, look, pose, still ? undefined : body.dress(pose, dt * held, drift))
     context.restore()
-    this.bossPosed = look.sword ? pose : null
+    this.bossPosed = look.sword || claiming(foe) ? pose : null
     const { tip } = edgeOf(look, pose)
     this.bossTip = { x: x + tip[0] * foe.face * foe.type.size, y: y + tip[1] * foe.type.size }
     this.stage.refresh()
@@ -2264,16 +2266,27 @@ export class TrialScene extends Scene {
     const t0 = this.since(foe.key, `${foe.state}${foe.move}`, foe.t)
     const rift = rifting(foe) && foe.state !== 'recover'
     // Everything he has goes into them before the cut
-    const grown = rift ? 1 - (1 - clamp(t0 / 34, 0, 1)) ** 2 : 0
+    const claims = claiming(foe)
+    const gathers = claims ? t0 - CLAIMS.at : rift ? t0 + (foe.opening ? CLAIMS.cuts - CLAIMS.at : 0) : 0
+    const grown = 1 - (1 - clamp(gathers / 34, 0, 1)) ** 2
     this.riftAura.clear()
-    const wings = { x, y: y - 74, open: this.wings, size: still ? 0.84 : 0.5 + grown * 0.2, alpha: still ? Math.min(1, this.wings * 2) : (0.72 + 0.28 * grown) * Math.min(1, this.wings * 3), clock, depth: still || rift ? 8.2 : 5.2 }
+    const wings = { x, y: y - 74, open: this.wings, size: still ? 0.84 : 0.5 + grown * 0.2, alpha: still ? Math.min(1, this.wings * 2) : (0.72 + 0.28 * grown) * Math.min(1, this.wings * 3), clock, depth: still || rift || (claims && gathers >= 0) ? 8.2 : 5.2 }
     if (this.wings > 0.02 && !rift) this.spread.his.draw(wings)
     if (rift && move && this.world.phase === 'fight') this.drawRiftOf(wings, foe, x, y, foe.state === 'windup' ? t0 / RIFT_WINDS : 2)
     if (foe.state === 'windup' && move?.kind === 'coil') this.drawCoiling(x, y, clamp(t0 / (move.windup * haste(this.world, foe)), 0, 1))
     // It comes down out of the sky when he lifts a hand for it, and stops before it touches the ground
     const t = still && this.options.motion !== 'none' ? this.world.phaseT + this.between : Infinity
     if (t < 262) return
-    drawFloating(this.fx, foe, this.since(foe.key, `${foe.state}${foe.move}`, foe.t), x, y - 460 * (1 - clamp((t - 262) / 32, 0, 1)) ** 2, clock, risesFor(foe))
+    drawFloating(this.fx, foe, this.since(foe.key, `${foe.state}${foe.move}`, foe.t), x, y - 460 * (1 - clamp((t - 262) / 32, 0, 1)) ** 2, clock, risesFor(foe), claims ? this.holdOf(foe, x, y) : null)
+  }
+
+  /** Where his sword would be if he held it already: its middle, and which way it points for someone who faces right. */
+  private holdOf(foe: Foe, x: number, y: number) {
+    const point = this.bossPosed && bladeOf(foeLooks.armed.look, this.bossPosed)
+    if (!point) return null
+    const [hilt, tip] = [point(0, 0), point(1, 0)]
+    const at = (from: number, to: number) => (from + (to - from) * 0.36) * foe.type.size
+    return { x: x + at(hilt.x, tip.x) * foe.face, y: y + at(hilt.y, tip.y), angle: Math.atan2(tip.y - hilt.y, tip.x - hilt.x) }
   }
 
   /** The wings run into his sword, and the line along which he will cut shows itself. */
@@ -2393,7 +2406,7 @@ export class TrialScene extends Scene {
   private drawTolls() {
     // Out of sight with everything else while someone cuts, until the cut takes effect
     const { player: p } = this.world
-    const hidden = this.cutting && (p.state === 'sever' ? p.t < ECLOSION.lands : this.peerless()?.state === 'windup')
+    const hidden = this.cutting && (p.state === 'sever' ? p.t < ECLOSION.lands : ['rise', 'windup'].includes(this.peerless()?.state ?? ''))
     for (const foe of this.world.foes) {
       const felt = this.felt.get(foe.key)
       if (!felt || felt.sum <= 0) continue
@@ -2807,7 +2820,7 @@ export class TrialScene extends Scene {
     else if (files[kind]) {
       const peerless = kind === 'rise' ? this.peerless() : undefined
       // As the blade leaves its sheath, as he takes hold of it, or as another boss is back on its feet
-      const [file, wait] = peerless ? (peerless.phase === 1 ? (['shadow-draw', 0.8] as const) : (['shadow-grasp', 1.3] as const)) : ([files[kind]!, kind === 'rise' ? 1.2 : 0] as const)
+      const [file, wait] = peerless ? (peerless.phase === 1 ? (['shadow-draw', 0.8] as const) : (['shadow-grasp', CLAIMS.at * TICK] as const)) : ([files[kind]!, kind === 'rise' ? 1.2 : 0] as const)
       options.sound.playFile(file, 1, wait)
     } else if (!layered) {
       // The centipede wrapping around the player again is heard so that its slash lands with the one in the sound, once the last blow has let go

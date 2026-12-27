@@ -145,12 +145,16 @@ describe('The Peerless One’s cut', () => {
     expect(foe).toMatchObject({ doom: RIFT.every, braced: foe.hp })
   })
 
-  it('opens his last phase, and then takes half of the health that is left', () => {
+  it('ends his last rise, and then takes half of the health that is left', () => {
     const { run, w, foe } = met()
     Object.assign(foe, { phase: 2, moves: bosses.shadow.phases[2]!.moves, state: 'rise', t: 0, doom: 0 })
     run.hp = w.stats.maxHp * 0.8
-    for (let i = 0; i < 400 && foe.state === 'rise'; i++) step(w, 0)
-    expect(foe.opening).toBe(true)
+    // He goes from one into the other, and the player can't move for any of it
+    const { x } = w.player
+    for (let i = 0; i < 400 && foe.state === 'rise'; i++) step(w, RIGHT)
+    expect(foe).toMatchObject({ state: 'windup', opening: true, hp: foe.maxHp })
+    expect(foe.moves[foe.move]!.kind).toBe('rift')
+    expect(w.player.x).toBe(x)
     w.player.safe = 9999
     let { hp } = run
     for (let i = 0; i < 400 && foe.opening; i++) {

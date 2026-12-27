@@ -1,4 +1,4 @@
-import { RIFT_POURS, RIFT_WINDS, type Move, type MoveKind } from '../rules/foes'
+import { CLAIMS, RIFT_POURS, RIFT_WINDS, type Move, type MoveKind } from '../rules/foes'
 import { SHEATHING } from '../rules/sheathing'
 import { blend, type Pose } from './figure'
 import { cut1, cut2, cut3, dash, lowCut, p, stand, stride } from './poses'
@@ -333,6 +333,19 @@ export const upTrack = (manner: Manner): Track => {
     [1, guards[manner]],
   ]
 }
+/** The Peerless One's last time: up from his knee with a hand out for the blade, and all the way up with it. His cut begins from there. */
+export const claimTrack: Track = (() => {
+  const [takes, kneels] = [CLAIMS.at / CLAIMS.cuts, p({ lean: 54, front: [90, -10], back: [-20, -102], arm: [44, 26], off: [24, 6], blade: 24, nod: 16, wind: 0.3 })]
+  const reaches = p({ lean: 8, front: [34, -12], back: [-24, -48], arm: [84, 96], off: [-34, -20], blade: 24, nod: -8, lift: 8, wind: 0.8 })
+  return [
+    [0, along(hurtTrack('armed'), 0)],
+    [0.12, { ...kneels, lean: 58, lift: 0, wind: 0.1 }, 'in'],
+    [0.4, kneels],
+    [takes - 0.1, { ...reaches, lean: 14, arm: [66, 82], lift: 5 }, 'out'],
+    [takes, reaches],
+    [1, p({ lean: -12, front: [24, -4], back: [-18, -38], arm: [128, 142], off: [-84, -96], blade: 162, nod: -22, lift: 18, wind: 1 }), 'over'],
+  ]
+})()
 /** Down on one knee, and slowly up again to show it isn't over: a boss with more to give. */
 export const riseTrack = (manner: Manner, roar?: Pose, guard = guards[manner]): Track => [
   [0, along(hurtTrack(manner), 0)],

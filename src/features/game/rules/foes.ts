@@ -223,6 +223,8 @@ export const RIFT_POURS = [0.4, 0.8] as const
 export const RIFT_OMEN = 10
 /** The place of his last phase, and what his fury adds there as his health runs out, up to this: how much harder he hits, and how much sooner. His cut stays as it is. */
 export const FURY = { phase: 2, damage: 0.6, haste: 0.6 } as const
+/** Ticks into his last rise at which he takes the blade out of the air, and at which he cuts with it, without a pause in between. */
+export const CLAIMS = { at: 66, cuts: 84 } as const
 /** The share of the health that is left which it takes if nobody hurt him while he counted down, the least it ever takes, and the share of his own health that has to go for that.
     The one he opens his last phase with always takes the same. */
 export const RIFT_SHARE = { most: 0.99, least: 0.25, asks: 0.2, opening: 0.5 } as const

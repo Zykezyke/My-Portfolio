@@ -1,4 +1,5 @@
 import { clamp, lerp } from '../../../powers/kit'
+import { CLAIMS } from '../rules/foes'
 import type { Foe } from '../sim/types'
 import type { Effects } from './effects'
 import { WING } from './peerless'
@@ -21,7 +22,7 @@ export const drawWings = (fx: Pick<Effects, 'add'>, x: number, y: number, open: 
 }
 
 /** Where his blade is while nobody holds it: before him, or on its way through a cut. `t` is how long it has been at what it does. */
-export const drawFloating = (fx: Effects, foe: Foe, t: number, x: number, y: number, clock: number, rises: number) => {
+export const drawFloating = (fx: Effects, foe: Foe, t: number, x: number, y: number, clock: number, rises: number, hold: { x: number; y: number; angle: number } | null) => {
   const { face } = foe
   const bob = Math.sin(clock * 2.1) * 5
   const front = x + face * 50
@@ -47,9 +48,10 @@ export const drawFloating = (fx: Effects, foe: Foe, t: number, x: number, y: num
   }
   if (foe.phase === 2) {
     // Into his hand
-    if (foe.state !== 'rise' || changing > 0.6) return
-    const k = smooth(clamp((changing - 0.35) / 0.25))
-    return put('px-drawn', lerp(front, x + face * 26, k), lerp(high - 14, y - 62, k), turned(lerp(DOWN, -1.2, k)))
+    if (foe.state !== 'rise' || t > CLAIMS.at) return
+    const k = smooth(clamp((t / CLAIMS.at - 0.6) / 0.4))
+    const to = hold ?? { x: front, y: high - 14, angle: DOWN }
+    return put('px-drawn', lerp(front, to.x, k), lerp(high - 14, to.y, k), turned(lerp(DOWN, to.angle, k)))
   }
 
   const move = foe.moves[foe.move]!

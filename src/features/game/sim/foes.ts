@@ -1,4 +1,4 @@
-import { bosses, foes, FURY, phasesOf, RIFT, RIFT_WINDS, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
+import { bosses, CLAIMS, foes, FURY, phasesOf, RIFT, RIFT_WINDS, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
 import { difficulties, RIVALRY } from '../rules/difficulty.ts'
 import { BOSS_SLOWS, HANGS, LAUNCH, RARE, RECOVERS } from '../rules/juggle.ts'
 import { attackers, pace, toughness } from '../rules/levels.ts'
@@ -7,7 +7,7 @@ import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
 import { bloom, BLOOMS, TIDE_WARNS } from './abilities.ts'
 import { INKED, slice } from './passives.ts'
-import { addShot, addZone, afflict, alive, bounds, CHARRED, chill, clamp, cleave, emit, final, FIRM, floorAt, fury, heal, height, HEATS, hostile, hurtFoe, hurtPlayer, hushed, ice, rifting, ledgeUnder, living, might, PETALS, realm, scatter, tall, touches, towards, varied, wide, ZAPS } from './combat.ts'
+import { addShot, addZone, afflict, alive, bounds, CHARRED, chill, claiming, clamp, cleave, emit, final, FIRM, floorAt, fury, heal, height, HEATS, hostile, hurtFoe, hurtPlayer, hushed, ice, rifting, ledgeUnder, living, might, PETALS, realm, scatter, tall, touches, towards, varied, wide, ZAPS } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
@@ -43,8 +43,8 @@ const PATIENCE = 46
 export const RISE = 80
 /** Ticks the ground stays deadly. */
 const TIDE_LASTS = 70
-/** The Peerless One takes his time over it. */
-export const risesFor = (foe: Pick<Foe, 'id'>) => (foe.id === 'shadow' ? 130 : RISE)
+/** The Peerless One takes his time over it, but for the last one, which goes straight into his cut. */
+export const risesFor = (foe: Foe) => (final(foe) ? CLAIMS.cuts : foe.id === 'shadow' ? 130 : RISE)
 
 export const isBoss = (id: FoeId | BossId): id is BossId => id in bosses
 
@@ -96,6 +96,9 @@ const begin = (w: World, foe: Foe, move: number) => {
   foe.face = foe.stray || (preyOf(w, foe).x < foe.x ? -1 : 1)
   emit(w, { type: 'warn', x: foe.x, y: foe.y + tall(foe), key: foe.key })
 }
+
+/** His cut through the screen. */
+const cut = (w: World, foe: Foe) => begin(w, foe, foe.moves.findIndex(({ kind }) => kind === 'rift'))
 
 /** How much harder drunk enemies hit each other than they would the player. */
 const BRAWLS = 1.8
@@ -508,7 +511,7 @@ const moveFoe = (w: World, foe: Foe) => {
   if (foe.doom > 0 && w.phase === 'fight' && p.state !== 'dead' && --foe.doom === 0) {
     // Whatever holds him, he breaks out of it
     Object.assign(foe, { y: floorAt(w, foe.x, foe.y), vx: 0, vy: 0, line: [] })
-    begin(w, foe, foe.moves.findIndex(({ kind }) => kind === 'rift'))
+    cut(w, foe)
   }
   if (rifting(foe)) for (const s of HOLDS) status[s] = 0
   if (jolted) status.stunned = Math.max(status.stunned, ZAPS.halts)
@@ -521,7 +524,7 @@ const moveFoe = (w: World, foe: Foe) => {
   }
   // Slowed ones skip ticks, so everything they do takes longer
   if ((status.slowed > 0 || status.drenched > 0) && w.tick % 5 < 2 && foe.state !== 'flinch') return
-  if (lags(w) && foe.state !== 'flinch') return
+  if (lags(w) && foe.state !== 'flinch' && !claiming(foe)) return
   if (foe.shaken > 0) foe.shaken = Math.max(0, foe.shaken - type.poise / 240)
   if (foe.rest > 0) foe.rest--
   if (foe.drop > 0) foe.drop--
@@ -540,7 +543,10 @@ const moveFoe = (w: World, foe: Foe) => {
         foe.t = 0
         foe.rest = 20
         // The blade is in his own hand at last, and that is the first thing he does with it
-        if (final(foe)) Object.assign(foe, { doom: RIFT.calm, braced: foe.maxHp, opening: true })
+        if (final(foe)) {
+          Object.assign(foe, { braced: foe.maxHp, opening: true })
+          cut(w, foe)
+        }
       }
       break
     case 'arrive':

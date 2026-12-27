@@ -129,8 +129,10 @@ export const hushed = ({ player: p }: World) => p.state === 'sever' && p.t < ECL
 export const rifting = (foe: Foe) => attacking(foe) && foe.moves[foe.move]?.kind === 'rift'
 /** Whether he has made his cut, and it hasn't landed yet. */
 export const sheathing = (foe: Foe) => rifting(foe) && (foe.state === 'windup' ? foe.t >= RIFT_WINDS : foe.t === 0)
+/** Whether he is getting up for his last phase, which ends in that cut. */
+export const claiming = (foe: Foe) => foe.state === 'rise' && final(foe)
 /** Whether he has begun it, and it hasn't landed yet. Nobody else can move for as long as that takes. */
-export const cutting = (foe: Foe) => rifting(foe) && (foe.state === 'windup' || foe.t === 0)
+export const cutting = (foe: Foe) => claiming(foe) || (rifting(foe) && (foe.state === 'windup' || foe.t === 0))
 /** Whether he has stopped fighting for it, just before and after as well. */
 export const pausing = (foe: Foe) => rifting(foe) || (foe.state === 'recover' && foe.moves[foe.move]?.kind === 'rift') || (foe.doom > 0 && foe.doom <= RIFT.calm && foe.state === 'walk')
 /** The share of the player's health his cut takes, by what he has lost since he began to count. */

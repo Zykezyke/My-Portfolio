@@ -3,7 +3,8 @@ import { clamp } from '../../../powers/kit'
 import { RECOVERS } from '../rules/juggle'
 import { bossAct, bossGuard, bossIdle, bossRise, bossWalk, restsFor } from './bossMoves'
 import type { Pose } from './figure'
-import { downTrack, hurtTrack, upTrack, type Manner } from './foeMoves'
+import { claiming } from '../sim/combat'
+import { claimTrack, downTrack, hurtTrack, upTrack, type Manner } from './foeMoves'
 import { along } from './tracks'
 
 /* Which part of which move an enemy shows, from what it is doing in the fight. */
@@ -104,7 +105,7 @@ export const actPose = ({ part, k }: Act, foe: Foe, manner: Manner, runs: boolea
     case 'up':
       return along(upTrack(manner), k)
     case 'rise':
-      return along(bossRise(foe.id, manner), k)
+      return along(claiming(foe) ? claimTrack : bossRise(foe.id, manner), k)
   }
   const [, name, at] = /^(\w+?)(\d+)$/.exec(part)!
   const act = foe.moves[Number(at)] && bossAct(foe.id, manner, foe.moves, Number(at), turn)
