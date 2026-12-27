@@ -50,7 +50,9 @@ const isBlade = (v: unknown): v is Blade => typeof v === 'string' && Object.hasO
 export const parseRun = (value: unknown): Run | null => {
   const run = value as Run | null
   if (!run || typeof run !== 'object' || run.v !== 3 || !isBlade(run.blade) || !isDifficulty(run.difficulty)) return null
-  if (![run.level, run.score, run.beaten, run.bosses, run.damage, run.combo, run.bestCombo, run.ticks, run.grade, run.exp, run.cards].every(isCount) || run.level < 1 || run.grade < 1) return null
+  if (![run.level, run.score, run.beaten, run.bosses, run.combo, run.bestCombo, run.ticks, run.grade, run.exp, run.cards].every(isCount) || run.level < 1 || run.grade < 1) return null
+  // Damage once went into fractions, after a boss had healed
+  if (!Number.isFinite(run.damage) || run.damage < 0) return null
   if (!Number.isInteger(run.rng?.state) || !Number.isFinite(run.hp) || run.hp <= 0 || !Number.isFinite(run.gauge)) return null
   if (!run.stats || !statIds.every((id) => isCount(run.stats[id]))) return null
   if (!Array.isArray(run.techniques) || run.techniques.length > MAX_TECHNIQUES || !run.techniques.every((id) => techniqueCardIds.includes(id))) return null
@@ -64,7 +66,7 @@ export const parseRun = (value: unknown): Run | null => {
   const { pool = startRun(run.blade, 0).pool, evo = 0, open = false, sever = 0 } = run
   if (!isCount(pool) || pool > POOL_CAP || ![0, 1, 2, 3].includes(evo) || typeof open !== 'boolean' || !isCount(sever) || sever > ECLOSION.rests || (run.blade !== 'magatsumi' && (pool > 0 || evo > 0 || open || sever > 0))) return null
   const latest = run.techniques.includes(run.latest!) ? run.latest : null
-  return { ...run, pool, evo, open, sever, stacks, latest, hand: null, rerolls: [], gone: [], skills: skillsAt(run.grade), realms, forged: run.forged === true }
+  return { ...run, damage: Math.round(run.damage), pool, evo, open, sever, stacks, latest, hand: null, rerolls: [], gone: [], skills: skillsAt(run.grade), realms, forged: run.forged === true }
 }
 
 export const loadRun = () => parseRun(read(RUN))

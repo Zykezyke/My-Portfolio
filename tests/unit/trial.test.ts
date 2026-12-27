@@ -1055,6 +1055,18 @@ describe('a saved run', () => {
     expect(parseRun({ ...startRun('koyoi', 12), pool: 5 })).toBeNull()
   })
 
+  it('still opens after a boss has healed, and with the fractions that left behind before', () => {
+    expect(parseRun({ ...startRun('koyoi', 12), damage: 1200.48 })?.damage).toBe(1200)
+    for (const damage of [-1, NaN, '5', undefined]) expect(parseRun({ ...startRun('koyoi', 12), damage } as never)).toBeNull()
+    const { w } = duel('koyoi', (run) => Object.assign(run, { hp: 100 }))
+    w.foes = []
+    const foe = Object.assign(addFoe(w, 'shadow', w.player.x + 400), { state: 'walk', maxHp: 1234, hp: 600 })
+    w.zones.push({ ...w.zones[0], key: 990, kind: 'garden', x: w.player.x, y: 0, w: 200, h: 0, t: 30, life: 400, damage: 2 } as never)
+    for (let i = 0; i < 60; i++) step(w, 0)
+    expect(foe.hp).toBeGreaterThan(600)
+    expect(Number.isInteger(foe.hp)).toBe(true)
+  })
+
   it('is refused when it is broken', () => {
     const run = startRun('koyoi', 12)
     for (const bad of [null, 5, {}, { ...run, v: 1 }, { ...run, v: 2 }, { ...run, difficulty: 'godlike' }, { ...run, stacks: { echo: 2 } }, { ...run, techniques: ['echo'], stacks: { echo: 99 } }, { ...run, blade: 'spoon' }, { ...run, hp: 0 }, { ...run, level: 0 }, { ...run, techniques: ['cheat'] }, { ...run, realms: ['enten-0'] }, { ...startRun('enten', 1), realms: ['enten-0', 'enten-0-b'] }, { ...run, stats: { edge: 1 } }, { ...run, rng: null }])

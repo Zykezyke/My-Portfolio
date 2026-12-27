@@ -980,7 +980,7 @@ export const sustain = (w: World) => {
         w.tookDamage = true
         const boss = living(w).find((foe) => foe.boss)
         if (boss) {
-          boss.hp = Math.min(boss.maxHp, boss.hp + boss.maxHp * 0.004)
+          boss.hp = Math.min(boss.maxHp, boss.hp + Math.round(boss.maxHp * 0.004))
           emit(w, { type: 'burst', kind: 'sap', x: p.x, y: p.y + 45, face: 1, r: 0, toX: boss.x, toY: boss.y + tall(boss) / 2 })
         }
       }
