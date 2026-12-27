@@ -108,6 +108,8 @@ export const floorOf = ({ run }: World) => (run.evo === 3 ? Math.min(POOL_FLOOR,
 export const hushed = ({ player: p }: World) => p.state === 'sever' && p.t < ECLOSION.cuts
 /** Whether The Peerless One is about to. Nothing stops him any more. */
 export const rifting = (foe: Foe) => attacking(foe) && foe.moves[foe.move]?.kind === 'rift'
+/** Whether he has stopped fighting for it, just before and after as well. */
+export const pausing = (foe: Foe) => rifting(foe) || (foe.state === 'recover' && foe.moves[foe.move]?.kind === 'rift') || (foe.doom > 0 && foe.doom <= RIFT.calm && foe.state === 'walk')
 /** His cut goes through whatever protects the player, but never takes the last of their health. */
 export const cleave = (w: World, foe: Foe) => {
   const p = w.player
@@ -504,6 +506,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   if (foe.status.cracked > 0) power *= 1 + CRACKS.more
   if (foe.status.charred > 0) power *= 1 + CHARRED.more
   if (ail && foe.status.drenched > 0) power *= DRENCHED
+  if (pausing(foe)) power *= RIFT.shields
   const amount = Math.max(1, Math.round(power))
   w.run.damage += stray ? 0 : Math.min(amount, Math.max(0, foe.hp))
   foe.hp -= amount

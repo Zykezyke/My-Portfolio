@@ -2063,7 +2063,7 @@ export class TrialScene extends Scene {
       const [dry, open] = [clamp((t - 46) / 100, 0, 1), foe && w.phase === 'intro' && t >= 150 && t < SHADOW_INTRO - 44 ? 1 : 0]
       this.dry += (dry - this.dry) * (1 - Math.exp(-dt * 9))
       // From his second phase on they stay out, but for the moment in which they are in his sword
-      const spent = foe && foe.phase === 2 && foe.moves[foe.move]?.kind === 'rift' && ((foe.state === 'windup' && foe.t > 60) || foe.state === 'strike' || (foe.state === 'recover' && foe.t < 70))
+      const spent = foe && foe.phase === 2 && foe.moves[foe.move]?.kind === 'rift' && ((foe.state === 'windup' && foe.t > RIFT_WINDS * 0.6) || foe.state === 'strike' || (foe.state === 'recover' && foe.t < 40))
       const kept = spent ? 0 : foe && alive(foe) && foe.phase > 0 && (foe.state !== 'rise' || foe.t > 60) ? 1 : foe && foe.state === 'rise' ? 0.8 : open
       this.wings += (kept - this.wings) * (1 - Math.exp(-dt * (kept > this.wings ? 7 : spent ? 8 : 3)))
       if (options.motion === 'none') [this.dry, this.wings] = [dry, kept]

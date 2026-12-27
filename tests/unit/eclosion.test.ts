@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { BossId, FoeId } from '../../src/features/game/rules/foes'
-import { RIFT } from '../../src/features/game/rules/foes'
+import { bosses, RIFT, RIFT_WINDS } from '../../src/features/game/rules/foes'
 import { ECLOSION, POOL_FLOOR } from '../../src/features/game/rules/pool'
 import type { RealmId } from '../../src/features/game/rules/realms'
-import { addShot, cleave, hurtPlayer, PETALS } from '../../src/features/game/sim/combat'
+import { addShot, cleave, hurtFoe, hurtPlayer, PETALS } from '../../src/features/game/sim/combat'
 import { addFoe } from '../../src/features/game/sim/foes'
-import { DOWN, JUMP, SPECIAL, type World } from '../../src/features/game/sim/types'
+import { DOWN, JUMP, SPECIAL, type Foe, type World } from '../../src/features/game/sim/types'
 import { createWorld, startRun, step } from '../../src/features/game/sim/world'
 
 const wait = (w: World, ticks: number, held = 0) => {
@@ -111,6 +111,21 @@ describe('The Peerless One’s cut', () => {
     cleave(w, foe)
     expect(run.hp).toBe(1)
     expect(w.player.state).not.toBe('dead')
+  })
+
+  it('comes 20 seconds after the last, and he takes half as much while he pauses for it', () => {
+    expect(Math.round((RIFT.every + RIFT_WINDS) / 60)).toBe(20)
+    const { w, foe } = met()
+    const rift = bosses.shadow.phases[2]!.moves.findIndex(({ kind }) => kind === 'rift')
+    foe.moves = bosses.shadow.phases[2]!.moves
+    const taken = (state: Foe['state'], change: Partial<Foe> = {}) => {
+      Object.assign(foe, { hp: 1e6, doom: 0, state, move: rift }, change)
+      hurtFoe(w, foe, { damage: 100, quiet: true })
+      return 1e6 - foe.hp
+    }
+    const usual = taken('walk')
+    for (const half of [taken('walk', { doom: RIFT.calm }), taken('windup'), taken('strike'), taken('recover')]) expect(half / usual).toBeCloseTo(0.5, 1)
+    expect(taken('walk', { doom: RIFT.calm + 1 })).toBe(usual)
   })
 
   it.each([['standing', 0, true], ['crouching', DOWN, false], ['jumping', JUMP, false]] as const)('sends out slashes that meet whoever is %s: %s, %s', (_, held, hurts) => {

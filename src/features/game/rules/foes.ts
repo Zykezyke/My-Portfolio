@@ -212,10 +212,10 @@ const far = (kind: MoveKind, windup: number, recover: number, damage: number, mo
 const rush = (damage: number, speed: number, windup: number, more: Partial<Move> = {}): Move => ({ kind: 'rush', windup, active: 24, recover: 18, from: 60, to: 1400, damage, speed, ...more })
 const leap = (damage: number, windup: number, recover = 30): Move => ({ kind: 'leap', windup, active: 42, recover, ...anywhere, damage })
 
-/** The Peerless One's last: ticks from one to the next, for how many he holds back before it, and the share of full health it takes. */
-/** Ticks from the moment he begins it until it lands. */
-export const RIFT_WINDS = 100
-export const RIFT = { every: 1700, calm: 55, share: 0.5 } as const
+/** The Peerless One's last: ticks from the moment he begins it until it lands. */
+export const RIFT_WINDS = 80
+/** Ticks from the end of one to the next, for how many he holds back before it, the share of full health it takes, and the share of any damage that reaches him while he doesn't fight. */
+export const RIFT = { every: 1120, calm: 18, share: 0.5, shields: 0.5 } as const
 
 /** Everything The Peerless One can do. Which of it he uses depends on the phase. */
 const shadowMoves = {
@@ -246,7 +246,7 @@ const shadowMoves = {
   coil: far('coil', 46, 26, 20, { speed: 12, count: 1 }),
   coils: far('coil', 42, 30, 18, { speed: 13, count: 2 }),
   crimson: far('crimson', 36, 30, 18, { speed: 17, count: 2 }),
-  rift: far('rift', RIFT_WINDS, 100, 0),
+  rift: far('rift', RIFT_WINDS, 60, 0),
 } as const
 type ShadowMove = keyof typeof shadowMoves
 

@@ -13,7 +13,7 @@ export const WING = { w: 460, h: 640, x: 14, y: 420 } as const
 
 /**
  * The wings of one side, spread to the right: one very long above, and a small one below it that stands
- * by itself. Heavy black strokes with the paper left open between them: long slits from the shoulder on,
+ * by itself. Heavy black strokes with nothing between them, so that whatever is behind shows through: long slits from the shoulder on,
  * one great window near the far end, and a row of small ones along an edge that is torn.
  */
 const wing = (ctx: Ctx) => {
@@ -36,6 +36,14 @@ const wing = (ctx: Ctx) => {
     path.closePath()
     return { path, edge }
   }
+  /** Takes the ink away, down to whatever is behind, and leaves a fine wet edge. */
+  const clear = (path: Path2D) => {
+    ctx.save()
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.fill(path)
+    ctx.restore()
+    paint(ctx, path, undefined, RIM, 1.3)
+  }
   /** Left open: from `near` to `far` along one direction, so wide, and fullest at `full` of its way. */
   const open = (angle: number, near: number, far: number, wide: number, full = 0.62) => {
     const long = far - near
@@ -43,7 +51,7 @@ const wing = (ctx: Ctx) => {
     at(ctx, x, y, angle, 1, () => {
       const [a, b] = [long * full * 0.45, long * (full + (1 - full) * 0.72)]
       const cell = new Path2D(`M0 0 C${a} ${-wide * 0.42} ${long * full * 0.7} ${-wide * 0.62} ${long * full} ${-wide * 0.56} C${b} ${-wide * 0.5} ${long} ${-wide * 0.3} ${long} ${(rand() - 0.5) * wide * 0.2} C${long} ${wide * 0.34} ${b} ${wide * 0.52} ${long * full} ${wide * 0.52} C${long * full * 0.7} ${wide * 0.52} ${a} ${wide * 0.3} 0 0z`)
-      paint(ctx, cell, PAPER)
+      clear(cell)
       // Dry strokes of the brush run into it
       if (wide > 12) paint(ctx, new Path2D(`M${long * 0.06} ${wide * 0.05} L${long * (0.45 + rand() * 0.2)} ${-wide * 0.2} M${long * 0.98} ${wide * 0.1} L${long * (0.8 - rand() * 0.1)} ${wide * 0.16}`), undefined, INK, 1.5)
     })
@@ -52,7 +60,7 @@ const wing = (ctx: Ctx) => {
   const window = (angle: number, middle: number, half: number, wide: number, lean = 0) => {
     const [x, y] = on(angle, middle)
     at(ctx, x, y, angle + lean, 1, () => {
-      paint(ctx, new Path2D(`M${-half} ${wide * 0.12} C${-half * 0.8} ${-wide * 0.8} ${half * 0.35} ${-wide * 1.15} ${half * 0.9} ${-wide * 0.42} C${half * 1.2} ${wide * 0.2} ${half * 0.5} ${wide * 0.98} ${-half * 0.15} ${wide * 0.86} C${-half * 0.6} ${wide * 0.8} ${-half * 0.95} ${wide * 0.5} ${-half} ${wide * 0.12}z`), PAPER)
+      clear(new Path2D(`M${-half} ${wide * 0.12} C${-half * 0.8} ${-wide * 0.8} ${half * 0.35} ${-wide * 1.15} ${half * 0.9} ${-wide * 0.42} C${half * 1.2} ${wide * 0.2} ${half * 0.5} ${wide * 0.98} ${-half * 0.15} ${wide * 0.86} C${-half * 0.6} ${wide * 0.8} ${-half * 0.95} ${wide * 0.5} ${-half} ${wide * 0.12}z`))
       if (wide > 14) paint(ctx, new Path2D(`M${-half * 0.96} ${wide * 0.2} Q${-half * 0.5} ${wide * 0.62} ${-half * 0.1} ${wide * 0.62} M${half * 0.95} ${-wide * 0.2} L${half * 0.62} ${-wide * 0.3}`), undefined, INK, 2)
     })
   }
