@@ -12,7 +12,7 @@ const outcome = async (response: Response) => [response.status, await response.j
 
 // Seeds whose runs end well before the longest the function accepts
 const good = playTape('enten', 12)
-const better = playTape('kuregumo', 6)
+const better = playTape('kuregumo', 1)
 const [goodResults, betterResults] = [good, better].map(({ run }) => resultsOf(run)) as [ReturnType<typeof resultsOf>, ReturnType<typeof resultsOf>]
 /** The lists a run gets onto, since a zero isn't kept. */
 const listsOf = (results: typeof goodResults) => categories.filter((id) => results[id] > 0)
