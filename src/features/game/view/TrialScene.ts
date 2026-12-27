@@ -25,6 +25,8 @@ import { createEffects, type Effects } from './effects'
 import { foeLooks, palettes, playerLook } from './looks'
 import { beats, entrance, type Entrance } from './entrances'
 import { bladeOf, drawFigure, edgeOf, things, type Look, type Pair } from './figure'
+import { BLACK, BLACK_FIRE, coatSword, dresses, drip, onBlade, sheds, shedsEvery, STROKES, swim, wear, type BladePoint, type Dress } from './coats'
+import { bedSpot, LILIES } from './bed'
 import { drawMoon, fieldTones } from './field'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
@@ -42,8 +44,8 @@ import { actingOf, actPose, FALL, settling, steady, type Act, type Stance } from
 import { createBody } from './body'
 import type { Pose } from './figure'
 import { stand } from './poses'
-import { band, BLUE, course, createBolts, DARK, dice, spark, type Joint } from './bolts'
-import { bow, createSmears, floated, sample, spike, turned, type Fire, type Smear, type Vein } from './smears'
+import { BLUE, createBolts, DARK } from './bolts'
+import { bow, createSmears, floated, sample, spike, turned, type Smear } from './smears'
 import { copyStrips, foeStrips } from './strips'
 import { Scale, Scene } from './phaser'
 import type { SoundKit } from './sound'
@@ -132,48 +134,12 @@ const powers: Partial<Record<MoveKind, string>> = { needle: 'shadow-needle', swa
 /** Halfway to white, so that whatever has this tint keeps its own light and dark. */
 const mixed = (color: number) => ((color >> 1) & 0x7f7f7f) + 0x7f7f7f
 
-/** Tint for the black lily: dark, but still readable against the background. */
-const BLACK = 0x6f5587
-/** Tobimune's fire, and the black one with embers along its edge. */
-const FIRE: Fire = { edge: 0xb52a10, deep: 0xc9341a, mid: 0xf47a22, bright: 0xffd640 }
-const BLACK_FIRE: Fire = { edge: 0xe2602c, deep: 0x4a1a16, mid: 0x15101a, bright: 0xb8361c }
-/** Enten's three inks: black, red and white. */
-const INKS = [0x0a090d, 0xd63a31, 0xfbf6ec] as const
-/** A point on the blade, from its guard at 0 to its tip at 1, and so far to its side. */
-type BladePoint = (k: number, off?: number) => { x: number; y: number; half: number; on: readonly [number, number] }
-/** Magatsumi's strokes with each evolution. */
-const STROKES = [
-  { color: 0xa98ee0, core: 0xf3ecff, rim: 0x08080b },
-  { color: 0x6f55ad, core: 0xcfbdf6, rim: 0x08080b },
-  { color: 0x34254f, core: 0x9c82d8, rim: 0xb9a5ea },
-  { color: 0x060508, core: 0x3f3060, rim: 0xd9ccf8 },
-] as const
-
 /** The most pixels a boss is drawn with for each one of the world. */
 const BOSS_FINE = 1.6
 /** Quick on their feet, so they run rather than walk. */
 const runs = (foe: Pick<Foe, 'type'>) => foe.type.speed >= 2.7 && foe.type.size < 1.3
 
 type Spot = { x: number; y: number }
-
-/** Lilies in Yuri's bed, and where each grows. */
-const LILIES = 30
-const bedSpot = (i: number, reach: number) => {
-  const stray = (n: number) => ((i * n) % 31) / 31
-  // Every other one is up on a long stalk, as high as the bed reaches
-  const high = i % 2 ? 62 + stray(11) * (BED.tall - 84) : 14 + stray(11) * 30
-  return { off: ((i + 0.5) / LILIES - 0.5) * 2 * reach + (stray(17) - 0.5) * 12, high, size: (0.3 + stray(7) * 0.2) * (i % 2 ? 0.8 : 1) }
-}
-
-/** What comes off each blade as it swings. */
-const sheds: Record<Run['blade'], { key: string; size: number; life: number; gravity: number; spin: number; tinted?: boolean }> = {
-  enten: { key: 'ink', size: 0.42, life: 0.45, gravity: 620, spin: 3 },
-  kuregumo: { key: 'drop', size: 0.8, life: 0.4, gravity: 700, spin: 0 },
-  tobimune: { key: 'feather', size: 0.62, life: 0.75, gravity: 120, spin: 4 },
-  magatsumi: { key: 'drop', size: 0.75, life: 0.55, gravity: 160, spin: 5, tinted: true },
-  koyoi: { key: 'petal', size: 0.7, life: 0.75, gravity: 190, spin: 6 },
-  kumeyuri: { key: 'dust', size: 0.13, life: 0.55, gravity: -60, spin: 1, tinted: true },
-}
 
 const giftTints: Record<GiftKind, number> = { heal: 0x9be0bd, gauge: 0xc3a8f2, might: 0xffb27a }
 
@@ -899,7 +865,7 @@ export class TrialScene extends Scene {
     const heavy = folding * (1 - clamp((t - ECLOSION.cuts) / SHEDS, 0, 1))
     if (!still) this.shed(at, t - ECLOSION.cuts, p.face)
     if (t >= ECLOSION.pressed - 4 && t < ECLOSION.cuts) this.imbue(at, (t - ECLOSION.pressed + 4) / (ECLOSION.cuts - ECLOSION.pressed + 4))
-    if (heavy > 0) this.coatSword(at, heavy, still ? 0 : this.clock, t >= ECLOSION.pressed && t < ECLOSION.cuts)
+    if (heavy > 0) coatSword(this.aura, at, heavy, still ? 0 : this.clock, t >= ECLOSION.pressed && t < ECLOSION.cuts)
     if (still || folding === 0 || folding === 1) return
     // What the wings were made of streams into it
     for (let i = 0; i < 1 + Math.round(3 * this.density); i++) this.pour(at, x, y - 84, 230 * (1 - folding * 0.6))
@@ -936,20 +902,6 @@ export class TrialScene extends Scene {
     this.fx.add({ key: 'px-flit', x, y, life: 0, from: 2.1 * out, wide: still ? 1 : 0.78 + 0.22 * Math.cos(this.clock * 24), rotate: Math.atan2(on[1], on[0]) + Math.PI / 2, fade: 1, depth: 9.4 })
     // A ring goes out as the last of it is in
     if (!still && k < 0.6) this.fx.add({ key: 'halo', x, y, life: 0, from: 0.25 + k * 1.9, alpha: 0.9 * (1 - k / 0.6), fade: 1, tint: 0xb096e6, depth: 12.4 })
-  }
-
-  /** A sword that has taken in more ink than it can hold: black, swollen, and with a pale edge that trembles just before the cut. */
-  private coatSword(at: BladePoint, k: number, time: number, tense: boolean, g = this.aura) {
-    const swell = (n: number) => 1 + 5.2 * k * Math.sin(Math.PI * clamp(n * 0.92 + 0.06, 0, 1)) ** 0.7 + Math.sin(n * 19 - time * 16) * 0.7 * k + Math.sin(n * 37 + time * 23) * 0.5 * k
-    band(() => g, this.lined(at, (n) => swell(n) + 2.4 + (tense ? 1 + Math.sin(time * 60) * 0.8 : 0)), ({ w }) => w, 0xd9ccf8, 1)
-    band(() => g, this.lined(at, swell), ({ w }) => w, 0x060508, 1)
-    for (const side of [-1, 1]) {
-      const joints: Joint[] = Array.from({ length: 12 }, (_, i) => {
-        const n = i / 11
-        return { ...at(0.12 + n * 0.8, side * (1.4 + Math.sin(n * 11 - time * 18) * 1.3)), w: Math.sin(Math.PI * n) * 0.9 * k, lit: 0 }
-      })
-      band(() => g, joints, ({ w }) => w, side > 0 ? 0x3f3060 : 0xffffff, 1)
-    }
   }
 
   /** The ticks since a cut that hasn't taken effect yet, and who made it. Null while there is none. */
@@ -1271,24 +1223,16 @@ export class TrialScene extends Scene {
   }
 
   /** What the blade is imbued with: the colors its trails take on, what runs along them, and what comes off the sword. */
-  private imbued(): { coat?: Partial<Pick<Smear, 'color' | 'core' | 'made' | 'rim' | 'third' | 'fire'>>; veins: Vein[]; ink?: readonly [number, number, number]; sheds?: { key: string; size: number; tints?: readonly number[] } } {
+  private imbued(): Dress {
     const { player: p, run: { blade } } = this.world
-    if (blade === 'kuregumo' && p.imbue > 0)
-      return varied(this.world, 'kuregumo', 0)
-        ? { coat: { color: 0x2a2140, core: 0xcdb8ff }, veins: [{ kind: 'bolt', color: DARK.body, core: DARK.core, rim: DARK.rim }] }
-        : { veins: [{ kind: 'bolt', color: BLUE.body, core: BLUE.core, rim: BLUE.rim }, { kind: 'bolt', color: 0x8fd0fb, core: BLUE.core, rim: BLUE.rim }] }
-    if (blade === 'tobimune' && p.flames > 0) return { coat: { fire: varied(this.world, 'tobimune', 2) ? BLACK_FIRE : FIRE }, veins: [] }
-    // Wet ink all over the sword, and trails of it: three colors side by side, or only black
-    if (blade === 'enten' && p.cloak > 0) return { coat: { made: 'brush', color: INKS[0], core: INKS[1], rim: INKS[2], third: INKS[2] }, veins: [], ink: INKS }
-    if (blade === 'enten' && p.imbue > 0) return { coat: { made: 'brush', color: INKS[0], core: 0x8b8792, rim: 0xc9c4bd }, veins: [], ink: [INKS[0], 0x3a3740, 0x8b8792] }
-    // One pair of colors, also when both of its awakenings run at once: black with a golden edge
-    if (blade === 'koyoi' && p.imbue > 0) {
-      const both = united(this.world)
-      return { coat: { color: 0x2c1f3a, core: both ? 0xf0c93e : 0xb79cd6 }, veins: [], sheds: { key: 'petal', size: 0.75, tints: both ? [BLACK, 0xf0c93e] : [BLACK] } }
-    }
-    if (blade === 'koyoi' && breathing(this.world)) return { coat: { color: 0xe0a52c, core: 0xfff3c4 }, veins: [], sheds: { key: 'petal', size: 0.7, tints: [0xf0c93e, 0xffe9a8] } }
-    if (blade === 'kumeyuri' && (p.imbue > 0 || p.venom > 0)) return { veins: [{ kind: 'ink', color: p.venom > 0 ? 0xb58cff : 0xf6b65a, core: 0x3a1d0a }], ink: p.venom > 0 ? [0xb58cff, 0xe9dcff, 0x2a1240] : [0xf6b65a, 0xfff0c8, 0x3a1d0a] }
-    return { veins: [] }
+    if (blade === 'kuregumo' && p.imbue > 0) return varied(this.world, 'kuregumo', 0) ? dresses.darkStorm : dresses.storm
+    if (blade === 'tobimune' && p.flames > 0) return varied(this.world, 'tobimune', 2) ? dresses.blackFire : dresses.fire
+    if (blade === 'enten' && p.cloak > 0) return dresses.threeInks
+    if (blade === 'enten' && p.imbue > 0) return dresses.blackInk
+    if (blade === 'koyoi' && p.imbue > 0) return united(this.world) ? dresses.lilyAndGrove : dresses.blackLily
+    if (blade === 'koyoi' && breathing(this.world)) return dresses.grove
+    if (blade === 'kumeyuri' && (p.imbue > 0 || p.venom > 0)) return p.venom > 0 ? dresses.venom : dresses.sake
+    return dresses.plain
   }
 
   /** The colors of the player's trails. Magatsumi's are brush strokes that end up pure black, with a pale rim so they stand out. */
@@ -1311,11 +1255,10 @@ export class TrialScene extends Scene {
     // Enten's goldfish swims along for as long as the next slashes carry its ink, imbued or not
     if (p.wake > 0) {
       const blade = this.onBlade(x, y)
-      if (blade) this.swim(blade, this.options.motion === 'none' ? 0 : this.clock)
+      if (blade) swim(this.fx.add, blade, this.options.motion === 'none' ? 0 : this.clock)
     }
-    const { coat, veins, ink, sheds: own } = this.imbued()
-    const fire = coat?.fire
-    if (!veins.length && !own && !fire && !ink) return
+    const dress = this.imbued()
+    if (dress === dresses.plain) return
     // Blinks when it is about to run out
     const { blade } = this.world.run
     const left = blade === 'tobimune' ? p.flames : p.imbue > 0 ? p.imbue : blade === 'enten' ? p.cloak : blade === 'koyoi' ? p.pollen : p.venom
@@ -1324,152 +1267,16 @@ export class TrialScene extends Scene {
     const time = still ? 0 : this.clock
     const at = this.onBlade(x, y)
     if (!at) return
-    if (ink) this.inkSword(g, at, ink, time, blade === 'enten')
-    if (blade === 'enten' && p.imbue > 0 && p.wake === 0) this.swim(at, time)
-    if (fire) this.burnSword(g, at, fire, time)
-    // Petals come off a sword that has taken on their colors
-    if (own && coat) {
-      band(() => g, this.lined(at, () => 2), ({ w }) => w, 0x08080b, 1)
-      band(() => g, this.lined(at, () => 1.1), ({ w }) => w, coat.core!, 1)
-      band(() => g, this.lined(at, () => 0), ({ w }) => w, coat.color!, 1)
-      this.wind(g, at, [0x08080b, 0x08080b], [coat.core!, own.tints!.at(-1)!], time)
-      this.leaf(at, own.tints!, time)
-    }
-    for (const [n, { kind, color, core, rim = 0x08080b }] of veins.entries()) {
-      if (kind !== 'bolt') continue
-      // Thin sparks that jump over parts of the blade, another way every few frames, and now and then one that leaps off it
-      const beat = Math.floor(time * 15) + n * 31
-      const thick = color === DARK.body ? 2 : 1.5
-      const from = 0.1 + dice(beat, 1) * 0.4
-      const to = Math.min(1.08, from + 0.35 + dice(beat, 2) * 0.4)
-      const lines = [course((k, off) => at(from + (to - from) * k, off), beat, 3, 7, thick)]
-      if (dice(beat, 4) > 0.55) {
-        const [foot, way] = [at(from + (to - from) * dice(beat, 5)), dice(beat, 6) > 0.5 ? 1 : -1]
-        lines.push(course((k, off) => ({ x: foot.x - foot.on[1] * way * k * 17 + foot.on[0] * (k * 9 + off), y: foot.y + foot.on[0] * way * k * 17 + foot.on[1] * (k * 9 + off) }), beat + 9, 1, 5, thick * 0.7))
-      }
-      spark(() => g, lines, { rim, body: color, core }, 0.8)
-    }
+    wear(g, this.fx.add, at, dress, time)
+    if (blade === 'enten' && p.imbue > 0 && p.wake === 0) swim(this.fx.add, at, time)
     if (still || this.clock < this.sheddings) return
-    this.sheddings = this.clock + (own ? 0.07 : fire ? 0.04 : ink ? 0.09 : 0.12) / (0.4 + this.density * 0.6)
-    const from = at(0.2 + Math.random() * 0.8)
-    const vein = veins[Math.floor(Math.random() * veins.length)]
-    if (own) this.fx.add({ key: own.key, x: from.x, y: from.y, life: 0.7, from: 0.5, to: 0.15, vx: -p.face * 30 + (Math.random() - 0.5) * 60, vy: -20 + Math.random() * 40, gravity: 60, rotate: Math.random() * 6, spin: (Math.random() - 0.5) * 8, tint: own.tints?.[Math.floor(Math.random() * own.tints.length)], fade: 0.5, depth: 12.1 })
-    else if (fire) {
-      // Embers come off both of its edges and rise, each on its own way
-      const [side, small] = [Math.random() < 0.5 ? 1 : -1, Math.random()]
-      const edge = at(0.08 + Math.random() * 0.92, side * 3)
-      this.fx.add({ key: fire === BLACK_FIRE && small > 0.5 ? 'emberBlack' : 'ember', x: edge.x, y: edge.y, life: 0.45 + Math.random() * 0.45, from: 0.2 + small * 0.2, to: 0.04, vx: -edge.on[1] * side * 40 - p.vx * 8 + (Math.random() - 0.5) * 50, vy: edge.on[0] * side * 25 - 45 - Math.random() * 45, gravity: -60, rotate: Math.random() * 6, spin: (Math.random() - 0.5) * 8, fade: 0.5, depth: 12.1 })
-    }
-    else if (vein?.kind === 'ink') this.fx.add({ key: 'streak', x: from.x, y: from.y, life: 0.5, from: 0.13, to: 0.05, tall: 2, rotate: Math.PI / 2, vx: p.vx * 12, gravity: 620, tint: vein.color, fade: 0.5, depth: 12.1 })
-    else if (ink) this.fx.add({ key: p.cloak > 0 ? ['blot', 'blotRed', 'blotWhite'][Math.floor(Math.random() * 3)]! : 'blot', x: from.x, y: from.y + 3, life: 0.55, from: 0.2 + Math.random() * 0.1, to: 0.08, wide: 0.75, tall: 1.4, vx: p.vx * 12, gravity: 720, fade: 0.7, depth: 12.1 })
+    this.sheddings = this.clock + shedsEvery(dress) / (0.4 + this.density * 0.6)
+    drip(this.fx.add, at, dress, p.face, p.vx)
   }
 
   /** Where things on the player's sword are on the screen, following its outline exactly. Nothing while it is put away. */
-  private onBlade(x: number, y: number): BladePoint | null {
-    const point = bladeOf(this.look, this.posed)
-    if (!point) return null
-    const [wide, tall] = this.stretch
-    const put = (k: number, off: number) => {
-      const { x: px, y: py, half } = point(k, off)
-      return { x: x + px * wide, y: y + py * tall, half }
-    }
-    return (k, off = 0) => {
-      const [a, b] = [put(k - 0.02, 0), put(k + 0.02, 0)]
-      const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
-      return { ...put(k, off), on: [(b.x - a.x) / long, (b.y - a.y) / long] }
-    }
-  }
-
-  /** The small black goldfish that keeps to the sword: up one side of it, around the point and back down the other, now before it and now behind. */
-  private swim(at: BladePoint, time: number) {
-    const place = (t: number) => {
-      const a = t * 2.6
-      return at(0.55 + 0.47 * Math.sin(a), 10 * Math.cos(a) + 1.5 * Math.sin(t * 7))
-    }
-    const [now, next] = [place(time), place(time + 0.04)]
-    const turn = Math.atan2(next.y - now.y, next.x - now.x)
-    this.fx.add({ key: ['smallKoi', 'smallKoi2', 'smallKoi', 'smallKoi3'][Math.floor(time * 11) % 4]!, x: now.x, y: now.y, life: 0, from: 0.62, fade: 1, rotate: turn + Math.sin(time * 9) * 0.12, depth: Math.cos(time * 2.6) > -0.2 ? 12.7 : 9.8 })
-  }
-
-  /** The sword's own outline, so much wider all around, up to and past its point. */
-  private lined(at: BladePoint, more: (k: number) => number, from = 0.03, to = 1): Joint[] {
-    const joints: Joint[] = Array.from({ length: 21 }, (_, i) => {
-      const k = from + ((to - from) * i) / 20
-      const { x, y, half } = at(k)
-      return { x, y, w: Math.max(0, half + more(k)), lit: 0 }
-    })
-    if (to === 1) joints.push({ ...at(1 + Math.max(0, more(1)) * 0.03), w: 0, lit: 0 })
-    return joints
-  }
-
-  /** A sword that burns: hot all through, redder at the guard, with fire creeping along both of its edges and wisps winding around it. */
-  private burnSword(g: GameObjects.Graphics, at: BladePoint, fire: Fire, time: number) {
-    const black = fire === BLACK_FIRE
-    const creep = (k: number) => Math.sin(k * 23 - time * 9) * 0.35 + Math.sin(k * 41 - time * 14) * 0.25
-    const coat = (color: number, more: number, from?: number, to?: number) => band(() => g, this.lined(at, (k) => more + creep(k) * Math.min(1, Math.max(0, more)), from, to), ({ w }) => w, color, 1)
-    coat(0x08080b, 3.3)
-    coat(fire.edge, 2.4)
-    coat(black ? fire.edge : fire.bright, 1.6, 0.05)
-    // The steel between the two burning edges
-    coat(fire.deep, 0.2)
-    coat(fire.mid, -0.4, 0.4)
-    this.wind(g, at, [fire.edge, fire.edge], black ? [fire.edge, fire.edge] : [fire.bright, fire.bright], time, 7.5)
-  }
-
-  /** Two strands that wind around the blade up to its point, seen only where they pass in front of it. */
-  private wind(g: GameObjects.Graphics, at: BladePoint, rims: readonly [number, number], colors: readonly [number, number], time: number, wide = 5.5) {
-    for (const n of [0, 1] as const) {
-      const joints: Joint[] = Array.from({ length: 19 }, (_, i) => {
-        const k = i / 18
-        const a = k * 9 - time * 8 + n * Math.PI
-        // Only in front of the blade, and thinner towards its edges
-        return { ...at(0.1 + k * 0.8, Math.sin(a) * wide * (1 - k * 0.47)), w: Math.max(0, Math.cos(a) + 0.35) * 0.8 * Math.min(1, (1 - k) * 4), lit: 0 }
-      })
-      band(() => g, joints, ({ w }) => (w > 0.1 ? w + 0.7 : 0), rims[n], 1)
-      band(() => g, joints, ({ w }) => w, colors[n], 1)
-    }
-  }
-
-  /** Petals that wind up around the blade, close to the steel, now before it and now behind. */
-  private leaf(at: BladePoint, tints: readonly number[], time: number) {
-    for (let i = 0; i < 5; i++) {
-      const k = (i / 5 + time * 0.32) % 1
-      const a = k * 13 + i
-      const { x, y, on } = at(0.08 + k * 0.92, Math.sin(a) * 4)
-      this.fx.add({ key: 'petal', x, y, life: 0, from: 0.3 * Math.min(1, k * 6, (1 - k) * 6), fade: 1, rotate: Math.atan2(on[1], on[0]) + Math.cos(a) * 0.7, tint: tints[i % tints.length], depth: Math.cos(a) > 0 ? 12.15 : 9.8 })
-    }
-  }
-
-  /** A sword covered in wet ink: a black coat with a ragged edge, two more colors flowing through it towards the point, and drops that gather under it. `close` keeps it all tight around the steel. */
-  private inkSword(g: GameObjects.Graphics, at: BladePoint, [body, second, third]: readonly [number, number, number], time: number, close: boolean) {
-    const [thick, loose] = close ? [0.9, 0.35] : [2.1, 1]
-    const coat = (more: number) => this.lined(at, (k) => thick + (Math.sin(k * 15 - time * 5) * 0.7 + Math.sin(k * 31 + time * 3) * 0.5) * loose + more)
-    // Drops hang from its lower side and grow long before they fall
-    const drops = Array.from({ length: 5 }, (_, i) => {
-      const turn = time * (0.7 + dice(i, 1) * 0.5) + dice(i, 2)
-      const k = turn % 1
-      return { ...at(0.2 + ((i + dice(Math.floor(turn), i)) / 5) * 0.72), long: (close ? 6 : 15) * k ** 1.6 + 3, color: [body, second, third][i % 3]! }
-    })
-    const hang = (x: number, y: number, long: number, color: number, more: number) => {
-      const joints: Joint[] = [0, 0.45, 0.72, 0.88, 1].map((k, i) => ({ x, y: y + (long + more) * k, w: [3.2, 1.3, 2.1, 1.9, 0.2][i]! * (close ? 0.6 : 1) + more, lit: 0 }))
-      band(() => g, joints, ({ w }) => w, color, 1)
-    }
-    const edge = third
-    for (const { x, y, long } of drops) hang(x, y, long, edge, close ? 0.8 : 1.1)
-    band(() => g, coat(close ? 0.9 : 1.2), ({ w }) => w, edge, 1)
-    for (const { x, y, long, color } of drops) hang(x, y, long, color === third ? body : color, 0)
-    band(() => g, coat(0), ({ w }) => w, body, 1)
-    for (let i = 0; i < 5; i++) {
-      const k = (i / 5 + time * 0.45) % 1
-      const long = 0.2 + dice(i, 7) * 0.12
-      const joints: Joint[] = Array.from({ length: 8 }, (_, n) => {
-        const s = n / 7
-        const place = 0.06 + k * 0.98 + (s - 0.5) * long
-        return { ...at(clamp(place, 0.04, 1), (i % 2 ? 1.3 : -1.3) + Math.sin(place * 14 - time * 5) * 0.8), w: 2.3 * Math.sin(Math.PI * s ** 0.7) * Math.min(1, k * 6, (1 - k) * 6), lit: 0 }
-      })
-      band(() => g, joints, ({ w }) => w, i % 2 ? third : second, 1)
-    }
-    if (close) this.wind(g, at, [body, body], [third, second], time * 0.6)
+  private onBlade(x: number, y: number) {
+    return onBlade(this.look, this.posed, x, y, this.stretch)
   }
 
   /** What moves around the player while a True Realm lasts. */
@@ -2429,7 +2236,7 @@ export class TrialScene extends Scene {
       }
       if (this.wings > 0.02) this.spread.his.draw({ ...wings, poured: { k: poured, at } })
       if (k >= RIFT_POURS[1] - 0.03 && k < 1) this.imbue(at, (k - RIFT_POURS[1] + 0.03) / (1.03 - RIFT_POURS[1]))
-      if (pressed > 0) this.coatSword(at, pressed, still ? 0 : this.clock, !folding && k < 1, this.riftAura)
+      if (pressed > 0) coatSword(this.riftAura, at, pressed, still ? 0 : this.clock, !folding && k < 1)
       if (!still) this.shed(at, (k - 1) * RIFT_WINDS, foe.face)
       if (!still && pressed > 0 && folding) for (let i = 0; i < 1 + Math.round(3 * this.density); i++) this.pour(at, x, y - 80, 300 * (1 - pressed * 0.6))
     }

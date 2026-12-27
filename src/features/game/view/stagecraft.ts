@@ -8,7 +8,7 @@ import { WING } from './peerless'
 const smooth = (k: number) => k * k * (3 - 2 * k)
 
 /** The great wings behind him. `open` is how far they are spread, 0 to 1. In a fight they are further back than whatever warns of an attack. */
-export const drawWings = (fx: Effects, x: number, y: number, open: number, size: number, alpha: number, clock: number, depth = 8.2) => {
+export const drawWings = (fx: Pick<Effects, 'add'>, x: number, y: number, open: number, size: number, alpha: number, clock: number, depth = 8.2) => {
   if (open <= 0 || alpha <= 0) return
   const beat = Math.sin(clock * 1.7)
   const spread = smooth(open) * (0.93 + 0.07 * beat)
