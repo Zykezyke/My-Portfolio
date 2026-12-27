@@ -616,10 +616,10 @@ describe('the fight', () => {
         hurtPlayer(w, 60, 0)
         return { might: w.player.might, dealt, lost: w.stats.maxHp - run.hp, w }
       }
-      expect(boosted(1)).toMatchObject({ might: 2, dealt: 26, lost: 26 })
-      expect(boosted(3)).toMatchObject({ might: 4, dealt: 52, lost: 13 })
+      expect(boosted(1)).toMatchObject({ might: 2, dealt: 29, lost: 26 })
+      expect(boosted(3)).toMatchObject({ might: 4, dealt: 58, lost: 13 })
       const { might, dealt, w } = boosted(30)
-      expect([might, dealt]).toEqual([10, 130])
+      expect([might, dealt]).toEqual([10, 144])
       wait(w, 500)
       expect([w.player.boost, w.player.might]).toEqual([0, 1])
       // Nothing swallowed, nothing gained
@@ -1128,7 +1128,7 @@ describe('how much a blade withstands', () => {
     run.hp -= 30
     takeCard(run, { type: 'realm', id: 'enten-0' })
     const { stats } = createWorld(run)
-    expect(stats.maxHp).toBe(189)
+    expect(stats.maxHp).toBe(203)
     expect(run.hp).toBe(stats.maxHp - 30)
   })
 
@@ -1497,7 +1497,9 @@ describe('debuffs', () => {
       expect(took / plain).toBeCloseTo(1 + CRACKS.more, 1)
       expect(foe.status.cracked).toBeGreaterThan(0)
       expect(foe.status.frozen).toBe(0)
-      expect(lost(foe, () => hurtFoe(w, foe, { damage: 100, quiet: true }))).toBeGreaterThan(lost(storm().foe, () => {}) + 100)
+      const whole = storm()
+      const usual = lost(whole.foe, () => hurtFoe(whole.w, whole.foe, { damage: 100, quiet: true }))
+      expect(lost(foe, () => hurtFoe(w, foe, { damage: 100, quiet: true }))).toBeGreaterThan(usual * 1.1)
     }
   })
 
@@ -1658,7 +1660,7 @@ describe('the normal attack', () => {
     for (const blade of ['tobimune', 'kumeyuri'] as const) expect(at(blade)).toEqual(['flash', 1.8, 3.5])
     expect(at('magatsumi')).toEqual(['draw', 1.8, 3.25])
     // Palebloom's is a flurry: sooner than the slow ones, later than the quick ones
-    expect(at('koyoi')).toEqual(['flurry', 2.6, 4.95])
+    expect(at('koyoi')).toEqual(['flurry', 2.6, 5.3])
     // Inkwater learns the special one, and Thornswarm gets faster with its garden
     expect([FLASH_FROM - 1, FLASH_FROM].map((level) => chargeOf('enten', level).style)).toEqual(['draw', 'flash'])
     const speeds = ([0, 1, 2, 3] as const).map((evo) => chargeOf('magatsumi', 0, evo).speed)

@@ -38,7 +38,7 @@ const flash = { style: 'flash', ticks: 108, power: 3.5, near: 200, far: 560, spe
 /** Koyoi's flurry: how many cuts, the ticks from one to the next, how many times a cut's damage the last one does, and how far it steps each tick. */
 export const FLURRY = { cuts: 5, every: 5, finish: 2, steps: 3.2 } as const
 /** All its cuts together do half as much again as Tobimune's one, whose blade hits a little harder. It dashes half as far as that one first, up to whoever is in the way. */
-const flurry = { style: 'flurry', ticks: 156, power: 4.95, near: 100, far: 280, speed: 40 } as const
+const flurry = { style: 'flurry', ticks: 156, power: 5.3, near: 100, far: 280, speed: 40 } as const
 /** Magatsumi's, faster with every evolution of its garden. */
 const THORN_SPEEDS = [16, 22, 32, 90] as const
 

@@ -58,8 +58,8 @@ export const slashes = [
 /** Slashes aimed another way than ahead. Rising with the player, down with a slam, and low on both sides at once. */
 export const aimedSlashes = {
   up: { from: 3, to: 13, end: 22, reach: 112, damage: 13, push: 1, lift: 12 },
-  /** The same with both feet on the ground, which throws enemies up. */
-  launch: { from: 4, to: 10, next: 14, end: 24, reach: 132, damage: 12, push: 1, lift: 12 },
+  /** The same with both feet on the ground, which throws enemies up. It reaches as far as the last of the three slashes. */
+  launch: { from: 4, to: 10, next: 14, end: 24, reach: 124, damage: 12, push: 1, lift: 12 },
   plunge: { from: 5, to: 999, end: 999, reach: 84, damage: 11, push: 1, lift: -6 },
   sweep: { from: 5, to: 9, end: 23, reach: 92, damage: 9, push: 6, lift: 5 },
 } as const
@@ -295,11 +295,15 @@ const trySlash = (w: World, grounded: boolean, step = w.player.followT > 0 ? w.p
   return true
 }
 
+/** How far behind the player the upward slash still catches anyone. */
+const BEHIND = 56
 /** The area a slash covers: its middle, and half its width and height. */
 const covers = (p: Player, aim: Aim, far: number) => {
   switch (aim) {
     case 'up':
-      return { x: p.x + p.face * 8, y: p.y + 70 + far / 2, w: p.step === 1 ? 66 : 62, h: far / 2 + 14 }
+      // From the ground it reaches as far ahead as the last slash of a combo, and a little behind
+      if (p.step === 1) return { x: p.x + (p.face * (far - BEHIND)) / 2, y: p.y + 70 + far / 2, w: (far + BEHIND) / 2, h: far / 2 + 14 }
+      return { x: p.x + p.face * 8, y: p.y + 70 + far / 2, w: 62, h: far / 2 + 14 }
     case 'down':
       return { x: p.x + p.face * 4, y: p.y + 24 - far / 2, w: 50, h: far / 2 + 14 }
     case 'low':

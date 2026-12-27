@@ -41,8 +41,8 @@ const usual = { health: 150, healthier: 0.035, stronger: 0.024, taken: 0.92 } as
 const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number; taken: number }>> = {
   magatsumi: { health: 95, healthier: 0.026, stronger: 0.026, taken: 1 },
   koyoi: { ...usual, health: 185, healthier: 0.01, taken: 0.77 },
-  kumeyuri: { ...usual, health: 130, taken: 1.03 },
-  enten: { ...usual, health: 175, taken: 0.92 },
+  kumeyuri: { ...usual, health: 150, taken: 0.96 },
+  enten: { ...usual, health: 188, taken: 0.92 },
   kuregumo: { ...usual, health: 115, taken: 1 },
   tobimune: { ...usual, health: 155, taken: 0.86 },
 }

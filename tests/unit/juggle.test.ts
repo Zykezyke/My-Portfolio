@@ -40,6 +40,23 @@ const juggle = (w: World, foe: Foe) => {
 }
 
 describe('throwing enemies up', () => {
+  it('reaches as far ahead as the last slash of a combo', () => {
+    const farthest = (keys: (t: number) => number) => {
+      let best = 0
+      for (let away = 60; away < 260; away += 4) {
+        const { w, foe } = against()
+        Object.assign(foe, { x: w.player.x + away, hp: 9999, maxHp: 9999 })
+        w.player.face = 1
+        const from = foe.hp
+        for (let t = 0; t < 16; t++) step(w, keys(t))
+        if (foe.hp < from) best = away
+      }
+      return best
+    }
+    const plain = farthest((t) => (t < 2 ? SLASH : 0))
+    expect(farthest((t) => (t < 2 ? SLASH | UP : 0))).toBeGreaterThanOrEqual(plain)
+  })
+
   it('lifts them less with the last slash of a combo, so that they stay within reach', () => {
     const lifted = (last: boolean) => {
       const { w, foe } = against()

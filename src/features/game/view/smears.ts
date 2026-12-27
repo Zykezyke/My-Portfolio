@@ -1,5 +1,5 @@
-import type { GameObjects } from 'phaser'
 import { clamp } from '../../../powers/kit'
+import { band, course, dice, spark, type Joint } from './bolts'
 import { edgeOf, type Look } from './figure'
 import { along, type Track } from './tracks'
 
@@ -7,12 +7,12 @@ import { along, type Track } from './tracks'
    it are always one movement: broad and bright at the steel, thin where it began, and torn as it fades.
    What the blade is imbued with runs along that trail as a second, thinner layer. */
 
-/** What runs along a trail: lightning, flames that lick off its outer edge, or loose strands of ink. */
+/** What runs along a trail: lightning, or loose strands of ink. */
 export interface Vein {
-  kind: 'bolt' | 'fire' | 'ink'
+  kind: 'bolt' | 'ink'
   color: number
   core: number
-  /** The outline of flames, if it isn't black. */
+  /** The edge of lightning. */
   rim?: number
 }
 
@@ -49,6 +49,10 @@ export interface Smear {
   made?: 'steel' | 'brush'
   /** The brightest color of a brush's rim. */
   rim?: number
+  /** One more color among a brush's bristles. */
+  third?: number
+  /** It is made of fire instead. */
+  fire?: Fire
 }
 
 const SAMPLES = 90
@@ -108,32 +112,78 @@ export const turned = (edges: readonly Edge[], tilt: number): Edge[] => {
 const rough = (i: number) => (((i * 7919 + 13) % 31) / 31)
 
 /** What the trails need of whatever they are drawn with. */
-export type Pen = Pick<GameObjects.Graphics, 'clear' | 'fillStyle' | 'fillTriangle'>
+export interface Pen {
+  clear?: () => unknown
+  fillStyle: (color: number, alpha?: number) => unknown
+  fillTriangle: (ax: number, ay: number, bx: number, by: number, cx: number, cy: number) => unknown
+}
 
-/** One flame: from its foot it goes `up`, and bends back against `on` to a point. */
-export const tongue = (g: Pen, { x, y, up, on, high, half, broad }: { x: number; y: number; up: readonly [number, number]; on: readonly [number, number]; high: number; half: number; broad?: boolean }, color: number, alpha: number, size = 1, more = 0) => {
-  g.fillStyle(color, alpha)
-  const rows = 8
-  // One that stands on its own keeps its foot upright, and one on a trail has its foot along it
-  const upright = broad === true
-  let was: readonly [number, number, number, number] | null = null
-  for (let i = 0; i <= rows; i++) {
-    const k = i / rows
-    // It sweeps back from the foot, and its tip turns up again
-    const rise = (high * size + more * 1.8) * (upright ? k : 0.35 * k + 0.65 * k ** 2) - (1 - k) * (5 + more)
-    const back = high * size * (upright ? 1.6 * k ** 1.9 : 1.35 * Math.sin((k * Math.PI) / 2))
-    // Full near the foot, then drawn out to a point
-    const wide = (half * size + more) * (1 - k) * (1 + 0.6 * Math.sin(k * Math.PI))
-    const [mx, my] = [x + up[0] * rise - on[0] * back, y + up[1] * rise - on[1] * back]
-    const [ax, ay] = upright ? [1, 0] : on
-    const now = [mx + ax * wide, my + ay * wide, mx - ax * wide, my - ay * wide] as const
+/** The colors of a fire, from its edge to its heart. */
+export interface Fire {
+  edge: number
+  deep: number
+  mid: number
+  bright: number
+}
+
+/** One flame on a sword: it goes up from its foot, bends over by `lean`, and ends in a point. */
+export const lick = (g: Pen, x: number, y: number, high: number, half: number, lean: number, color: number, more = 0) => {
+  g.fillStyle(color, 1)
+  let was: readonly [number, number, number] | null = null
+  for (let i = 0; i <= 7; i++) {
+    const k = i / 7
+    // Hollow on its way up, and hooked at the tip
+    const wide = (half + more) * (1 - k) ** 1.35 + more * 0.4 * (1 - k)
+    const now = [x + lean * (k ** 1.6 - 0.35 * Math.sin(k * Math.PI)), y - (high + more * 2.4) * k + more * 0.6 * (1 - k), wide] as const
     if (was) {
-      g.fillTriangle(was[0], was[1], was[2], was[3], now[0], now[1])
-      g.fillTriangle(was[2], was[3], now[0], now[1], now[2], now[3])
+      g.fillTriangle(was[0] - was[2], was[1], was[0] + was[2], was[1], now[0] - now[2], now[1])
+      g.fillTriangle(was[0] + was[2], was[1], now[0] - now[2], now[1], now[0] + now[2], now[1])
     }
     was = now
   }
 }
+
+/** The streaks a trail of fire or ink is made of: from where to where along it, how far in from its outer edge, how thick, and how far its end whips out. */
+type Streak = readonly [from: number, to: number, into: number, half: number, whip: number]
+/** Tongues that leave its edges, so that it is ragged on both sides. */
+const TONGUES: readonly Streak[] = [
+  [0.02, 0.3, 0.16, 0.12, -0.42],
+  [0.15, 0.46, 0.12, 0.13, -0.5],
+  [0.34, 0.62, 0.08, 0.14, -0.46],
+  [0.52, 0.8, 0.06, 0.14, -0.48],
+  [0.72, 1, 0.08, 0.13, -0.4],
+  [0.1, 0.42, 0.56, 0.12, 0.34],
+  [0.32, 0.64, 0.62, 0.13, 0.4],
+  [0.54, 0.84, 0.66, 0.13, 0.42],
+  [0.76, 1, 0.62, 0.12, 0.34],
+]
+/** The bright ones that run through it, and the holes in it. */
+const HEARTS: readonly Streak[] = [
+  [0.06, 0.48, 0.26, 0.1, -0.14],
+  [0.3, 0.74, 0.14, 0.12, -0.16],
+  [0.55, 1, 0.24, 0.18, -0.16],
+  [0.4, 0.86, 0.56, 0.11, 0.12],
+  [0.72, 0.99, 0.62, 0.1, 0.14],
+]
+const HOLES: readonly Streak[] = [
+  [0.28, 0.5, 0.4, 0.07, 0.03],
+  [0.52, 0.72, 0.42, 0.08, -0.04],
+  [0.13, 0.28, 0.36, 0.05, 0],
+  [0.74, 0.88, 0.45, 0.05, 0.03],
+]
+/** Two more inks that run through a black stroke. */
+const REDS: readonly Streak[] = [
+  [0.02, 0.4, 0.3, 0.13, -0.1],
+  [0.28, 0.7, 0.2, 0.16, -0.12],
+  [0.6, 1, 0.3, 0.19, -0.14],
+  [0.46, 0.8, 0.66, 0.08, 0.1],
+]
+const WHITES: readonly Streak[] = [
+  [0.14, 0.5, 0.52, 0.08, 0.12],
+  [0.42, 0.78, 0.46, 0.09, 0.1],
+  [0.7, 0.99, 0.62, 0.11, 0.12],
+  [0.5, 0.72, 0.1, 0.05, -0.08],
+]
 
 export const createSmears = (front: Pen, behind: Pen) => {
   let live: Smear[] = []
@@ -202,35 +252,84 @@ export const createSmears = (front: Pen, behind: Pen) => {
       }
     }
     const beat = Math.floor(s.age * 26)
-    const vein = ({ kind, color, core }: Vein, i: number) => {
+    const vein = ({ kind, color, core, rim = 0x102a45 }: Vein, i: number) => {
       if (kind === 'ink') {
         const sway = (n: number, k: number) => 0.06 + i * 0.15 + Math.sin(k * 7 + i * 2.1 + s.age * 9) * 0.05 + (rough(n + i * 5) - 0.5) * 0.03 - over * 0.08 * (i - 1)
         thread(core, 0.75 * seen, 6.5 - i, sway)
         thread(color, seen, 4.4 - i * 0.7, sway)
-      } else if (kind === 'bolt') {
-        // Another path every few frames, broken here and there
-        const jag = (n: number) => 0.2 + i * 0.22 + (rough(Math.floor(n / 2) * 11 + beat * 7 + i * 3) - 0.5) * (n % 2 ? 0.75 : 0.5)
-        thread(color, 0.85 * seen, 6, jag)
-        thread(core, seen, 2.4, jag)
+      } else {
+        // Another way every few frames, over a part of the trail
+        const long = head - tail
+        const from = dice(beat + i * 5, 2) * 0.35
+        const to = Math.min(1, from + 0.5 + dice(beat + i * 5, 3) * 0.35)
+        const line = course(
+          (k, off) => {
+            const at = point(tail + long * (from + (to - from) * k))
+            const share = 0.3 + i * 0.24 + off
+            return { x: s.x + s.face * (at.x + (at.inX - at.x) * share), y: s.y + at.y + (at.inY - at.y) * share, near: at.near }
+          },
+          beat * 3 + i * 7,
+          Math.max(2, Math.round(long / 11)),
+          0.42,
+          2.7 * (1 - over * 0.6),
+        )
+        spark(({ near }) => (near ? front : behind), [line], { rim, body: color, core }, 0.9, seen)
       }
     }
-    /** Flames along the outer edge that lean back from where the blade is going. All their outlines first, so that they are one fire. */
-    const blaze = ({ color, core, rim = 0x08080b }: Vein) => {
-      const long = head - tail
-      const count = Math.max(2, Math.min(12, Math.round(long / 4.2)))
-      const tongues = Array.from({ length: count }, (_, i) => {
-        const k = (i + 0.6) / count
-        const high = (9 + rough(i * 5 + 2) * 25) * (0.85 + 0.15 * Math.sin(s.age * 21 + i * 2.4)) * Math.sin(Math.PI * Math.min(1, k * 0.86 + 0.14)) ** 0.7 * (1 - over * 0.75)
-        const at = point(tail + long * k)
-        const ahead = point(Math.min(head, tail + long * k + 1))
-        const [ux, uy] = [at.x - at.inX, at.y - at.inY]
-        const out = Math.hypot(ux, uy) || 1
-        const [tx, ty] = [ahead.x - at.x, ahead.y - at.y]
-        const way = Math.hypot(tx, ty) || 1
-        return { near: at.near, x: s.x + s.face * at.x, y: s.y + at.y, up: [(s.face * ux) / out, uy / out] as const, on: [(s.face * tx) / way, ty / way] as const, high, half: Math.min(16, 8 + (long / count) * 1.6) }
-      })
-      for (const [tint, size, more] of [[rim, 1, 2.4], [color, 1, 0], [core, 0.56, 0]] as const)
-        for (const one of tongues) if (one.high > 3) tongue(one.near ? front : behind, one, tint, seen, size, more)
+    const swinging = clamp((s.sweep - s.age) / (s.sweep * 0.3))
+    /** How thick a ragged trail is along the way: most behind the blade, and drawn out to a point once it has passed. */
+    const full = (k: number) => Math.sin(Math.PI * Math.min(1, k * 0.72)) ** 0.85 * Math.min(1, (1 - k) * (3.2 + swinging * 9) + swinging * 0.3)
+    const ribbon = (color: number, more: number, [from, to]: readonly [number, number], off: (k: number) => number, half: (k: number) => number) => {
+      if (to - from < 0.01) return
+      const count = Math.max(6, Math.min(22, Math.ceil((to - from) * (head - tail) * 0.8)))
+      const joints: Joint[] = []
+      for (let n = 0; n <= count; n++) {
+        const k = n / count
+        const share = from + (to - from) * k
+        const at = point(tail + (head - tail) * clamp(share))
+        const [dx, dy] = [at.inX - at.x, at.inY - at.y]
+        const wide = s.deep * full(share)
+        const w = half(k) * wide * Math.hypot(dx, dy)
+        // What is left of a fire rises
+        joints.push({ x: s.x + s.face * (at.x + dx * off(k) * wide), y: s.y + at.y + dy * off(k) * wide - (s.fire ? over * over * 14 * (1 - k) : 0), w: w > 0.4 ? w + more : 0, lit: 0, near: at.near })
+      }
+      band(({ near }) => (near ? front : behind), joints, ({ w }) => w, color, seen)
+    }
+    /** `left` is how much of their thickness is left, and `runs` how much they slide about. */
+    const streaks = (list: readonly Streak[], color: number, more: number, left: number, runs: number) => {
+      for (const [i, [a, b, into, half, whip]] of list.entries()) {
+        const slip = Math.sin(s.age * 7 + i * 1.9) * 0.03 * runs
+        const from = a + slip + (b - a) * over * 0.45 * (0.6 + rough(i * 3) * 0.8)
+        const to = Math.min(1, b + slip - (b - a) * over * 0.2 * rough(i * 5 + 1))
+        // Round towards the blade, with a long thin end that whips away from the middle
+        ribbon(color, more, [from, to], (k) => into + whip * (1 + over * 0.7) * (1 - k) ** 2, (k) => half * left * 1.75 * k ** 1.15 * (1 - k) ** 0.42)
+      }
+    }
+    /** Fire along the swing: one body that tapers at both ends, with tongues that whip off it. It burns away until only they are left. */
+    const burn = ({ edge, deep, mid, bright }: Fire) => {
+      const body = clamp(1 - over * 1.9)
+      const thin = 1 - over * 0.8
+      for (const [color, more] of [[0x08080b, 3], [edge, 1.8], [mid, 0]] as const) {
+        if (body > 0) ribbon(color, more, [over * 0.35, 1], () => 0.36, () => 0.27 * body)
+        streaks(TONGUES, color, more, thin, 1)
+      }
+      streaks(HEARTS, bright, 0, thin, 2)
+      if (over < 0.6) streaks(HOLES, deep, 0, (1 + over) * body, 2)
+    }
+    if (s.fire) {
+      burn(s.fire)
+      return
+    }
+    if (s.made === 'brush' && s.third !== undefined) {
+      // Three wet inks in one stroke, none of them mixed
+      const left = 1 - over * 0.85
+      for (const [color, more] of [[s.rim ?? s.core, 1.8], [s.color, 0]] as const) {
+        ribbon(color, more, [0, 1], () => 0.38, () => 0.36 * left)
+        streaks(TONGUES, color, more, left * 0.8, 0)
+      }
+      streaks(REDS, s.core, 0, left, 1)
+      streaks(WHITES, s.third, 0, left, 1)
+      return
     }
     if (s.made === 'brush') {
       // Bristles: a wet body, and strokes that run dry before the end
@@ -244,8 +343,6 @@ export const createSmears = (front: Pen, behind: Pen) => {
       s.veins?.forEach(vein)
       return
     }
-    // The fire comes out from under the blade's own trail
-    s.veins?.filter(({ kind }) => kind === 'fire').forEach(blaze)
     strip(0x08080b, 0.85 * seen, 0, 1, 2.4)
     strip(s.color, 0.96 * seen, 0, 1)
     strip(s.core, seen, 0.03, 0.46)
@@ -257,11 +354,12 @@ export const createSmears = (front: Pen, behind: Pen) => {
   return {
     add: (smear: Omit<Smear, 'age' | 'x' | 'y'>) => {
       const { x, y } = smear.at() ?? { x: 0, y: 0 }
-      live.push({ ...smear, age: 0, x, y })
+      // Fire takes longer to burn out than steel does to fade
+      live.push({ ...smear, linger: smear.linger * (smear.fire ? 1.6 : 1), age: 0, x, y })
     },
     update: (dt: number) => {
-      front.clear()
-      behind.clear()
+      front.clear?.()
+      behind.clear?.()
       live = live.filter((s) => {
         const shown = s.age < s.sweep ? s.shown() : null
         s.age = shown === null ? s.age + dt : Math.max(s.age, Math.min(shown, s.sweep))
@@ -275,8 +373,8 @@ export const createSmears = (front: Pen, behind: Pen) => {
     },
     clear: () => {
       live = []
-      front.clear()
-      behind.clear()
+      front.clear?.()
+      behind.clear?.()
     },
   }
 }

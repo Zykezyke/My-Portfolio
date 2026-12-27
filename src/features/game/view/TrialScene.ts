@@ -39,7 +39,8 @@ import { actingOf, actPose, FALL, settling, steady, type Act, type Stance } from
 import { createBody } from './body'
 import type { Pose } from './figure'
 import { stand } from './poses'
-import { bow, createSmears, floated, sample, tongue, turned, type Smear, type Vein } from './smears'
+import { band, BLUE, course, createBolts, DARK, dice, spark, type Joint } from './bolts'
+import { bow, createSmears, floated, lick, sample, turned, type Fire, type Smear, type Vein } from './smears'
 import { copyStrips, foeStrips } from './strips'
 import { Scale, Scene } from './phaser'
 import type { SoundKit } from './sound'
@@ -128,6 +129,13 @@ const mixed = (color: number) => ((color >> 1) & 0x7f7f7f) + 0x7f7f7f
 
 /** Tint for the black lily: dark, but still readable against the background. */
 const BLACK = 0x6f5587
+/** Tobimune's fire, and the black one with embers along its edge. */
+const FIRE: Fire = { edge: 0xb52a10, deep: 0xc9341a, mid: 0xf47a22, bright: 0xffd640 }
+const BLACK_FIRE: Fire = { edge: 0xe2602c, deep: 0x4a1a16, mid: 0x15101a, bright: 0xb8361c }
+/** Enten's three inks: black, red and white. */
+const INKS = [0x0a090d, 0xd63a31, 0xfbf6ec] as const
+/** A point on the blade, from its guard at 0 to its tip at 1, and so far to its side. */
+type BladePoint = (k: number, off?: number) => { x: number; y: number; on: readonly [number, number] }
 /** Magatsumi's strokes with each evolution. */
 const STROKES = [
   { color: 0xa98ee0, core: 0xf3ecff, rim: 0x08080b },
@@ -192,6 +200,7 @@ export class TrialScene extends Scene {
   /** How much closer the view has moved, for whoever is being introduced. */
   private close = 0
   private smears!: ReturnType<typeof createSmears>
+  private bolts!: ReturnType<typeof createBolts>
   private garden!: ReturnType<typeof createGarden>
   /** How long each enemy, and the player as 0, had been at what they do before the last step. */
   private timed = new Map<number, { state: string; t: number }>()
@@ -334,6 +343,7 @@ export class TrialScene extends Scene {
     this.above = this.add.graphics().setDepth(14.6)
     this.lines = this.add.graphics().setDepth(12)
     this.player = this.add.image(0, 0, 'who-player').setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11)
+    this.bolts = createBolts(this.add.graphics().setDepth(12.6))
     this.smears = createSmears(this.add.graphics().setDepth(12.9), this.add.graphics().setDepth(8.4))
     this.aura = this.add.graphics().setDepth(11.5)
     this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
@@ -358,6 +368,7 @@ export class TrialScene extends Scene {
     this.timed.clear()
     this.bossBody = null
     this.smears.clear()
+    this.bolts.clear()
     this.garden.clear()
     this.trod.clear()
     this.fx.clear()
@@ -590,6 +601,7 @@ export class TrialScene extends Scene {
     this.fx.update(dt)
     // They hang in the air with everything else while a blow lands
     this.smears.update(dt * (w.hold > 0 ? 0.15 : 1))
+    this.bolts.update(dt * (w.hold > 0 ? 0.15 : 1))
     options.sound.linger(lingeringIn(w))
 
     if (w.phase !== this.told) {
@@ -978,7 +990,7 @@ export class TrialScene extends Scene {
     }
     wings(0.34, y - 50, 0.55 * left * this.risen)
     this.fx.add({ key: 'ring', x, y: y - 1, life: 0, from: reach / 118, tall: 0.09, alpha: 0.35 * left * this.risen, fade: 1, tint, depth: 5.5 })
-    if (Math.random() < 0.14 * this.density) this.fx.add({ key: black ? 'flameBlack' : 'flame', x: x + (Math.random() - 0.5) * 2 * reach, y: y - 6, life: 0.5, from: 0.2, to: 0.06, vy: -50, alpha: 0.8, depth: 9.3 })
+    if (Math.random() < 0.14 * this.density) this.fx.add({ ...this.flame(black), x: x + (Math.random() - 0.5) * 2 * reach, y: y - 6, life: 0.5, from: 0.2, to: 0.06, vy: -50, alpha: 0.8, depth: 9.3 })
   }
 
   /** Magatsumi's final form floats over a wide shadow, and ink rises out of it in drops. */
@@ -1008,18 +1020,16 @@ export class TrialScene extends Scene {
   }
 
   /** What the blade is imbued with: the colors its trails take on, what runs along them, and what comes off the sword. */
-  private imbued(): { coat?: { color: number; core: number }; veins: Vein[]; sheds?: { key: string; size: number; tints?: readonly number[]; rises?: boolean } } {
+  private imbued(): { coat?: Partial<Pick<Smear, 'color' | 'core' | 'made' | 'rim' | 'third' | 'fire'>>; veins: Vein[]; ink?: readonly [number, number, number]; sheds?: { key: string; size: number; tints?: readonly number[] } } {
     const { player: p, run: { blade } } = this.world
     if (blade === 'kuregumo' && p.imbue > 0)
       return varied(this.world, 'kuregumo', 0)
-        ? { coat: { color: 0x2a2140, core: 0xcdb8ff }, veins: [{ kind: 'bolt', color: 0x100c1a, core: 0xcdb8ff }], sheds: { key: 'dark1', size: 0.1 } }
-        : { veins: [{ kind: 'bolt', color: 0x3f8fe0, core: 0xf2fbff }, { kind: 'bolt', color: 0x67c2f5, core: 0xffffff }], sheds: { key: 'bolt1', size: 0.08 } }
-    if (blade === 'tobimune' && p.flames > 0)
-      return varied(this.world, 'tobimune', 2)
-        ? { coat: { color: 0xc4431f, core: 0x15101a }, veins: [{ kind: 'fire', color: 0x120e16, core: 0xb8361c, rim: 0xb8361c }], sheds: { key: 'flameBlack', size: 0.2, rises: true } }
-        : { coat: { color: 0xee6a2c, core: 0xffe2a0 }, veins: [{ kind: 'fire', color: 0xd8461f, core: 0xffb14a }], sheds: { key: 'flame', size: 0.18, rises: true } }
-    if (blade === 'enten' && p.cloak > 0) return { veins: [{ kind: 'ink', color: 0xd63a31, core: 0x2a0806 }, { kind: 'ink', color: 0x0a090d, core: 0x8b8792 }, { kind: 'ink', color: 0xfbf6ec, core: 0x3a3633 }] }
-    if (blade === 'enten' && p.imbue > 0) return { veins: [{ kind: 'ink', color: 0x0a090d, core: 0xc9c4bd }] }
+        ? { coat: { color: 0x2a2140, core: 0xcdb8ff }, veins: [{ kind: 'bolt', color: DARK.body, core: DARK.core, rim: DARK.rim }] }
+        : { veins: [{ kind: 'bolt', color: BLUE.body, core: BLUE.core, rim: BLUE.rim }, { kind: 'bolt', color: 0x8fd0fb, core: BLUE.core, rim: BLUE.rim }] }
+    if (blade === 'tobimune' && p.flames > 0) return { coat: { fire: varied(this.world, 'tobimune', 2) ? BLACK_FIRE : FIRE }, veins: [] }
+    // Wet ink all over the sword, and trails of it: three colors side by side, or only black
+    if (blade === 'enten' && p.cloak > 0) return { coat: { made: 'brush', color: INKS[0], core: INKS[1], rim: INKS[2], third: INKS[2] }, veins: [], ink: INKS }
+    if (blade === 'enten' && p.imbue > 0) return { coat: { made: 'brush', color: INKS[0], core: 0x8b8792, rim: 0xc9c4bd }, veins: [], ink: [INKS[0], 0x3a3740, 0x8b8792] }
     // One pair of colors, also when both of its awakenings run at once: black with a golden edge
     if (blade === 'koyoi' && p.imbue > 0) {
       const both = united(this.world)
@@ -1038,7 +1048,7 @@ export class TrialScene extends Scene {
   }
 
   /** How every trail of the player's blade looks right now, plain or charged: one set of colors, with whatever it is imbued with. */
-  private dressed(): Pick<Smear, 'color' | 'core' | 'made' | 'rim' | 'veins'> {
+  private dressed(): Pick<Smear, 'color' | 'core' | 'made' | 'rim' | 'third' | 'fire' | 'veins'> {
     const { coat, veins } = this.imbued()
     return { ...this.stroke(), ...coat, veins }
   }
@@ -1047,8 +1057,9 @@ export class TrialScene extends Scene {
   private drawAura(p: Player, x: number, y: number) {
     const g = this.aura.clear()
     if (p.state === 'dead' || p.state === 'charge' && this.housed || this.entered > 0) return
-    const { veins, sheds: own } = this.imbued()
-    if (!veins.length && !own) return
+    const { coat, veins, ink, sheds: own } = this.imbued()
+    const fire = coat?.fire
+    if (!veins.length && !own && !fire && !ink) return
     // Blinks when it is about to run out
     const { blade } = this.world.run
     const left = blade === 'tobimune' ? p.flames : p.imbue > 0 ? p.imbue : blade === 'enten' ? p.cloak : blade === 'koyoi' ? p.pollen : p.venom
@@ -1057,7 +1068,9 @@ export class TrialScene extends Scene {
     const time = still ? 0 : this.clock
     const { hand, tip } = edgeOf(this.look, this.posed)
     /** A point on the blade: 0 is the guard, 1 the point. */
-    const at = (k: number, off = 0) => {
+    const at = (k: number, bow = 0) => {
+      // It curves back a little towards its point
+      const off = bow - p.face * k * k * 4.5
       const [dx, dy] = [p.face * (tip[0] - hand[0]), tip[1] - hand[1]]
       const long = Math.hypot(dx, dy) || 1
       return { x: x + p.face * hand[0] + dx * k - (dy / long) * off, y: y + hand[1] + dy * k + (dx / long) * off, on: [dx / long, dy / long] as const }
@@ -1071,35 +1084,113 @@ export class TrialScene extends Scene {
       }
       g.strokePath()
     }
-    const beat = Math.floor(time * 16)
-    const jag = (i: number, n: number) => ((((i + n * 3 + beat * 5) * 7919) % 31) / 31 - 0.5) * 2
+    if (ink) this.inkSword(g, at, ink, time)
+    if (fire) this.burnSword(g, at, fire, time, p)
     for (const [n, { kind, color, core, rim = 0x08080b }] of veins.entries()) {
       if (kind === 'bolt') {
-        const path = (i: number) => (i % 7 === 0 ? 0 : jag(i, n) * 7)
-        thread(color, 4, 7, path)
-        thread(core, 1.6, 7, path)
-      } else if (kind === 'ink') {
+        // Thin sparks that jump over parts of the blade, another way every few frames, and now and then one that leaps off it
+        const beat = Math.floor(time * 15) + n * 31
+        const thick = color === DARK.body ? 2 : 1.5
+        const from = 0.1 + dice(beat, 1) * 0.4
+        const to = Math.min(1.08, from + 0.35 + dice(beat, 2) * 0.4)
+        const lines = [course((k, off) => at(from + (to - from) * k, off), beat, 3, 7, thick)]
+        if (dice(beat, 4) > 0.55) {
+          const [foot, way] = [at(from + (to - from) * dice(beat, 5)), dice(beat, 6) > 0.5 ? 1 : -1]
+          lines.push(course((k, off) => ({ x: foot.x - foot.on[1] * way * k * 17 + foot.on[0] * (k * 9 + off), y: foot.y + foot.on[0] * way * k * 17 + foot.on[1] * (k * 9 + off) }), beat + 9, 1, 5, thick * 0.7))
+        }
+        spark(() => g, lines, { rim, body: color, core }, 0.8)
+      } else {
         const sway = (i: number) => Math.sin(i * 0.75 - time * 8 + n * 2.1) * (2.5 + i * 0.32) + (n - (veins.length - 1) / 2) * 2
         thread(core, 4.6, 14, sway, 1.22)
         thread(color, 3, 14, sway, 1.22)
-      } else {
-        // Flames stand on it, and lean away from where the player is going
-        const drift = clamp(p.vx * 0.12, -1, 1)
-        for (const [tint, size, more] of [[rim, 1, 1.4], [color, 1, 0], [core, 0.55, 0]] as const)
-          for (let i = 0; i < 7; i++) {
-            const { x: px, y: py } = at(0.16 + i * 0.135)
-            tongue(g, { x: px, y: py, up: [0, -1], on: [drift + Math.sin(time * 7 + i * 0.9) * 0.4 || 0.01, 0], high: (10 + ((i * 5) % 7) * 2.6) * (1 + 0.22 * Math.sin(time * 15 + i * 2.3)), half: 6.5, broad: true }, tint, 1, size, more)
-          }
       }
     }
     if (still || this.clock < this.sheddings) return
-    this.sheddings = this.clock + (own?.key === 'petal' ? 0.07 : 0.12) / (0.4 + this.density * 0.6)
+    this.sheddings = this.clock + (own ? 0.07 : ink ? 0.09 : 0.12) / (0.4 + this.density * 0.6)
     const from = at(0.2 + Math.random() * 0.8)
-    const ink = veins[Math.floor(Math.random() * veins.length)]
-    if (own?.key === 'petal') this.fx.add({ key: 'petal', x: from.x, y: from.y, life: 0.7, from: 0.5, to: 0.15, vx: -p.face * 30 + (Math.random() - 0.5) * 60, vy: -20 + Math.random() * 40, gravity: 60, rotate: Math.random() * 6, spin: (Math.random() - 0.5) * 8, tint: own.tints?.[Math.floor(Math.random() * own.tints.length)], fade: 0.5, depth: 12.1 })
-    else if (own?.rises) this.fx.add({ key: own.key, x: from.x, y: from.y - 6, life: 0.4, from: 0.16, to: 0.04, vx: -p.vx * 14, vy: -70, fade: 0.5, depth: 12.1 })
-    else if (own) this.fx.add({ key: own.key, x: from.x, y: from.y, life: 0.1, from: own.size, rotate: Math.random() * 6, fade: 0.6, depth: 12.1 })
-    else if (ink) this.fx.add({ key: 'streak', x: from.x, y: from.y, life: 0.5, from: 0.3, to: 0.08, tall: 1.6, rotate: Math.random() * 3, vx: -p.face * 24, vy: -30 + Math.random() * 50, gravity: 160, tint: ink.color, fade: 0.5, depth: 12.1 })
+    const vein = veins[Math.floor(Math.random() * veins.length)]
+    if (own) this.fx.add({ key: own.key, x: from.x, y: from.y, life: 0.7, from: 0.5, to: 0.15, vx: -p.face * 30 + (Math.random() - 0.5) * 60, vy: -20 + Math.random() * 40, gravity: 60, rotate: Math.random() * 6, spin: (Math.random() - 0.5) * 8, tint: own.tints?.[Math.floor(Math.random() * own.tints.length)], fade: 0.5, depth: 12.1 })
+    else if (fire) this.fx.add({ key: 'streak', x: from.x, y: from.y - 8, life: 0.35 + Math.random() * 0.3, from: 0.07, to: 0.02, tall: 2, vx: -p.vx * 12 + (Math.random() - 0.5) * 50, vy: -80 - Math.random() * 60, tint: Math.random() < 0.5 ? fire.mid : fire === BLACK_FIRE ? fire.edge : fire.bright, fade: 0.6, depth: 12.1 })
+    else if (ink) this.fx.add({ key: p.cloak > 0 ? ['blot', 'blotRed', 'blotWhite'][Math.floor(Math.random() * 3)]! : 'blot', x: from.x, y: from.y + 3, life: 0.55, from: 0.2 + Math.random() * 0.1, to: 0.08, wide: 0.75, tall: 1.4, vx: p.vx * 12, gravity: 720, fade: 0.7, depth: 12.1 })
+    else if (vein?.kind === 'ink') this.fx.add({ key: 'streak', x: from.x, y: from.y, life: 0.5, from: 0.3, to: 0.08, tall: 1.6, rotate: Math.random() * 3, vx: -p.face * 24, vy: -30 + Math.random() * 50, gravity: 160, tint: vein.color, fade: 0.5, depth: 12.1 })
+  }
+
+  /** A sword that burns: red at the guard and nearly white at its point, with flames standing on it, bits that come off them, and wisps winding around it. */
+  private burnSword(g: GameObjects.Graphics, at: BladePoint, fire: Fire, time: number, p: Player) {
+    const black = fire === BLACK_FIRE
+    const lean = -clamp(p.vx * 1.6, -10, 10) - p.face * 2
+    // One after another, each growing, drawn out and torn off at the top
+    const flames = Array.from({ length: 6 }, (_, i) => {
+      const turn = time * (1.5 + dice(i, 1) * 0.7) + dice(i, 2)
+      const k = turn % 1
+      const foot = at(0.16 + ((i + dice(Math.floor(turn), i + 3) * 0.8) / 6) * 0.84)
+      const size = 9 + dice(Math.floor(turn), i) * 18
+      return { ...foot, high: size * Math.sin(Math.PI * Math.min(1, 0.18 + k * 0.82)) ** 0.7, half: (4.6 + size * 0.11) * (1 - k * 0.45), lean: lean + Math.sin(time * 9 + i * 2) * 3.5, k, size }
+    })
+    const coat = (color: number, half: number, from = 0.1, to = 1.03) => {
+      const joints: Joint[] = Array.from({ length: 9 }, (_, i) => {
+        const k = i / 8
+        return { ...at(from + (to - from) * k), w: half * (to > 1 ? Math.min(1, (1 - k) * 5) : 1), lit: 0 }
+      })
+      band(() => g, joints, ({ w }) => w, color, 1)
+    }
+    for (const [color, more] of [[0x08080b, 1.7], [fire.edge, 0.9], [fire.mid, 0]] as const) {
+      coat(color, 2 + more)
+      for (const one of flames) {
+        lick(g, one.x, one.y, one.high, one.half, one.lean, color, more)
+        if (one.k > 0.5) lick(g, one.x + one.lean * 1.3, one.y - one.size * (0.75 + (one.k - 0.5) * 1.5), 6 * (1.3 - one.k), 3.4 * (1.2 - one.k), one.lean * 0.4, color, more * 0.8)
+      }
+    }
+    for (const one of flames) lick(g, one.x, one.y, one.high * 0.55, one.half * 0.55, one.lean * 0.5, fire.bright)
+    // The steel glows hotter towards its point
+    coat(fire.deep, 1.9, 0.1, 0.38)
+    coat(black ? fire.deep : fire.bright, 1.9, 0.48)
+    coat(black ? fire.bright : 0xfff3c4, 1, 0.6)
+    for (const n of [0, 1]) {
+      const joints: Joint[] = Array.from({ length: 19 }, (_, i) => {
+        const k = i / 18
+        const a = k * 9 - time * 8 + n * Math.PI
+        // Only in front of the blade, and thinner towards its edges
+        return { ...at(0.1 + k * 0.8, Math.sin(a) * (7.5 - k * 3.5)), w: Math.max(0, Math.cos(a) + 0.35) * 0.8 * Math.min(1, (1 - k) * 4), lit: 0 }
+      })
+      band(() => g, joints, ({ w }) => (w > 0.1 ? w + 0.7 : 0), fire.edge, 1)
+      band(() => g, joints, ({ w }) => w, black ? fire.edge : fire.bright, 1)
+    }
+  }
+
+  /** A sword covered in wet ink: a black coat with a ragged edge, two more colors flowing through it towards the point, and drops that gather under it. */
+  private inkSword(g: GameObjects.Graphics, at: BladePoint, [body, second, third]: readonly [number, number, number], time: number) {
+    const coat = (more: number): Joint[] =>
+      Array.from({ length: 17 }, (_, i) => {
+        const k = i / 16
+        const swell = Math.sin(k * 15 - time * 5) * 0.9 + Math.sin(k * 31 + time * 3) * 0.6
+        return { ...at(0.08 + k * 0.98, Math.sin(k * 11 - time * 4) * 0.9), w: (4.5 + swell) * Math.min(1, (1 - k) * 4.5, k * 8 + 0.5) + more, lit: 0 }
+      })
+    // Drops hang from its lower side and grow long before they fall
+    const drops = Array.from({ length: 5 }, (_, i) => {
+      const turn = time * (0.7 + dice(i, 1) * 0.5) + dice(i, 2)
+      const k = turn % 1
+      return { ...at(0.2 + ((i + dice(Math.floor(turn), i)) / 5) * 0.72), long: 15 * k ** 1.6 + 3, color: [body, second, third][i % 3]! }
+    })
+    const hang = (x: number, y: number, long: number, color: number, more: number) => {
+      const joints: Joint[] = [0, 0.45, 0.72, 0.88, 1].map((k, i) => ({ x, y: y + (long + more) * k, w: [3.2, 1.3, 2.1, 1.9, 0.2][i]! + more, lit: 0 }))
+      band(() => g, joints, ({ w }) => w, color, 1)
+    }
+    const edge = third
+    for (const { x, y, long } of drops) hang(x, y, long, edge, 1.1)
+    band(() => g, coat(1.2), ({ w }) => w, edge, 1)
+    for (const { x, y, long, color } of drops) hang(x, y, long, color === third ? body : color, 0)
+    band(() => g, coat(0), ({ w }) => w, body, 1)
+    for (let i = 0; i < 5; i++) {
+      const k = (i / 5 + time * 0.45) % 1
+      const long = 0.2 + dice(i, 7) * 0.12
+      const joints: Joint[] = Array.from({ length: 8 }, (_, n) => {
+        const s = n / 7
+        const place = 0.06 + k * 0.98 + (s - 0.5) * long
+        return { ...at(clamp(place, 0.08, 1.02), (i % 2 ? 1.5 : -1.5) + Math.sin(place * 14 - time * 5) * 1.2), w: 2.3 * Math.sin(Math.PI * s ** 0.7) * Math.min(1, k * 6, (1 - k) * 6), lit: 0 }
+      })
+      band(() => g, joints, ({ w }) => w, i % 2 ? third : second, 1)
+    }
   }
 
   /** What moves around the player while a True Realm lasts. */
@@ -1136,9 +1227,10 @@ export class TrialScene extends Scene {
       if (blade === 'kuregumo') {
         this.fx.add({ key: 'ring', x, y, life: 0, from: 0.42, tall: 0.26, fade: 1, rotate: 0, depth: 5.5 })
         const black = varied(this.world, 'kuregumo', 0)
-        if (Math.random() < (black ? 0.3 : 0.16) + 0.24 * this.density) {
+        if (Math.random() < (black ? 0.16 : 0.1) + 0.16 * this.density) {
           const a = Math.random() * Math.PI * 2
-          this.fx.add({ key: this.bolt(), x: x + Math.cos(a) * 26, y: y - 48 + Math.sin(a) * 34, life: black ? 0.13 : 0.1, from: black ? 0.2 : 0.16, tall: 1.2, rotate: a, fade: 0.6 })
+          const b = a + 0.7 + Math.random() * 0.9
+          this.bolts.add([x + Math.cos(a) * 34, y - 48 + Math.sin(a) * 44], [x + Math.cos(b) * 40, y - 48 + Math.sin(b) * 50], { width: black ? 2 : 1.1, life: black ? 0.15 : 0.12, glare: this.glare() })
         }
       }
     }
@@ -1222,9 +1314,14 @@ export class TrialScene extends Scene {
     }
   }
 
-  /** Lightning, black while that True Realm runs. */
-  private bolt() {
-    return `${this.world.player.imbue > 0 && varied(this.world, 'kuregumo', 0) ? 'dark' : 'bolt'}${Math.floor(Math.random() * 3)}`
+  /** The colors of lightning, black while that True Realm runs. */
+  private glare() {
+    return this.world.player.imbue > 0 && varied(this.world, 'kuregumo', 0) ? DARK : BLUE
+  }
+
+  /** One of the pictures of a flame, and either way round. */
+  private flame(black = false) {
+    return { key: `flame${black ? 'Black' : ''}${Math.random() < 0.5 ? '2' : ''}`, flip: Math.random() < 0.5 }
   }
 
   /** Dust from the feet: a puff with every other step, and a trail behind a slide. */
@@ -1315,8 +1412,8 @@ export class TrialScene extends Scene {
         if (foe.status[status] <= 0 || slot > 3) continue
         this.icon(icon++, `is-${status}`, x - 24 + slot++ * 18, top - 8, 0.8)
       }
-      if (foe.status.burning > 0 && Math.random() < 0.12 * this.density) this.fx.add({ key: 'flame', x: x + (Math.random() - 0.5) * 30, y: y - Math.random() * 70, life: 0.4, from: 0.35, to: 0.1, vy: -60, depth: 11 })
-      if (foe.status.charred > 0 && Math.random() < 0.12 * this.density) this.fx.add({ key: 'flameBlack', x: x + (Math.random() - 0.5) * 30, y: y - Math.random() * 70, life: 0.45, from: 0.34, to: 0.1, vy: -50, depth: 11 })
+      if (foe.status.burning > 0 && Math.random() < 0.12 * this.density) this.fx.add({ ...this.flame(), x: x + (Math.random() - 0.5) * 30, y: y - Math.random() * 70, life: 0.4, from: 0.35, to: 0.1, vy: -60, depth: 11 })
+      if (foe.status.charred > 0 && Math.random() < 0.12 * this.density) this.fx.add({ ...this.flame(true), x: x + (Math.random() - 0.5) * 30, y: y - Math.random() * 70, life: 0.45, from: 0.34, to: 0.1, vy: -50, depth: 11 })
       this.drawGrowths(foe, x, y)
       if (this.world.rallied && !foe.type.rallies && !foe.type.still && foe.state !== 'arrive')
         // Two strokes upwards: stronger while the flag stands
@@ -1530,7 +1627,7 @@ export class TrialScene extends Scene {
     const floor = y - 24
     if (vx || vy) return
     if (kind === 'barb') this.fx.add({ key: 'px-bramble', x, y: 8 - floor, life: 0.42, from: w / 62, tall: 1.2, originY: 0.97, fade: 0.45, depth: 12.3 })
-    if (kind === 'drop') this.fx.add({ key: 'flame', x, y: -floor - w * 0.5, life: 0.36, from: w / 30, to: w / 44, fade: 0.35, depth: 12.3 })
+    if (kind === 'drop') this.fx.add({ ...this.flame(), x, y: -floor - w * 0.5, life: 0.36, from: w / 30, to: w / 44, fade: 0.35, depth: 12.3 })
   }
 
   private dressShot(image: GameObjects.Image, shot: Shot, x: number, y: number) {
@@ -1862,7 +1959,7 @@ export class TrialScene extends Scene {
         if (now > 52 && now < 110) fx.add({ key: 'flame', ...light, life: 0, from: 0.3 + lit * 0.5 + Math.sin(this.clock * 21) * 0.05, fade: 1, depth: 14 })
         if (beat) for (const size of [1.6, 3]) fx.add({ key: 'halo', ...light, life: 0.8, from: 0.2, to: size, tint: 0xffc766, fade: 0.2 })
         // Embers follow it up
-        if (now > 72 && now < 170 && Math.random() < 0.5 * this.density) fx.add({ key: 'flame', x: light.x + (Math.random() - 0.5) * 22, y: light.y, life: 0.9, from: 0.2, to: 0.04, vx: (Math.random() - 0.5) * 50, vy: -70 - Math.random() * 50, depth: 14 })
+        if (now > 72 && now < 170 && Math.random() < 0.5 * this.density) fx.add({ ...this.flame(), x: light.x + (Math.random() - 0.5) * 22, y: light.y, life: 0.9, from: 0.2, to: 0.04, vx: (Math.random() - 0.5) * 50, vy: -70 - Math.random() * 50, depth: 14 })
         break
       }
       case 'reed':
@@ -2302,7 +2399,9 @@ export class TrialScene extends Scene {
     const size = clamp(1 / far, 0.8, 2.4)
     const whole = size === 1 ? plain : sample(this.look, sweep.track, sweep.from, sweep.to, size)
     // From the ground up, it starts at the ground
-    const edges = aim === 'up' && which === 1 ? whole.map((edge) => ({ ...edge, y: Math.min(edge.y, -4), inY: Math.min(edge.inY, -10) })) : whole
+    // and goes as far ahead as it hits
+    const wide = clamp(reach / Math.max(1, ...whole.map(({ x }) => x)), 1, 2.2)
+    const edges = aim === 'up' && which === 1 ? whole.map((edge) => ({ ...edge, x: edge.x * wide, inX: edge.inX * wide, y: Math.min(edge.y, -4), inY: Math.min(edge.inY, -10) })) : whole
     const { round } = this
     const { accent, second } = palettes[blade]
     const heavy = aim === 'side' && (which === 2 || which === 5)
@@ -2311,7 +2410,8 @@ export class TrialScene extends Scene {
     this.smears.add({ edges, sweep: lasts, linger: heavy ? 0.2 : 0.14, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round ? (this.since(0, this.doing(player), player.t) - sweep.from) * TICK : null), deep: heavy ? 0.95 : 0.8, ...this.dressed() })
     // What each blade sheds along the way, or what it is imbued with
     const own = imbued.sheds
-    const shed = own ? { key: own.key, size: own.size, life: own.rises ? 0.4 : sheds[blade].life, gravity: own.rises ? -120 : sheds[blade].gravity, spin: own.rises ? 0 : sheds[blade].spin, tinted: false } : sheds[blade]
+    const burns = imbued.coat?.fire
+    const shed = burns ? { key: burns === BLACK_FIRE ? 'flameBlack' : 'flame', size: 0.2, life: 0.4, gravity: -160, spin: 0, tinted: false } : own ? { ...sheds[blade], key: own.key, size: own.size, tinted: false } : sheds[blade]
     const count = Math.round((heavy ? 9 : 5) * this.density)
     for (let i = 0; i < count; i++) {
       const k = (i + 0.6) / count
@@ -2452,8 +2552,10 @@ export class TrialScene extends Scene {
         this.jolt(8)
         break
       case 'bolt':
-        fx.add({ key: this.bolt(), x, y: up + 6, life: 0.32, originY: 1, fade: 0.45, alpha: 0.85, wide: 0.85, flip: Math.random() < 0.5 })
-        this.scatter('mark', 5, x, up - 10, 280, 0.35, 0.4)
+        this.bolts.add([x + (Math.random() - 0.5) * 150, up - 440], [x, up + 4], { width: 6.5, life: 0.34, bursts: 58, glare: this.glare() })
+        fx.add({ key: 'ring', x, y: up + 4, life: 0.3, from: 0.08, to: 0.42, tall: 0.22, fade: 0.2, tint: this.glare() === DARK ? DARK.rim : BLUE.body, depth: 9 })
+        // What is left of it crawls away over the ground
+        for (const way of [-1, 1]) this.bolts.add([x + way * 8, up + 2], [x + way * (56 + Math.random() * 40), up - 6 - Math.random() * 26], { width: 2, life: 0.26, glare: this.glare() })
         this.jolt(8)
         break
       case 'rend':
@@ -2532,7 +2634,7 @@ export class TrialScene extends Scene {
         this.jolt(14)
         break
       case 'cinder':
-        fx.add({ key: 'flame', x, y: up - 24, life: 0.35, from: 0.8, to: 1.5, fade: 0.2 })
+        fx.add({ ...this.flame(), x, y: up - 24, life: 0.35, from: 0.8, to: 1.5, fade: 0.2 })
         fx.add({ key: 'dust', x, y: up - 20, life: 0.5, from: 0.2, to: 0.6, fade: 0.1 })
         break
       case 'spark':
@@ -2540,7 +2642,7 @@ export class TrialScene extends Scene {
         fx.add({ key: 'slash2', x: (x + toX) / 2, y: (up - toY) / 2, life: 0.18, from: 0.3, wide: 0.4, tall: Math.hypot(toX - x, toY - y) / 46, rotate: Math.atan2(-toY - up, toX - x) + Math.PI / 2 })
         break
       case 'blaze':
-        for (let i = 0; i < some(6); i++) fx.add({ key: 'flame', x: x + ((i / (some(6) - 1)) * 2 - 1) * r * 0.8, y: up - 8, life: 0.35 + (i % 3) * 0.06, from: 0.4, to: 0.1, vy: -90, fade: 0.4 })
+        for (let i = 0; i < some(6); i++) fx.add({ ...this.flame(), x: x + ((i / (some(6) - 1)) * 2 - 1) * r * 0.8, y: up - 8, life: 0.35 + (i % 3) * 0.06, from: 0.4, to: 0.1, vy: -90, fade: 0.4 })
         break
       case 'flutter':
         for (const foe of this.world.foes) if (alive(foe)) fx.add({ key: 'plume', x: foe.x, y: -foe.y - tall(foe) / 2, life: 0.35, from: 0.9, to: 0.6, vx: face * 260, vy: 40, rotate: foe.key, spin: 5, fade: 0.3, depth: 12 })
@@ -2548,7 +2650,7 @@ export class TrialScene extends Scene {
       case 'flames':
         for (let i = 0; i < some(12); i++) {
           const side = (i / (some(12) - 1) - 0.5) * 2
-          fx.add({ key: 'flame', x: x + side * 40, y: up - 20, life: 0.4 + (i % 3) * 0.08, from: 0.45, to: 0.1, vx: side * 150, vy: -130 + Math.abs(side) * 80, gravity: 160, fade: 0.4 })
+          fx.add({ ...this.flame(), x: x + side * 40, y: up - 20, life: 0.4 + (i % 3) * 0.08, from: 0.45, to: 0.1, vx: side * 150, vy: -130 + Math.abs(side) * 80, gravity: 160, fade: 0.4 })
         }
         this.jolt(4)
         break
@@ -2730,7 +2832,11 @@ export class TrialScene extends Scene {
         if (options.motion === 'full' && r >= RUSH[0].slash.reach) this.flash.setAlpha(0.26)
         break
       case 'zap':
-        for (const i of [0, 1]) fx.add({ key: this.bolt(), x: x + (i ? 9 : -9), y: up + (Math.random() - 0.5) * r, life: 0.14, from: 0.14, tall: 0.8, rotate: Math.random() * 6, fade: 0.5, depth: 12 })
+        for (const i of [0, 1]) {
+          const [a, at] = [Math.random() * 6, up + (Math.random() - 0.5) * r]
+          const far = 16 + Math.random() * 12
+          this.bolts.add([x + (i ? 9 : -9) - Math.cos(a) * far, at - Math.sin(a) * far], [x + (i ? 9 : -9) + Math.cos(a) * far, at + Math.sin(a) * far], { width: 1.3, life: 0.15, glare: this.glare() })
+        }
         break
       case 'sap':
         if (toX === undefined || toY === undefined) break
