@@ -19,21 +19,24 @@ export const MENDS = [2.7, 3.3, 4, 4.4] as const
 export const mendsAt = (evo: Evo, left: number) => MENDS[evo] * (1 + 2 * (1 - Math.min(1, Math.max(0, left))))
 /** Life for one point of health, less with every stage. */
 export const PER_HEALTH = [18, 17, 16, 14] as const
-/** What the open garden takes each second. From 100,000 on it is far hungrier, or it would be fully grown too soon. */
-export const PER_SECOND = [100, 120, 750, 800] as const
+/** What the open garden takes each second. From 100,000 on it is far hungrier, or it would be fully grown too soon. Fully grown, it costs nothing. */
+export const PER_SECOND = [100, 120, 750, 0] as const
 /** What a full point of the gauge is worth to a blade that has none. */
 export const PER_CHARGE = 60
 
 /** The life at which the garden evolves. The other two techniques evolve with it. Reached once, it lasts for the run. */
 export const EVOLVES = [50_000, 100_000, 200_000] as const
 export type Evo = 0 | 1 | 2 | 3
-/** How far the garden reaches each way, how hard each of its cuts is, what life is multiplied by, and what a living enemy loses to it. */
+/** How far the garden reaches each way, how hard each of its cuts is, what a kill's life is multiplied by, and the life each cut drinks from
+    everyone it hits. From 50,000 on most of it comes from the living, more with every stage, and less from those who fall. */
 export const gardens = [
   { reach: 150, damage: 4, life: 0.5, drinks: 4 },
-  { reach: 230, damage: 4.2, life: 0.6, drinks: 7 },
-  { reach: 310, damage: 4.4, life: 0.79, drinks: 9 },
-  { reach: 400, damage: 7.5, life: 1.25, drinks: 14 },
+  { reach: 230, damage: 3.4, life: 0.45, drinks: 24 },
+  { reach: 310, damage: 3.2, life: 0.45, drinks: 70 },
+  { reach: 400, damage: 3.6, life: 0.45, drinks: 100 },
 ] as const
+/** How much more there is to drink from a boss, so that a long fight with one feeds the garden as well as a crowd does. */
+export const BOSS_DRINKS = 4
 /** How much harder it drinks and cuts with only a few to share it: alone, in twos and in threes. */
 const FOCUS = [1.7, 1.4, 1.2] as const
 export const focusOn = (count: number) => FOCUS[count - 1] ?? 1
@@ -127,25 +130,30 @@ export const DEVOURS = [
   { reach: 800, cuts: 0.9, life: 1.2 },
   { reach: 3000, cuts: 0.85, life: 1.2 },
 ] as const
-/** Last One Standing: how many of the nearest it makes drunk, how hard it cuts, and what a kill's life is multiplied by. */
-export const CHAOS = [
-  { drunk: 2, cuts: 1, life: 1.1 },
-  { drunk: 4, cuts: 1.05, life: 1.2 },
-  { drunk: 6, cuts: 1.05, life: 1.25 },
-  { drunk: 99, cuts: 1.1, life: 1.35 },
+/** Last One Standing: how many of the nearest it wears down, how hard it cuts, what life is multiplied by, and ticks for which those stay slow and open to more damage. */
+export const WEARS = [
+  { count: 2, cuts: 1, life: 1.1, lasts: 60 },
+  { count: 4, cuts: 1, life: 1.15, lasts: 75 },
+  { count: 99, cuts: 0.95, life: 1.2, lasts: 90 },
+  { count: 99, cuts: 0.95, life: 1.2, lasts: 120 },
 ] as const
 
 /** How much harder normal attacks hit at each stage, as the ink runs down the blade. */
 export const INKS = [1, 1.02, 1.04, 1.06] as const
 
-/** What the pool multiplies all damage by: 1% for every 1,000. */
-export const poolStrength = (pool: number) => 1 + pool / 100_000
+/** What the pool multiplies all damage by: 1% for every 1,000, and a third of that past 100,000. */
+export const poolStrength = (pool: number) => 1 + Math.min(pool, 100_000) / 100_000 + Math.max(0, pool - 100_000) / 300_000
 
 /** The share of every hit that the pool takes off: 35%, and 1% more for every 10,000, up to 50%. */
 export const poolShield = (pool: number) => Math.min(0.5, 0.35 + pool / 1_000_000)
 
 /** The final form's pace. */
 export const ASCENDED = { speed: 1.28, revives: 0.5 } as const
+
+/** The final form's own move, in place of the garden, which stays open by itself: wings of ink open, are pressed into the blade, and one cut goes
+    through everything on the map. What it takes from the pool, ticks until it can be used again, which nothing shortens, how hard it hits,
+    and the ticks at which the wings are open, begin to fold, are in the blade, cut, and at which it is over. */
+export const ECLOSION = { name: 'Black Eclosion', costs: 50_000, rests: 4500, damage: 420, open: 30, folds: 44, pressed: 62, cuts: 74, lasts: 112 } as const
 
 /** Ticks of a technique until it takes effect and until it is over. The centipede hardly needs a moment from 100,000 life on. */
 export const castTimes = ({ blade, evo }: { blade: Blade; evo: number }, kit: { abilities: readonly { windup: number; lasts: number }[] }, slot: Slot) =>

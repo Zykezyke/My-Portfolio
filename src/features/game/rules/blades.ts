@@ -77,7 +77,7 @@ export const kits: Record<Blade, Kit> = {
   },
   magatsumi: {
     style: 'Weak early, strongest late',
-    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you at every stage, up to three times as fast the more you are hurt, for 18 life a point, and less with every evolution, down to 14. Your blade grows darker with each one, and hits harder. Every 1,000 in it adds 1% damage, and what hits you is 35% weaker, and 1% more for every 10,000, up to 50%.' },
+    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you at every stage, up to three times as fast the more you are hurt, for 18 life a point, and less with every evolution, down to 14. Your blade grows darker with each one, and hits harder. Every 1,000 in it adds 1% damage, a third of that past 100,000, and what hits you is 35% weaker, and 1% more for every 10,000, up to 50%.' },
     // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
     damage: 0.86,
     reach: 1.05,
@@ -85,7 +85,7 @@ export const kits: Record<Blade, Kit> = {
     abilities: [
       { name: magatsumi.tonbo, sound: 'tonbo', does: 'A small dragonfly darts ahead. After 50,000 life, two pierce everyone and break wards. After 100,000, three great ones stun, for 350 life. After 200,000 they blind too, and every hit heals you a little.', cooldown: 170, windup: 9, lasts: 24 },
       { name: magatsumi.mukade, sound: 'mukade', does: 'A centipede crawls along the ground. After 50,000 life it bursts out on every side. After 100,000 it wraps around you, drags everyone along and lets go in one great slash all around, above and below too, for 900 life. After 200,000 it also breaks arrows and spells, and whoever the slash hits is slowed and takes 25% more damage.', cooldown: 390, windup: 12, lasts: 30 },
-      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near and drinks from them, harder with three or fewer to share it. It takes 100 life a second, 750 at the third stage and 800 fully grown, and every enemy you beat gives some back, more at every stage. It evolves at 50,000, 100,000 and 200,000 life.', cooldown: 0, windup: 10, lasts: 24 },
+      { name: magatsumi.kodoku, sound: 'kodoku', does: 'Press to open or close a garden that follows you and cuts whoever is near and drinks from them, harder with three or fewer to share it. It takes 100 life a second, and 750 at the third stage. From 50,000 life on it saps life straight from the living, more at every stage and most from bosses, and gets less from those who fall. It evolves at 50,000, 100,000 and 200,000 life. Fully grown, it stays open and costs nothing, and this button calls Black Eclosion instead: wings of ink open, fold into your blade, and one cut goes through everything on the map. It takes 50,000 life and 75 seconds to come back, whatever cards you hold.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },
   koyoi: {
@@ -96,7 +96,7 @@ export const kits: Record<Blade, Kit> = {
     reach: 0.7,
     speed: 1.18,
     abilities: [
-      { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies spreads out ahead and slows everyone in it. Lilies grow on whoever steps there, then burst and hurt everyone near, much harder with nobody near to share it. It grows wider with each level.', cooldown: 300, windup: 6, lasts: 22 },
+      { name: koyoi.yuri, sound: 'yuri', does: 'A bed of lilies spreads out ahead and slows everyone in it. Lilies climb up whoever steps there, or flies above it, and burst within half a second, hurting everyone near, much harder with nobody near to share it. Whoever has flowers on them hits 25% weaker. It grows wider with each level.', cooldown: 300, windup: 6, lasts: 22 },
       { name: koyoi.mimosa, sound: 'mimosa', does: 'Mimosa flowers burst ahead and blind enemies. They can’t tell where you are and strike out blindly, which can still hit you. Breathe in the pollen to get faster and stronger.', cooldown: 420, windup: 8, lasts: 22 },
       { name: koyoi['yuri-type-0'], sound: 'yuri-type-0', does: 'White Requiem fully unleashed: a giant lily strikes again and again, and shields you under it. It blooms wider with each level, until it covers the whole field. It costs 6% of your full health.', cooldown: 0, windup: 14, lasts: 30 },
     ],

@@ -34,7 +34,13 @@ export const createStudio = (ctx: BaseAudioContext) => {
   master.connect(ctx.destination)
   const out = ctx.createGain()
   out.gain.value = 0.55
-  out.connect(master)
+  // Everything but a sound that is meant to be heard alone
+  const rest = ctx.createGain()
+  rest.connect(master)
+  out.connect(rest)
+  const alone = ctx.createGain()
+  alone.gain.value = out.gain.value
+  alone.connect(master)
 
   const fill = (seconds: number, sample: (i: number) => number) => {
     const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate)
@@ -137,5 +143,5 @@ export const createStudio = (ctx: BaseAudioContext) => {
     }
   }
 
-  return { ctx, out, master, tone, hiss, pluck, drone, ...createRecordings(ctx, out) }
+  return { ctx, out, rest, alone, master, tone, hiss, pluck, drone, ...createRecordings(ctx, out) }
 }

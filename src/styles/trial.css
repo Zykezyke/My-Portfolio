@@ -884,6 +884,33 @@
   color: #f0d35e;
 }
 
+/* The time left until The Peerless One cuts through everything */
+.trial-boss .trial-doom {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.35rem;
+  font-family: inherit;
+  font-size: 1.05rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #d9ccf8;
+  .trial-sign {
+    width: 1.35rem;
+    height: 1.35rem;
+  }
+  b {
+    min-width: 1.4em;
+    font-size: 1.3rem;
+    font-weight: 800;
+    text-align: left;
+  }
+  &[data-near] {
+    color: #ff8f80;
+  }
+}
+
 /* The combo: a rank that grows louder, the hits, and the time left for the next one */
 .trial-combo {
   --rank: var(--text);

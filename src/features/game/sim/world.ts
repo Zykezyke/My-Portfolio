@@ -35,7 +35,7 @@ export const startRun = (blade: Blade, seed: number, forged = false, difficulty:
   const stats = { ...noStats(), ...(forged && forgedGift[blade].stats) }
   return {
     v: 3, blade, difficulty, seed, forged, rng: { state: seed | 0 }, level: 1, hp: deriveStats(stats, 1, {}, blade).maxHp, gauge: 0,
-    pool: blade === 'magatsumi' ? POOL_START : 0, evo: 0, open: false,
+    pool: blade === 'magatsumi' ? POOL_START : 0, evo: 0, open: false, sever: 0,
     stats, techniques: forged ? [forgedGift[blade].card] : [], stacks: {}, latest: null, hand: null, rerolls: [], gone: [], realms: [], skills: skillsAt(1),
     grade: 1, exp: 0, cards: 0, score: 0, beaten: 0, bosses: 0, damage: 0, combo: 0, bestCombo: 0, ticks: 0,
   }

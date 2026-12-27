@@ -1,4 +1,4 @@
-import { bosses, foes, phasesOf, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
+import { bosses, foes, phasesOf, RIFT, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
 import { difficulties } from '../rules/difficulty.ts'
 import { BOSS_SLOWS, HANGS, LAUNCH, RECOVERS } from '../rules/juggle.ts'
 import { attackers, pace, toughness } from '../rules/levels.ts'
@@ -7,7 +7,7 @@ import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
 import { bloom, BLOOMS, TIDE_WARNS } from './abilities.ts'
 import { INKED } from './passives.ts'
-import { addShot, addZone, afflict, alive, bounds, CHARRED, chill, clamp, emit, FIRM, floorAt, heal, height, HEATS, hostile, hurtFoe, hurtPlayer, ice, ledgeUnder, living, might, PETALS, realm, scatter, tall, touches, varied, wide, ZAPS } from './combat.ts'
+import { addShot, addZone, afflict, alive, bounds, CHARRED, chill, clamp, cleave, emit, FIRM, floorAt, heal, height, HEATS, hostile, hurtFoe, hurtPlayer, hushed, ice, rifting, ledgeUnder, living, might, PETALS, realm, scatter, tall, touches, towards, varied, wide, ZAPS } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
@@ -61,8 +61,8 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
   const foe: Foe = {
     key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
-    hp: maxHp, maxHp, strength: tough.damage * (boss ? hard.bossDamage : hard.damage) * (id === 'shadow' ? 0.88 * shadowMight(w.run.level) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
-    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, open: false,
+    hp: maxHp, maxHp, strength: tough.damage * (boss ? hard.bossDamage : hard.damage) * (id === 'shadow' ? 0.76 * shadowMight(w.run.level) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
+    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, doom: 0, open: false,
     shield: type.shield ?? 0, seals, phase: 0, sealed: 0, line: [], bag: [], last: -1,
     status: Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>,
   }
@@ -232,6 +232,19 @@ const release = (w: World, foe: Foe, move: Move) => {
     case 'gale':
       for (let i = 0; i < count; i++) addShot(w, { kind: 'crescent', mine: false, x: foe.x + foe.face * 40, y: i % 2 ? 150 : 34, vx: foe.face * move.speed!, w: 26, h: i % 2 ? 78 : 40, damage, wait: i * 34, life: 170, pierce: true })
       break
+    case 'coil':
+      // Just high enough to crouch under, and low enough to jump over
+      for (let i = 0; i < count; i++) for (const way of [-1, 1]) addShot(w, { kind: 'shear', mine: false, x: foe.x + way * 50, y: foe.y + 67, vx: way * move.speed!, w: 34, h: 16, damage, wait: i * 36, life: 170, pierce: true })
+      break
+    case 'crimson': {
+      addShot(w, { kind: 'redwing', mine: false, x: foe.x + foe.face * 40, y: 40, vx: foe.face * move.speed!, w: 46, h: 28, damage, life: 160, pierce: true })
+      addShot(w, { kind: 'redwing', mine: false, x: clamp(p.x + foe.face * 760, left - 120, right + 120), y: 122, vx: -foe.face * move.speed!, w: 46, h: 38, damage, wait: 58, life: 160, pierce: true })
+      break
+    }
+    case 'rift':
+      cleave(w, foe)
+      foe.doom = RIFT.every
+      break
     case 'harvest': {
       // Safe only in the gaps, which are always within reach
       const gap = 170
@@ -313,7 +326,7 @@ const grope = (w: World, foe: Foe) => {
   const { rng } = w.run
   // What it is already playing comes first
   const next = foe.line.shift()
-  const known = foe.moves.flatMap(({ kind }, i) => (kind === 'call' || kind === 'cheer' ? [] : [i]))
+  const known = foe.moves.flatMap(({ kind }, i) => (kind === 'call' || kind === 'cheer' || kind === 'rift' ? [] : [i]))
   if (!known.length) return
   foe.stray = roll(rng) < 0.5 ? -1 : 1
   begin(w, foe, next ?? known[Math.floor(roll(rng) * known.length)]!)
@@ -401,7 +414,7 @@ const progress = (w: World, foe: Foe) => {
 export const calmness = (w: World, foe: Foe) => (foe.boss ? 1 + (difficulties[w.run.difficulty].calm - 1) * (1 - progress(w, foe)) : 1)
 
 /** What its windups are multiplied by. */
-export const haste = (w: World, foe: Foe) => (foe.traits.includes('swift') ? 0.72 : 1) * (foe.boss ? (angry(foe) ? 0.85 : 1) : pace(w.run.level).windup) * difficulties[w.run.difficulty].windup * calmness(w, foe)
+export const haste = (w: World, foe: Foe) => foe.moves[foe.move]?.kind === 'rift' ? 1 : (foe.traits.includes('swift') ? 0.72 : 1) * (foe.boss ? (angry(foe) ? 0.85 : 1) : pace(w.run.level).windup) * difficulties[w.run.difficulty].windup * calmness(w, foe)
 
 /** Goes after a player who stays on another height: up onto their ledge, or down through its own. */
 const climb = (w: World, foe: Foe, distance: number) => {
@@ -446,6 +459,9 @@ const tumble = (w: World, foe: Foe) => {
   Object.assign(foe, { y: floor, vx: 0, vy: 0, state: 'land', t: 0, shaken: 0 })
 }
 
+/** What keeps someone from doing anything, or slows it. */
+const HOLDS = ['frozen', 'stunned', 'slowed', 'drenched', 'zapped', 'drunk', 'blinded'] as const satisfies readonly Status[]
+
 const moveFoe = (w: World, foe: Foe) => {
   const p = w.player
   const { status, type } = foe
@@ -467,6 +483,12 @@ const moveFoe = (w: World, foe: Foe) => {
   if (foe.fuse > 0 && --foe.fuse === 0) scatter(w, foe)
   if (!alive(foe)) return
   if (foe.settles > 0) foe.settles--
+  if (foe.doom > 0 && w.phase === 'fight' && p.state !== 'dead' && --foe.doom === 0) {
+    // Whatever holds him, he breaks out of it
+    Object.assign(foe, { y: floorAt(w, foe.x, foe.y), vx: 0, vy: 0, line: [] })
+    begin(w, foe, foe.moves.findIndex(({ kind }) => kind === 'rift'))
+  }
+  if (rifting(foe)) for (const s of HOLDS) status[s] = 0
   if (jolted) status.stunned = Math.max(status.stunned, ZAPS.halts)
   if (status.stunned === 0) foe.open = false
   if (foe.state === 'aloft') return tumble(w, foe)
@@ -494,6 +516,7 @@ const moveFoe = (w: World, foe: Foe) => {
         foe.state = 'walk'
         foe.t = 0
         foe.rest = 20
+        if (foe.id === 'shadow' && !phasesOf('shadow', w.run.level)[foe.phase + 1]) foe.doom = RIFT.every
       }
       break
     case 'arrive':
@@ -514,6 +537,8 @@ const moveFoe = (w: World, foe: Foe) => {
       const next = foe.boss && foe.line.length ? foe.moves[foe.line[0]!]! : null
       const gap = distance - (next && next.to < type.keeps ? next.to * 0.8 : type.keeps)
       if (foe.boss) seal(w, foe)
+      // He gathers himself for it
+      if (foe.doom > 0 && foe.doom <= RIFT.calm) foe.rest = Math.max(foe.rest, 2)
       const wish = blind ? face * 0.5 : Math.abs(gap) < 14 ? 0 : gap > 0 ? face : -face * 0.7
       const hurry = (foe.boss ? BOSS_HASTE : HASTE * pace(w.run.level).speed) * (w.rallied && !type.rallies ? 1.2 : 1) * (distance > FAR ? 1.7 : 1)
       foe.vx = foe.perch !== null || type.still ? 0 : foe.leaps && !rests(w, foe) ? foe.leaps : wish * type.speed * hurry
@@ -579,6 +604,7 @@ const moveFoe = (w: World, foe: Foe) => {
 }
 
 export const moveFoes = (w: World) => {
+  if (hushed(w)) return
   w.rallied = w.foes.some((foe) => foe.type.rallies && alive(foe) && foe.state !== 'arrive')
   // Helpers can arrive during the loop; they start moving next tick
   for (const foe of [...w.foes]) {
@@ -620,6 +646,17 @@ const home = (w: World, shot: Shot) => {
   shot.vy = (way.y / now) * speed
 }
 
+/** A petal turns towards whom it is meant for, or whoever is nearest once they are gone. */
+const seek = (w: World, shot: Shot) => {
+  const foes = living(w)
+  const known = foes.some(({ key }) => key === shot.seeks)
+  if (!known) shot.seeks = foes.sort((a, b) => Math.abs(a.x - shot.x) - Math.abs(b.x - shot.x))[0]?.key ?? -1
+  if (shot.seeks === undefined || shot.seeks === -1 || shot.life > 118) return
+  const way = towards(w, shot.x, shot.y, { key: shot.seeks, x: shot.x, y: shot.y })
+  shot.vx += (way.x * 17 - shot.vx) * 0.16
+  shot.vy += (way.y * 17 - shot.vy) * 0.16
+}
+
 /** What a drunk enemy let go of hits the others, each once. Says whether it hit anyone just now. */
 const strays = (w: World, shot: Shot) => {
   let hit = false
@@ -643,7 +680,7 @@ export const moveShots = (w: World) => {
   const { left, right } = bounds(w)
   for (const shot of [...w.shots]) {
     // Under the owl's eyes, enemy shots only move every third tick, and in its night not at all
-    if (!shot.mine && (p.night > 0 || (p.hush > 0 && w.tick % 3))) continue
+    if (!shot.mine && (p.night > 0 || hushed(w) || (p.hush > 0 && w.tick % 3))) continue
     if (shot.wait > 0) {
       shot.wait--
       continue
@@ -656,6 +693,7 @@ export const moveShots = (w: World) => {
     }
     w.from = shot.from
     if (shot.kind === 'wisp' && !shot.mine && !shot.blind) home(w, shot)
+    if (shot.seeks !== undefined) seek(w, shot)
     shot.life--
     shot.vy -= shot.gravity
     shot.x += shot.vx

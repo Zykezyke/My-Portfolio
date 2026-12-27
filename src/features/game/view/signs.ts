@@ -93,6 +93,17 @@ export const telegraph = (w: World, below: G, above: G, foe: Foe, x: number, y: 
       for (let i = 0; i < steps * k; i += 2) below.lineStyle(now ? 3.5 : 2.2, edge, 0.3 + 0.55 * k).lineBetween(fromX + ((toX - fromX) * i) / steps, fromY + ((toY - fromY) * i) / steps, fromX + ((toX - fromX) * (i + 1)) / steps, fromY + ((toY - fromY) * (i + 1)) / steps)
       break
     }
+    case 'coil':
+      // One each way, at the height of the chest
+      for (const way of [-1, 1]) {
+        below.fillStyle(DANGER, 0.1 + 0.12 * k).fillRect(way > 0 ? x + 30 : x - 30 - 420 * k, y - 83, 420 * k, 32)
+        for (let i = 0; i < 3; i++) arrow(below, x + way * (80 + i * 46 + k * 30), y - 67, way, 0, 10, edge, (0.3 + 0.6 * k) * (1 - i * 0.22))
+      }
+      break
+    case 'crimson':
+      below.fillStyle(DANGER, 0.1 + 0.12 * k).fillRect(face > 0 ? x : x - 640 * k, y - 68, 640 * k, 56)
+      for (let i = 0; i < 3; i++) arrow(below, x + face * (80 + i * 50 + k * 30), y - 40, face, 0, 11, edge, (0.3 + 0.6 * k) * (1 - i * 0.22))
+      break
     case 'wave':
     case 'drum':
       for (const way of move.kind === 'drum' || (move.count ?? 1) > 1 ? [-1, 1] : [face]) for (let i = 0; i < 3; i++) arrow(below, x + way * (70 + i * 46 + k * 30), y - 12, way, 0, 10, edge, (0.3 + 0.6 * k) * (1 - i * 0.22))
@@ -169,8 +180,13 @@ export const guide = (w: World, below: G, above: G, clock: number, view: { x: nu
   if (!dodge) return
   // Over the low ones, under the high ones
   const over = dodge.y - p.y < 60
+  if (dodge.kind === 'shear') {
+    // Either way will do
+    for (const way of [-1, 1]) arrows(above, p.x + way * 15, -p.y - (way > 0 ? 122 : 104), 0, way > 0 ? -1 : 1, SAFE, clock, 1, 10)
+    return
+  }
   arrows(above, p.x, -p.y - (over ? 122 : 104), 0, over ? -1 : 1, SAFE, clock, 1, 11)
 }
 
 const threatens = ({ player: p }: World, shot: Shot) =>
-  !shot.mine && (shot.kind === 'quake' || shot.kind === 'crescent' || shot.kind === 'needle') && shot.wait < 14 && shot.vx * (p.x - shot.x) > 0 && Math.abs(p.x - shot.x) < Math.abs(shot.vx) * 26 && Math.abs(shot.y - p.y - 45) < shot.h + 60
+  !shot.mine && (shot.kind === 'quake' || shot.kind === 'crescent' || shot.kind === 'needle' || shot.kind === 'shear' || shot.kind === 'redwing') && shot.wait < 14 && shot.vx * (p.x - shot.x) > 0 && Math.abs(p.x - shot.x) < Math.abs(shot.vx) * 26 && Math.abs(shot.y - p.y - 45) < shot.h + 60

@@ -1,6 +1,6 @@
 import type { GameObjects, Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, breathing, card, clamp, comboLasts, entering, floorAt, footing, gateOpen, isSealed, parryLasts, realm, tall, united, varied } from '../sim/combat'
+import { alive, breathing, card, clamp, comboLasts, entering, floorAt, footing, gateOpen, isSealed, parryLasts, PETALS, realm, rifting, tall, united, varied } from '../sim/combat'
 import { caught, covered, crawl } from '../sim/ground'
 import { RECOVERS } from '../rules/juggle'
 import { haste, risesFor } from '../sim/foes'
@@ -8,12 +8,12 @@ import type { Coach } from '../sim/coach'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
 import { BED, bedReach, BLOOMS, GATHER, ICE, LILY, WREATH } from '../sim/abilities'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
-import { bosses, foes as kinds, type BossId, type FoeId, type MoveKind } from '../rules/foes'
+import { bosses, foes as kinds, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, FLURRY, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
 import { POISE } from '../rules/parry'
 import { DRAW, gathersBy, lockOf, slashes } from '../sim/player'
-import { castTimes, IRON, RUSH } from '../rules/pool'
+import { castTimes, ECLOSION, IRON, RUSH } from '../rules/pool'
 import { rankOf, timesOf } from '../rules/combo'
 import { exitOf, isBossLevel, musicFor, STAGE, YARD, type LevelPlan } from '../rules/levels'
 import { arrows, GOLD, guide, telegraph, warnSpot } from './signs'
@@ -28,6 +28,7 @@ import { bladeOf, drawFigure, edgeOf, things, type Look, type Pair } from './fig
 import { drawMoon, fieldTones } from './field'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
+import { createRift, riftLine } from './rift'
 import { drawFloating, drawWings } from './stagecraft'
 import { flurrySweep, flurryTrack, housedAt } from './charge'
 import { createMover, flurryAt, full, sweepOf } from './moves'
@@ -61,8 +62,8 @@ export interface Hud {
   /** Parries in a row that still give strength, and the share of its time that is left. */
   poise: number
   poiseLeft: number
-  /** Magatsumi's life pool, how far it has evolved, and whether the garden is open. Null for every other blade. */
-  life: { pool: number; evo: number; open: boolean } | null
+  /** Magatsumi's life pool, how far it has evolved, and whether the garden is open, and the share of Black Eclosion's rest that is left. Null for every other blade. */
+  life: { pool: number; evo: number; open: boolean; rests: number } | null
   /** Share of each cooldown left, 0 when ready. */
   cooldowns: [number, number]
   score: number
@@ -78,8 +79,8 @@ export interface Hud {
   /** Counts up with every level gained and every combo lost, so that both can be shown once. */
   grown: number
   lost: number
-  /** A boss, or one of the rare strong enemies. Sealed ones can't be hurt for now. */
-  boss: { name: string; share: number; sealed: boolean; big: boolean } | null
+  /** A boss, or one of the rare strong enemies. Sealed ones can't be hurt for now. `doom` is how many seconds are left until The Peerless One cuts through everything. */
+  boss: { name: string; share: number; sealed: boolean; big: boolean; doom: number | null } | null
   /** While a boss is being introduced. */
   intro: { name: string; title: string; special: boolean; shown: boolean } | null
   /** The loop that goes with this moment. */
@@ -122,7 +123,7 @@ const KEPT_SHEETS = 9
 /** What an enemy's move sounds like as it is let go. */
 const voices: Partial<Record<MoveKind, string>> = { cut: 'foe-swing', rush: 'foe-rush', shoot: 'foe-shoot', wisp: 'foe-wisp', lob: 'foe-cast', rain: 'foe-cast', sigil: 'foe-cast', drum: 'foe-cast', split: 'foe-cast', pull: 'foe-cast' }
 /** The Peerless One's own. They start with the wind-up, so that both peak at once. */
-const powers: Partial<Record<MoveKind, string>> = { needle: 'shadow-needle', swarm: 'shadow-swarm', web: 'shadow-snare', sigil: 'shadow-flutter', garden: 'shadow-garden', gale: 'shadow-gale', storm: 'shadow-storm', stance: 'shadow-stance', harvest: 'shadow-harvest' }
+const powers: Partial<Record<MoveKind, string>> = { needle: 'shadow-needle', swarm: 'shadow-swarm', web: 'shadow-snare', sigil: 'shadow-flutter', garden: 'shadow-garden', gale: 'shadow-gale', storm: 'shadow-storm', stance: 'shadow-stance', harvest: 'shadow-harvest', coil: 'shadow-coil', crimson: 'shadow-crimson' }
 
 /** Halfway to white, so that whatever has this tint keeps its own light and dark. */
 const mixed = (color: number) => ((color >> 1) & 0x7f7f7f) + 0x7f7f7f
@@ -155,7 +156,9 @@ type Spot = { x: number; y: number }
 const LILIES = 30
 const bedSpot = (i: number, reach: number) => {
   const stray = (n: number) => ((i * n) % 31) / 31
-  return { off: ((i + 0.5) / LILIES - 0.5) * 2 * reach + (stray(17) - 0.5) * 12, high: 14 + stray(11) * 30, size: 0.3 + stray(7) * 0.2 }
+  // Every other one is up on a long stalk, as high as the bed reaches
+  const high = i % 2 ? 62 + stray(11) * (BED.tall - 84) : 14 + stray(11) * 30
+  return { off: ((i + 0.5) / LILIES - 0.5) * 2 * reach + (stray(17) - 0.5) * 12, high, size: (0.3 + stray(7) * 0.2) * (i % 2 ? 0.8 : 1) }
 }
 
 /** What comes off each blade as it swings. */
@@ -169,6 +172,22 @@ const sheds: Record<Run['blade'], { key: string; size: number; life: number; gra
 }
 
 const giftTints: Record<GiftKind, number> = { heal: 0x9be0bd, gauge: 0xc3a8f2, might: 0xffb27a }
+
+/** What the last blows did to an enemy, and the number they add up to. */
+type Felt = { jar: number; flash: number; bar: number; sum: number; told: number; tolled: number; heavy: number; seep: boolean; stance: Stance }
+/** Seconds without a hit after which an enemy's number is finished. */
+const TALLIES = 1
+/** Larger the more there is of it. */
+const tollSize = ({ sum, seep }: Felt) => (seep ? 0.55 : 0.62) + Math.min(0.42, Math.sqrt(sum) * 0.012)
+
+/** The cut through the screen: the player's, and The Peerless One's. */
+const RIFT_FILES = { mine: 'magatsumi-eclosion-cut', his: 'shadow-eclosion-cut' } as const
+
+/** Seconds until his cut lands, while it is on its way. */
+const doomOf = (foe: Foe) => {
+  const left = !alive(foe) || foe.state === 'rise' ? 0 : foe.doom > 0 ? foe.doom + RIFT_WINDS : rifting(foe) && foe.state === 'windup' ? RIFT_WINDS - foe.t : 0
+  return left > 0 ? Math.ceil(left * TICK) : null
+}
 
 export class TrialScene extends Scene {
   private options: SceneOptions
@@ -197,11 +216,17 @@ export class TrialScene extends Scene {
   private bossWas = ''
   /** The point of what it holds. */
   private bossTip: Spot = { x: 0, y: 0 }
+  /** How he stands once he holds a sword of his own, and the ink on it. */
+  private bossPosed: Pose | null = null
+  private riftAura!: GameObjects.Graphics
   /** How much closer the view has moved, for whoever is being introduced. */
   private close = 0
   private smears!: ReturnType<typeof createSmears>
   private bolts!: ReturnType<typeof createBolts>
   private garden!: ReturnType<typeof createGarden>
+  private rift!: ReturnType<typeof createRift>
+  /** Whether the sound of his cut is on its way. */
+  private foretold = false
   /** How long each enemy, and the player as 0, had been at what they do before the last step. */
   private timed = new Map<number, { state: string; t: number }>()
   /** How far the player is squashed (below 0) or stretched, and which way they have turned. */
@@ -239,7 +264,7 @@ export class TrialScene extends Scene {
   private above!: GameObjects.Graphics
   private air!: GameObjects.Graphics
   /** How far each enemy is knocked back by the last hit, how long it flashes, and the health its bar still shows. */
-  private felt = new Map<number, { jar: number; flash: number; bar: number; sum: number; told: number; rush: number; rushed: number; rushX: number; rushY: number; stance: Stance }>()
+  private felt = new Map<number, Felt>()
   private stepped = 0
   private icons: GameObjects.Image[] = []
   private lines!: GameObjects.Graphics
@@ -348,8 +373,10 @@ export class TrialScene extends Scene {
     this.bolts = createBolts(this.add.graphics().setDepth(12.6))
     this.smears = createSmears(this.add.graphics().setDepth(12.9), this.add.graphics().setDepth(8.4))
     this.aura = this.add.graphics().setDepth(11.5)
+    this.riftAura = this.add.graphics().setDepth(9.6)
     this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
     this.fx = createEffects(this, (key) => this.details.get(key) ?? 1)
+    this.rift = createRift(this, this.fx, this.options.motion)
     this.garden = createGarden(this, this.fx, (key) => this.details.get(key) ?? 1)
     this.scale.on(Scale.Events.RESIZE, this.resize, this)
     this.play(this.options.run)
@@ -372,6 +399,10 @@ export class TrialScene extends Scene {
     this.smears.clear()
     this.bolts.clear()
     this.garden.clear()
+    this.rift.clear()
+    this.riftAura.clear()
+    this.bossPosed = null
+    this.foretold = false
     this.trod.clear()
     this.fx.clear()
     this.options.sound.linger({})
@@ -397,19 +428,23 @@ export class TrialScene extends Scene {
     const wide = plan.wide * plan.stretches.length
     if (this.backdrop !== `${scene} ${plan.mood}` || wide > this.floor) this.setBackdrop(scene, plan.mood, wide)
     this.props.setVisible(!field)
+    if (field || run.evo >= 2) this.inkArt()
     this.meadow?.destroy()
     this.meadow = null
     this.dry = this.wings = 0
     if (field) {
-      if (!this.textures.exists('px-wing')) {
-        for (const [key, canvas] of Object.entries(drawPeerless())) this.addArt(key, canvas, peerlessDetail(key))
-        for (const [key, canvas] of Object.entries(drawMeadow())) this.addArt(key, canvas, meadowDetail(key))
-      }
+      if (!this.textures.exists('md-back')) for (const [key, canvas] of Object.entries(drawMeadow())) this.addArt(key, canvas, meadowDetail(key))
       this.meadow = createMeadow(this, wide, plan.kind === 'meadow')
     }
     this.cameraX = this.world.player.x
     this.resize()
     this.report()
+  }
+
+  /** What The Peerless One is drawn with. Thornswarm's last form shares his wings. */
+  private inkArt() {
+    if (this.textures.exists('px-wing')) return
+    for (const [key, canvas] of Object.entries(drawPeerless())) this.addArt(key, canvas, peerlessDetail(key))
   }
 
   /** Draws everyone who can come on this level before the fight starts, so nobody's arrival causes a hitch. */
@@ -581,11 +616,23 @@ export class TrialScene extends Scene {
     this.entered = entering(w) ? (w.phase === 'won' ? 1 : clamp((w.phaseT + this.between) / ENTERS, 0, 1)) : 0
     this.drawPlayer(dt)
     this.drawFoes(dt)
+    this.drawTolls()
     this.drawShots()
     this.drawClones()
     this.drawZones(dt)
     this.drawGifts()
     this.follow(dt)
+    // Everything behind the fighters turns to blank paper while the wings are out, his or the player's
+    const his = this.peerless()
+    this.rift.update(dt, this.cameras.main.worldView, w.player.state === 'sever' && w.player.t <= ECLOSION.cuts ? 1 : his && his.state !== 'dead' && rifting(his) && (his.state === 'windup' || w.hold > 0) ? 1 : 0, this.density)
+    // Beaten before he could cut, so it isn't heard either
+    if (this.foretold && (!his || his.state !== 'windup')) {
+      this.foretold = false
+      if (!his || his.state !== 'strike') {
+        options.sound.silence(RIFT_FILES.his)
+        options.sound.endHush()
+      }
+    }
     guide(w, this.below, this.above, options.motion === 'none' ? 0.2 : this.clock, this.cameras.main.worldView)
     if (w.plan.kind === 'normal') {
       this.opened = gateOpen(w) ? (options.motion === 'none' ? 1 : Math.min(1, this.opened + dt * 2.2)) : 0
@@ -651,7 +698,7 @@ export class TrialScene extends Scene {
       charge: player.state === 'charge' ? Math.round(full({ p: player, run }) * 20) / 20 : 0,
       poise: player.poise,
       poiseLeft: Math.ceil((player.poiseT / POISE.lasts) * 50) / 50,
-      life: run.blade === 'magatsumi' ? { pool: run.pool, evo: run.evo, open: run.open } : null,
+      life: run.blade === 'magatsumi' ? { pool: run.pool, evo: run.evo, open: run.open, rests: run.sever / ECLOSION.rests } : null,
       cooldowns: [left(0), left(1)],
       score: run.score,
       level: run.level,
@@ -663,7 +710,7 @@ export class TrialScene extends Scene {
       learned: clamp(run.exp / needed(run.grade), 0, 1),
       grown: this.grown,
       lost: this.lost,
-      boss: boss ? { name: boss.type.name ?? '', share: clamp(boss.hp / boss.maxHp, 0, 1), sealed: isSealed(world, boss), big: boss.boss } : null,
+      boss: boss ? { name: boss.type.name ?? '', share: clamp(boss.hp / boss.maxHp, 0, 1), sealed: isSealed(world, boss), big: boss.boss, doom: boss.id === 'shadow' ? doomOf(boss) : null } : null,
       intro: phase === 'intro' && known ? { name: known.name, title: known.title, special: known.tier === 'special', shown: world.phaseT > (known.tier === 'special' ? 168 : 96) } : null,
       music: plan.boss === 'shadow' && boss && boss.phase > 0 ? `shadow-loop-${boss.phase + 1}` : plan.boss && !isBossLevel(run.level) ? 'boss-loop' : musicFor(run.level),
       phase,
@@ -733,7 +780,7 @@ export class TrialScene extends Scene {
     const { player: p } = this.world
     const { motion } = this.options
     const { x, y } = this.spot(0, p.x, p.y)
-    const blink = p.safe > 0 && p.state !== 'dash' && p.state !== 'cast' && p.state !== 'draw' && Math.floor(this.clock * 14) % 2 === 0
+    const blink = p.safe > 0 && p.state !== 'dash' && p.state !== 'cast' && p.state !== 'draw' && p.state !== 'sever' && this.world.hold === 0 && Math.floor(this.clock * 14) % 2 === 0
     this.stood = { x, y }
     this.pose(p, dt)
 
@@ -780,12 +827,63 @@ export class TrialScene extends Scene {
     if (p.state === 'charge') this.drawCharge(p, x, y)
     else this.hush()
     this.drawAura(p, x, y)
+    if (p.state === 'sever') this.drawEclosion(p, x, y)
     if (p.flames > 0) this.drawPhoenix(p, x, y)
     if (drowned) {
       // What is left of them on the way: one great drop, with smaller ones after it
       for (let i = 0; i < 4; i++) this.fx.add({ key: 'blot', x: x + p.face * (14 - i * 24), y: y - 46 + Math.sin(this.clock * 30 + i * 2) * 7, life: 0, from: 1.5 - i * 0.3, tall: 0.8, fade: 1, rotate: (p.face * Math.PI) / 2, depth: 13 })
       if (motion !== 'none') for (let i = 0; i < 2; i++) this.fx.add({ key: 'blot', x: x - p.face * Math.random() * 40, y: y - 20 - Math.random() * 56, life: 0.4, from: 0.3 + Math.random() * 0.35, to: 0.06, vx: -p.face * 60, vy: -30 - Math.random() * 60, fade: 0.5, depth: 12.2 })
     } else if (p.state === 'dash' && this.density > 0 && p.t % 3 === 1) this.fx.add({ key: 'dust', x: x - p.face * 20, y: y - 20, life: 0.35, from: 0.12, to: 0.4, alpha: 0.4, fade: 0, depth: 9 })
+  }
+
+  /** Black Eclosion: wings of ink come out of the back, run together into the sword, and leave it heavy with them for one cut. */
+  private drawEclosion(p: Player, x: number, y: number) {
+    const still = this.options.motion === 'none'
+    const t = this.since(0, this.doing(p), p.t)
+    const folding = clamp((t - ECLOSION.folds) / (ECLOSION.pressed - ECLOSION.folds), 0, 1)
+    const out = clamp(t / ECLOSION.open, 0, 1)
+    // A little too far at first, as anything that unfolds
+    const open = out < 1 ? clamp(1.08 * (1 - (1 - out) ** 2.4), 0, 1) : 1 - folding ** 1.6
+    if (open > 0 && t < ECLOSION.pressed) drawWings(this.fx, x - p.face * 4, y - 84, open, 0.62 + 0.04 * out - folding * 0.2, 1, still ? 0 : this.clock * 2)
+    const at = this.onBlade(x, y)
+    if (!at) return
+    const heavy = folding * (1 - clamp((t - ECLOSION.cuts - 16) / 24, 0, 1))
+    if (heavy > 0) this.coatSword(at, heavy, still ? 0 : this.clock, t >= ECLOSION.pressed && t < ECLOSION.cuts)
+    if (still || folding === 0 || folding === 1) return
+    // What the wings were made of streams into it
+    for (let i = 0; i < 1 + Math.round(3 * this.density); i++) this.pour(at, x, y - 84, 230 * (1 - folding * 0.6))
+  }
+
+  /** A drop on its way from somewhere on the wings to the sword. */
+  private pour(at: BladePoint, x: number, y: number, far: number) {
+    const a = -Math.PI * Math.random()
+    const to = at(0.15 + Math.random() * 0.85)
+    const [fromX, fromY] = [x + Math.cos(a) * far * (0.4 + Math.random() * 0.6), y + Math.sin(a) * far * (0.3 + Math.random() * 0.7) + 40]
+    const life = 0.16 + Math.random() * 0.08
+    this.fx.add({ key: 'px-drop', x: fromX, y: fromY, life, from: 0.3 + Math.random() * 0.4, to: 0.2, wide: 2, tall: 0.7, vx: (to.x - fromX) / life, vy: (to.y - fromY) / life, rotate: Math.atan2(to.y - fromY, to.x - fromX), fade: 0.9, depth: 12.7 })
+  }
+
+  /** A sword that has taken in more ink than it can hold: black, swollen, and with a pale edge that trembles just before the cut. */
+  private coatSword(at: BladePoint, k: number, time: number, tense: boolean, g = this.aura) {
+    const swell = (n: number) => 1 + 5.2 * k * Math.sin(Math.PI * clamp(n * 0.92 + 0.06, 0, 1)) ** 0.7 + Math.sin(n * 19 - time * 16) * 0.7 * k + Math.sin(n * 37 + time * 23) * 0.5 * k
+    band(() => g, this.lined(at, (n) => swell(n) + 2.4 + (tense ? 1 + Math.sin(time * 60) * 0.8 : 0)), ({ w }) => w, 0xd9ccf8, 1)
+    band(() => g, this.lined(at, swell), ({ w }) => w, 0x060508, 1)
+    for (const side of [-1, 1]) {
+      const joints: Joint[] = Array.from({ length: 12 }, (_, i) => {
+        const n = i / 11
+        return { ...at(0.12 + n * 0.8, side * (1.4 + Math.sin(n * 11 - time * 18) * 1.3)), w: Math.sin(Math.PI * n) * 0.9 * k, lit: 0 }
+      })
+      band(() => g, joints, ({ w }) => w, side > 0 ? 0x3f3060 : 0xffffff, 1)
+    }
+  }
+
+  /** The cut itself, wherever it comes from: the screen parts, and one stroke of the brush is left in the air. */
+  private severed(x: number, y: number, face: number) {
+    this.rift.cut()
+    this.jolt(this.options.motion === 'full' ? 22 : 8)
+    const at = { x, y }
+    const edges = turned(bow(340, 56, false), -0.1)
+    this.smears.add({ edges, sweep: 0.012, linger: 0.4, face, at: () => at, shown: () => null, deep: 0.9, made: 'brush', ...STROKES[3]! })
   }
 
   /** Strength gathering in the sheathed sword: the air is drawn in, the ground answers, and once it is full, it shows. */
@@ -1060,7 +1158,7 @@ export class TrialScene extends Scene {
   /** What the sword itself gives off for as long as it is imbued. */
   private drawAura(p: Player, x: number, y: number) {
     const g = this.aura.clear()
-    if (p.state === 'dead' || p.state === 'charge' && this.housed || this.entered > 0) return
+    if (p.state === 'sever' || p.state === 'dead' || p.state === 'charge' && this.housed || this.entered > 0) return
     const { coat, veins, ink, sheds: own } = this.imbued()
     const fire = coat?.fire
     if (!veins.length && !own && !fire && !ink) return
@@ -1365,11 +1463,6 @@ export class TrialScene extends Scene {
       const near = waiting && foe.t > windup - 12
       felt.flash = Math.max(0, felt.flash - dt)
       felt.jar *= Math.exp(-dt * 15)
-      // The last cut never came for this one
-      if (felt.rush > 0 && this.clock - felt.rushed > 0.3) {
-        this.number(felt.rushX, felt.rushY, felt.rush, false)
-        felt.rush = 0
-      }
       felt.bar += (foe.hp - felt.bar) * (foe.hp > felt.bar ? 1 : 1 - Math.exp(-dt * 5))
       const tremble = near && this.options.motion === 'full' ? Math.sin(this.clock * 90) * 1.6 : 0
       // Structures come up out of the ground
@@ -1452,6 +1545,7 @@ export class TrialScene extends Scene {
   /** Petals stuck in someone, and White Requiem's lilies as they grow on them. */
   private drawGrowths(foe: Foe, x: number, y: number) {
     const [high, wide] = [tall(foe), 13 * foe.type.size]
+    if (foe.petals > 0 || foe.lilies > BLOOMS.rests) this.drawBrand(foe, x, y)
     for (let i = 0; i < foe.petals; i++) {
       const [a, b] = [((i * 37) % 11) / 11 - 0.5, ((i * 53 + 7) % 13) / 13]
       this.fx.add({ key: 'petal', x: x + a * wide * 2, y: y - high * (0.25 + b * 0.55), life: 0, from: 0.62 * (foe.fuse > 0 ? 1.35 : 1), fade: 1, rotate: a * 5 + (foe.x < this.stood.x ? 0.4 : 2.7), tint: foe.fuse > 0 ? 0xffffff : 0xf6c3d6, depth: 11.4 })
@@ -1462,6 +1556,25 @@ export class TrialScene extends Scene {
     for (let i = 0; i < 4; i++) {
       const open = clamp(k * 1.7 - i * 0.2, 0, 1)
       if (open > 0) this.fx.add({ key: 'lily', x: x + (i % 2 ? 1 : -1) * wide * (0.35 + (i % 3) * 0.25), y: y - high * (0.18 + i * 0.22), life: 0, from: (0.1 + (i % 2) * 0.03) * open * swell, fade: 1, rotate: (i % 2 ? 0.5 : -0.5) + i * 0.1, depth: 11.4 })
+    }
+  }
+
+  /** Marks whoever Palebloom has caught: a lily opens under their feet, and a ring of petals over their head closes until it all bursts. */
+  private drawBrand(foe: Foe, x: number, y: number) {
+    const still = this.options.motion === 'none'
+    const { size } = foe.type
+    const blooms = foe.lilies > BLOOMS.rests
+    // 1 just before it bursts
+    const k = blooms ? 1 - (foe.lilies - BLOOMS.rests) / BLOOMS.grows : foe.fuse > 0 ? 1 : foe.petals / PETALS.most
+    const time = still ? 0 : this.clock
+    const floor = -floorAt(this.world, foe.x, foe.y)
+    if (!foe.boss) this.fx.add({ key: 'lily', x, y: floor + 3, life: 0, from: (0.34 + k * 0.16) * size, tall: 0.26, alpha: 0.75, fade: 1, rotate: 0, depth: 5.6, tint: 0xf6c3d6 })
+    this.fx.add({ key: 'ring', x, y: floor + 3, life: 0, from: (0.26 + k * 0.08) * size, tall: 0.22, alpha: 0.7, fade: 1, rotate: 0, depth: 5.7, tint: 0xf0a3c2 })
+    const [up, far] = [y - tall(foe) - (foe.boss ? 26 : 12), (30 - k * 11) * Math.sqrt(size)]
+    const count = blooms ? 6 : Math.min(6, foe.petals)
+    for (let i = 0; i < count; i++) {
+      const a = (i / count) * Math.PI * 2 + time * (1.6 + k * 4)
+      this.fx.add({ key: 'petal', x: x + Math.cos(a) * far, y: up + Math.sin(a) * far * 0.36, life: 0, from: 0.5 + k * 0.14, fade: 1, rotate: a + 1.2, depth: Math.sin(a) > 0 ? 11.6 : 8.9, tint: k > 0.8 && Math.floor(time * 16) % 2 ? 0xffffff : 0xf0a3c2 })
     }
   }
 
@@ -1498,6 +1611,7 @@ export class TrialScene extends Scene {
     context.translate(FRAME.footX, FRAME.footY)
     drawFigure(context, look, pose, still ? undefined : body.dress(pose, dt * held, drift))
     context.restore()
+    this.bossPosed = look.sword ? pose : null
     const { tip } = edgeOf(look, pose)
     this.bossTip = { x: x + tip[0] * foe.face * foe.type.size, y: y + tip[1] * foe.type.size }
     this.stage.refresh()
@@ -1601,7 +1715,7 @@ export class TrialScene extends Scene {
       for (const at of [-0.5, 0, 0.5]) g.lineBetween(x + at * w, -floor, x + at * w * 0.8, -floor - k * h * 0.6)
       return
     }
-    if (kind === 'needle' || kind === 'crescent') {
+    if (kind === 'needle' || kind === 'crescent' || kind === 'shear' || kind === 'redwing') {
       // The line it will take
       const view = this.cameras.main.worldView
       const k = clamp(1 - wait / 32, 0.15, 1)
@@ -1646,7 +1760,8 @@ export class TrialScene extends Scene {
         if (this.density > 0 && Math.random() < 0.3 * this.density) this.fx.add({ key: 'ink', x: x - way * 60, y: y + (Math.random() - 0.5) * 40, life: 0.5, from: 0.5, to: 0.1, vx: -way * 40, vy: 30 })
         break
       case 'petal':
-        set('petal', 1.1, angle + this.clock * 9)
+        set('petal', shot.seeks ? 1.5 : 1.1, angle + this.clock * 9)
+        if (shot.seeks) this.fx.add({ key: 'petal', x: x - Math.cos(angle) * 12, y: y - Math.sin(angle) * 12, life: 0.26, from: 0.9, to: 0.2, rotate: angle, alpha: 0.6, fade: 0.2, tint: 0xf0a3c2, depth: 10.9 })
         this.fx.add({ key: 'streak', x: x - way * 20, y, life: 0.12, from: 0.6, to: 0.2, wide: 1.1, rotate: angle, tint: 0xf0a3c2, alpha: 0.7, fade: 0.2, depth: 11 })
         break
       case 'shoal':
@@ -1738,6 +1853,17 @@ export class TrialScene extends Scene {
       case 'crescent':
         set('px-crescent', (shot.h * 2.2) / 236).setFlipX(way < 0)
         break
+      case 'shear':
+        // Flat, at the height of the chest
+        set('px-shear', 0.86 + (beat ? 0.04 : 0)).setFlipX(way < 0)
+        this.fx.add({ key: 'streak', x: x - way * 96, y: y + (beat ? 4 : -4), life: 0.14, from: 1.6, to: 0.5, wide: 1.8, flip: way < 0, fade: 0.2, tint: 0xb096e6, depth: 11.8 })
+        if (Math.random() < 0.5 * this.density) this.fx.add({ key: 'px-drop', x: x - way * 60, y, life: 0.4, from: 0.5, to: 0.1, vx: -way * 40, gravity: 500, fade: 0.5, depth: 11.8 })
+        break
+      case 'redwing':
+        set(beat ? 'px-redwing' : 'px-redwing2', 1.35, angle)
+        this.fx.add({ key: 'streak', x: x - way * 100, y, life: 0.2, from: 1.8, to: 0.6, wide: 2, alpha: 0.8, flip: way < 0, tint: 0xf0705f, fade: 0.2, depth: 11 })
+        this.fx.add({ key: 'slash', x: x + way * 40, y, life: 0, from: 0.62, fade: 1, flip: way < 0, alpha: 0.8, tint: 0xff8f80, depth: 11.6 })
+        break
       case 'quake':
         set('quake', 0.95).setPosition(x, y - (beat ? 3 : 0)).setFlipX(way < 0)
     }
@@ -1823,8 +1949,23 @@ export class TrialScene extends Scene {
       // Over the edge of a ledge they grow out of its side, and on along the ground below
       const spot = crawl(this.world, zone.x, zone.y, off, true)
       const out = spot.hangs ? high * 0.5 * spot.way : 0
+      if (i % 2 && !spot.hangs && grown > 0.05) {
+        // The stalk bends with its flower
+        const [root, tip, top] = [spot.x - (off / reach) * 16, spot.x + out + sway * 3, spot.y + high * grown]
+        const lean = (off / reach) * 12
+        for (const [wide, color] of [[4.4, 0x08080b], [2, 0x9dbb8f]] as const) {
+          this.below.lineStyle(wide, color, alpha * 0.85)
+          let [x, y] = [root, -spot.y]
+          for (let n = 1; n <= 6; n++) {
+            const k = n / 6
+            const [toX, toY] = [root + (tip - root) * k * k + Math.sin(k * Math.PI) * lean, -spot.y - (top - spot.y) * k]
+            this.below.lineBetween(x, y, toX, toY)
+            ;[x, y] = [toX, toY]
+          }
+        }
+      }
       image.setAlpha(alpha * 0.8).setPosition(spot.x + out + sway * 3, -spot.y - (spot.hangs ? 0 : high * grown)).setScale(scale, scale * 0.72).setRotation(sway * 0.12 + (off / reach) * 0.5)
-      if (open > 0) this.lines.lineStyle(3, 0x5c7a52, alpha * 0.7).lineBetween(spot.x, 2 - spot.y, image.x, image.y)
+      if (open > 0 && !(i % 2 && !spot.hangs)) (i % 3 ? this.below : this.lines).lineStyle(3, 0x5c7a52, alpha * 0.7).lineBetween(spot.x, 2 - spot.y, image.x, image.y)
       // The edge throws up petals as it creeps on
       if (open > 0 && open < 0.4 && Math.random() < 0.3 * this.density) this.fx.add({ key: 'petal', x: image.x, y: image.y, life: 0.7, from: 0.8, to: 0.3, vx: Math.sign(off) * 90, vy: -170, gravity: 420, spin: 6, rotate: i })
     })
@@ -1846,7 +1987,7 @@ export class TrialScene extends Scene {
       case 'smoke':
         return [0, 1, 2].map((i) => this.add.image(x + (i - 1) * 78, -y - 46 - (i % 2) * 26, 'smoke').setDepth(i === 1 ? 7 : 12))
       case 'bed':
-        return Array.from({ length: LILIES }, (_, i) => this.add.image(x, 0, 'lily').setDepth(i % 3 ? 6 + i / 100 : 12).setTint(i % 4 === 2 ? 0xf6c3d6 : 0xffffff).setScale(0))
+        return Array.from({ length: LILIES }, (_, i) => this.add.image(x, 0, 'lily').setDepth(i % 2 || i % 3 ? 6 + i / 100 : 12).setTint(i % 4 === 2 ? 0xf6c3d6 : 0xffffff).setScale(0))
       case 'lily':
         return [this.add.image(x, -y - 165, 'lily').setDepth(6), ...[1, 2, 3, 4, 5].map(() => this.add.image(x, 0, 'petal').setDepth(12))]
     }
@@ -1921,9 +2062,10 @@ export class TrialScene extends Scene {
       const t = w.phase === 'intro' ? w.phaseT : SHADOW_INTRO
       const [dry, open] = [clamp((t - 46) / 100, 0, 1), foe && w.phase === 'intro' && t >= 150 && t < SHADOW_INTRO - 44 ? 1 : 0]
       this.dry += (dry - this.dry) * (1 - Math.exp(-dt * 9))
-      // Kept open in the last phase, when he uses everything at once
-      const kept = foe && alive(foe) && foe.phase === 2 && (foe.state !== 'rise' || foe.t > 60) ? 1 : foe && foe.state === 'rise' ? 0.8 : open
-      this.wings += (kept - this.wings) * (1 - Math.exp(-dt * (kept > this.wings ? 7 : 3)))
+      // From his second phase on they stay out, but for the moment in which they are in his sword
+      const spent = foe && foe.phase === 2 && foe.moves[foe.move]?.kind === 'rift' && ((foe.state === 'windup' && foe.t > 60) || foe.state === 'strike' || (foe.state === 'recover' && foe.t < 70))
+      const kept = spent ? 0 : foe && alive(foe) && foe.phase > 0 && (foe.state !== 'rise' || foe.t > 60) ? 1 : foe && foe.state === 'rise' ? 0.8 : open
+      this.wings += (kept - this.wings) * (1 - Math.exp(-dt * (kept > this.wings ? 7 : spent ? 8 : 3)))
       if (options.motion === 'none') [this.dry, this.wings] = [dry, kept]
     }
     if (w.phase !== 'intro' || !foe) {
@@ -2057,11 +2199,57 @@ export class TrialScene extends Scene {
   private drawPeerless(foe: Foe, x: number, y: number) {
     const clock = this.options.motion === 'none' ? 0 : this.clock
     const still = this.world.phase === 'intro'
-    if (this.wings > 0.02) drawWings(this.fx, x, y - 74, this.wings, still ? 0.84 : 0.52, still ? Math.min(1, this.wings * 2) : 0.7 * this.wings, clock)
+    const move = foe.moves[foe.move]
+    const t0 = this.since(foe.key, `${foe.state}${foe.move}`, foe.t)
+    const rift = rifting(foe) && foe.state !== 'recover'
+    // Everything he has goes into them before the cut
+    const grown = rift ? 1 - (1 - clamp(t0 / 34, 0, 1)) ** 2 : 0
+    if (this.wings > 0.02) drawWings(this.fx, x, y - 74, this.wings, still ? 0.84 : 0.5 + grown * 0.34, still ? Math.min(1, this.wings * 2) : (0.72 + 0.28 * grown) * Math.min(1, this.wings * 1.6), clock, still || rift ? 8.2 : 5.2)
+    this.riftAura.clear()
+    if (rift && move && this.world.phase === 'fight') this.drawRiftOf(foe, x, y, t0 / move.windup)
+    if (foe.state === 'windup' && move?.kind === 'coil') this.drawCoiling(x, y, clamp(t0 / (move.windup * haste(this.world, foe)), 0, 1))
     // It comes down out of the sky when he lifts a hand for it, and stops before it touches the ground
     const t = still && this.options.motion !== 'none' ? this.world.phaseT + this.between : Infinity
     if (t < 262) return
     drawFloating(this.fx, foe, this.since(foe.key, `${foe.state}${foe.move}`, foe.t), x, y - 460 * (1 - clamp((t - 262) / 32, 0, 1)) ** 2, clock, risesFor(foe))
+  }
+
+  /** The wings run into his sword, and the line along which he will cut shows itself. */
+  private drawRiftOf(foe: Foe, x: number, y: number, k: number) {
+    const still = this.options.motion === 'none'
+    const pressed = foe.state === 'windup' ? clamp((k - 0.58) / 0.24, 0, 1) : 1
+    const point = this.bossPosed && bladeOf(foeLooks.armed.look, this.bossPosed)
+    if (point) {
+      const size = foe.type.size
+      const put = (n: number, off: number) => {
+        const { x: px, y: py, half } = point(n, off)
+        return { x: x + px * size * foe.face, y: y + py * size, half: half * size }
+      }
+      const at: BladePoint = (n, off = 0) => {
+        const [a, b] = [put(n - 0.02, 0), put(n + 0.02, 0)]
+        const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
+        return { ...put(n, off), on: [(b.x - a.x) / long, (b.y - a.y) / long] }
+      }
+      if (pressed > 0) this.coatSword(at, pressed, still ? 0 : this.clock, foe.state === 'windup' && pressed === 1, this.riftAura)
+      if (!still && pressed > 0 && pressed < 1) for (let i = 0; i < 1 + Math.round(3 * this.density); i++) this.pour(at, x, y - 80, 300 * (1 - pressed * 0.6))
+    }
+    if (foe.state !== 'windup') return
+    const [fromX, fromY, toX, toY] = riftLine(this.cameras.main.worldView)
+    const seen = clamp((k - 0.2) / 0.8, 0, 1)
+    this.above.lineStyle(1.2 + seen * 1.2, 0x08080b, 0.15 + seen * 0.5).lineBetween(fromX, fromY, fromX + (toX - fromX) * seen, fromY + (toY - fromY) * seen)
+  }
+
+  /** The centipede winds around him, tighter and tighter, until it lets go as a slash each way. */
+  private drawCoiling(x: number, y: number, k: number) {
+    const far = 150 * (1 - k ** 1.6) + 40
+    const count = 26
+    const turn = this.options.motion === 'none' ? 0 : k * 7.5
+    for (let i = count - 1; i >= 0; i--) {
+      const a = turn - i * (0.2 + 0.1 * k)
+      const out = far * (1 + i * 0.012)
+      const [px, py] = [Math.cos(a) * out, Math.sin(a) * out * 0.34 + (i / count - 0.5) * 44 * k]
+      this.fx.add({ key: i ? 'px-segment' : 'px-head', x: x + px, y: y - 62 + py, life: 0, from: 1.1 - i * 0.014, alpha: Math.min(1, k * 8), fade: 1, rotate: Math.atan2(Math.cos(a) * 0.34, -Math.sin(a)), depth: Math.sin(a) > 0 ? 12.5 : 8.4 })
+    }
   }
 
   /** Ties whoever keeps a boss from being hurt to it, so it's clear what has to go first. */
@@ -2111,31 +2299,61 @@ export class TrialScene extends Scene {
 
   private feel(foe: Foe) {
     let felt = this.felt.get(foe.key)
-    if (!felt) this.felt.set(foe.key, (felt = { jar: 0, flash: 0, bar: foe.hp, sum: 0, told: -1, rush: 0, rushed: 0, rushX: 0, rushY: 0, stance: { x: foe.x, speed: 0, walks: false } }))
+    if (!felt) this.felt.set(foe.key, (felt = { jar: 0, flash: 0, bar: foe.hp, sum: 0, told: -1, tolled: -1, heavy: 0, seep: true, stance: { x: foe.x, speed: 0, walks: false } }))
     return felt
   }
 
-  /** How a hit looks. Damage that ticks away by itself only counts up, so it never buries the fight. Says whether it was a blow. */
+  /** Where the number of an enemy stands: over its head and whatever is shown there, or beside the head of a boss. */
+  private toll(foe: Foe) {
+    const image = this.foeImages.get(foe.key)
+    const [x, y] = image ? [image.x, image.y] : [foe.x, -foe.y]
+    return { x: foe.boss ? x - foe.face * 66 : x, y: y - (foe.state === 'dead' ? 70 : tall(foe)) - (foe.boss ? 8 : 40) }
+  }
+
+  /** Lets go of what an enemy's hits have added up to. The next one starts a new number. */
+  private tell(foe: Foe, felt: Felt) {
+    if (felt.sum > 0) {
+      const { x, y } = this.toll(foe)
+      this.number(x, y + 20, felt.sum, felt.heavy > 0.9, felt.seep ? 0xd9cfc0 : undefined, tollSize(felt))
+    }
+    Object.assign(felt, { sum: 0, heavy: 0, seep: true })
+  }
+
+  /** One number for each enemy. It goes on adding up while the hits come within a second of each other. */
+  private drawTolls() {
+    for (const foe of this.world.foes) {
+      const felt = this.felt.get(foe.key)
+      if (!felt || felt.sum <= 0) continue
+      if (this.clock - felt.told > (foe.state === 'dead' ? 0.35 : TALLIES)) {
+        this.tell(foe, felt)
+        continue
+      }
+      const { x, y } = this.toll(foe)
+      // Jumps up a little with every hit
+      const beat = this.options.motion === 'none' ? 0 : Math.max(0, 1 - (this.clock - felt.tolled) / 0.14)
+      const size = tollSize(felt) * (1 + beat * (0.16 + felt.heavy * 0.22))
+      const digits = String(felt.sum)
+      for (const [i, digit] of [...digits].entries()) this.fx.add({ key: `digit${digit}`, x: x + (i - (digits.length - 1) / 2) * 17 * size, y: y - beat * 5, life: 0, from: size, fade: 1, depth: 15, tint: felt.seep ? 0xd9cfc0 : undefined })
+    }
+  }
+
+  /** How a hit looks. Damage that ticks away by itself only counts up, so it never buries the fight. Every hit adds to the enemy's number. Says whether it was a blow. */
   private landed({ x, y, amount, strong, key, way, slash }: Extract<GameEvent, { type: 'hit' }>) {
     const foe = this.world.foes.find((one) => one.key === key)
     if (!foe) return false
     const felt = this.feel(foe)
+    if (this.clock - felt.told > TALLIES) this.tell(foe, felt)
+    felt.sum += amount
+    felt.told = this.clock
     if (way === 0) {
-      felt.sum += amount
-      if (this.clock - felt.told < 0.45) return false
-      felt.told = this.clock
-      this.number(x, -y - 24, felt.sum, false, 0xd9cfc0, 0.55)
-      felt.sum = 0
+      if (this.clock - felt.tolled > 0.3) felt.tolled = this.clock
       return false
     }
     // A flurry brings its own trails, and lands too fast for all of the rest
     const quick = this.rushing()
-    // Its cuts add up to one number
-    if (quick) Object.assign(felt, { rush: felt.rush + amount, rushed: this.clock, rushX: x, rushY: -y - 30 })
-    else {
-      this.number(x, -y - 30, amount + felt.rush, strong)
-      felt.rush = 0
-    }
+    felt.tolled = this.clock
+    felt.heavy = Math.max(felt.heavy * 0.6, strong ? 1 : 0.45)
+    felt.seep = false
     felt.flash = quick ? 0.025 : strong ? 0.1 : 0.065
     felt.jar = clamp(felt.jar + way * (strong ? 17 : 10) * (foe.boss ? 0.5 : 1), -22, 22)
     // One clean line through the enemy, a glint where it lands, and ink thrown off the far side
@@ -2323,6 +2541,12 @@ export class TrialScene extends Scene {
       case 'warn': {
         const foe = this.world.foes.find(({ key }) => key === event.key)
         const move = foe?.moves[foe.move]
+        if (foe && move?.kind === 'rift') {
+          this.foretold = true
+          sound.playFile('shadow-eclosion', 1)
+          sound.playAlone(RIFT_FILES.his, 1, move.windup * TICK)
+          break
+        }
         const file = foe?.id === 'shadow' && move ? powers[move.kind] : undefined
         if (!file || !sound.playFile(file, 1, move!.windup * TICK)) sound.playFile('warn')
         break
@@ -2427,10 +2651,11 @@ export class TrialScene extends Scene {
     const move = foe.moves[foe.move]!
     const reach = move.reach ?? 110
     const dark = foe.id === 'shadow' || foe.id === 'shade'
-    const [color, core] = dark ? [0x8f78c4, 0xf4effc] : [0xd9694a, 0xfff1e2]
+    const inky = foe.id === 'shadow' ? STROKES[3]! : null
+    const [color, core] = inky ? [inky.color, inky.core] : dark ? [0x8f78c4, 0xf4effc] : [0xd9694a, 0xfff1e2]
     const at = () => (foe.state === 'strike' || (foe.state === 'recover' && foe.t < 3) ? this.spot(foe.key, foe.x, foe.y) : null)
     const lasts = Math.max(5, move.active) * TICK
-    const put = (edges: ReturnType<typeof sample>, deep = 0.75) => this.smears.add({ edges, sweep: lasts, linger: foe.boss ? 0.2 : 0.13, face: foe.face, at, shown: () => (foe.state === 'strike' ? (this.since(foe.key, `strike${foe.move}`, foe.t) / Math.max(1, move.active)) * lasts : null), color, core, deep, ...(foe.boss ? { made: 'brush' as const, rim: 0x08080b } : {}) })
+    const put = (edges: ReturnType<typeof sample>, deep = 0.75) => this.smears.add({ edges, sweep: lasts, linger: foe.boss ? 0.2 : 0.13, face: foe.face, at, shown: () => (foe.state === 'strike' ? (this.since(foe.key, `strike${foe.move}`, foe.t) / Math.max(1, move.active)) * lasts : null), color, core, deep, ...(foe.boss ? { made: 'brush' as const, rim: inky?.rim ?? 0x08080b } : {}) })
     if (foe.id === 'shadow' && foe.phase === 1) return put(floated(foe.move % 2 === 0, reach), 0.7)
     const { look, manner } = foe.boss ? this.guise(foe) : foeLooks[foe.id as keyof typeof foeLooks]
     const { hit } = foe.boss ? bossAct(foe.id, manner, foe.moves, foe.move, this.bossTurn) : actOf(manner, foe.moves, foe.move)
@@ -2681,6 +2906,12 @@ export class TrialScene extends Scene {
         this.jolt(5)
         break
       case 'petals':
+        if (step === 0) {
+          // What wasn't needed here flies on to somebody else
+          fx.add({ key: 'halo', x, y: up, life: 0.26, from: 0.5, to: 0.1, tint: 0xf0a3c2, fade: 0.5 })
+          this.scatter('petal', 6, x, up, 240, 0.8, 0.5, 120)
+          break
+        }
         // The more there were, the larger
         fx.add({ key: 'mark', x, y: up, life: 0.2, from: 1.5 + step * 0.12, to: 0.4, rotate: 0.4, spin: 2, tint: 0xffd9e6 })
         fx.add({ key: 'halo', x, y: up, life: 0.3, from: 0.15, to: r / 130, tint: 0xf0a3c2, fade: 0.2 })
@@ -2795,11 +3026,26 @@ export class TrialScene extends Scene {
         }
         for (const i of [0, 1, 2].slice(0, r)) fx.add({ key: 'ring', x, y: up, life: 0.6, delay: 0.3 + i * 0.1, from: 0.2, to: 1.4 + i * 0.9 + r * 0.2, fade: 0.2 })
         if (last) this.inkRise(x, y, 0.32)
+        if (r >= 2) this.inkArt()
         this.scatter('ink', some(12), x, up, 420, 0.7, 0.8)
         this.jolt(12 + r * 5)
         if (options.motion === 'full') this.flash.setAlpha(0.16 + r * 0.06)
         break
       }
+      case 'wings':
+        this.inkArt()
+        options.sound.playFile('magatsumi-eclosion')
+        // It has begun: from here on only the cut is heard
+        options.sound.playAlone(RIFT_FILES.mine, 1, ECLOSION.cuts * TICK)
+        for (let i = 0; i < some(20); i++) {
+          const a = -Math.PI * (0.08 + 0.84 * (i / some(20)))
+          fx.add({ key: 'px-drop', x: x + Math.cos(a) * 14, y: up - 20, life: 0.5 + (i % 4) * 0.12, from: 0.8 - (i % 3) * 0.2, to: 0.1, vx: Math.cos(a) * (260 + (i % 5) * 60), vy: Math.sin(a) * (300 + (i % 4) * 80), gravity: 620, rotate: a, fade: 0.5, depth: 12.2 })
+        }
+        this.jolt(6)
+        break
+      case 'sever':
+        this.severed(x, up, face)
+        break
       case 'reborn':
         for (let i = 0; i < 16; i++) {
           const a = (i / 16) * Math.PI * 2

@@ -76,7 +76,7 @@ export const botInput = (w: World, skill: number, charges: boolean | 'mostly' = 
   if (charges === true && !danger && foe.y < 60 && drawn && Math.abs(d) < 420) return held | SLASH
   if (tap && Math.abs(d) < 105 * near) held |= SLASH
   if (tap && Math.abs(d) < 300) {
-    if (w.run.blade === 'magatsumi' ? !w.run.open && w.run.pool > 3000 && p.gardenRest === 0 : p.gauge >= gaugeOf(w.run.blade)) held |= SPECIAL
+    if (w.run.blade === 'magatsumi' ? (w.run.evo === 3 ? w.run.sever === 0 && w.run.pool > 100_000 && (foe.boss || living(w).length > 2) : !w.run.open && w.run.pool > 3000 && p.gardenRest === 0) : p.gauge >= gaugeOf(w.run.blade)) held |= SPECIAL
     else if (p.stored > 0) held |= SECONDARY
     else if (p.cooldowns[0] === 0) held |= PRIMARY
     else if (p.cooldowns[1] === 0) held |= SECONDARY

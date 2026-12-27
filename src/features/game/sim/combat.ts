@@ -2,12 +2,13 @@ import { exitOf, YARD } from '../rules/levels.ts'
 import type { Blade } from '../../../content/sections.ts'
 import { extrasOf, statsOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
+import { RIFT } from '../rules/foes.ts'
 import { difficulties } from '../rules/difficulty.ts'
 import { ENDS, AIR_COMBO, BOSS_OPENS, CEILING, DRAWN_CEILING, drawnPopOf, ELAN_LASTS, elanOf, HANGS, HEAVY, LAUNCH, popOf, QUICKENS } from '../rules/juggle.ts'
 import { boltReach, CARD_EVERY, needed, skillCooldown, skillDamage, skillsAt } from '../rules/growth.ts'
 import { PARRY, POISE } from '../rules/parry.ts'
 import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
-import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, IRON } from '../rules/pool.ts'
+import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, ECLOSION, IRON } from '../rules/pool.ts'
 import { rise } from './foes.ts'
 import { floorAt } from './ground.ts'
 import { fallen, soaking, strength } from './passives.ts'
@@ -101,11 +102,31 @@ export const absorb = (w: World, life: number) => {
     emit(w, { type: 'burst', kind: 'evolve', x: p.x, y: p.y + 45, face: p.face, r: run.evo })
   }
 }
+/** What healing and techniques leave in the pool. Only the final form's own move takes it lower than that. */
+export const floorOf = ({ run }: World) => (run.evo === 3 ? Math.min(POOL_FLOOR, run.pool) : 0)
+/** Whether the player's final form is about to cut, and everything else stands still. */
+export const hushed = ({ player: p }: World) => p.state === 'sever' && p.t < ECLOSION.cuts
+/** Whether The Peerless One is about to. Nothing stops him any more. */
+export const rifting = (foe: Foe) => attacking(foe) && foe.moves[foe.move]?.kind === 'rift'
+/** His cut goes through whatever protects the player, but never takes the last of their health. */
+export const cleave = (w: World, foe: Foe) => {
+  const p = w.player
+  if (p.state === 'dead') return
+  const lost = Math.min(w.stats.maxHp * RIFT.share, w.run.hp - 1)
+  w.run.hp -= Math.max(0, lost)
+  w.tookDamage = true
+  w.hold = Math.max(w.hold, 26)
+  p.safe = Math.max(p.safe, 70)
+  if (p.state !== 'cast' && p.state !== 'draw' && p.state !== 'sever') Object.assign(p, { state: 'hurt', t: 0, vx: 0 })
+  emit(w, { type: 'burst', kind: 'sever', x: foe.x, y: foe.y + 60, face: foe.face, r: 1 })
+  emit(w, { type: 'hurt', x: p.x, y: p.y + 50, amount: Math.round(Math.max(0, lost)) })
+}
+
 /** Takes life out of the pool. False, and nothing is taken, if there isn't enough. The final form always has enough, but never goes below its floor. */
 export const spend = (w: World, life: number) => {
   const { run } = w
   if (run.evo < 3 && run.pool < life) return false
-  run.pool = Math.max(run.evo === 3 ? POOL_FLOOR : 0, run.pool - life)
+  run.pool = Math.max(floorOf(w), run.pool - life)
   return true
 }
 /** Whether Magatsumi has reached its final form. */
@@ -276,7 +297,8 @@ export const hostile = ({ kind }: Zone) => kind === 'garden' || kind === 'snare'
 const beat = (w: World, foe: Foe) => {
   foe.state = 'dead'
   foe.t = 0
-  if (foe.petals > 0) scatter(w, foe)
+  if (foe.petals > 0 && !onward(w, foe, foe.petals)) scatter(w, foe)
+  foe.petals = 0
   if (!foe.type.still && foe.id !== 'double') w.run.beaten++
   if (foe.boss) w.run.bosses++
   earn(w, foe.type.points * (1 + w.run.level * 0.05))
@@ -334,7 +356,7 @@ const hindered = ({ status }: Foe) => status.frozen > 0 || status.stunned > 0 ||
  */
 const loose = (foe: Foe) => {
   const { type, boss, open, shield, status } = foe
-  if (type.still || foe.state === 'land' || shield > 0) return false
+  if (type.still || rifting(foe) || foe.state === 'land' || shield > 0) return false
   if (boss || type.name) return status.stunned > 0 && (open || !boss)
   return !attacking(foe) || hindered(foe)
 }
@@ -366,7 +388,28 @@ const pop = (w: World, foe: Foe, drawn = false, ends = false) => {
 }
 
 /** Petals: what each does as they burst, to whoever they are stuck in and to those beside, how far, and the share of full health it heals. */
-export const PETALS = { most: 8, lasts: 600, damage: 20, beside: 10, reach: 130, heals: 0.01, up: 26 } as const
+export const PETALS = { most: 8, lasts: 600, damage: 20, beside: 10, reach: 130, heals: 0.01, up: 26, lands: 6, flies: 620 } as const
+/** Petals that whoever they were stuck in no longer needs burst out and fly on to the nearest others. False if there is nobody for them. */
+const onward = (w: World, foe: Foe, count: number) => {
+  const others = living(w)
+    .filter((other) => other !== foe && other.state !== 'arrive' && Math.abs(other.x - foe.x) < PETALS.flies)
+    .sort((a, b) => Math.abs(a.x - foe.x) - Math.abs(b.x - foe.x))
+  if (!others.length) return false
+  const before = w.from
+  w.from = 0
+  const y = foe.y + tall(foe) * 0.55
+  const room = others.map(({ petals }) => Math.max(0, PETALS.most - petals))
+  for (let i = 0; i < count; i++) {
+    const at = Math.max(0, room.findIndex((left) => left > 0))
+    room[at]!--
+    // Up and out in a fan first
+    const side = count === 1 ? 0 : (2 * i) / (count - 1) - 1
+    addShot(w, { kind: 'petal', mine: true, x: foe.x + side * 14, y, vx: side * 7, vy: 9 - Math.abs(side) * 4, w: 18, h: 22, damage: PETALS.lands, wait: i * 2, life: 130, seeks: others[at]!.key })
+  }
+  emit(w, { type: 'burst', kind: 'petals', x: foe.x, y, face: 1, r: PETALS.reach * 0.6, step: 0 })
+  w.from = before
+  return true
+}
 /** All petals stuck in someone burst at once. */
 export const scatter = (w: World, foe: Foe) => {
   const count = foe.petals
@@ -377,7 +420,12 @@ export const scatter = (w: World, foe: Foe) => {
   // They keep someone in the air up, whatever else has
   foe.lifted[0] = -1
   emit(w, { type: 'burst', kind: 'petals', x: foe.x, y: foe.y + tall(foe) / 2, face: 1, r: PETALS.reach, step: count })
-  for (const near of living(w)) if (near === foe || touches(near, foe.x, foe.y + 40, PETALS.reach, 100)) hurtFoe(w, near, { damage: (near === foe ? PETALS.damage : PETALS.beside) * count, push: Math.sign(near.x - foe.x) * 3, lift: 4 })
+  const left = foe.hp
+  hurtFoe(w, foe, { damage: PETALS.damage * count, lift: 4 })
+  // More than it took to beat it, so the rest is for someone else
+  const spare = alive(foe) || left <= 0 ? 0 : count - Math.min(count, Math.ceil(left / ((left - foe.hp) / count)))
+  if (spare > 0) onward(w, foe, spare)
+  for (const near of living(w)) if (near !== foe && touches(near, foe.x, foe.y + 40, PETALS.reach, 100)) hurtFoe(w, near, { damage: PETALS.beside * (count - spare), push: Math.sign(near.x - foe.x) * 3, lift: 4 })
   heal(w, w.stats.maxHp * PETALS.heals * count)
   w.from = before
 }
@@ -557,7 +605,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
     trigger(foe, PETALS.up)
     return true
   }
-  if (foe.type.still) return true
+  if (foe.type.still || rifting(foe)) return true
   const heavy = slash ? 1 + card(w, 'heavy-hand') : 1
   // Whoever is attacking keeps their footing, above all against plain slashes
   const { footing } = difficulties[w.run.difficulty]
@@ -694,7 +742,9 @@ const ICED = 100
 /** The effects that weaken what an enemy does to the player, for the blades that have it. */
 const weakens: Partial<Record<Blade, readonly Status[]>> = { kumeyuri: ['drunk'], kuregumo: ['soaked', 'drenched', 'zapped', 'frozen'] }
 /** How much of a blow is left then. Kuregumo has more ways to do it, and nearly everyone is under one of them. */
-const WEAK: Partial<Record<Blade, number>> = { kumeyuri: 0.5, kuregumo: 0.6 }
+const WEAK: Partial<Record<Blade, number>> = { kumeyuri: 0.5, kuregumo: 0.6, koyoi: 0.75 }
+/** Whether White Requiem's flowers are on it, which is what its mark shows. */
+export const marked = (foe: Foe) => foe.petals > 0 || foe.lilies > 0
 
 /** Share of a charged attack that is left after a hit. */
 const CHARGE_KEPT = 2 / 3
@@ -743,7 +793,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   const sheltered = w.zones.some((zone) => zone.kind === 'lily' && Math.abs(zone.x - p.x) < SHELTER)
   // Whoever is under the blade's own effects can't put much behind a blow, or behind what they sent before
   const from = by && ('status' in by ? by : w.foes.find(({ key }) => key === by.home?.key))
-  const weak = from !== undefined && weakens[w.run.blade]?.some((status) => from.status[status] > 0)
+  const weak = from !== undefined && (w.run.blade === 'koyoi' ? marked(from) : weakens[w.run.blade]?.some((status) => from.status[status] > 0))
   const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (weak ? WEAK[w.run.blade] ?? 1 : 1) * (w.clones.length ? DECOYS : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.15 : 1)))
   if (p.poise > 0 && --p.poise === 0) p.poiseT = 0
   if (blackFire(w)) {

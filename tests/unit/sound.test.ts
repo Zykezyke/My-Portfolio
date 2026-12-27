@@ -128,9 +128,9 @@ test('every file has a name the sound guide lists', async () => {
     ...['pogo', 'sprint', 'level-up', 'train', 'rank-e', 'rank-d', 'rank-c', 'rank-b', 'rank-a', 'combo-lost'],
     ...['encore', 'momentum', 'long-breath', 'unbroken', 'fever-pitch', 'grand-finale', 'applause'].map((card) => `card-${card}`),
     ...['boss-intro', 'seal-up', 'seal-break', 'boss-rise'],
-    ...['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest'].map((move) => `shadow-${move}`),
+    ...['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest', 'coil', 'crimson', 'eclosion', 'eclosion-cut'].map((move) => `shadow-${move}`),
   ]
-  const grown = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'magatsumi-coil', 'magatsumi-coil-2', 'magatsumi-coil-3', 'magatsumi-iron', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn', 'zap', 'charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-flesh', 'charge-flesh-2', 'charge-flesh-3', 'parry-2', 'parry-3', 'enten-aka-parry']
+  const grown = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', 'magatsumi-coil', 'magatsumi-coil-2', 'magatsumi-coil-3', 'magatsumi-iron', 'magatsumi-eclosion', 'magatsumi-eclosion-cut', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn', 'zap', 'charge-gather', 'charge-gather-quick', 'charge-gather-snap', 'charge-home', 'charge-full', 'charge-draw', 'charge-flash', 'charge-slice', 'charge-flesh', 'charge-flesh-2', 'charge-flesh-3', 'parry-2', 'parry-3', 'enten-aka-parry']
   // In place of what the game used to make in the browser, and for cards that shared one sound
   const last = [
     ...['jump', 'jump-air', 'ward', 'block', 'warn', 'beaten', 'beaten-boss', 'clear', 'gift-heal', 'gift-gauge', 'gift-might', 'tide', 'steam', 'thorn', 'cinder'],

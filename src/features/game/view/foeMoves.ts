@@ -239,6 +239,18 @@ const wills = (manner: 'peerless' | 'armed', kind: MoveKind): Act => {
     case 'harvest':
       // Slowly, one hand across the whole field. Then a fist
       return blow(manner, f({ lean: -4, off: [-86, -92], nod: -10, lift: 18, wind: 0.8 }), f({ lean: 4, off: [96, 150], nod: 4, lift: 14, wind: 1 }), f({ lean: 6, off: [80, 160], nod: 8, lift: 12 }), { hold: f({ lean: 2, off: [90, 92], nod: -4, lift: 22, wind: 1 }), ease: 'snap' })
+    case 'coil':
+      // Folded in on himself while it tightens, and open to both sides as it lets go
+      return blow(manner, f({ lean: 26, front: [46, -46], back: [14, -74], arm: [-24, 60], off: [10, 96], blade: -80, nod: 20, lift: 9, wind: 0.2 }), f({ lean: 6, front: [40, -14], back: [-34, -50], arm: [92, 94], off: [-90, -98], blade: 94, spin: 360, nod: -8, lift: 12, wind: 1 }), f({ lean: 4, front: [36, -14], back: [-30, -48], arm: [96, 104], off: [-92, -102], blade: 108, spin: 360, nod: -6, lift: 12, wind: 0.8 }), { ease: 'snap' })
+    case 'crimson':
+      // Offers it the back of his hand, and it is gone
+      return blow(manner, f({ lean: -8, off: [74, 128], nod: 10, spin: -14, lift: 12 }), f({ lean: 10, off: [98, 92], nod: -8, spin: 18, lift: 13, wind: 1 }), f({ lean: 6, off: [118, 146], nod: -18, spin: 10, lift: 12, wind: 0.7 }), { ease: 'snap' })
+    case 'rift':
+      return {
+        wind: [[0, guards[manner]], [0.1, f({ lean: 26, front: [44, -44], back: [16, -70], arm: [10, 70], off: [20, 84], blade: 40, nod: 22, lift: 12, wind: 0.2 }), 'out'], [0.3, f({ lean: -24, front: [24, 0], back: [-14, -34], arm: [112, 124], off: [-108, -122], blade: 150, nod: -32, lift: 30, wind: 1 }), 'over'], [0.58, f({ lean: -20, front: [24, -2], back: [-14, -36], arm: [110, 122], off: [-106, -120], blade: 148, nod: -28, lift: 34, wind: 1 })], [0.82, f({ lean: 22, shift: -5, front: [46, -40], back: [8, -70], arm: [-34, 34], off: [-20, 52], blade: -96, spin: -38, nod: 12, lift: 22, wind: 0.3 }), 'even'], [1, f({ lean: 26, shift: -6, front: [46, -40], back: [8, -72], arm: [-46, 22], off: [-24, 48], blade: -112, spin: -50, nod: 12, lift: 22, wind: 0.2 })]],
+        hit: [[0, f({ lean: 14, shift: 14, front: [30, -18], back: [-34, -58], arm: [98, 100], off: [-88, -100], blade: 102, spin: 22, nod: -10, lift: 24, wind: 1 }), 'snap'], [1, f({ lean: 12, shift: 14, front: [30, -18], back: [-34, -58], arm: [100, 104], off: [-86, -98], blade: 106, spin: 22, nod: -10, lift: 23, wind: 0.8 })]],
+        rest: [[0, f({ lean: 12, shift: 14, front: [30, -18], back: [-34, -58], arm: [100, 104], off: [-86, -98], blade: 106, spin: 22, nod: -10, lift: 23, wind: 0.8 })], [0.5, f({ lean: 8, shift: 8, front: [26, -16], back: [-26, -50], arm: [84, 96], off: [-60, -70], blade: 96, spin: 14, nod: 2, lift: 16, wind: 0.4 })], [1, guards[manner]]],
+      }
     case 'stance':
       return blow(manner, f({ lean: -6, arm: [-36, 30], off: [-42, 16], nod: 10, lift: 5, wind: 0.2 }), f({ lean: -6, arm: [-36, 30], off: [-42, 16], nod: 12, lift: 5, wind: 0.1 }), f({ lean: -4, nod: 8, lift: 5, wind: 0.2 }))
     default:

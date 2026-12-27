@@ -7,17 +7,17 @@ import { WING } from './peerless'
 
 const smooth = (k: number) => k * k * (3 - 2 * k)
 
-/** The great wings behind him. `open` is how far they are spread, 0 to 1. */
-export const drawWings = (fx: Effects, x: number, y: number, open: number, size: number, alpha: number, clock: number) => {
+/** The great wings behind him. `open` is how far they are spread, 0 to 1. In a fight they are further back than whatever warns of an attack. */
+export const drawWings = (fx: Effects, x: number, y: number, open: number, size: number, alpha: number, clock: number, depth = 8.2) => {
   if (open <= 0 || alpha <= 0) return
   const beat = Math.sin(clock * 1.7)
   const spread = smooth(open) * (0.93 + 0.07 * beat)
   for (const way of [-1, 1])
     fx.add({
       key: 'px-wing', x: x + way * 4 * size, y, life: 0, from: size, wide: Math.max(0.02, spread), tall: 0.55 + 0.45 * smooth(open), alpha, fade: 1,
-      rotate: way * (0.05 - beat * 0.03 - (1 - open) * 0.5), flip: way < 0, originX: way < 0 ? 1 - WING.x / WING.w : WING.x / WING.w, originY: WING.y / WING.h, depth: 8.2,
+      rotate: way * (0.05 - beat * 0.03 - (1 - open) * 0.5), flip: way < 0, originX: way < 0 ? 1 - WING.x / WING.w : WING.x / WING.w, originY: WING.y / WING.h, depth,
     })
-  fx.add({ key: 'px-body', x, y: y + 6 * size, life: 0, from: size * 0.9, alpha, fade: 1, depth: 8.3 })
+  fx.add({ key: 'px-body', x, y: y + 6 * size, life: 0, from: size * 0.9, alpha, fade: 1, depth: depth + 0.1 })
 }
 
 /** Where his blade is while nobody holds it: before him, or on its way through a cut. `t` is how long it has been at what it does. */

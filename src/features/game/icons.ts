@@ -156,6 +156,9 @@ const techniques = {
   ],
 } satisfies Record<Blade, readonly [Drawing, Drawing, Drawing]>
 
+/** What takes the place of Thornswarm's garden once it is fully grown: wings, and one line through them. */
+const eclosion: Drawing = { solid: 'M11.2 12.5C10 7 6.5 3 1.8 2.8c-.4 4 .8 8 3.2 10 2 1.2 4.2.8 6.2-.3zM12.8 12.5C14 7 17.5 3 22.2 2.8c.4 4-.8 8-3.2 10-2 1.2-4.2.8-6.2-.3zM11.2 13.5c-2.6-.4-5 .6-6 2.6.5 2.4 1.7 4.2 3.4 5 1.9-1.6 2.8-4.5 2.6-7.6zM12.8 13.5c2.6-.4 5 .6 6 2.6-.5 2.4-1.7 4.2-3.4 5-1.9-1.6-2.8-4.5-2.6-7.6z', cut: 'M4 5l4 5M20 5l-4 5M1 14.5 23 8.5' }
+
 /** What each blade always does. */
 const passives = {
   enten: { solid: 'M21.5 12c-1.5-3-4.5-4-7.5-3-1.3.4-2.2 1.5-2.5 3 .3 1.5 1.2 2.6 2.5 3 3 1 6 0 7.5-3zM11.5 12 7.5 8.5v7z', line: 'M2.5 5.5h9M2.5 12H4M2.5 18.5h9' },
@@ -198,6 +201,7 @@ export const drawings = {
   ...signs,
   ...extras,
   ...bySlot,
+  eclosion,
   ...named('stat', stats),
   ...named('card', abilities),
   ...named('passive', passives),

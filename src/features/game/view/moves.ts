@@ -204,7 +204,7 @@ const aim = (moment: Moment, going: Going): Pose => {
 }
 
 /** Seconds over which whatever was going on before fades into each state. */
-const settles: Partial<Record<Player['state'], number>> = { free: 0.26, slash: 0.1, air: 0.11, up: 0.09, sweep: 0.11, plunge: 0.11, dash: 0.1, block: 0.11, hurt: 0.06, dead: 0.1, cast: 0.15, crouch: 0.18, slide: 0.12, charge: 0.24, draw: 0.01 }
+const settles: Partial<Record<Player['state'], number>> = { free: 0.26, slash: 0.1, air: 0.11, up: 0.09, sweep: 0.11, plunge: 0.11, dash: 0.1, block: 0.11, hurt: 0.06, dead: 0.1, cast: 0.15, crouch: 0.18, slide: 0.12, charge: 0.24, draw: 0.01, sever: 0.04 }
 
 /** How much of a charged attack there is, 0 to 1. */
 export const full = ({ p, run }: Pick<Moment, 'p' | 'run'>) => Math.min(1, p.charge / chargeOf(run.blade, slashLevel(run.grade), run.evo).ticks)

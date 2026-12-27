@@ -1,8 +1,8 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, footing, has, heal, hurtFoe, hurtPlayer, ice, kindle, living, realm, united, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
+import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, floorOf, footing, has, heal, hurtFoe, hurtPlayer, ice, kindle, living, realm, united, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, techniqueUsed } from './passives.ts'
-import { costs, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_FLOOR, CHAOS, DEVOURS, ENDLESS, ENDLESS_ENDS, GRUDGE, IRON, NEEDLES, RUSH, TIGHTER, WINGS, type Slash } from '../rules/pool.ts'
+import { BOSS_DRINKS, costs, ECLOSION, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, DEVOURS, ENDLESS, ENDLESS_ENDS, GRUDGE, IRON, NEEDLES, RUSH, TIGHTER, WEARS, WINGS, type Slash } from '../rules/pool.ts'
 import { BOTH_WAYS, boltReach, CLONE_DAMAGE, clonesAt, FIELD, reachAt, regenAt, spikesAt, strikesAt } from '../rules/growth.ts'
 import { HOLDS } from '../rules/juggle.ts'
 import { UNITED, type Slot } from '../rules/realms.ts'
@@ -16,11 +16,11 @@ const SWOOPED = 0.45
 type Effect = (w: World, power: number) => void
 
 /** Yuri's bed of lilies: how far ahead it is, how wide it starts and ends on each side, what each level adds to that, and in ticks how long it lasts and creeps. */
-export const BED = { ahead: 130, from: 60, to: 230, more: 12, tall: 70, life: 240, creeps: 90 } as const
+export const BED = { ahead: 130, from: 60, to: 230, more: 12, tall: 170, life: 240, creeps: 45 } as const
 export const bedReach = (level: number) => BED.to + BED.more * (level - 1)
 /** The lilies that grow on whoever steps in it: ticks until they burst, and until others can grow there. What they do to that one, how many
-    times as much with nobody else near, what they do to each of the others, and how far that goes. */
-export const BLOOMS = { grows: 54, rests: 16, damage: 32, alone: 1.7, beside: 11, reach: 130 } as const
+    times as much with nobody else near, what they do to each of the others, and how far that goes, to the sides and up. */
+export const BLOOMS = { grows: 24, rests: 16, damage: 40, alone: 1.7, beside: 15, reach: 140, high: 170 } as const
 /** Petals sent out at once by the Awakened one, and what each does as it sticks. */
 const SENDS = { count: 5, damage: 4 } as const
 /** Ticks between two strikes of the great lily. */
@@ -610,7 +610,7 @@ const GARDEN_HIGH = 170
 const tend = (w: World) => {
   const { run, player: p } = w
   if (run.blade !== 'magatsumi' || p.state === 'dead') return
-  const least = run.evo === 3 ? POOL_FLOOR : 0
+  const least = floorOf(w)
   const missing = w.stats.maxHp - run.hp
   // Slowly, for as long as there is life to spare
   if (missing > 0 && run.pool > least && w.tick % 12 === 0) {
@@ -630,17 +630,32 @@ const tend = (w: World) => {
   const within = living(w).filter((foe) => stoodIn(patches, foe.x, foe.y, GARDEN_HIGH))
   const focus = focusOn(within.length)
   let drunk = 0
-  const dizzy = last ? [...within].sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x)).slice(0, CHAOS[run.evo].drunk) : []
+  const worn = last ? [...within].sort((a, b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x)).slice(0, WEARS[run.evo].count) : []
   w.from = 2
   for (const foe of within) {
-    if (!hurtFoe(w, foe, { damage: damage * focus * (last ? CHAOS[run.evo].cuts : realm(w, 'magatsumi', 2) ? DEVOURS[run.evo].cuts : 1) * (run.skills[2] >= 9 ? 1.3 : 1), quiet: true })) continue
+    if (!hurtFoe(w, foe, { damage: damage * focus * (last ? WEARS[run.evo].cuts : realm(w, 'magatsumi', 2) ? DEVOURS[run.evo].cuts : 1) * (run.skills[2] >= 9 ? 1.3 : 1), quiet: true })) continue
     afflict(foe, 'slowed', 20)
-    if (dizzy.includes(foe)) afflict(foe, 'drunk', 60)
+    if (worn.includes(foe)) for (const status of ['slowed', 'cracked'] as const) afflict(foe, status, WEARS[run.evo].lasts)
     // It drinks from the living, too
     if (foe.type.still || drunk === 5) continue
     drunk++
-    absorb(w, drinks * focus)
+    absorb(w, drinks * focus * (foe.boss ? BOSS_DRINKS : 1) * (run.evo > 0 && last ? WEARS[run.evo].life : 1))
     emit(w, { type: 'burst', kind: 'sap', x: foe.x, y: foe.y + 50, face: 1, r: 0, toX: p.x, toY: p.y + 45 })
+  }
+  w.from = null
+}
+
+/** The final form's cut: straight through everyone, wherever they are, with whatever they hide behind. */
+export const sever = (w: World) => {
+  const p = w.player
+  w.from = 2
+  w.hold = Math.max(w.hold, 26)
+  emit(w, { type: 'burst', kind: 'sever', x: p.x, y: p.y + 50, face: p.face, r: 0 })
+  w.shots = w.shots.filter((shot) => shot.mine)
+  // Helpers first, so that nothing keeps their boss from being cut as well
+  for (const foe of living(w).sort((a, b) => Number(a.boss) - Number(b.boss))) {
+    foe.ward = foe.shield = 0
+    hurtFoe(w, foe, { damage: ECLOSION.damage, push: away(w, foe) * 2, lift: 3 })
   }
   w.from = null
 }
@@ -697,6 +712,7 @@ const unveil = (w: World) => {
 export const sustain = (w: World) => {
   const p = w.player
   tend(w)
+  if (w.run.sever > 0) w.run.sever--
   // Every other blade heals by itself, too slowly to be shown
   if (w.run.blade !== 'magatsumi' && p.state !== 'dead' && w.tick % 12 === 0) w.run.hp = Math.min(w.stats.maxHp, w.run.hp + regenAt(w.run.grade) / 5)
   w.from = 1
@@ -895,7 +911,7 @@ export const sustain = (w: World) => {
 
 /** White Requiem's lilies on someone burst. */
 export const bloom = (w: World, foe: Foe) => {
-  const near = living(w).filter((other) => other !== foe && other.state !== 'arrive' && touches(other, foe.x, foe.y + 45, BLOOMS.reach, 90))
+  const near = living(w).filter((other) => other !== foe && other.state !== 'arrive' && touches(other, foe.x, foe.y + 45, BLOOMS.reach, BLOOMS.high))
   w.from = 0
   emit(w, { type: 'burst', kind: 'bloom', x: foe.x, y: foe.y + tall(foe) * 0.55, face: 1, r: BLOOMS.reach * (near.length ? 1 : 0.7) })
   hurtFoe(w, foe, { damage: foe.sown * (near.length ? 1 : BLOOMS.alone), lasting: true })

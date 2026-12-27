@@ -12,6 +12,7 @@ import { isLoop, setOf, type SoundSet } from './sets'
  *   play((studio, at) => …)  a cue of your own, starting `at` that time
  *   playOpening('enten')     an opening's, which is joined partway if it can't be heard at once. Returns how to end it early
  *   playFile('card-riposte') a file only. False if it can't be heard right now
+ *   playAlone('trial-rift')  the same, with everything else fading out around it. endHush() ends that early
  *   prepare(['hammer-1'])    files that are about to be needed
  *   prepareLater(['a-loop']) files that can wait until sound is heard
  *   whenLoaded(['enten'])    resolves once these can play at once, or won't be heard at all
@@ -284,6 +285,30 @@ export const playOpening = (cue: CueName | Cue, lands = typeof cue === 'string' 
 /** Plays a sound file so that it lands `wait` seconds from now. Returns false if there is none or it can't be heard right now. */
 export const playFile = (name: string, wait = 0, gain = 1) =>
   on && setIsOn(setOf(name)) && canPlay() && ready!.studio.recording(name, heardIn(wait), gain)
+
+/** Seconds over which everything else falls silent before a sound that is heard alone, how long it stays silent once that lands, and how long it takes to return. */
+const HUSH = { fades: 0.7, holds: 2.1, returns: 1.6 }
+/** Plays a sound file so that it lands `wait` seconds from now, and lets everything else, music included, fade out around it. */
+export const playAlone = (name: string, wait = 0, gain = 1) => {
+  if (!on || !setIsOn(setOf(name)) || !canPlay()) return false
+  const { ctx, rest, alone, recording } = ready!.studio
+  const at = heardIn(wait)
+  if (!recording(name, at, gain, alone)) return false
+  const [from, quiet] = [Math.max(ctx.currentTime, at - HUSH.fades - 0.12), Math.max(ctx.currentTime + 0.05, at - 0.12)]
+  rest.gain.cancelScheduledValues(ctx.currentTime)
+  rest.gain.setValueAtTime(rest.gain.value, from)
+  rest.gain.linearRampToValueAtTime(0, quiet)
+  rest.gain.setValueAtTime(0, at + HUSH.holds)
+  rest.gain.linearRampToValueAtTime(1, at + HUSH.holds + HUSH.returns)
+  return true
+}
+/** Ends that silence early. */
+export const endHush = () => {
+  if (!ready) return
+  const { ctx, rest } = ready.studio
+  rest.gain.cancelScheduledValues(ctx.currentTime)
+  rest.gain.setTargetAtTime(1, ctx.currentTime, 0.12)
+}
 
 /** Stops a sound file that is playing. */
 export const silence = (name: string) => ready?.studio.silence(name)

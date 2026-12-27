@@ -1,5 +1,5 @@
 import type { Slot } from '../rules/realms.ts'
-import { cast, closeGarden, unleash } from './abilities.ts'
+import { cast, closeGarden, sever, unleash } from './abilities.ts'
 import { UNITED } from '../rules/realms.ts'
 import { dashed, slashed, charged } from './passives.ts'
 import { BREAKS, chargeOf, FLURRY, LEAST, REND, STRIKE } from '../rules/charge.ts'
@@ -7,7 +7,7 @@ import { HANGS, HOLDS, PAST, popOf, QUICKENS, RISES_AGAIN } from '../rules/juggl
 import { PARRY as TIMING, POISE } from '../rules/parry.ts'
 import { gaugeOf, slashGrowth, slashLevel } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
-import { ASCENDED, castTimes, GARDEN_REST, INKS } from '../rules/pool.ts'
+import { ASCENDED, castTimes, ECLOSION, GARDEN_REST, INKS } from '../rules/pool.ts'
 import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, emit, flow, floorAt, grove, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, restOf, small, tall, touches, united, varied, wide, zap } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Foe, type Player, type World } from './types.ts'
 
@@ -122,9 +122,17 @@ const tryAbility = (w: World) => {
     }
     const garden = slot === 2 && w.run.blade === 'magatsumi'
     if (garden) {
-      // Fully grown, it is always open
-      if (ascended(w)) take(w, button)
-      if (p.gardenRest > 0 || w.run.pool === 0 || ascended(w)) continue
+      // Fully grown, it is always open, and something else takes its place
+      if (ascended(w)) {
+        take(w, button)
+        if (w.phase !== 'fight' || w.run.sever > 0 || w.run.pool < ECLOSION.costs || w.foes.some(({ state }) => state === 'rise')) continue
+        w.run.pool -= ECLOSION.costs
+        w.run.sever = ECLOSION.rests
+        enter(p, 'sever')
+        emit(w, { type: 'burst', kind: 'wings', x: p.x, y: p.y + 60, face: p.face, r: 0 })
+        return true
+      }
+      if (p.gardenRest > 0 || w.run.pool === 0) continue
       if (w.run.open) {
         take(w, button)
         closeGarden(w)
@@ -328,7 +336,7 @@ const throwOff = (w: World) => {
   w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.003 * share)
   emit(w, { type: 'burst', kind: 'lily', x, y: p.y + 48, face: p.face, r })
   w.from = 0
-  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) hurtFoe(w, foe, { damage: 40 * share, push: p.face * 2 })
+  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) hurtFoe(w, foe, { damage: 56 * share, push: p.face * 2 })
   w.from = null
 }
 
@@ -732,6 +740,13 @@ export const movePlayer = (w: World) => {
       if (p.t >= lasts) enter(p, 'free')
       break
     }
+    case 'sever':
+      p.vx = p.vy = 0
+      gravity = false
+      p.safe = Math.max(p.safe, 20)
+      if (p.t === ECLOSION.cuts) sever(w)
+      if (p.t >= ECLOSION.lasts) enter(p, 'free')
+      break
     case 'block':
       steer(p, way * speed * 0.35, grounded)
       if (tryDash(w, grounded) || trySlash(w, grounded, 0) || tryAbility(w) || tryJump(w, grounded)) break

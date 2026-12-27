@@ -5,7 +5,7 @@ import { statCards, statIds, techniqueCards, type Card } from './rules/cards'
 import { ranks } from './rules/combo'
 import { CARD_EVERY, gaugeOf, SKILL_EVERY, SLASH_EVERY, slashLevel } from './rules/growth'
 import { POISE } from './rules/parry'
-import { EVOLVES, POOL_CAP } from './rules/pool'
+import { ECLOSION, EVOLVES, POOL_CAP } from './rules/pool'
 import { kitWith, realmCard, type Slot } from './rules/realms'
 import { looksOf, Sign, techniqueSign } from './Signs'
 import { ALL_BUTTONS, DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Run } from './sim/types'
@@ -101,6 +101,13 @@ export function FightHud({ run, hud, settings, onPause, touch, instead }: FightH
           <p>{hud.boss.name}</p>
           <progress aria-label={`${hud.boss.name}’s health`} value={hud.boss.share} max={1} />
           {hud.boss.sealed && <p className="trial-sealed">Protected. Break what it’s tied to.</p>}
+          {hud.boss.doom !== null && (
+            <p className="trial-doom" data-near={hud.boss.doom <= 5 || undefined}>
+              <Sign id="eclosion" />
+              {ECLOSION.name} in <b>{hud.boss.doom}</b>
+              <span className="sr-only"> seconds</span>
+            </p>
+          )}
         </div>
       )}
       {hud.combo > 2 && (
@@ -239,8 +246,10 @@ export function Buttons({ run, level, slash, hud, keys, touch, unlocked = ALL_BU
     for (const name of ['left', 'right', 'up', 'down']) event.currentTarget.removeAttribute(`data-${name}`)
     touch(LEFT | RIGHT | UP | DOWN, false)
   }
-  const left = [hud?.cooldowns[0] ?? 0, hud?.cooldowns[1] ?? 0, hud?.life ? (hud.life.pool > 0 ? 0 : 1) : Math.max(0, 1 - (hud?.gauge ?? 0) / gaugeOf(run.blade))]
-  const open = hud?.life?.open
+  // Fully grown, Thornswarm's garden never closes, and its button calls something else
+  const last = hud?.life?.evo === 3
+  const left = [hud?.cooldowns[0] ?? 0, hud?.cooldowns[1] ?? 0, last ? hud!.life!.rests : hud?.life ? (hud.life.pool > 0 ? 0 : 1) : Math.max(0, 1 - (hud?.gauge ?? 0) / gaugeOf(run.blade))]
+  const open = !last && hud?.life?.open
   return (
     <div className="trial-controls">
       <div className="trial-pad" aria-hidden="true" onPointerDown={steer} onPointerMove={steer} onPointerUp={letGo} onPointerCancel={letGo} onContextMenu={(event) => event.preventDefault()}>
@@ -256,21 +265,22 @@ export function Buttons({ run, level, slash, hud, keys, touch, unlocked = ALL_BU
       <ul className="trial-skills">
         {kitWith(run.blade, run.realms).abilities.map((ability, i) => {
           const [key, button] = ([[keys.primary, PRIMARY], [keys.secondary, SECONDARY], [keys.special, SPECIAL]] as const)[i]!
-          const ready = left[i]! <= 0
+          const grown = i === 2 && last
+          const ready = left[i]! <= 0 && !(grown && hud!.life!.pool < ECLOSION.costs)
           return (
             <li key={ability.name}>
-              <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} data-realm={ability.realm} data-slot={i} data-open={(i === 2 && open) || undefined} style={{ '--full': 1 - left[i]! } as React.CSSProperties} {...hold(button)}>
+              <button type="button" tabIndex={-1} className="trial-skill" data-ready={ready} data-realm={ability.realm && !grown} data-slot={i} data-open={(i === 2 && open) || undefined} style={{ '--full': 1 - left[i]! } as React.CSSProperties} {...hold(button)}>
                 <progress aria-hidden="true" value={1 - left[i]!} max={1} />
                 <kbd>{key.label}</kbd>
-                <Sign id={techniqueSign(run.blade, i as Slot)} />
-                <span>{ability.name}</span>
+                <Sign id={grown ? 'eclosion' : techniqueSign(run.blade, i as Slot)} />
+                <span>{grown ? ECLOSION.name : ability.name}</span>
                 {level > 1 && (
                   <b>
                     <span className="sr-only">level </span>
                     {level}
                   </b>
                 )}
-                {ability.realm && <span className="sr-only">, Awakened</span>}
+                {ability.realm && !grown && <span className="sr-only">, Awakened</span>}
                 {i === 2 && open && <small>Open</small>}
                 <span className="sr-only">{ready ? ' ready' : ' not ready'}</span>
               </button>

@@ -44,7 +44,7 @@ export interface Body {
 /** How far one of Magatsumi's techniques has evolved. */
 export type Stage = Evo
 
-export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'charge' | 'draw' | 'block' | 'hurt' | 'dead'
+export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'charge' | 'draw' | 'block' | 'sever' | 'hurt' | 'dead'
 
 export interface Player extends Body {
   gauge: number
@@ -240,12 +240,14 @@ export interface Foe extends Body {
   petals: number
   petalsT: number
   fuse: number
+  /** The Peerless One: ticks until he cuts through everything, or 0 while he can't. */
+  doom: number
   /** Bosses: whether what kept it from being hurt has just been broken, and it hasn't recovered yet. */
   open: boolean
   status: Record<Status, number>
 }
 
-export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'petal' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent'
+export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'petal' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent' | 'shear' | 'redwing'
 
 /** Who sent something, if anyone, and from where. */
 export interface Origin {
@@ -282,6 +284,8 @@ export interface Shot {
   iced?: number
   /** The drunk enemy that let it go. It hits whoever is in the way. */
   wild?: number
+  /** A petal on its way from someone who has fallen: whom it is meant for. */
+  seeks?: number
   /** Let go by someone blinded, so it doesn't follow the player. */
   blind?: true
   /** An arrow of a boss or a rare enemy, which no blade can break. */
@@ -334,7 +338,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap' | 'petals' | 'bloom' | 'union'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'flutter' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap' | 'petals' | 'bloom' | 'union' | 'wings' | 'sever'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
@@ -372,6 +376,8 @@ export interface Run {
   pool: number
   evo: Evo
   open: boolean
+  /** Ticks until its final form can cut through everything again. Carried from level to level. */
+  sever: number
   stats: StatCounts
   techniques: TechniqueCardId[]
   /** Copies of the held ability cards, and the one taken last. */

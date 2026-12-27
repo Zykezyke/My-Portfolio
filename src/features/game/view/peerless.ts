@@ -1,7 +1,7 @@
 import { segmentSprites } from '../../../powers/garden'
-import { at, blob, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, TAU, type Ctx } from '../../../powers/kit'
+import { at, blob, clamp, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { canvasOf } from './art'
-import { paintBlade, paintGrip } from './swords'
+import { drawSword, paintGrip } from './swords'
 
 /* What belongs to The Peerless One alone. He brings it to every blade's trial, so it doesn't depend on the player's. */
 
@@ -12,57 +12,120 @@ const RIM = 'rgba(235,231,223,.5)'
 export const WING = { w: 460, h: 640, x: 14, y: 420 } as const
 
 /**
- * One great wing of wet ink, spread to the right. Pale cells run outwards from the shoulder, longest near
- * it and smaller towards an edge that is torn and drips.
+ * The wings of one side, spread to the right: one very long above, and a small one below it that stands
+ * by itself. Heavy black strokes with the paper left open between them: long slits from the shoulder on,
+ * one great window near the far end, and a row of small ones along an edge that is torn.
  */
 const wing = (ctx: Ctx) => {
   const rand = seeded(23)
-  const fan = (from: number, to: number, count: number, long: (k: number) => number, cells: readonly (readonly [number, number])[]) => {
-    const rays = Array.from({ length: count + 1 }, (_, i) => {
-      const k = i / count
-      return { angle: lerp(from, to, k), long: long(k) * (0.95 + rand() * 0.1) }
-    })
-    const on = (angle: number, r: number): [number, number] => [Math.cos(angle) * r, Math.sin(angle) * r]
+  const on = (angle: number, r: number): [number, number] => [Math.cos(angle) * r, Math.sin(angle) * r]
+  /** An outline as far from the shoulder as `long` says, with a brush's ragged ends between its veins. */
+  const sheet = (from: number, to: number, count: number, long: (k: number) => number, torn: number) => {
     const edge: [number, number][] = []
-    for (const [i, { angle, long: r }] of rays.entries()) {
-      edge.push(on(angle, r))
-      const next = rays[i + 1]
-      // Torn between one vein and the next
-      if (next) for (const [k, deep] of [[0.3, 0.93], [0.5, 1.01], [0.72, 0.92]] as const) edge.push(on(lerp(angle, next.angle, k), lerp(r, next.long, k) * (deep + (rand() - 0.5) * 0.06)))
+    for (let i = 0; i <= count; i++) {
+      const k = clamp((i + (i && i < count ? (rand() - 0.5) * 0.7 : 0)) / count)
+      // Some strokes ran on, and some stopped early
+      const rough = 1 - torn * (i % 2 ? 0.35 + rand() * 0.75 : rand() * 0.35)
+      edge.push(on(lerp(from, to, k), long(k) * rough))
     }
-    const outline = new Path2D()
-    outline.moveTo(0, 0)
-    for (const [x, y] of edge) outline.lineTo(x, y)
-    outline.closePath()
-    paint(ctx, outline, INK, 'rgba(176,150,230,.5)', 5)
-    paint(ctx, outline, INK, RIM, 1.6)
-    for (const [i, { angle, long: r }] of rays.slice(0, -1).entries()) {
-      const next = rays[i + 1]!
-      const middle = (angle + next.angle) / 2
-      const reach = (r + next.long) / 2
-      const open = Math.abs(next.angle - angle)
-      for (const [j, [near, away]] of cells.entries()) {
-        const shift = (rand() - 0.5) * 0.04
-        const [a, b] = [(near + shift) * reach, (away + shift) * reach]
-        const half = (a + b) / 2
-        const wide = half * open * (0.3 + rand() * 0.07)
-        const [x, y] = on(middle + (rand() - 0.5) * 0.02, half)
-        at(ctx, x, y, middle, 1, () => {
-          const cell = new Path2D(`M${-(b - a) / 2} 0 C${-(b - a) * 0.2} ${-wide * 1.1} ${(b - a) * 0.36} ${-wide * 1.25} ${(b - a) / 2} 0 C${(b - a) * 0.36} ${wide * 1.2} ${-(b - a) * 0.2} ${wide} ${-(b - a) / 2} 0z`)
-          paint(ctx, cell, j === cells.length - 1 ? 'rgba(201,184,240,.92)' : 'rgba(235,231,223,.93)')
-          // The ink ran before it dried
-          paint(ctx, new Path2D(`M${-(b - a) * 0.4} 0 C${-(b - a) * 0.1} ${wide * 0.5} ${(b - a) * 0.2} ${wide * 0.4} ${(b - a) * 0.42} ${wide * 0.1}`), undefined, 'rgba(8,8,11,.32)', 1.4)
-        })
-      }
-    }
-    for (const [x, y] of edge) if (rand() < 0.34) paint(ctx, new Path2D(`M${x - 4} ${y} q3 ${12 + rand() * 26} 4 ${16 + rand() * 34} q2 -18 4 -${14 + rand() * 20}z`), INK, 'rgba(176,150,230,.4)', 1)
-    return on
+    const path = new Path2D()
+    path.moveTo(0, 0)
+    path.quadraticCurveTo(...on(from - 0.05, long(0) * 0.5), ...edge[0]!)
+    for (const [x, y] of edge) path.lineTo(x, y)
+    path.quadraticCurveTo(...on(to - 0.07, long(1) * 0.55), 0, 0)
+    path.closePath()
+    return { path, edge }
+  }
+  /** Left open: from `near` to `far` along one direction, so wide, and fullest at `full` of its way. */
+  const open = (angle: number, near: number, far: number, wide: number, full = 0.62) => {
+    const long = far - near
+    const [x, y] = on(angle, near)
+    at(ctx, x, y, angle, 1, () => {
+      const [a, b] = [long * full * 0.45, long * (full + (1 - full) * 0.72)]
+      const cell = new Path2D(`M0 0 C${a} ${-wide * 0.42} ${long * full * 0.7} ${-wide * 0.62} ${long * full} ${-wide * 0.56} C${b} ${-wide * 0.5} ${long} ${-wide * 0.3} ${long} ${(rand() - 0.5) * wide * 0.2} C${long} ${wide * 0.34} ${b} ${wide * 0.52} ${long * full} ${wide * 0.52} C${long * full * 0.7} ${wide * 0.52} ${a} ${wide * 0.3} 0 0z`)
+      paint(ctx, cell, PAPER)
+      // Dry strokes of the brush run into it
+      if (wide > 12) paint(ctx, new Path2D(`M${long * 0.06} ${wide * 0.05} L${long * (0.45 + rand() * 0.2)} ${-wide * 0.2} M${long * 0.98} ${wide * 0.1} L${long * (0.8 - rand() * 0.1)} ${wide * 0.16}`), undefined, INK, 1.5)
+    })
+  }
+  /** A rounder one. */
+  const window = (angle: number, middle: number, half: number, wide: number, lean = 0) => {
+    const [x, y] = on(angle, middle)
+    at(ctx, x, y, angle + lean, 1, () => {
+      paint(ctx, new Path2D(`M${-half} ${wide * 0.12} C${-half * 0.8} ${-wide * 0.8} ${half * 0.35} ${-wide * 1.15} ${half * 0.9} ${-wide * 0.42} C${half * 1.2} ${wide * 0.2} ${half * 0.5} ${wide * 0.98} ${-half * 0.15} ${wide * 0.86} C${-half * 0.6} ${wide * 0.8} ${-half * 0.95} ${wide * 0.5} ${-half} ${wide * 0.12}z`), PAPER)
+      if (wide > 14) paint(ctx, new Path2D(`M${-half * 0.96} ${wide * 0.2} Q${-half * 0.5} ${wide * 0.62} ${-half * 0.1} ${wide * 0.62} M${half * 0.95} ${-wide * 0.2} L${half * 0.62} ${-wide * 0.3}`), undefined, INK, 2)
+    })
+  }
+  const spill = (edge: readonly [number, number][], often: number) => {
+    for (const [x, y] of edge)
+      if (rand() < often) paint(ctx, new Path2D(`M${x - 4} ${y - 6} q4 ${10 + rand() * 16} 4 ${18 + rand() * 26} q3 -16 5 -${18 + rand() * 12}z`), INK, RIM, 0.9)
   }
   ctx.translate(WING.x, WING.y)
-  fan(0.2, 1.12, 6, (k) => 236 - 62 * k + 34 * Math.sin(k * Math.PI), [[0.26, 0.64], [0.68, 0.84], [0.87, 0.95]])
-  fan(-1.36, -0.12, 8, (k) => 412 - 118 * k + 40 * Math.sin(k * 3), [[0.24, 0.55], [0.58, 0.76], [0.79, 0.89], [0.91, 0.97]])
+
+  // Below: short, broad, and cut nearly straight at its end
+  const low = (k: number) => 214 + 44 * Math.sin(k * Math.PI * 0.9) - 30 * k
+  const under = sheet(0.02, 1.0, 17, low, 0.08)
+  paint(ctx, under.path, INK, RIM, 2)
+  spill(under.edge, 0.4)
+  for (let i = 0; i < 6; i++) {
+    const k = (i + 0.5) / 6
+    const [angle, r] = [lerp(0.08, 0.94, k), low(k)]
+    open(angle, r * (0.32 + (i % 2) * 0.08), r * (0.7 - (i % 3) * 0.04), r * 0.062 + (i === 1 ? 3 : 0), 0.72)
+    window(angle + 0.02, r * 0.83, r * (0.085 + (i % 2) * 0.02), 8 + (i % 3) * 2.4, 0.1)
+  }
+
+  // Above: twice as long, with nearly all of its weight along the upper side
+  const [first, last] = [-1.2, -0.27]
+  const high = (k: number) => 436 + 112 * Math.sin(clamp(k / 0.4) * Math.PI * 0.5) - 250 * Math.max(0, k - 0.42) ** 1.05
+  const over = sheet(first, last, 34, high, 0.08)
+  paint(ctx, over.path, INK, RIM, 2.2)
+  spill(over.edge.slice(12), 0.42)
+  const to = (k: number) => lerp(first, last, k)
+  // The great window, and what is left open around it
+  window(to(0.31), high(0.31) * 0.735, 74, 37, 0.1)
+  window(to(0.13), high(0.13) * 0.86, 34, 13, 0.1)
+  window(to(0.49), high(0.49) * 0.79, 40, 15, 0.12)
+  // Slits, long and thin, starting further and further out towards the upper side
+  for (let i = 0; i < 10; i++) {
+    const k = 0.35 + (i / 9) * 0.6
+    const r = high(k)
+    const near = 0.26 + (i % 2) * 0.13 + (i % 3) * 0.02
+    open(to(k), r * near, r * (0.6 + (i % 3) * 0.05), r * 0.019 + (i % 3) * 1.7, 0.78)
+  }
+  for (let i = 0; i < 7; i++) {
+    const k = 0.57 + (i / 6) * 0.38
+    const r = high(k)
+    window(to(k), r * (0.77 + (i % 2) * 0.025), r * (0.075 - (i % 3) * 0.012), 7 + (i % 2) * 2.4, 0.1)
+  }
+  // Small ones all along the torn edge
+  for (let i = 0; i < 15; i++) {
+    const k = 0.2 + (i / 14) * 0.76
+    const r = high(k)
+    window(to(k), r * (0.9 + (i % 2) * 0.012), 13 + ((i * 5) % 4) * 2, 5.4 + ((i * 7) % 3) * 1.5, (rand() - 0.5) * 0.7)
+  }
+  // A dry brush leaves hairs of paper in the heavy side
+  for (let i = 0; i < 15; i++) {
+    const [k, near] = [0.03 + rand() * 0.2, 0.2 + rand() * 0.45]
+    const r = high(k)
+    const [[x, y], [endX, endY]] = [on(to(k), r * near), on(to(k) + 0.012, r * (near + 0.1 + rand() * 0.14))]
+    paint(ctx, new Path2D(`M${x} ${y} L${endX} ${endY}`), undefined, 'rgba(243,237,226,.75)', 0.9 + rand() * 0.8)
+  }
+
+  // Threads of it shoot up between the wings, with drops torn off them
+  for (let i = 0; i < 5; i++) {
+    const [angle, long] = [-1.52 + i * 0.07, 220 + rand() * 170]
+    const bend = (rand() - 0.5) * 26
+    const spot = (k: number): [number, number] => { const [x, y] = on(angle, long * k); return [x + Math.sin(k * 3) * bend * 0.4, y] }
+    const thread = ribbon(Array.from({ length: 14 }, (_, n) => spot(n / 13)), (k) => 3.4 * (1 - k) ** 1.5 + 0.5 + (Math.abs(k - 0.6) < 0.05 ? 1.6 : 0))
+    paint(ctx, thread, INK, RIM, 0.7)
+    for (let n = 0; n < 4; n++) {
+      const [x, y] = spot(0.5 + rand() * 0.55)
+      const size = 1.4 + rand() * 3.6
+      paint(ctx, new Path2D(`M${x + 4 + rand() * 16} ${y} q${size} ${size * 0.4} ${size * 0.3} ${size * 2.4} q${-size * 1.5} ${-size * 0.6} ${-size * 0.3} ${-size * 2.4}z`), INK, RIM, 0.6)
+    }
+  }
   // Heavy ink where it all grows from
-  paint(ctx, blob([[-10, -26], [34, -62], [44, -18], [40, 22], [16, 40], [-10, 20]]), INK)
+  paint(ctx, blob([[-10, -26], [30, -58], [52, -26], [46, 14], [16, 36], [-10, 20]]), INK)
 }
 
 const body = (ctx: Ctx) => {
@@ -76,8 +139,8 @@ const body = (ctx: Ctx) => {
 const drawn = (ctx: Ctx) => {
   paint(ctx, new Path2D('M-44 0 C0 -1 60 -4 90 -9'), undefined, 'rgba(176,150,230,.4)', 11)
   at(ctx, -52, 0, 0, 1.55, () => {
-    paintBlade(ctx, { long: 93, curve: 8, half: 2, steel: '#d6d9e0', edge: '#ffffff', metal: PEERLESS.gold })
-    hilt(ctx)
+    // The same black one as Thornswarm at its last
+    drawSword(ctx, 'magatsumi', 3)
   })
 }
 const sheathed = (ctx: Ctx) => {
@@ -94,12 +157,19 @@ const hilt = (ctx: Ctx) => {
 }
 
 /** Long and thin, with two pairs of clear wings swept back. Faces right. */
-const needle = (beat: number) => (ctx: Ctx) => {
+const needle = (beat: number, { wings, body: skin, rim }: { wings: string; body: string; rim: string } = { wings: 'rgba(201,184,240,.62)', body: INK, rim: PEERLESS.accent }) => (ctx: Ctx) => {
   for (const s of [-1, 1])
     for (const [a, long] of [[0.5, 62], [0.86, 50]] as const)
-      at(ctx, 10, 0, Math.PI + s * (a + beat), 1, () => paint(ctx, new Path2D(`M0 -3 C${long * 0.4} -11 ${long * 0.9} -8 ${long} 0 C${long * 0.8} 7 ${long * 0.3} 5 0 3z`), 'rgba(201,184,240,.62)', RIM, 1.2))
-  paint(ctx, new Path2D('M62 0 L26 -7 C10 -9 0 -5 -6 -3 L-78 -1.4 L-78 1.4 L-6 3 C0 5 10 9 26 7z'), INK, PEERLESS.accent, 2.4)
+      at(ctx, 10, 0, Math.PI + s * (a + beat), 1, () => paint(ctx, new Path2D(`M0 -3 C${long * 0.4} -11 ${long * 0.9} -8 ${long} 0 C${long * 0.8} 7 ${long * 0.3} 5 0 3z`), wings, RIM, 1.2))
+  paint(ctx, new Path2D('M62 0 L26 -7 C10 -9 0 -5 -6 -3 L-78 -1.4 L-78 1.4 L-6 3 C0 5 10 9 26 7z'), skin, rim, 2.4)
   paint(ctx, new Path2D('M62 0 L30 -3.4 L30 3.4z'), PAPER)
+}
+const REDS = { wings: 'rgba(226,58,50,.78)', body: '#5a0d12', rim: '#ff8f80' } as const
+/** A cut that skims along flat, between the knees and the shoulders. Bulges right. */
+const shear = (ctx: Ctx) => {
+  paint(ctx, new Path2D('M-96 -16 C-30 -26 50 -22 104 2 C46 22 -34 26 -100 17 C-58 10 -34 6 -24 1 C-36 -5 -60 -11 -96 -16z'), INK, PEERLESS.accent, 3.4)
+  paint(ctx, new Path2D('M-62 -13 C-8 -20 58 -14 100 2 C58 15 -10 20 -66 14 C-14 10 14 5 20 1 C10 -5 -20 -10 -62 -13z'), PAPER)
+  paint(ctx, new Path2D('M-120 -5 H-60 M-132 3 H-72 M-112 11 H-78'), undefined, INK, 2.4)
 }
 /** A curved thorn, thrown point first. */
 const barb = (ctx: Ctx) => {
@@ -166,13 +236,17 @@ export const drawPeerless = (): Record<string, HTMLCanvasElement> => {
     'px-sheathed': sprite(210, sheathed),
     'px-needle': sprite(160, needle(0)),
     'px-needle2': sprite(160, needle(0.14)),
+    'px-redwing': sprite(160, needle(0, REDS)),
+    'px-redwing2': sprite(160, needle(0.16, REDS)),
+    'px-shear': sprite(280, shear, 1.5),
     'px-barb': sprite(90, barb),
     'px-bramble': sprite(170, bramble),
     'px-crescent': sprite(250, crescent, 1.5),
     'px-garden': canvasOf(440, 110, (ctx) => at(ctx, 220, 66, 0, 1, () => garden(ctx))),
     'px-flit': sprite(68, flit),
+    'px-drop': sprite(44, (ctx) => paint(ctx, new Path2D('M16 0 C13 -8 4 -11 -4 -9 C-10 -8 -13 -4 -19 -1 C-13 4 -11 9 -3 10 C6 11 14 7 16 0z'), INK, 'rgba(176,150,230,.45)', 1.4)),
     'px-segment': segments[2]!,
     'px-head': segments.at(-1)!,
   }
 }
-export const peerlessDetail = (key: string) => (['px-wing', 'px-body', 'px-crescent'].includes(key) ? 1.5 : 2)
+export const peerlessDetail = (key: string) => (['px-wing', 'px-body', 'px-crescent', 'px-shear'].includes(key) ? 1.5 : 2)

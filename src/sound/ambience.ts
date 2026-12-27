@@ -98,7 +98,7 @@ const FADE = 1.6
 
 /** Returns how to change the place that is heard. */
 export const createAmbience = (studio: Studio, loudness = 0.32) => {
-  const { ctx, master } = studio
+  const { ctx, rest } = studio
   let now: string | null = null
   let leave = () => {}
 
@@ -114,7 +114,7 @@ export const createAmbience = (studio: Studio, loudness = 0.32) => {
     const room = ctx.createGain()
     room.gain.setValueAtTime(0, ctx.currentTime)
     room.gain.linearRampToValueAtTime(loudness, ctx.currentTime + FADE)
-    room.connect(master)
+    room.connect(rest)
     const looping = studio.loop(file, room)
     const stops = looping ? [looping] : layers.map((layer) => studio.drone({ ...layer, into: room }))
     let timer = 0

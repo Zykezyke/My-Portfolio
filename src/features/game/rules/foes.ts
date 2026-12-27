@@ -38,6 +38,9 @@ export type MoveKind =
   | 'garden' // Drains the player in an area, and heals from it
   | 'gale' // Crescents as tall as the field: over the low ones, under the high ones
   | 'storm' // Needles from both sides
+  | 'coil' // A centipede tightens around him and lets go in a slash each way, between the player's knees and shoulders
+  | 'crimson' // A great red dragonfly, low as it leaves and high as it comes back
+  | 'rift' // Cuts through everything. Only its own clock brings it
   | 'harvest' // The whole field is cut, apart from a few gaps
 
 export interface Move {
@@ -209,6 +212,11 @@ const far = (kind: MoveKind, windup: number, recover: number, damage: number, mo
 const rush = (damage: number, speed: number, windup: number, more: Partial<Move> = {}): Move => ({ kind: 'rush', windup, active: 24, recover: 18, from: 60, to: 1400, damage, speed, ...more })
 const leap = (damage: number, windup: number, recover = 30): Move => ({ kind: 'leap', windup, active: 42, recover, ...anywhere, damage })
 
+/** The Peerless One's last: ticks from one to the next, for how many he holds back before it, and the share of full health it takes. */
+/** Ticks from the moment he begins it until it lands. */
+export const RIFT_WINDS = 100
+export const RIFT = { every: 1700, calm: 55, share: 0.5 } as const
+
 /** Everything The Peerless One can do. Which of it he uses depends on the phase. */
 const shadowMoves = {
   // His powers alone, with the blade still in its sheath
@@ -234,6 +242,11 @@ const shadowMoves = {
   chase: rush(20, 19, 14, { recover: 10 }),
   vanish: far('blink', 10, 2, 0),
   pierce: strikes(170, 19, 14, { recover: 12, with: 10 }),
+  // Thornswarm's own, from his second phase on. New ones go last, since others name their places
+  coil: far('coil', 46, 26, 20, { speed: 12, count: 1 }),
+  coils: far('coil', 42, 30, 18, { speed: 13, count: 2 }),
+  crimson: far('crimson', 36, 30, 18, { speed: 17, count: 2 }),
+  rift: far('rift', RIFT_WINDS, 100, 0),
 } as const
 type ShadowMove = keyof typeof shadowMoves
 
@@ -254,13 +267,13 @@ const shadowPhases: readonly Phase[] = [
   ),
   phase<ShadowMove>(
     shadowMoves,
-    [['float1', 'float2'], ['volley', 'thrown'], ['snare', 'flurry', 'float1'], ['garden', 'shoal'], ['behind', 'float1', 'float2', 'volley'], ['thrown', 'shoal']],
-    { hp: 0.9, late: [['thrown', 'thrown', 'float2']], seals: [{ at: 0.55, who: ['shade', 'shade'] }] },
+    [['float1', 'float2'], ['volley', 'thrown'], ['snare', 'flurry', 'float1'], ['garden', 'shoal'], ['behind', 'float1', 'float2', 'volley'], ['thrown', 'shoal'], ['coil', 'float1'], ['crimson', 'float2']],
+    { hp: 0.95, late: [['thrown', 'thrown', 'float2']], seals: [{ at: 0.55, who: ['shade', 'shade'] }] },
   ),
   phase<ShadowMove>(
     shadowMoves,
-    [['cut1', 'cut2', 'heavy'], ['charge', 'vanish', 'cut1', 'pierce'], ['snare', 'chase', 'heavy'], ['garden', 'charge', 'chase'], ['vanish', 'pierce', 'vanish', 'heavy'], ['volley', 'charge', 'cut1', 'cut2']],
-    { hp: 0.9, late: [['chase', 'chase', 'charge', 'heavy']], seals: [{ at: 0.4, who: ['thorn', 'shade', 'thorn'] }] },
+    [['cut1', 'cut2', 'heavy'], ['charge', 'vanish', 'cut1', 'pierce'], ['snare', 'chase', 'heavy'], ['garden', 'charge', 'chase'], ['vanish', 'pierce', 'vanish', 'heavy'], ['volley', 'charge', 'cut1', 'cut2'], ['coils', 'cut1', 'heavy'], ['crimson', 'chase', 'cut1']],
+    { hp: 1.6, late: [['chase', 'chase', 'charge', 'heavy']], seals: [{ at: 0.4, who: ['thorn', 'shade', 'thorn'] }] },
   ),
 ]
 
@@ -365,7 +378,7 @@ export const bosses: Record<BossId, BossType> = {
   // A fan's own take on the kind of swordsman Akemura Soga is. Not official.
   shadow: boss({
     name: 'The Peerless One', title: 'The garden was his', tier: 'special',
-    hp: 840, speed: 3.2, keeps: 120, size: 1.3, poise: 190, rest: 30, points: 25000, exp: 1200,
+    hp: 720, speed: 3.2, keeps: 120, size: 1.3, poise: 190, rest: 30, points: 25000, exp: 1200,
     phases: shadowPhases,
   }),
 }

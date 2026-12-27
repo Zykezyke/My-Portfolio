@@ -1,6 +1,6 @@
 import type { Aim } from '../sim/types'
 import type { Moment } from './moves'
-import { castTimes } from '../rules/pool'
+import { castTimes, ECLOSION } from '../rules/pool'
 import { aimedSlashes, airSlashes, DRAW, finalSlashes, REND_AFTER } from '../sim/player'
 import { blend, type Pose } from './figure'
 import { p } from './poses'
@@ -142,6 +142,23 @@ export const ascendedSweeps = (aim: Aim, step: number, turn: number): { track: T
   return null
 }
 
+/* Black Eclosion. Everything opens as the wings come out, closes over the sword as they are pressed into it, and
+   then one cut goes from one side to the other without any effort at all. */
+const unfolded = f({ lean: -26, hip: HIGH + 14, front: [26, 4], back: [-6, -26], arm: [112, 124], off: [-108, -122], blade: 150, nod: -34, wind: 1 })
+const drawnIn = f({ lean: 22, shift: -5, hip: HIGH - 2, front: [46, -40], back: [8, -70], arm: [-34, 34], off: [-20, 52], blade: -96, spin: -38, nod: 12, wind: 0.3 })
+const severed = f({ lean: 14, shift: 14, hip: HIGH + 4, front: [30, -18], back: [-34, -58], arm: [98, 100], off: [-88, -100], blade: 102, spin: 22, nod: -10, wind: 1 })
+const severTrack: Track = [
+  [0, idle],
+  [8, f({ lean: 30, hip: HIGH - 8, front: [54, -50], back: [24, -78], arm: [10, 70], off: [20, 84], blade: 40, nod: 22, wind: 0.2 }), 'out'],
+  [ECLOSION.open * 0.7, unfolded, 'over'],
+  [ECLOSION.folds, { ...unfolded, lean: -22, hip: HIGH + 18 }],
+  [ECLOSION.pressed, drawnIn, 'even'],
+  [ECLOSION.cuts - 2, { ...drawnIn, lean: 26, spin: -50, arm: [-46, 22], blade: -112 }],
+  [ECLOSION.cuts + 1, severed, 'snap'],
+  [ECLOSION.lasts - 14, { ...severed, lean: 8, arm: [106, 112], off: [-80, -90], blade: 116 }],
+  [ECLOSION.lasts + 4, idle],
+]
+
 const share = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)))
 
 /** Where the body is. `rolled` counts through the second jump's turn. */
@@ -183,6 +200,8 @@ export const hovering = ({ p: player, run, kit, t, turn, clock }: Moment, rolled
       return along(hurtTrack, t)
     case 'dead':
       return along(deadTrack, t)
+    case 'sever':
+      return afloat(along(severTrack, t))
     // moves.ts has these for everyone
     case 'charge':
     case 'draw':

@@ -1046,10 +1046,10 @@ describe('passives', () => {
     expect(damage(({ w: other }) => (other.player.wind = 5), 'tobimune')).toBeGreaterThan(damage(() => {}, 'tobimune') * 1.3)
   })
 
-  it('Magatsumi: every 1,000 in the life pool adds 1% damage', () => {
+  it('Magatsumi: every 1,000 in the life pool adds 1% damage, and a third of that past 100,000', () => {
     const at = (pool: number) => damage(({ run }) => (run.pool = pool), 'magatsumi')
     expect(at(100_000) / at(0)).toBeCloseTo(2, 1)
-    expect(at(POOL_CAP) / at(0)).toBeCloseTo(3, 1)
+    expect(at(POOL_CAP) / at(0)).toBeCloseTo(2.33, 1)
   })
 
   it('Koyoi: hits harder the less health is left', () => {
@@ -1077,7 +1077,8 @@ describe('Yuri', () => {
     const far = w.foes[1]!
     Object.assign(far, { state: 'walk', rest: 9999, hp: 1e5, maxHp: 1e5 })
     wait(w, 1, PRIMARY)
-    wait(w, 12)
+    // It takes effect within a tenth of a second
+    wait(w, 6)
     const bed = w.zones.find(({ kind }) => kind === 'bed')!
     const narrow = bed.w
     const cuts = new Set<number>()
@@ -1224,7 +1225,7 @@ describe('the life pool', () => {
     expect(lost(POOL_CAP)).toBeCloseTo(40 * 0.5, 0)
   })
 
-  it('takes life from an enemy beaten while the garden is open, more in a combo and at every stage', () => {
+  it('takes life from an enemy beaten while the garden is open, more in a combo, and less from the second stage on', () => {
     const gained = (open: boolean, combo: number, evo = 0) => {
       const { run, w, foe } = pool(20_000, evo, { open })
       w.combo = combo
@@ -1232,7 +1233,7 @@ describe('the life pool', () => {
       return run.pool - 20_000
     }
     expect(gained(false, 0)).toBe(0)
-    expect([0, 1, 2].map((evo) => gained(true, 0, evo))).toEqual([500, 600, 790])
+    expect([0, 1, 2].map((evo) => gained(true, 0, evo))).toEqual([500, 450, 450])
     expect(gained(true, 60)).toBe(750)
     expect(gained(true, 600)).toBe(750)
   })
@@ -1269,15 +1270,18 @@ describe('the life pool', () => {
     expect(focusOn(20)).toBe(1)
     for (const i of [1, 2, 3]) {
       expect(gardens[i]!.reach).toBeGreaterThan(gardens[i - 1]!.reach)
-      expect(gardens[i]!.damage).toBeGreaterThan(gardens[i - 1]!.damage)
+      expect(gardens[i]!.drinks).toBeGreaterThan(gardens[i - 1]!.drinks)
     }
   })
 
   it('never falls below 150,000 in the final form, whose garden can’t be closed', () => {
     const { run, w, foe } = pool(150_050, 3, { open: true, hp: 10 })
     foe.x += 5000
-    wait(w, 200, SPECIAL)
+    wait(w, 200)
     expect(run).toMatchObject({ pool: POOL_FLOOR, open: true })
+    // Its button does something else by then
+    wait(w, 200, SPECIAL)
+    expect(run.open).toBe(true)
   })
 
   it('brings the player back once a level in the final form', () => {
