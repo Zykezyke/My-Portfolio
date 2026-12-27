@@ -74,7 +74,7 @@ export const strength = (w: World, foe: Foe, slash: boolean) => {
     case 'tobimune':
       return slash && p.wind > 0 ? 1.4 : 1
     case 'magatsumi':
-      return poolStrength(w.run.pool) * (w.run.evo === 3 ? GROWN.strength * (1 + GROWN.awakened * w.run.realms.length) : 1)
+      return poolStrength(w.run.pool) * (w.run.evo === 3 ? GROWN.strength * (1 + (foe.boss ? GROWN.bosses : GROWN.awakened) * w.run.realms.length) : 1)
     case 'kuregumo':
       return foe.boss ? STORMS : 1
     case 'koyoi':

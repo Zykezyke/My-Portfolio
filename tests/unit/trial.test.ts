@@ -8,7 +8,7 @@ import { bossFor, exitOf, levelKind, musicFor, planLevel } from '../../src/featu
 import { realmCard, realmsLeft, realmsOf, type RealmId } from '../../src/features/game/rules/realms'
 import { parseRun } from '../../src/features/game/saves'
 import { addFoe, CRAWLS } from '../../src/features/game/sim/foes'
-import { addShot, afflict, chill, CONDUCTS, CRACKS, DRENCHED, hurtFoe, hurtPlayer, parryLasts, restOf, zap, ZAPS } from '../../src/features/game/sim/combat'
+import { absorb, addShot, afflict, chill, CONDUCTS, CRACKS, DRENCHED, hurtFoe, hurtPlayer, parryLasts, restOf, zap, ZAPS } from '../../src/features/game/sim/combat'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type World } from '../../src/features/game/sim/types'
 import { copiesOf, createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
 import { crawl, spread } from '../../src/features/game/sim/ground'
@@ -41,7 +41,7 @@ const duel = (blade: Blade, change: (run: ReturnType<typeof startRun>) => void =
 }
 
 describe('levels', () => {
-  it('sizes The Peerless One to the blade on Fierce and Peerless, and only to Thornswarm on Steady', () => {
+  it('sizes The Peerless One to the blade on Fierce and Peerless, and to nothing below', () => {
     const his = (blade: Blade, difficulty: Difficulty) => {
       const w = createWorld(Object.assign(startRun(blade, 7, false, difficulty), { level: 25 }))
       return addFoe(w, 'shadow', 0)
@@ -53,8 +53,7 @@ describe('levels', () => {
         expect(his(blade, difficulty).strength / his('enten', difficulty).strength).toBeCloseTo(more(blade) / more('enten'), 2)
       }
     }
-    expect(Object.keys(RIVALRY)).toEqual(['steady', 'fierce', 'peerless'])
-    expect(Object.entries(RIVALRY.steady!).filter(([, more]) => more !== 1)).toEqual([['magatsumi', 0.9]])
+    expect(Object.keys(RIVALRY)).toEqual(['fierce', 'peerless'])
   })
 
   it('puts a boss every 10, and starts counting again after The Peerless One', () => {
@@ -1906,6 +1905,21 @@ describe('a charged attack', () => {
     const all: RealmId[] = ['magatsumi-0', 'magatsumi-1', 'magatsumi-2']
     expect(hit(2, all)).toBe(hit(2, []))
     expect(hit(3, all) / hit(3, [])).toBeCloseTo(1 + 3 * GROWN.awakened, 2)
+  })
+
+  it('gives the final form more health, once and the same for every run, and hits bosses hardest', () => {
+    const { run, w } = duel('magatsumi', (r) => Object.assign(r, { evo: 2, pool: 150_000 }))
+    const [full, left] = [w.stats.maxHp, run.hp]
+    absorb(w, 10_000)
+    expect([w.stats.maxHp - full, run.hp - left]).toEqual([0, 0])
+    absorb(w, 100_000)
+    expect(run.evo).toBe(3)
+    expect([w.stats.maxHp - full, run.hp - left]).toEqual([GROWN.health, GROWN.health])
+    absorb(w, 100_000)
+    expect(w.stats.maxHp - full).toBe(GROWN.health)
+    // The next level keeps it
+    expect(createWorld(run).stats.maxHp - full).toBe(GROWN.health)
+    expect(GROWN.bosses).toBeGreaterThan(GROWN.awakened)
   })
 
   it('keeps two thirds of its strength through a hit, and ends with a dash', () => {

@@ -9,7 +9,7 @@ import { boltReach, CARD_EVERY, needed, skillCooldown, skillDamage, skillsAt } f
 import { PARRY, POISE } from '../rules/parry.ts'
 import { waned } from '../rules/wanes.ts'
 import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
-import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, ECLOSION, IRON } from '../rules/pool.ts'
+import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, ECLOSION, IRON, GROWN } from '../rules/pool.ts'
 import { rise } from './foes.ts'
 import { floorAt } from './ground.ts'
 import { fallen, soaking, strength } from './passives.ts'
@@ -111,7 +111,11 @@ export const absorb = (w: World, life: number) => {
   while (run.evo < 3 && run.pool >= EVOLVES[run.evo as 0 | 1 | 2]) {
     run.evo++
     // Fully grown, it never closes again
-    if (run.evo === 3) run.open = true
+    if (run.evo === 3) {
+      run.open = true
+      w.stats = statsOf(run, w.extras)
+      run.hp += GROWN.health
+    }
     p.safe = Math.max(p.safe, 60)
     w.hold = Math.max(w.hold, 12)
     emit(w, { type: 'burst', kind: 'evolve', x: p.x, y: p.y + 45, face: p.face, r: run.evo })
