@@ -62,7 +62,7 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
     key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
     hp: maxHp, maxHp, strength: tough.damage * (boss ? hard.bossDamage : hard.damage) * (id === 'shadow' ? 0.62 * shadowMight(w) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
-    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, planted: 0, worn: [], heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, doom: 0, braced: 0, open: false,
+    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, planted: 0, worn: [], heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, doom: 0, braced: 0, opening: false, open: false,
     shield: type.shield ?? 0, seals, phase: 0, sealed: 0, line: [], bag: [], last: -1,
     status: Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>,
   }
@@ -259,7 +259,7 @@ const release = (w: World, foe: Foe, move: Move) => {
     }
     case 'rift':
       cleave(w, foe)
-      Object.assign(foe, { doom: RIFT.every, braced: foe.hp })
+      Object.assign(foe, { doom: RIFT.every, braced: foe.hp, opening: false })
       break
     case 'harvest': {
       // Safe only in the gaps, which are always within reach
@@ -539,7 +539,8 @@ const moveFoe = (w: World, foe: Foe) => {
         foe.state = 'walk'
         foe.t = 0
         foe.rest = 20
-        if (foe.id === 'shadow' && !phasesOf('shadow', w.run.level)[foe.phase + 1]) Object.assign(foe, { doom: RIFT.every, braced: foe.maxHp })
+        // The blade is in his own hand at last, and that is the first thing he does with it
+        if (final(foe)) Object.assign(foe, { doom: RIFT.calm, braced: foe.maxHp, opening: true })
       }
       break
     case 'arrive':

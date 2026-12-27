@@ -134,7 +134,7 @@ export const cutting = (foe: Foe) => rifting(foe) && (foe.state === 'windup' || 
 /** Whether he has stopped fighting for it, just before and after as well. */
 export const pausing = (foe: Foe) => rifting(foe) || (foe.state === 'recover' && foe.moves[foe.move]?.kind === 'rift') || (foe.doom > 0 && foe.doom <= RIFT.calm && foe.state === 'walk')
 /** The share of the player's health his cut takes, by what he has lost since he began to count. */
-export const riftShare = ({ braced, hp, maxHp }: Foe) => RIFT_SHARE.most - (RIFT_SHARE.most - RIFT_SHARE.least) * clamp((braced - hp) / (maxHp * RIFT_SHARE.asks), 0, 1)
+export const riftShare = ({ braced, hp, maxHp, opening }: Foe) => opening ? RIFT_SHARE.opening : RIFT_SHARE.most - (RIFT_SHARE.most - RIFT_SHARE.least) * clamp((braced - hp) / (maxHp * RIFT_SHARE.asks), 0, 1)
 /** His cut goes through whatever protects the player, but never takes the last of their health. */
 export const cleave = (w: World, foe: Foe) => {
   const p = w.player
@@ -352,6 +352,8 @@ const beat = (w: World, foe: Foe) => {
     // Open for a while, for everyone who worked for it
     Object.assign(freed, { state: 'flinch', t: 0, line: [], vx: 0, open: true })
     freed.status.stunned = BOSS_OPENS
+    // The Peerless One has to start counting all over
+    if (final(freed)) Object.assign(freed, { doom: RIFT.every, braced: freed.hp, opening: false })
     emit(w, { type: 'burst', kind: 'unseal', x: freed.x, y: freed.y + tall(freed) / 2, face: 1, r: 160 })
   }
   // Whatever a boss called in leaves with it

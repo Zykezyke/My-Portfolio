@@ -268,6 +268,8 @@ export interface Foe extends Body {
   doom: number
   /** The health he had when he began to count, since whatever he loses until he cuts makes that weaker. */
   braced: number
+  /** Whether his next cut is the one that opens his last phase. */
+  opening: boolean
   /** Bosses: whether what kept it from being hurt has just been broken, and it hasn't recovered yet. */
   open: boolean
   status: Record<Status, number>

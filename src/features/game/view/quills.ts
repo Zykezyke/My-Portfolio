@@ -1,5 +1,5 @@
-import { blazes, burntQuills, burntTo, FIRE, licks, QUILL, quill, sparkOf, type Heat } from '../../../powers/feathers'
-import { clamp, sprite } from '../../../powers/kit'
+import { FIRE, QUILL, quill, sparkOf, type Heat } from '../../../powers/feathers'
+import { clamp } from '../../../powers/kit'
 import { band, dice, type Joint } from './bolts'
 import type { Effect } from './effects'
 import { backOf, type Look, type Pose } from './figure'
@@ -18,23 +18,8 @@ const heats: Record<Blaze, Heat> = {
   // Black, with embers along its edge so it stands out against the dark
   black: ['#3a120e', '#e2602c', '#15101a', '#b8361c'],
 }
-const glows: Record<Blaze, Heat> = { ...heats, black: ['#15101a', '#15101a', '#a02c16', '#f2703a'] }
-/** Pictures of a feather burning down, and of the flames on it. */
-const STAGES = 12
-const MOMENTS = 6
-/** The box the flames are drawn in, and how far below its middle they stand. */
-const LICK = { size: 72, low: 24 } as const
-
-/** Everything this file draws with, one pixel to a unit: `detailOf` in art.ts has to know. */
-export const drawQuills = () => {
-  const art: Record<string, HTMLCanvasElement> = {}
-  art.quill = quill(undefined, undefined, 1)
-  for (const blaze of ['fire', 'awake', 'black'] as const) {
-    burntQuills(quill(), STAGES, glows[blaze], 1).forEach((canvas, i) => (art[`quill-${blaze}${i}`] = canvas))
-    for (let i = 0; i < MOMENTS; i++) art[`lick-${blaze}${i}`] = sprite(LICK.size, (ctx) => licks(ctx, 0, LICK.low - 4, 1, 0, 1, 1, i * 0.29, i, heats[blaze]), 1)
-  }
-  return art
-}
+/** What this file adds to the pictures, one pixel to a unit: `detailOf` in art.ts has to know. */
+export const drawQuills = (): Record<string, HTMLCanvasElement> => ({ quill: quill(undefined, undefined, 1) })
 
 /** Where the back is on the screen, and how far it leans over. */
 export interface Back {
@@ -110,8 +95,9 @@ const MOVES = {
 export type WingMove = keyof typeof MOVES
 /** What they are held like for as long as the body does something. */
 export type WingMood = 'guard' | 'dive' | 'rake' | null
-/** Letting go of a charge throws them open. They stay like that for a moment, and then the feathers leave, from the tip in. */
-const OPENS = { leaves: 0.75, every: 0.06 } as const
+/** Letting go of a charge throws them open. They stay like that for a moment, and then the feathers leave, from the tip in.
+    On fire, they burn down to nothing where they are instead. All in seconds. */
+const OPENS = { leaves: 0.6, every: 0.06, burns: 0.34, takes: 0.42 } as const
 
 /** Follows where it should be like something with weight: `k` is how quick it is, `soft` how little it swings past. */
 interface Swing {
@@ -135,12 +121,14 @@ interface Worn {
   heat: number
   caught: number
   blaze: Blaze
+  /** How much of each feather is gone for good. */
+  gone: readonly number[]
   clock: number
   /** Which way the air pushes the flames. */
   wind: readonly [number, number]
 }
 /** The wing on one side of the body. The other one is behind it, and darker. */
-const drawWing = (g: Pen, { x, y, lean, face }: Back, { grown, arm: [upper, lower, stretched, other, bones, bunch], roots, tips, heat, caught, blaze, clock, wind }: Worn, behind: boolean) => {
+const drawWing = (g: Pen, { x, y, lean, face }: Back, { grown, arm: [upper, lower, stretched, other, bones, bunch], roots, tips, heat, caught, blaze, gone, clock, wind }: Worn, behind: boolean) => {
   const size = behind ? 0.82 : 0.9
   const wide = behind ? other! : 1
   const rad = Math.PI / 180
@@ -168,7 +156,8 @@ const drawWing = (g: Pen, { x, y, lean, face }: Back, { grown, arm: [upper, lowe
       const a = root + bend * ((n - 0.5) / 10) ** 1.4
       spots.push([spots[n - 1]![0]! + (Math.cos(a) * reach) / 10, spots[n - 1]![1]! + (Math.sin(a) * reach) / 10])
     }
-    const at = (s: number) => {
+    const at = (to: number) => {
+      const s = Math.max(0, to)
       const n = Math.min(9, Math.floor(s * 10))
       const [a, b] = [spots[n]!, spots[n + 1]!]
       return put(a[0]! + (b[0]! - a[0]!) * (s * 10 - n), a[1]! + (b[1]! - a[1]!) * (s * 10 - n))
@@ -176,7 +165,7 @@ const drawWing = (g: Pen, { x, y, lean, face }: Back, { grown, arm: [upper, lowe
     const wideAt = (s: number) => k * half * size * Math.min(1, 0.6 + s * 1.2) * Math.min(1, ((1 - s) / 0.3) ** 0.6)
     const burns = heat * clamp(caught * 1.8 - i / WING)
     // The fire eats it from the tip, and as it dies down, the feather is whole again
-    const edge = burns < 0.02 ? 1 : clamp(1 - burns * (0.3 + 0.035 * i + 0.1 * dice(i, 3)) - Math.sin(clock * 3 + i * 2.3) * 0.02 * Math.min(1, burns), 0.3, 1)
+    const edge = burns < 0.02 ? 1 : clamp(1 - burns * (0.3 + 0.035 * i + 0.1 * dice(i, 3)) - Math.sin(clock * 3 + i * 2.3) * 0.02 * Math.min(1, burns), 0.3, 1) * (1 - 0.96 * gone[i]!)
     const upTo = (end: number): Joint[] => Array.from({ length: 11 }, (_, n) => {
       const s = (n / 10) * end
       const [jx, jy] = at(s)
@@ -261,7 +250,6 @@ interface Loose {
   age: number
   lasts: number
   seed: number
-  blaze: Blaze | null
 }
 
 export const createQuills = () => {
@@ -280,6 +268,9 @@ export const createQuills = () => {
   let speed: readonly [number, number] = [0, 0]
   /** The feathers that a charged attack has just used up: they leave the wing once it has opened. */
   let leaving: { t: number; count: number; way: readonly [number, number]; blaze: Blaze | null } | null = null
+
+  /** How much of each feather has burnt away for good, if a charged attack used them up on fire. */
+  const burning = () => PARTS.map((_, i) => (leaving?.blaze && i < leaving.count ? clamp((leaving.t - OPENS.burns - (leaving.count - 1 - i) * OPENS.every) / OPENS.takes) : 0))
 
   /** How the wings should be held right now. */
   const held = (clock: number, face: number, fold: number, mood: WingMood): Hold => {
@@ -320,26 +311,6 @@ export const createQuills = () => {
   }
   let loose: Loose[] = []
 
-  /** One feather, whole or on fire, with `burnt` from 0 to 1. */
-  const one = (add: Add, { x, y, size, turn, squash = 1, alpha = 1, burnt, blaze, seed, clock, depth, sparks }: { x: number; y: number; size: number; turn: number; squash?: number; alpha?: number; burnt: number; blaze: Blaze | null; seed: number; clock: number; depth: number; sparks: boolean }) => {
-    const unit = size / QUILL
-    if (!blaze || burnt <= 0) {
-      add({ key: 'quill', x, y, life: 0, from: unit, tall: squash, alpha, fade: 1, rotate: turn, depth })
-      return
-    }
-    add({ key: `quill-${blaze}${Math.min(STAGES - 1, Math.floor(burnt * STAGES))}`, x, y, life: 0, from: unit, tall: squash, alpha: alpha * clamp((1 - burnt) * 8), fade: 1, rotate: turn, depth })
-    const strength = blazes(burnt) * alpha
-    const at = burntTo(burnt) * unit
-    const [ex, ey] = [x + Math.cos(turn) * at, y + Math.sin(turn) * at]
-    const hot = blaze === 'fire' ? 1 : 1.3
-    add({ key: `lick-${blaze}${(Math.floor(clock * 14) + seed) % MOMENTS}`, x: ex, y: ey + 4 * unit, life: 0, from: unit * hot * strength, fade: 1, originY: 0.5 + LICK.low / LICK.size, depth: depth + 0.01 })
-    if (!sparks) return
-    for (let i = 0; i < 2; i++) {
-      const spark = sparkOf(i * 2, clock, seed)
-      add({ key: 'ember', x: ex + spark.x * unit, y: ey + spark.y * unit, life: 0, from: 0.09 * spark.r * unit * 2, alpha: spark.left * strength, fade: 1, depth: depth + 0.02 })
-    }
-  }
-
   return {
     /** Shows the wings, `count` parts of them, and whatever has come off. `heat` is how much of the fire that burns them is left, from 1 down to 0,
         `fold` how far a charged attack has been gathered, and `mood` what else the body is holding still for. `clock` stands still for visitors who want no movement but that of the fighters. */
@@ -356,8 +327,8 @@ export const createQuills = () => {
       }
       if (leaving) {
         leaving.t += dt
-        const { t, count: had, way, blaze: own } = leaving
-        const gone = t < OPENS.leaves ? 0 : Math.floor((t - OPENS.leaves) / OPENS.every) + 1
+        const { t, count: had, way } = leaving
+        const gone = leaving.blaze ? had - burning().filter((k, i) => i < had && k < 1).length : t < OPENS.leaves ? 0 : Math.floor((t - OPENS.leaves) / OPENS.every) + 1
         for (let i = had - 1; i >= 0; i--) {
           if (had - i > gone || grown[i] === 0) continue
           grown[i] = 0
@@ -365,9 +336,14 @@ export const createQuills = () => {
           const a = ((roots[i]!.at + tips[i]!.at) / 2) * (Math.PI / 180)
           const out = [-back.face * Math.cos(a), -Math.sin(a)] as const
           const far = 30 + PARTS[i]![0] * 0.5
+          // Nothing is left of a burnt one but embers
+          if (leaving.blaze) {
+            for (let n = 0; n < 4; n++) add({ key: 'ember', x: back.x + out[0] * (12 + n * 9), y: back.y + out[1] * (12 + n * 9), life: 0.45 + n * 0.09, from: 0.1, to: 0.02, vx: speed[0] * 0.2 + out[0] * 30 + (n % 2 ? 26 : -26), vy: -70 - n * 22, tint: fires[leaving.blaze][1 + (n % 2)], fade: 0.4, depth: 12.7 })
+            continue
+          }
           loose.push({
             x: back.x + out[0] * far, y: back.y + out[1] * far, vx: out[0] * 200 - way[0] * (120 + i * 35), vy: out[1] * 170 - way[1] * 120 - 40,
-            size: 50 + ((i * 29) % 14), turn: Math.atan2(out[1], out[0]), age: 0, lasts: (own ? 1.15 : 0.85) + (i % 3) * 0.14, seed: i, blaze: own,
+            size: 50 + ((i * 29) % 14), turn: Math.atan2(out[1], out[0]), age: 0, lasts: 0.85 + (i % 3) * 0.14, seed: i,
           })
         }
         if (gone >= had) leaving = null
@@ -387,21 +363,19 @@ export const createQuills = () => {
           }
         }
         const worn = {
-          grown, arm: arm.map(({ at }) => at), roots: roots.map(({ at }) => at), tips: tips.map(({ at }) => at), blaze, clock, caught,
+          grown, gone: burning(), arm: arm.map(({ at }) => at), roots: roots.map(({ at }) => at), tips: tips.map(({ at }) => at), blaze: leaving?.blaze ?? blaze, clock, caught: leaving?.blaze ? 1 : caught,
           // It flares up as it catches fire
-          heat: heat * (1 + 0.8 * Math.sin(Math.PI * caught)), wind: [clamp(-speed[0] * 0.035, -20, 20), clamp(-speed[1] * 0.03, -10, 16)] as const,
+          heat: Math.max(heat * (1 + 0.8 * Math.sin(Math.PI * caught)), leaving?.blaze ? 1 : 0), wind: [clamp(-speed[0] * 0.035, -20, 20), clamp(-speed[1] * 0.03, -10, 16)] as const,
         }
         drawWing(g, back, worn, true)
         drawWing(g, back, worn, false)
       }
       loose = loose.filter((one) => (one.age += dt) < one.lasts)
-      for (const { x, y, vx, vy, size, turn, age, lasts, seed, blaze: own } of loose) {
-        if (age < 0) continue
-        const k = age / lasts
+      for (const { x, y, vx, vy, size, turn, age, lasts, seed } of loose) {
         const slows = (1 - Math.exp(-4.5 * age)) / 4.5
-        one(add, {
-          x: x + vx * slows + Math.sin(age * 4 + seed) * 7, y: y + vy * slows + 46 * age * age, size, turn: turn + Math.sin(age * 5 + seed * 2) * 0.6, squash: 0.5 + 0.5 * Math.abs(Math.cos(age * 4.5 + seed)),
-          alpha: own ? 1 : clamp((1 - k) * 2.5), burnt: own ? 0.12 + 0.88 * k : 0, blaze: own, seed, clock, depth: 12.7, sparks: true,
+        add({
+          key: 'quill', x: x + vx * slows + Math.sin(age * 4 + seed) * 7, y: y + vy * slows + 46 * age * age, life: 0, from: size / QUILL, tall: 0.5 + 0.5 * Math.abs(Math.cos(age * 4.5 + seed)),
+          alpha: clamp((1 - age / lasts) * 2.5), fade: 1, rotate: turn + Math.sin(age * 5 + seed * 2) * 0.6, depth: 12.7,
         })
       }
     },

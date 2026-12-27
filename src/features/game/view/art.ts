@@ -473,7 +473,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
 
 /** Pixels for each unit of a picture that drawArt makes. */
 export const detailOf = (key: string) =>
-  key.startsWith('fish') || key.startsWith('inkSlash') || key.startsWith('bolt') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) || key.startsWith('quill') || key.startsWith('lick') ? 1 : 2
+  key.startsWith('fish') || key.startsWith('inkSlash') || key.startsWith('bolt') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) || key.startsWith('quill') ? 1 : 2
 
 /** Digits for damage numbers, in the site's display type. */
 export const drawDigits = () =>
