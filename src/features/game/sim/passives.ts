@@ -1,4 +1,4 @@
-import { PER_BOSS, comboLife, PER_KILL, gardens, poolStrength, DEVOURS, WEARS } from '../rules/pool.ts'
+import { PER_BOSS, comboLife, PER_KILL, gardens, GROWN, poolStrength, DEVOURS, WEARS } from '../rules/pool.ts'
 import { blackFire, heal, kindle, united, paired, imbued, absorb, addShot, afflict, card, emit, has, hurtFoe, living, realm, shock, small, touches, varied } from './combat.ts'
 import { UNITED } from '../rules/realms.ts'
 import type { Foe, World } from './types.ts'
@@ -80,7 +80,7 @@ export const strength = (w: World, foe: Foe, slash: boolean) => {
     case 'tobimune':
       return slash && p.wind > 0 ? 1.4 : 1
     case 'magatsumi':
-      return poolStrength(w.run.pool)
+      return poolStrength(w.run.pool) * (w.run.evo === 3 ? GROWN.strength * (1 + GROWN.awakened * w.run.realms.length) : 1)
     case 'kuregumo':
       return foe.boss ? STORMS : 1
     case 'koyoi':

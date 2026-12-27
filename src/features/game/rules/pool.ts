@@ -144,8 +144,11 @@ export const INKS = [1, 1.02, 1.04, 1.06] as const
 /** What the pool multiplies all damage by: 9% for every 10,000, and only 1% past 100,000. */
 export const poolStrength = (pool: number) => 1 + (Math.min(pool, 100_000) * 9 + Math.max(0, pool - 100_000)) / 1_000_000
 
-/** The share of every hit that the pool takes off: 35%, and 1% more for every 10,000, up to 50%. */
-export const poolShield = (pool: number) => Math.min(0.5, 0.35 + pool / 1_000_000)
+/** What the final form multiplies all damage by, and what each Awakened technique adds to that. */
+export const GROWN = { strength: 0.78, awakened: 0.14 } as const
+
+/** The share of every hit that the pool takes off: 35%, and half a percent more for every 10,000. */
+export const poolShield = (pool: number) => 0.35 + pool / 2_000_000
 
 /** The final form's pace. */
 export const ASCENDED = { speed: 1.28, revives: 0.5 } as const

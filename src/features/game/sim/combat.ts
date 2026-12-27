@@ -114,7 +114,7 @@ export const pausing = (foe: Foe) => rifting(foe) || (foe.state === 'recover' &&
 export const cleave = (w: World, foe: Foe) => {
   const p = w.player
   if (p.state === 'dead') return
-  const lost = Math.min(w.stats.maxHp * RIFT.share, w.run.hp - 1)
+  const lost = Math.min(w.run.hp * RIFT.share, w.run.hp - 1)
   w.run.hp -= Math.max(0, lost)
   w.tookDamage = true
   w.hold = Math.max(w.hold, 26)

@@ -215,7 +215,7 @@ const leap = (damage: number, windup: number, recover = 30): Move => ({ kind: 'l
 /** The Peerless One's last: ticks from the moment he begins it until it lands. */
 export const RIFT_WINDS = 80
 /** Ticks from the end of one to the next, for how many he holds back before it, the share of full health it takes, and the share of any damage that reaches him while he doesn't fight. */
-export const RIFT = { every: 2020, calm: 18, share: 0.5, shields: 0.5 } as const
+export const RIFT = { every: 2020, calm: 18, share: 0.75, shields: 0.5 } as const
 
 /** Everything The Peerless One can do. Which of it he uses depends on the phase. */
 const shadowMoves = {

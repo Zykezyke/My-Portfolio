@@ -101,14 +101,15 @@ describe('The Peerless One’s cut', () => {
     Object.assign(foe, sturdy)
     return { run, w, foe }
   }
-  it('takes half of full health through anything, and never the last of it', () => {
+  it('takes three quarters of the health that is left through anything, and never the last of it', () => {
     const { run, w, foe } = met()
     run.hp = w.stats.maxHp
     Object.assign(w.player, { guard: 100, safe: 100, mask: 100 })
     cleave(w, foe)
-    expect(run.hp).toBeCloseTo(w.stats.maxHp * (1 - RIFT.share), 5)
+    expect(run.hp).toBeCloseTo(w.stats.maxHp * 0.25, 5)
     cleave(w, foe)
-    cleave(w, foe)
+    expect(run.hp).toBeCloseTo(w.stats.maxHp * 0.0625, 5)
+    for (let i = 0; i < 5; i++) cleave(w, foe)
     expect(run.hp).toBe(1)
     expect(w.player.state).not.toBe('dead')
   })

@@ -1159,6 +1159,11 @@ export class TrialScene extends Scene {
   private drawAura(p: Player, x: number, y: number) {
     const g = this.aura.clear()
     if (p.state === 'sever' || p.state === 'dead' || p.state === 'charge' && this.housed || this.entered > 0) return
+    // Enten's goldfish swims along for as long as the next slashes carry its ink, imbued or not
+    if (p.wake > 0) {
+      const blade = this.onBlade(x, y)
+      if (blade) this.swim(blade, this.options.motion === 'none' ? 0 : this.clock)
+    }
     const { coat, veins, ink, sheds: own } = this.imbued()
     const fire = coat?.fire
     if (!veins.length && !own && !fire && !ink) return
@@ -1171,7 +1176,7 @@ export class TrialScene extends Scene {
     const at = this.onBlade(x, y)
     if (!at) return
     if (ink) this.inkSword(g, at, ink, time)
-    if (blade === 'enten' && p.imbue > 0) this.swim(at, time)
+    if (blade === 'enten' && p.imbue > 0 && p.wake === 0) this.swim(at, time)
     if (fire) this.burnSword(g, at, fire, time)
     // Petals come off a sword that has taken on their colors
     if (own && coat) {

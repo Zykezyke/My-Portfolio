@@ -39,12 +39,12 @@ const usual = { health: 150, healthier: 0.035, stronger: 0.024, taken: 0.92 } as
     It gains less of it than the others later on, since it heals the most. Kumeyuri and Kuregumo have less, because whoever is under their effects hurts them far less, and Kumeyuri cuts through enemies out of their reach.
     Enten and Tobimune have nothing like that, so less of each attack gets through. */
 const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number; taken: number }>> = {
-  magatsumi: { health: 95, healthier: 0.026, stronger: 0.026, taken: 1 },
-  koyoi: { ...usual, health: 185, healthier: 0.01, taken: 0.77 },
-  kumeyuri: { ...usual, health: 150, taken: 0.88 },
+  magatsumi: { health: 95, healthier: 0.02, stronger: 0.026, taken: 1 },
+  koyoi: { ...usual, health: 185, healthier: 0.01, taken: 0.89 },
+  kumeyuri: { ...usual, health: 150, taken: 0.95 },
   enten: { ...usual, health: 188, taken: 0.92 },
-  kuregumo: { ...usual, health: 115, taken: 1 },
-  tobimune: { ...usual, health: 155, taken: 0.8 },
+  kuregumo: { ...usual, health: 115, healthier: 0.018, taken: 1 },
+  tobimune: { ...usual, health: 155, taken: 0.9 },
 }
 
 /** Health that every blade but Magatsumi gets back each second, more with every third level of the player's own. */

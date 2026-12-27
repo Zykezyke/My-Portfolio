@@ -16,7 +16,7 @@ import { chargeOf, FLURRY, chargeText, FLASH_FROM, REND } from '../../src/featur
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
 import { gardenReach, WREATH } from '../../src/features/game/sim/abilities'
 import { castFile, wreathFile } from '../../src/features/game/sounds'
-import { costs, focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
+import { GROWN, costs, focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { kits } from '../../src/features/game/rules/blades'
 import { botInput } from '../support/bot'
 
@@ -1217,7 +1217,7 @@ describe('the life pool', () => {
     }
   })
 
-  it('takes 35% off every hit, and 1% more for each 10,000 in it, up to 50%', () => {
+  it('takes 35% off every hit, and half a percent more for each 10,000 in it, up to 45%', () => {
     const lost = (life: number) => {
       const { run, w } = pool(life, 0)
       const before = run.hp
@@ -1225,9 +1225,9 @@ describe('the life pool', () => {
       return before - run.hp
     }
     expect(lost(0)).toBeCloseTo(40 * 0.65, 0)
-    expect(lost(60_000)).toBeCloseTo(40 * 0.59, 0)
-    expect(lost(POOL_FLOOR)).toBeCloseTo(40 * 0.5, 0)
-    expect(lost(POOL_CAP)).toBeCloseTo(40 * 0.5, 0)
+    expect(lost(60_000)).toBeCloseTo(40 * 0.62, 0)
+    expect(lost(POOL_FLOOR)).toBeCloseTo(40 * 0.575, 0)
+    expect(lost(POOL_CAP)).toBeCloseTo(40 * 0.55, 0)
   })
 
   it('takes life from an enemy beaten while the garden is open, more in a combo, and less from the second stage on', () => {
@@ -1816,7 +1816,19 @@ describe('a charged attack', () => {
     const [once, twice] = [cuts(2), cuts(3)]
     expect(once).toHaveLength(1)
     expect(twice).toHaveLength(2)
-    for (const cut of twice) expect(cut / once[0]!).toBeCloseTo(REND, 1)
+    for (const cut of twice) expect(cut / once[0]!).toBeCloseTo(REND * GROWN.strength, 1)
+  })
+
+  it('Thornswarm hits harder with every awakening, but only in its final form', () => {
+    const hit = (evo: 2 | 3, realms: RealmId[]) => {
+      const { w, foe } = duel('magatsumi', (run) => Object.assign(run, { evo, realms, pool: 150_000 }))
+      Object.assign(foe, { hp: 1e6, maxHp: 1e6, shield: 0 })
+      hurtFoe(w, foe, { damage: 1000, quiet: true })
+      return 1e6 - foe.hp
+    }
+    const all: RealmId[] = ['magatsumi-0', 'magatsumi-1', 'magatsumi-2']
+    expect(hit(2, all)).toBe(hit(2, []))
+    expect(hit(3, all) / hit(3, [])).toBeCloseTo(1 + 3 * GROWN.awakened, 2)
   })
 
   it('keeps two thirds of its strength through a hit, and ends with a dash', () => {

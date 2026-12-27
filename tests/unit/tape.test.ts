@@ -73,10 +73,10 @@ describe('a tape', { timeout: 30_000 }, () => {
       {
         "RULES": 22,
         "enten": 316736,
-        "koyoi": 321065,
-        "kumeyuri": 6058080,
-        "kuregumo": 347896,
-        "magatsumi": 3480141,
+        "koyoi": 174454,
+        "kumeyuri": 322724,
+        "kuregumo": 344140,
+        "magatsumi": 2569063,
         "tobimune": 3419063,
       }
     `)
