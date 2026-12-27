@@ -6,7 +6,7 @@ import { DARTS, NEEDLES, WINGS } from '../rules/pool.ts'
 import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
 import { bloom, BLOOMS, TIDE_WARNS } from './abilities.ts'
-import { INKED } from './passives.ts'
+import { INKED, slice } from './passives.ts'
 import { addShot, addZone, afflict, alive, bounds, CHARRED, chill, clamp, cleave, emit, final, FIRM, floorAt, fury, heal, height, HEATS, hostile, hurtFoe, hurtPlayer, hushed, ice, rifting, ledgeUnder, living, might, PETALS, realm, scatter, tall, touches, towards, varied, wide, ZAPS } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
@@ -719,6 +719,11 @@ export const moveShots = (w: World) => {
       continue
     }
     w.from = shot.from
+    if (shot.kind === 'shadow') {
+      shot.life = 0
+      slice(w, shot)
+      continue
+    }
     if (shot.kind === 'wisp' && !shot.mine && !shot.blind) home(w, shot)
     if (shot.seeks !== undefined) seek(w, shot)
     shot.life--

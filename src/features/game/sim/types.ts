@@ -147,9 +147,12 @@ export interface Player extends Body {
   mending: number
   /** Enemies beaten while it burns, which lower its price. */
   spared: number
-  /** The blade's passive: slashes that still send a goldfish, and ticks left of the wind behind a dash. */
+  /** The blade's passive: slashes that still send a goldfish. */
   wake: number
-  wind: number
+  /** Tobimune: the feathers of its wings, hits towards the next one, and how many the last charged attack took. */
+  quills: number
+  plucks: number
+  spent: number
   /** Magatsumi: ticks until the garden can be opened or closed again, the stage of the centipede at work, and whether the
       final form has brought the player back this level. */
   gardenRest: number
@@ -267,7 +270,7 @@ export interface Foe extends Body {
   status: Record<Status, number>
 }
 
-export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'petal' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent' | 'shear' | 'redwing'
+export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'petal' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent' | 'shear' | 'redwing' | 'shadow'
 
 /** Who sent something, if anyone, and from where. */
 export interface Origin {
@@ -307,6 +310,8 @@ export interface Shot {
   wild?: number
   /** A petal on its way from someone who has fallen: whom it is meant for. */
   seeks?: number
+  /** Where a cut that hangs in the air ends. It strikes along the whole line, once. */
+  to?: { x: number; y: number }
   /** Let go by someone blinded, so it doesn't follow the player. */
   blind?: true
   /** An arrow of a boss or a rare enemy, which no blade can break. */
@@ -359,7 +364,7 @@ export interface Gift {
   t: number
 }
 
-export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'dart' | 'strew' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap' | 'petals' | 'bloom' | 'union' | 'wings' | 'slash' | 'sever'
+export type Burst = 'gift' | 'tide' | 'bolt' | 'ice' | 'crow' | 'eyes' | 'cloak' | 'aka' | 'lily' | 'smoke' | 'haze' | 'dance' | 'call' | 'steam' | 'thorn' | 'plunge' | 'land' | 'cinder' | 'spark' | 'flames' | 'blaze' | 'dart' | 'strew' | 'mukade' | 'garden' | 'wilt' | 'evolve' | 'wreath' | 'collapse' | 'reborn' | 'life' | 'zap' | 'sap' | 'parry' | 'swallow' | 'erupt' | 'pool' | 'wither' | 'night' | 'shoal' | 'shatter' | 'feathers' | 'mimosa' | 'boost' | 'ashes' | 'break' | 'seal' | 'unseal' | 'rise' | 'rally' | 'shock' | 'pull' | 'swarm' | 'harvest' | 'rend' | 'snap' | 'petals' | 'bloom' | 'union' | 'wings' | 'slash' | 'sever' | 'shadow' | 'mirror' | 'still' | 'ghost' | 'star' | 'thread' | 'jump'
 
 export type GameEvent =
   | { type: 'slash'; step: number; aim: Aim; x: number; y: number; face: Facing; reach: number }
@@ -374,7 +379,7 @@ export type GameEvent =
   | { type: 'juggle'; n: number; x: number; y: number; key: number }
   /** It comes down again after that many. */
   | { type: 'fell'; n: number; x: number; y: number; key: number }
-  | { type: 'draw'; style: DrawStyle; x: number; y: number; face: Facing; force: number; far: number; aimX: number; aimY: number }
+  | { type: 'draw'; style: DrawStyle; x: number; y: number; face: Facing; force: number; far: number; aimX: number; aimY: number; quills: number }
   /** The player reached this level of their own. */
   | { type: 'grown'; grade: number; x: number; y: number }
   /** The combo reached a new rank, or was lost. */

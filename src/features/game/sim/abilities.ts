@@ -1,7 +1,7 @@
 import type { Blade } from '../../../content/sections.ts'
 import { addShot, addZone, afflict, bounds, card, chill, clamp, crossed, emit, absorb, floorAt, floorOf, footing, has, heal, hurtFoe, hurtPlayer, ice, imbued, isSealed, kindle, living, realm, united, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
-import { dashed, techniqueUsed } from './passives.ts'
+import { dashed, fledge, QUILLS, techniqueUsed } from './passives.ts'
 import { BOSS_DRINKS, costs, ECLOSION, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, DEVOURS, ENDLESS, ENDLESS_ENDS, GRUDGE, IRON, NEEDLES, RUSH, TIGHTER, WEARS, WINGS, type Slash } from '../rules/pool.ts'
 import { BOTH_WAYS, boltReach, CLONE_DAMAGE, clonesAt, FIELD, reachAt, regenAt, spikesAt, strikesAt } from '../rules/growth.ts'
 import { HOLDS } from '../rules/juggle.ts'
@@ -236,6 +236,7 @@ export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       ignite(w)
       w.player.flames = 240
+      fledge(w, QUILLS.most)
       emit(w, { type: 'burst', kind: 'flames', x: w.player.x, y: w.player.y, face: w.player.face, r: 130 })
     },
   ],
@@ -356,6 +357,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       effects.tobimune[2](w, 1)
       w.player.flames = 420
+      fledge(w, QUILLS.most)
       w.player.ashes = true
     },
   ],
@@ -419,8 +421,8 @@ const DAWN = 45
 /** Ticks the ground stays frozen after Awakened Frostlock, and how often it freezes everyone again. */
 const GLAZE = { lasts: 240, every: 60 } as const
 /** Scattered Feathers: how many there are, how long they stay, how far beside an enemy each hangs and how high, ticks from one dash to the next,
-    what the first cut of them does, how long the tailwind lasts after it, and the share of its wait that is left if every dash hit. */
-export const STREWN = { count: 6, stays: 600, beside: 76, high: [6, 64, 22, 88, 40, 10], every: 7, damage: 76, gust: 480, left: 0.6 } as const
+    what the first cut of them does, and the share of its wait that is left if every dash hit. */
+export const STREWN = { count: 6, stays: 600, beside: 76, high: [6, 64, 22, 88, 40, 10], every: 7, damage: 76, left: 0.6 } as const
 
 /** The phoenix wakes: a burst of healing. */
 const REKINDLED = 0.15
@@ -570,6 +572,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => {
       effects.tobimune[2](w, 1)
       w.player.flames = 420
+      fledge(w, QUILLS.most)
       w.player.mending = 0
       w.player.spared = 0
     },
@@ -902,7 +905,7 @@ export const sustain = (w: World) => {
     if (p.darts === 0 || !p.plumes.length) {
       p.darts = 0
       p.plumes = []
-      p.wind = STREWN.gust
+      fledge(w, QUILLS.most)
       if (p.darted.hit === p.darted.of) p.cooldowns[0] *= STREWN.left
       emit(w, { type: 'burst', kind: 'feathers', x: p.x, y: p.y + 45, face: p.face, r: p.darted.hit === p.darted.of ? 1 : 0 })
     }

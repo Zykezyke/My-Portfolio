@@ -180,6 +180,19 @@ const WHITES: readonly Streak[] = [
   [0.7, 0.99, 0.62, 0.11, 0.12],
   [0.5, 0.72, 0.1, 0.05, -0.08],
 ]
+/** The hairs that part from a brush stroke, and the light on its wet ink. */
+const HAIRS: readonly Streak[] = [
+  [0.05, 0.44, 0.58, 0.05, 0.34],
+  [0.2, 0.64, 0.6, 0.06, 0.42],
+  [0.42, 0.82, 0.6, 0.06, 0.44],
+  [0.62, 0.97, 0.58, 0.05, 0.36],
+  [0.34, 0.72, 0.1, 0.04, -0.24],
+]
+const GLINTS: readonly Streak[] = [
+  [0.1, 0.5, 0.2, 0.035, 0.04],
+  [0.42, 0.9, 0.17, 0.05, 0.05],
+  [0.56, 0.86, 0.4, 0.025, 0.06],
+]
 
 export const createSmears = (front: Pen, behind: Pen) => {
   let live: Smear[] = []
@@ -201,7 +214,7 @@ export const createSmears = (front: Pen, behind: Pen) => {
     }
     const steps = Math.max(4, Math.ceil(head - tail))
     /** One strip along the swing, from `out` to `into` of its width, counted from the edge inwards. */
-    const strip = (color: number, alpha: number, out: number, into: number, swell = 0, dry = 0) => {
+    const strip = (color: number, alpha: number, out: number, into: number, swell = 0) => {
       let was: { ax: number; ay: number; bx: number; by: number; near: boolean; thick: number } | null = null
       for (let n = 0; n <= steps; n++) {
         const k = n / steps
@@ -214,8 +227,7 @@ export const createSmears = (front: Pen, behind: Pen) => {
         const place = (share: number, extra: number) => [s.x + s.face * (at.x + dx * share + (dx / long) * extra), s.y + at.y + dy * share + (dy / long) * extra] as const
         const [ax, ay] = place(thick * out, -swell)
         const [bx, by] = place(thick * into, swell)
-        // A dry bristle lifts off the paper here and there
-        if (was && (thick > 0.015 || was.thick > 0.015) && (dry === 0 || rough(n * 3 + dry) > 0.34)) {
+        if (was && (thick > 0.015 || was.thick > 0.015)) {
           const g = at.near ? front : behind
           g.fillStyle(color, alpha)
           g.fillTriangle(was.ax, was.ay, ax, ay, bx, by)
@@ -328,14 +340,13 @@ export const createSmears = (front: Pen, behind: Pen) => {
       return
     }
     if (s.made === 'brush') {
-      // Bristles: a wet body, and strokes that run dry before the end
-      strip(s.rim ?? s.core, 0.85 * seen, 0, 0.72, 2.2)
-      strip(s.color, seen, 0, 0.7)
-      strip(s.color, 0.95 * seen, 0.74, 0.82, 0, 3)
-      strip(s.color, 0.9 * seen, 0.87, 0.92, 0, 8)
-      strip(s.color, 0.8 * seen, 0.96, 1, 0, 14)
-      strip(s.core, 0.7 * seen, 0.1, 0.17, 0, 5)
-      strip(s.core, 0.45 * seen, 0.36, 0.4, 0, 11)
+      // One wet body, and the hairs of the brush that part from it on the inside. Every stroke ends in a point
+      const left = 1 - over * 0.85
+      for (const [color, more] of [[s.rim ?? s.core, 2], [s.color, 0]] as const) {
+        ribbon(color, more, [over * 0.2, 1], () => 0.36, (k) => 0.34 * left * Math.min(1, k * 3.5) ** 0.8)
+        streaks(HAIRS, color, more * 0.7, left, 0.4)
+      }
+      streaks(GLINTS, s.core, 0, left, 0.6)
       s.veins?.forEach(vein)
       return
     }

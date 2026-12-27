@@ -7,6 +7,7 @@ import { haste, risesFor } from '../sim/foes'
 import type { Coach } from '../sim/coach'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
 import { BED, bedReach, BLOOMS, ICE, LILY, STREWN, WREATH } from '../sim/abilities'
+import { SHADOW } from '../sim/passives'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
 import { bosses, foes as kinds, RIFT_OMEN, RIFT_POURS, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, FLURRY, LEAST } from '../rules/charge'
@@ -33,6 +34,8 @@ import { drawPeerless, peerlessDetail } from './peerless'
 import { SHEATHING } from '../rules/sheathing'
 import { createRift, riftLine } from './rift'
 import { drawFloating } from './stagecraft'
+import { createQuills, onBack, type Blaze } from './quills'
+import { createStrokes, hang } from './strokes'
 import { createWings, type Wings } from './wings'
 import { housedAt, stabs } from './charge'
 import { createMover, flurryAt, full, steepness, sweepOf, thrusting } from './moves'
@@ -131,6 +134,9 @@ const voices: Partial<Record<MoveKind, string>> = { cut: 'foe-swing', rush: 'foe
 /** The Peerless One's own. They start with the wind-up, so that both peak at once. */
 const powers: Partial<Record<MoveKind, string>> = { needle: 'shadow-needle', swarm: 'shadow-swarm', web: 'shadow-snare', sigil: 'shadow-flutter', garden: 'shadow-garden', gale: 'shadow-gale', storm: 'shadow-storm', stance: 'shadow-stance', harvest: 'shadow-harvest', coil: 'shadow-coil', crimson: 'shadow-crimson' }
 
+/** The light of Fifth Spark, apart from Stormcoil's own lightning. */
+const SPARK = { rim: 0x4a2a05, body: 0xf4b832, core: 0xfffbe6 }
+
 /** Halfway to white, so that whatever has this tint keeps its own light and dark. */
 const mixed = (color: number) => ((color >> 1) & 0x7f7f7f) + 0x7f7f7f
 
@@ -205,6 +211,7 @@ export class TrialScene extends Scene {
   private close = 0
   private smears!: ReturnType<typeof createSmears>
   private bolts!: ReturnType<typeof createBolts>
+  private strokes!: ReturnType<typeof createStrokes>
   private garden!: ReturnType<typeof createGarden>
   private rift!: ReturnType<typeof createRift>
   /** Whether the sound of his cut is on its way. */
@@ -220,7 +227,7 @@ export class TrialScene extends Scene {
   private zoom = 1
   /** Pixels the player is drawn with for each one of the world. No more than the screen shows, since it is sent to the graphics card every frame. */
   private fine = 2
-  /** Seconds the phoenix has been out, up to one. */
+  /** Seconds since Suzaku's fire was called, up to one. */
   private risen = 0
   private shades: GameObjects.Image[] = []
   private foeImages = new Map<number, GameObjects.Image>()
@@ -293,6 +300,11 @@ export class TrialScene extends Scene {
   private dry = 0
   /** How far the great wings are open, and whether they have to grow back. */
   private wings = 0
+  /** The feathers on the player's back. */
+  private quills = createQuills()
+  private plumage!: GameObjects.Graphics
+  /** How long the fire that burns them lasts in all. */
+  private lit = 0
   private regrows = false
   /** The great wings themselves. */
   private spread!: Record<'mine' | 'his', ReturnType<typeof createWings>>
@@ -356,7 +368,9 @@ export class TrialScene extends Scene {
     this.lines = this.add.graphics().setDepth(12)
     this.player = this.add.image(0, 0, 'who-player').setOrigin(FRAME.footX / FRAME.w, FRAME.footY / FRAME.h).setDepth(11)
     this.bolts = createBolts(this.add.graphics().setDepth(12.6))
+    this.strokes = createStrokes(this.add.graphics().setDepth(12.7))
     this.smears = createSmears(this.add.graphics().setDepth(12.9), this.add.graphics().setDepth(8.4))
+    this.plumage = this.add.graphics().setDepth(9.4)
     this.aura = this.add.graphics().setDepth(11.5)
     this.riftAura = this.add.graphics().setDepth(9.6)
     this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
@@ -383,6 +397,7 @@ export class TrialScene extends Scene {
     this.timed.clear()
     this.bossBody = null
     this.smears.clear()
+    this.strokes.clear()
     this.bolts.clear()
     this.garden.clear()
     this.rift.clear()
@@ -422,6 +437,7 @@ export class TrialScene extends Scene {
     this.meadow?.destroy()
     this.meadow = null
     this.dry = this.wings = 0
+    this.quills.clear()
     if (field) {
       if (!this.textures.exists('md-back')) for (const [key, canvas] of Object.entries(drawMeadow())) this.addArt(key, canvas, meadowDetail(key))
       this.meadow = createMeadow(this, wide, plan.kind === 'meadow')
@@ -656,6 +672,7 @@ export class TrialScene extends Scene {
     // They hang in the air with everything else while a blow lands
     this.smears.update(dt * (waits ? 0.3 : w.hold > 0 ? 0.15 : 1))
     this.bolts.update(dt * (waits || w.hold > 0 ? 0.15 : 1))
+    this.strokes.update(dt * (waits || w.hold > 0 ? 0.3 : 1))
     options.sound.linger(lingeringIn(w))
 
     if (w.phase !== this.told) {
@@ -843,7 +860,8 @@ export class TrialScene extends Scene {
     else this.hush()
     this.drawAura(p, x, y)
     if (p.state === 'sever') this.drawEclosion(p, x, y)
-    if (p.flames > 0) this.drawPhoenix(p, x, y)
+    if (p.flames > 0) this.drawFlames(p, x, y)
+    if (this.world.run.blade === 'tobimune') this.drawWings(p, x, y, dt, seen < 1)
     if (drowned) {
       // What is left of them on the way: one great drop, with smaller ones after it
       for (let i = 0; i < 4; i++) this.fx.add({ key: 'blot', x: x + p.face * (14 - i * 24), y: y - 46 + Math.sin(this.clock * 30 + i * 2) * 7, life: 0, from: 1.5 - i * 0.3, tall: 0.8, fade: 1, rotate: (p.face * Math.PI) / 2, depth: 13 })
@@ -1048,7 +1066,7 @@ export class TrialScene extends Scene {
   private sheddings = 0
 
   /** The cut that lets it all go: one trail of the blade, which goes along with the player, and a thin line along the way they take. */
-  private drawnCut({ style, x, y, face, force, far: goes, aimX, aimY }: Extract<GameEvent, { type: 'draw' }>) {
+  private drawnCut({ style, x, y, face, force, far: goes, aimX, aimY, quills }: Extract<GameEvent, { type: 'draw' }>) {
     const { fx, round } = this
     const { motion, sound } = this.options
     const { blade, evo } = this.world.run
@@ -1087,6 +1105,7 @@ export class TrialScene extends Scene {
       if (motion === 'full' && force === 1) this.flash.setAlpha(0.18)
       this.punch = Math.max(this.punch, 0.02 + force * 0.03)
     }
+    if (quills > 0 && motion !== 'none') this.quills.shed(x, up, aimX * far, -aimY * far, quills, this.blaze(), waits)
     const { key, size, life, gravity, spin, tinted } = sheds[blade]
     const count = Math.round((5 + force * 9) * this.density)
     // Spread to both sides of its way, whichever way that is
@@ -1172,27 +1191,28 @@ export class TrialScene extends Scene {
     this.jolt(5 + force * 7)
   }
 
-  /** Suzaku: the phoenix shows itself for a moment as it is called. From then on there are only small wings of flame on the player's
-      back, and a thin line along the ground as far as the fire reaches, so the fight stays in view. */
-  private drawPhoenix(p: Player, x: number, y: number) {
-    const beat = this.options.motion === 'none' ? 0 : Math.sin(this.clock * 5.2)
+  /** Suzaku's fire around the player: a thin line along the ground as far as it reaches, and flames that spring up there. The rest of it is on the wings and the sword. */
+  private drawFlames(p: Player, x: number, y: number) {
     const black = varied(this.world, 'tobimune', 2)
     const reach = black ? 220 : realm(this.world, 'tobimune', 2) ? 200 : 130
     // Fades out as it ends, so nobody is caught out
     const left = Math.min(1, p.flames / 40)
-    const [wing, tint] = black ? (['wingBlack', 0xf2703a] as const) : (['wing', 0xf0792b] as const)
-    const wings = (size: number, up: number, alpha: number) => {
-      for (const way of [-1, 1])
-        this.fx.add({ key: wing, x: x + way * 3 * size, y: up, life: 0, from: size, tall: 1 + beat * 0.14, alpha, fade: 1, rotate: way * (0.04 + beat * -0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth: 9.4 })
-    }
-    if (this.risen < 1) {
-      const size = 0.3 + 0.2 * this.risen
-      const up = y - 74 * size - 16 - 20 * this.risen
-      this.fx.add({ key: black ? 'phoenixBlack' : 'phoenix', x, y: up, life: 0, from: size, alpha: 0.6 * (1 - this.risen), fade: 1, flip: p.face < 0, depth: 9.5 })
-    }
-    wings(0.34, y - 50, 0.55 * left * this.risen)
-    this.fx.add({ key: 'ring', x, y: y - 1, life: 0, from: reach / 118, tall: 0.09, alpha: 0.35 * left * this.risen, fade: 1, tint, depth: 5.5 })
+    this.fx.add({ key: 'ring', x, y: y - 1, life: 0, from: reach / 118, tall: 0.09, alpha: 0.35 * left * this.risen, fade: 1, tint: black ? 0xf2703a : 0xf0792b, depth: 5.5 })
     if (Math.random() < 0.14 * this.density) this.fx.add({ ...this.flame(black), x: x + (Math.random() - 0.5) * 2 * reach, y: y - 6, life: 0.5, from: 0.2, to: 0.06, vy: -50, alpha: 0.8, depth: 9.3 })
+  }
+
+  /** Tobimune's wings. They burn down as slowly as Suzaku's fire runs out. */
+  private drawWings(p: Player, x: number, y: number, dt: number, hidden: boolean) {
+    this.lit = p.flames > this.lit || p.flames === 0 ? p.flames : this.lit
+    const still = this.options.motion === 'none'
+    const back = hidden || p.state === 'dead' ? null : onBack(this.look, this.posed, x, y, this.stretch)
+    this.quills.draw(this.plumage.clear(), this.fx.add, still ? 0.2 : dt, still ? 0 : this.clock, back, p.quills, this.lit ? p.flames / this.lit : 0, this.blaze() ?? 'fire')
+  }
+
+  /** What burns the feathers on the player's back right now. */
+  private blaze(): Blaze | null {
+    if (this.world.player.flames === 0) return null
+    return varied(this.world, 'tobimune', 2) ? 'black' : realm(this.world, 'tobimune', 2) ? 'awake' : 'fire'
   }
 
   /** Magatsumi's final form floats over a wide shadow, and ink rises out of it in drops. */
@@ -1685,7 +1705,8 @@ export class TrialScene extends Scene {
       }
   }
 
-  private warnShot({ kind, mine, x, y, w, h, vx, wait }: Shot) {
+  private warnShot({ kind, mine, x, y, w, h, vx, wait, to }: Shot) {
+    if (kind === 'shadow' && to) hang(this.lines, [x, -y], [to.x, -to.y], 1 - wait / SHADOW.waits, this.options.motion === 'none' ? 0 : this.clock, toNumber(palettes[this.world.run.blade].accent))
     if (mine) return
     const g = this.below
     if (kind === 'barb') {
@@ -1762,9 +1783,8 @@ export class TrialScene extends Scene {
         set('fishRed', 1.5, angle)
         break
       case 'wave':
-        // The tailwind sends off a feather. The cards send a cut of air, in the blade's own color
-        if (shot.stage === 1) set('plume', 0.5, angle)
-        else set('slash', 0.75).setFlipX(way < 0)
+        // A cut of air, in the blade's own color
+        set('slash', 0.75).setFlipX(way < 0)
         break
       case 'dragonfly':
         set(`dragonfly${shot.w > 40 ? 'Red' : ''}${beat ? '' : '2'}`, shot.w > 40 ? [0.95, 1.2, 1.6, 1.6][shot.stage ?? 2]! : [0.32, 0.6, 0.95, 0.95][shot.stage ?? 1]!, angle)
@@ -2410,9 +2430,11 @@ export class TrialScene extends Scene {
   private show(event: GameEvent) {
     const { fx, options } = this
     const { sound } = options
+    // Whatever carries the player off takes a beat of the wings
+    if (['jump', 'dash', 'slide', 'launch', 'draw'].includes(event.type) || (event.type === 'burst' && (event.kind === 'crow' || event.kind === 'dart'))) this.quills.flap()
     switch (event.type) {
       case 'slash': {
-        const { x, y, face, reach, step: which } = event
+        const { x, y, face, step: which } = event
         this.smear(event)
         if (event.aim !== 'side') {
           if (event.aim === 'low' && this.density > 0) for (const way of [-1, 1]) fx.add({ key: 'dust', x: x + way * 40, y: -y - 5, life: 0.3, from: 0.08, to: 0.24, tall: 0.6, alpha: 0.5, vx: way * 130, fade: 0, depth: 9 })
@@ -2420,7 +2442,6 @@ export class TrialScene extends Scene {
           break
         }
         if (which === 2) for (let i = 0; i < Math.round(3 * this.density); i++) fx.add({ key: 'dust', x: x + face * (30 + i * 26), y: -y - 5, life: 0.35, from: 0.08, to: 0.26, tall: 0.6, alpha: 0.5, vx: face * (120 - i * 20), fade: 0, delay: 0.03 * i, depth: 9 })
-        if (this.world.player.wind > 0) this.scatter('feather', 4, x + face * Math.min(50, reach * 0.5), -y - 48, 200, 0.7, 0.7, 180)
         // The third slash of a combo is the heavy one
         sound.playFile(`slash-${[1, 3, 2, 1, 3, 2][which]}`)
         break
@@ -2646,6 +2667,8 @@ export class TrialScene extends Scene {
     const own = imbued.sheds
     const burns = imbued.coat?.fire
     const shed = burns ? { key: burns === BLACK_FIRE ? 'emberBlack' : 'ember', size: 0.3, life: 0.5, gravity: -120, spin: 5, tinted: false } : own ? { ...sheds[blade], key: own.key, size: own.size, tinted: false } : sheds[blade]
+    // Ember Edge and Frost Edge show on every slash
+    this.edged(edges, lasts, face)
     const count = Math.round((heavy ? 9 : 5) * this.density)
     for (let i = 0; i < count; i++) {
       const k = (i + 0.6) / count
@@ -2657,6 +2680,22 @@ export class TrialScene extends Scene {
         key: shed.key, x: this.stood.x + a.x * face, y: this.stood.y + a.y, delay: k * lasts, life: shed.life * (0.7 + ((i * 37) % 10) / 16), from: shed.size * (0.7 + ((i * 29) % 10) / 14), to: shed.size * 0.25,
         vx: dx * v, vy: dy * v, gravity: shed.gravity, rotate: i * 2.1, spin: shed.spin * (i % 2 ? 1 : -1), tint: shed.tinted ? toNumber(i % 2 ? accent : second) : own?.tints?.[i % own.tints.length], fade: 0.3, depth: 12.95,
       })
+    }
+  }
+
+  /** The embers and the frost that the cards put on a blade, along the outside of its trail. */
+  private edged(edges: readonly { x: number; y: number }[], lasts: number, face: number) {
+    const { techniques } = this.world.run
+    for (const [id, key, tints, size, gravity] of [['ember-edge', 'ember', [undefined, 0xff9a4a], 0.62, -150], ['frost-edge', 'mark', [0xbfe9ff, 0x7cc8ee], 0.42, 160]] as const) {
+      if (!techniques.includes(id)) continue
+      const count = Math.max(3, Math.round(9 * this.density))
+      for (let i = 0; i < count; i++) {
+        const k = (i + 0.35) / count
+        const { x, y } = edges[Math.min(edges.length - 1, Math.floor(k * edges.length))]!
+        const long = Math.hypot(x, y + 52) || 1
+        const v = 26 + ((i * 47) % 50)
+        this.fx.add({ key, x: this.stood.x + x * face, y: this.stood.y + y, delay: k * lasts, life: 0.42 + ((i * 31) % 10) / 34, from: size * (0.7 + ((i * 23) % 10) / 14), to: size * 0.15, vx: (x / long) * v * face, vy: ((y + 52) / long) * v, gravity, rotate: i * 1.7, spin: key === 'mark' ? 2 : 5, tint: tints[i % 2], fade: 0.4, depth: 12.96 })
+      }
     }
   }
 
@@ -2858,9 +2897,45 @@ export class TrialScene extends Scene {
         break
       }
       case 'steam':
+        // Pale clouds that well up, rather than dust
+        for (let i = 0; i < some(9); i++) fx.add({ key: 'dust', x: x + ((i / some(9)) - 0.5) * r * 1.3, y: up + 14 - (i % 3) * 16, life: 0.6 + (i % 4) * 0.12, delay: (i % 3) * 0.04, from: 0.12, to: 0.44, vx: ((i / some(9)) - 0.5) * 120, vy: -110 - (i % 3) * 50, alpha: 0.75, tint: 0xe8f4fa, fade: 0.15, depth: 12.4 })
+        fx.add({ key: 'halo', x, y: up, life: 0.35, from: 0.3, to: r / 118, tint: 0xf2c9a4, fade: 0.2 })
+        break
       case 'thorn':
-        blow('dust', some(5), 170, 0.6, 0.5)
-        fx.add({ key: 'ring', x, y: up, life: 0.35, from: 0.3, to: r / 118 })
+        this.strokes.thorns(x, up, r)
+        fx.add({ key: 'halo', x, y: up, life: 0.3, from: 0.2, to: r / 125, tall: 0.8, tint: 0x9dbb8f, alpha: 0.6, fade: 0.2 })
+        break
+      case 'shadow':
+        if (toX === undefined || toY === undefined) break
+        this.strokes.shadow([x, up], [toX, -toY], toNumber(palettes[this.world.run.blade].accent))
+        this.jolt(4)
+        this.options.sound.playFile('slash-3', 0.6)
+        break
+      case 'ghost':
+        this.strokes.ghost(x, up, face)
+        break
+      case 'mirror':
+        this.strokes.mirror(x, up, r, face)
+        this.jolt(5)
+        break
+      case 'still':
+        // Rings run out over the ground as if it were water
+        for (let i = 0; i < 4; i++) fx.add({ key: 'halo', x, y: up + 2, life: 0.9, delay: i * 0.13, from: 0.15, to: 3.4 - i * 0.6, tall: 0.12, tint: i % 2 ? 0xd9f1fb : 0x6db7dd, alpha: 0.9, fade: 0.25, depth: 9 })
+        for (let i = 0; i < some(8); i++) fx.add({ key: 'drop', x: x + (i / some(8) - 0.5) * 60, y: up - 4, life: 0.45, from: 0.6, to: 0.2, vx: (i / some(8) - 0.5) * 260, vy: -190 - (i % 3) * 50, gravity: 760, rotate: Math.PI / 2, tint: 0xa9dcf2, fade: 0.6 })
+        break
+      case 'star':
+        // It comes down with a tail of light, and splinters into small ones
+        fx.add({ key: 'mark', x, y: up - 14, life: 0.24, from: 1.3, to: 0.5, spin: 1.6, tint: 0xffe08a, fade: 0.35 })
+        for (const [i, off] of [0, -20, 20].entries()) fx.add({ key: 'streak', x: x + off, y: up - (i ? 90 : 130), life: 0.3 + i * 0.03, from: 1, wide: i ? 2 : 3, tall: i ? 0.6 : 1.1, rotate: Math.PI / 2, tint: i ? 0xfff3cf : 0xffd35c, fade: 0.2 })
+        for (let i = 0; i < some(8); i++) {
+          const a = -Math.PI * ((i + 0.5) / some(8))
+          const v = r * (2 + (i % 3) * 0.5)
+          fx.add({ key: 'mark', x: x + Math.cos(a) * 64, y: up - 10 + Math.sin(a) * 44, life: 0.5 + (i % 3) * 0.08, from: 0.38, to: 0.1, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8, gravity: 620, spin: i % 2 ? 6 : -6, tint: i % 2 ? 0xffd35c : 0xfff3cf, fade: 0.5 })
+        }
+        fx.add({ key: 'halo', x, y: up - 2, life: 0.4, from: 0.2, to: r / 118, tall: 0.2, tint: 0xffd35c, fade: 0.2, depth: 9 })
+        break
+      case 'thread':
+        if (toX !== undefined && toY !== undefined) this.strokes.thread([x, up], [toX, -toY])
         break
       case 'plunge':
       case 'land':
@@ -2871,6 +2946,12 @@ export class TrialScene extends Scene {
       case 'cinder':
         fx.add({ ...this.flame(), x, y: up - 24, life: 0.35, from: 0.8, to: 1.5, fade: 0.2 })
         fx.add({ key: 'dust', x, y: up - 20, life: 0.5, from: 0.2, to: 0.6, fade: 0.1 })
+        break
+      case 'jump':
+        // One golden spark that leaps across
+        if (toX === undefined || toY === undefined) break
+        this.bolts.add([x, up], [toX, -toY], { width: 4.2, life: 0.3, bursts: 26, glare: SPARK })
+        fx.add({ key: 'mark', x: toX, y: -toY, life: 0.22, from: 1.4, to: 0.4, spin: 3, tint: 0xffd35c })
         break
       case 'spark':
         if (toX === undefined || toY === undefined) break

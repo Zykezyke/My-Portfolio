@@ -12,7 +12,7 @@ import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
 import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, ECLOSION, IRON, GROWN } from '../rules/pool.ts'
 import { rise } from './foes.ts'
 import { floorAt } from './ground.ts'
-import { fallen, soaking, strength } from './passives.ts'
+import { fallen, plucked, soaking, strength } from './passives.ts'
 
 export { floorAt, ledgeUnder } from './ground.ts'
 import type { Foe, GameEvent, Origin, Shot, Status, World, Zone } from './types.ts'
@@ -507,7 +507,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   let power = damage * w.stats.damage * w.kit.damage * behindShield
   if (stray || exact) power = damage
   else {
-    power *= strength(w, foe, slash)
+    power *= strength(w, foe, drawn)
     if (!slash && w.from !== null) power *= skillDamage(w.run.skills[w.from]) * (w.from === 2 ? 1 + card(w, 'grand-finale') * Math.min(1, w.combo / 100) : 1)
     if (p.zeal > 0) power *= 1.25
     power *= 1 + POISE.damage * p.poise
@@ -550,6 +550,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
 
   if (!quiet && !stray) {
     p.counted++
+    if (!drawn) plucked(w)
     const before = w.combo
     chain(w, foe.state === 'aloft' ? AIR_COMBO : 1)
     earn(w, 5)
@@ -572,7 +573,10 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (beside.length && w.tick % 3 === 0) emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: beside[0]!.x, toY: beside[0]!.y + tall(beside[0]!) * 0.6 })
     }
     charge(w, (slash ? 3 : 1.2) * spent * (1 + card(w, 'overflow') + 0.12 * small(w, 'gauge') + paired(w, 2)), true)
-    if (has(w, 'red-thread') && passes(before, w.combo, 10)) heal(w, w.stats.maxHp * card(w, 'red-thread'))
+    if (has(w, 'red-thread') && passes(before, w.combo, 10)) {
+      emit(w, { type: 'burst', kind: 'thread', ...at, face: 1, r: 0, toX: p.x, toY: p.y + 50 })
+      heal(w, w.stats.maxHp * card(w, 'red-thread'))
+    }
     if (has(w, 'steam-burst') && foe.status.burning > 0 && (foe.status.slowed > 0 || foe.status.drenched > 0 || ailing(foe))) {
       foe.status.burning = foe.status.slowed = foe.status.frozen = 0
       emit(w, { type: 'burst', kind: 'steam', ...at, face: 1, r: 120 })
@@ -600,7 +604,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
       if (has(w, 'fifth-spark') && ++p.sparks % 5 === 0) {
         const near = living(w).filter((other) => other !== foe && Math.abs(other.x - foe.x) < 360)[0]
         if (near) {
-          emit(w, { type: 'burst', kind: 'spark', ...at, face: 1, r: 10, toX: near.x, toY: near.y + tall(near) * 0.6 })
+          emit(w, { type: 'burst', kind: 'jump', ...at, face: 1, r: 10, toX: near.x, toY: near.y + tall(near) * 0.6 })
           hurtFoe(w, near, { damage: card(w, 'fifth-spark'), quiet: true })
         }
       }
@@ -744,8 +748,10 @@ const counter = (w: World) => {
   p.riposte = 60
   if (has(w, 'second-wind')) heal(w, w.stats.maxHp * card(w, 'second-wind'))
   if (has(w, 'turning-tide')) p.cooldowns = p.cooldowns.map((c) => Math.max(0, c - card(w, 'turning-tide') * 60)) as [number, number]
+  if (has(w, 'still-water')) emit(w, { type: 'burst', kind: 'still', x: p.x, y: p.y, face: p.face, r: 0 })
   if (has(w, 'still-water')) for (const foe of living(w)) afflict(foe, 'slowed', card(w, 'still-water') * 60)
   shock(w)
+  if (has(w, 'mirror-edge')) emit(w, { type: 'burst', kind: 'mirror', x: p.x, y: p.y + 45, face: p.face, r: 120 })
   if (has(w, 'mirror-edge')) for (const foe of living(w)) if (touches(foe, p.x, p.y + 45, 120, 80)) hurtFoe(w, foe, { damage: card(w, 'mirror-edge'), push: Math.sign(foe.x - p.x) * 5 })
 }
 

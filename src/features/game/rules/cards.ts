@@ -63,7 +63,7 @@ export const techniqueCards = {
   'iron-stance': { name: 'Iron Stance', does: 'Blocking stops {} of the damage.', value: [0.94, 0.01], unit: '%', extras: ['tough', 'shock'], about: 'parry' },
   'turning-tide': { name: 'Turning Tide', does: 'A parry takes {} off your cooldowns.', value: [1.5, 0.3], unit: 's', extras: ['quick', 'gauge'], about: 'parry' },
   'still-water': { name: 'Still Water', does: 'A parry slows every enemy for {}.', value: [2, 0.4], unit: 's', extras: ['chill', 'tough'], about: 'parry' },
-  'long-shadow': { name: 'Long Shadow', does: 'A dash leaves your shadow behind, which cuts a moment later for {} damage.', value: [17, 6], unit: 'n', extras: ['swift', 'sharp'] },
+  'long-shadow': { name: 'Long Shadow', does: 'A dash leaves a cut hanging along its way. Half a second later it slashes everyone on it for {} damage.', value: [17, 6], unit: 'n', extras: ['swift', 'sharp'] },
   crescendo: { name: 'Crescendo', does: 'Each hit of a combo adds 1% damage, up to {}.', value: [0.3, 0.06], unit: '%', extras: ['linger', 'sharp'], about: 'combo' },
   'final-cut': { name: 'Final Cut', does: 'Enemies below a quarter of their health take {} more damage.', value: [0.5, 0.1], unit: '%', extras: ['crit', 'leech'] },
   kindling: { name: 'Kindling', does: 'Burning enemies burst when beaten for {} damage and set others on fire.', value: [15, 5], unit: 'n', extras: ['ember', 'sharp'] },

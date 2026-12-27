@@ -1,7 +1,7 @@
 import { PER_BOSS, comboLife, PER_KILL, gardens, GROWN, poolStrength, DEVOURS, WEARS } from '../rules/pool.ts'
-import { blackFire, heal, kindle, united, paired, imbued, absorb, addShot, afflict, card, emit, has, hurtFoe, living, realm, shock, small, touches, varied } from './combat.ts'
+import { blackFire, heal, kindle, united, paired, imbued, absorb, addShot, afflict, card, crossed, emit, has, hurtFoe, living, realm, shock, small, tall, touches, varied } from './combat.ts'
 import { UNITED } from '../rules/realms.ts'
-import type { Foe, World } from './types.ts'
+import type { Foe, Shot, World } from './types.ts'
 
 /* What each blade does all by itself. The words for it are in rules/blades.ts. */
 
@@ -10,19 +10,20 @@ const WAKE = 2
 const FISH = 9
 /** Ticks the ink of a goldfish slows whoever it swims through. */
 export const INKED = 150
-/** What the feather that Tobimune's tailwind sends off a slash does. */
-const FEATHER = 8
-/** Ticks a dash keeps pushing for, counting the dash itself. */
-const WIND = 72
+/** Tobimune's wings: the most feathers on them, how many hits grow one, and what each adds to the damage and the reach of a charged attack.
+    From `lifts` feathers on they carry the player higher, and a full pair gathers strength faster.
+    While the phoenix burns they are on fire, and each burns whoever is cut for more damage, and for so many ticks longer. */
+export const QUILLS = { most: 6, hits: 2, power: 0.2, reach: 0.05, burns: 5, awakened: 8, lasts: 40, lifts: 3, jump: 1.12, gathers: 1.3 } as const
+/** Long Shadow: ticks from the end of a dash until its cut strikes, and how far up and down that reaches from its line. */
+export const SHADOW = { waits: 30, thick: 16 } as const
 const SOAKED = 240
 
-/** Enten: a technique leaves goldfish behind. Tobimune: the tailwind carries a feather off each slash. */
+/** Enten: a technique leaves goldfish behind. */
 export const techniqueUsed = (w: World) => {
   if (w.run.blade === 'enten') w.player.wake = WAKE
 }
 export const slashed = (w: World) => {
   const p = w.player
-  if (w.run.blade === 'tobimune' && p.wind > 0) addShot(w, { kind: 'wave', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 14, w: 20, h: 34, damage: FEATHER, life: 26, pierce: true, stage: 1 })
   if (p.wake === 0) return
   p.wake--
   addShot(w, { kind: 'fish', mine: true, x: p.x + p.face * 40, y: p.y + 48, vx: p.face * 12, w: 24, h: 36, damage: FISH, life: 36, pierce: true })
@@ -33,16 +34,67 @@ export const soaking = (w: World, foe: Foe) => {
   if (w.run.blade === 'kuregumo') afflict(foe, 'soaked', SOAKED)
 }
 
+/** Tobimune: feathers grow, up to a full pair of wings. */
+export const fledge = (w: World, count: number) => {
+  if (w.run.blade === 'tobimune') w.player.quills = Math.min(QUILLS.most, w.player.quills + count)
+}
+/** A hit that counts towards the next feather. */
+export const plucked = (w: World) => {
+  const p = w.player
+  if (w.run.blade !== 'tobimune' || p.quills === QUILLS.most || ++p.plucks < QUILLS.hits) return
+  p.plucks = 0
+  fledge(w, 1)
+}
+/** How much faster off the ground they make a jump: a quarter higher. */
+export const lifted = (w: World) => (w.player.quills >= QUILLS.lifts ? QUILLS.jump : 1)
+/** All feathers go into a charged attack. */
+export const shed = (w: World) => {
+  const p = w.player
+  p.spent = p.quills
+  p.quills = p.plucks = 0
+}
+/** What burning feathers do to whoever the charged attack that spent them cuts. */
+export const singe = (w: World, foe: Foe) => {
+  const p = w.player
+  if (p.spent === 0 || p.flames === 0) return
+  hurtFoe(w, foe, { damage: p.spent * (realm(w, 'tobimune', 2) ? QUILLS.awakened : QUILLS.burns), quiet: true })
+  kindle(w, foe, 180 + p.spent * QUILLS.lasts)
+}
+
+/** Long Shadow: the cut that a dash leaves along its way grows for as long as the dash goes on, and only then starts to wait. */
+export const stretch = (w: World) => {
+  const { x } = w.player
+  const shot = w.shots.findLast(({ kind }) => kind === 'shadow')
+  if (!shot?.to || shot.wait < SHADOW.waits - 1) return
+  shot.wait = SHADOW.waits
+  shot.to.x = x
+}
+/** It strikes everyone on that line at once. */
+export const slice = (w: World, shot: Shot) => {
+  const { x, y, to, damage } = shot
+  if (!to) return
+  const face = to.x < x ? -1 : 1
+  emit(w, { type: 'burst', kind: 'shadow', x, y, face, r: 0, toX: to.x, toY: to.y })
+  const far = Math.sqrt((to.x - x) ** 2 + (to.y - y) ** 2) || 1
+  for (const foe of living(w)) if (crossed(foe, shot, to, (to.y - y) / far, SHADOW.thick)) hurtFoe(w, foe, { damage, push: face * 2, lift: 2 })
+}
+
 /** Everything a dash sets off, by itself or as part of a technique that carries the player across. Those give the place they
     set out `from`, since they are too quick to touch anyone on the way. */
 export const dashed = (w: World, from?: { x: number; y: number }) => {
   const p = w.player
-  // Tobimune: the wind behind it
-  if (w.run.blade === 'tobimune') p.wind = WIND
+  // The charged attack has just spent them
+  if (p.state !== 'draw') fledge(w, 1)
   const { x, y } = from ?? p
-  if (has(w, 'long-shadow')) addShot(w, { kind: 'wave', mine: true, x, y: y + 48, vx: p.face * 2, w: 60, h: 46, damage: card(w, 'long-shadow'), wait: 20, life: 12, pierce: true, from: null })
+  if (has(w, 'long-shadow')) {
+    const high = p.state === 'slide' ? 26 : 48
+    addShot(w, { kind: 'shadow', mine: true, x, y: y + high, to: { x: p.x, y: p.y + high }, damage: card(w, 'long-shadow'), wait: SHADOW.waits, life: 1, from: null })
+  }
   if (from && has(w, 'ghost-step'))
-    for (const foe of living(w)) if (touches(foe, (from.x + p.x) / 2, (from.y + p.y) / 2 + 45, Math.abs(p.x - from.x) / 2 + 26, Math.abs(p.y - from.y) / 2 + 45)) hurtFoe(w, foe, { damage: card(w, 'ghost-step'), push: p.face * 2 })
+    for (const foe of living(w)) if (touches(foe, (from.x + p.x) / 2, (from.y + p.y) / 2 + 45, Math.abs(p.x - from.x) / 2 + 26, Math.abs(p.y - from.y) / 2 + 45)) {
+      emit(w, { type: 'burst', kind: 'ghost', x: foe.x, y: foe.y + tall(foe) / 2, face: p.face, r: 0 })
+      hurtFoe(w, foe, { damage: card(w, 'ghost-step'), push: p.face * 2 })
+    }
   shock(w)
 }
 
@@ -68,11 +120,11 @@ export const charged = (w: World) => {
 /** How many times harder Kuregumo hits bosses, who wear down slowly and never freeze for long. */
 const STORMS = 1.35
 /** How many times harder the blade's passive makes a hit. */
-export const strength = (w: World, foe: Foe, slash: boolean) => {
+export const strength = (w: World, foe: Foe, drawn: boolean) => {
   const p = w.player
   switch (w.run.blade) {
     case 'tobimune':
-      return slash && p.wind > 0 ? 1.4 : 1
+      return drawn ? 1 + QUILLS.power * p.spent : 1
     case 'magatsumi':
       return poolStrength(w.run.pool) * (w.run.evo === 3 ? GROWN.strength * (1 + (foe.boss ? GROWN.bosses : GROWN.awakened) * w.run.realms.length) : 1)
     case 'kuregumo':

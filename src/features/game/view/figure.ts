@@ -409,6 +409,20 @@ export const overturned = (point: Point, pose: Pose, { hip }: Skeleton): Point =
   return pose.turn ? turned(over, 0, -8, pose.turn) : over
 }
 
+/** Where wings grow, between the shoulder blades, and how far the body leans over from there. For someone who looks right. */
+export const backOf = (look: Look, pose: Pose) => {
+  const joints = skeleton(look, pose)
+  const { hip, chest } = joints
+  // Behind the spine, on the side the back is turned to
+  const behind = 5 * look.bulk * joints.turnX
+  const long = Math.hypot(chest[0] - hip[0], chest[1] - hip[1]) || 1
+  const [ux, uy] = [(chest[0] - hip[0]) / long, (chest[1] - hip[1]) / long]
+  const [x, y] = overturned([chest[0] - ux * 4 + uy * behind, chest[1] - uy * 4 - ux * behind], pose, joints)
+  const [bx, by] = overturned(hip, pose, joints)
+  const [ax, ay] = overturned(chest, pose, joints)
+  return { x, y, lean: Math.atan2(ax - bx, by - ay) }
+}
+
 /** The sword hand and the point of the weapon, and whether that is on the viewer's side. For the trail of a swing. */
 export const edgeOf = (look: Look, pose: Pose, other = false) => {
   const joints = skeleton(look, pose)

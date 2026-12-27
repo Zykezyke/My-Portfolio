@@ -19,6 +19,7 @@ import { blend, drawFigure, type Pose } from './figure'
 import { palettes, playerLook } from './looks'
 import { flourish, sweepOf } from './moves'
 import { ready, readyBreath, stand } from './poses'
+import { createQuills, onBack } from './quills'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { bow, createSmears, sample, spike, type Pen } from './smears'
 import { drawWings } from './stagecraft'
@@ -188,17 +189,8 @@ const techniques: Record<Blade, readonly [Technique, Technique, Technique]> = {
       if (b.at(0.1)) b.add({ key: 'halo', x: 12, y: -110, life: 0.7, from: 0.2, to: 1.1, tint: 0xecc44a, alpha: 0.7, fade: 0.2, depth: 3 })
       if (b.u < 1.9 && b.now(9)) b.add({ key: 'feather', x: -110 + stray(Math.floor(b.u * 30), 59) * 230, y: -160, life: 1.3, from: 0.7, to: 0.5, vx: -18, vy: 70, gravity: 40, rotate: b.u * 5, spin: 2, fade: 0.6, depth: b.u % 0.2 > 0.1 ? 5 : FRONT })
     },
-    // The phoenix shows itself as it is called, and leaves its fire on the sword
+    // Fire runs over the wings as it is called, and on over the sword
     (b) => {
-      const rises = 1.3
-      if (b.u < rises) {
-        const beat = Math.sin(b.u * 5.2)
-        const alpha = 0.92 * through(b.u, rises, 0.35)
-        const size = 0.92 * (0.3 + 0.7 * (1 - (1 - clamp(b.u / 0.4)) ** 3))
-        const up = -74 * size - 6 + beat * 4 - 60 * clamp((b.u - 0.8) / 0.5) ** 2
-        for (const way of [-1, 1]) b.add({ key: 'wing', x: way * 3, y: up + 6, life: 0, from: size, tall: 1 + beat * 0.14, alpha, fade: 1, rotate: way * (0.04 - beat * 0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth: 4 })
-        b.add({ key: 'phoenix', x: 0, y: up, life: 0, from: size, alpha, fade: 1, rotate: beat * 0.03, depth: 5 })
-      }
       if (b.at(0)) {
         for (let i = 0; i < 12; i++) {
           const side = (i / 11 - 0.5) * 2
@@ -402,8 +394,6 @@ const powers: Record<Blade, { dress: Dress; around: Technique }> = {
   tobimune: {
     dress: dresses.fire,
     around: (b) => {
-      const beat = Math.sin(b.u * 5.2)
-      for (const way of [-1, 1]) b.add({ key: 'wing', x: way, y: -50, life: 0, from: 0.38, tall: 1 + beat * 0.14, alpha: 0.8, fade: 1, rotate: way * (0.04 - beat * 0.16), flip: way < 0, originX: way < 0 ? 1 - 14 / 190 : 14 / 190, originY: 160 / 220, depth: 4 })
       if (b.now(9)) b.add({ key: Math.random() < 0.5 ? 'flame' : 'flame2', x: (Math.random() - 0.5) * 210, y: -6, life: 0.5, from: 0.22, to: 0.06, vy: -50, alpha: 0.8, flip: Math.random() < 0.5, depth: 6 })
     },
   },
@@ -467,6 +457,8 @@ interface Act {
   lasts: number
   /** Seconds from which on the sword is covered in its power, which then goes on into the next act. */
   powered?: number
+  /** Tobimune: feathers on its back once this act is over. */
+  feathers?: number
   /** Magatsumi's final form, and whether it calls on Black Eclosion. */
   grown?: boolean
   severs?: boolean
@@ -498,9 +490,10 @@ export const createShow = (blade: Blade, density: number) => {
   const { abilities } = kits[blade]
   const accent = toNumber(palettes[blade].accent)
   const { dress: power, around: aura } = powers[blade]
-  const [near, far, storm, coat, behind] = [createPen(), createPen(), createPen(), createPen(), createPen()]
+  const [near, far, storm, coat, behind, plumage] = [createPen(), createPen(), createPen(), createPen(), createPen(), createPen()]
   const smears = createSmears(near, far)
   const bolts = createBolts(storm)
+  const quills = createQuills()
   const tinted = new Map<string, HTMLCanvasElement>()
   const copies: { sheet: Sheet; canvas: HTMLCanvasElement } | null = blade === 'kumeyuri' ? copied(drawSheet(plainLook, copyStrips(plainLook), 1.25), palettes[blade].accent) : null
   let live: { e: Effect; age: number }[] = []
@@ -511,11 +504,13 @@ export const createShow = (blade: Blade, density: number) => {
   const stays = blade === 'enten' || blade === 'tobimune'
   const grows = blade === 'magatsumi'
   const acts: Act[] = [
-    { slot: null, lasts: 1.05 },
-    { slot: 'charge', lasts: GATHERS + 1 },
-    ...([0, 1, 2] as const).map((slot) => ({ slot, lasts: abilities[slot].windup * TICK + lengths[blade][slot], powered: slot === 2 && stays ? abilities[slot].windup * TICK + 0.3 : undefined })),
+    { slot: null, lasts: 1.05, feathers: 3 },
+    { slot: 'charge', lasts: GATHERS + 1, feathers: 6 },
+    ...([0, 1, 2] as const).map((slot) => ({ slot, feathers: 2 * slot + 2, lasts: abilities[slot].windup * TICK + lengths[blade][slot], powered: slot === 2 && stays ? abilities[slot].windup * TICK + 0.3 : undefined })),
     ...(grows ? [{ slot: 2, lasts: (ECLOSION.lands + 24) * TICK, powered: 0, grown: true, severs: true } as const] : []),
-    { slot: null, lasts: DRESSED, powered: 0, grown: grows },
+    { slot: null, lasts: DRESSED, powered: 0, grown: grows, feathers: 6 },
+    // On fire, the feathers go into one more charged attack
+    ...(blade === 'tobimune' ? [{ slot: 'charge', lasts: GATHERS + 1.6, powered: 0, feathers: 6 } as const] : []),
   ]
   let [act, t, last] = [0, 0, 0]
   let clock = 0
@@ -644,7 +639,8 @@ export const createShow = (blade: Blade, density: number) => {
       if (flash) for (const [x, to] of [[-20, 0.8], [90, 0.5]] as const) live.push({ e: { key: 'halo', x, y: -48, life: 0.32, from: 0.12, to, wide: 0.3, tint: accent, fade: 0.2 }, age: -waits })
       const from = 1.2
       const edges = bow(138, 82, !flash).map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
-      smears.add({ edges, sweep: (DRAW.off + 0.2 - from) * TICK, linger: 0.4, face: 1, at: () => ({ x: 0, y: 0 }), shown: shown(GATHERS + from * TICK), deep: 0.98, ...dressed(false) })
+      smears.add({ edges, sweep: (DRAW.off + 0.2 - from) * TICK, linger: 0.4, face: 1, at: () => ({ x: 0, y: 0 }), shown: shown(GATHERS + from * TICK), deep: 0.98, ...dressed(isPowered()) })
+      if (blade === 'tobimune') quills.shed(0, -48, 215, 0, 6, isPowered() ? 'fire' : null, waits)
       loose(Math.round(14 * density), 200, waits)
     }
     return going ? { pose: letGo(style, after, after < 12 ? -1 : after - (style === 'flurry' ? 28 : 20)), name: 'let go' } : null
@@ -718,6 +714,7 @@ export const createShow = (blade: Blade, density: number) => {
       joined = []
       behind.clear()
       coat.clear()
+      plumage.clear()
       const beat = (from: number): Beat => {
         const [u, was] = [t - from, last - from]
         return {
@@ -747,7 +744,6 @@ export const createShow = (blade: Blade, density: number) => {
         const from = windup * TICK
         if (t >= from && t < doing.lasts + REST) techniques[blade][doing.slot](beat(from))
       }
-      if (powered) aura({ ...beat(0), u: clock })
       const shown = body.follow(pose, name + act, name === 'rest' ? 0.35 : name === 'let go' ? 0.01 : 0.12, dt)
       const cloth = body.dress(shown, dt, [0, 0])
       const sword = seen && (powered || doing.severs) ? onBlade(look, shown, x, 0) : null
@@ -759,6 +755,20 @@ export const createShow = (blade: Blade, density: number) => {
           shedAt = clock + shedsEvery(power) / (0.4 + density * 0.6)
           drip(add, sword, power, 1, 0)
         }
+      }
+      const back = onBack(look, shown, x, 0)
+      if (powered) aura({ ...beat(0), u: clock })
+      if (blade === 'tobimune') {
+        // They grow one after another through an act, up to its number, and the charged attack takes them all
+        const [had, more] = [doing.slot === 'charge' ? (act > 1 ? 6 : 3) : doing.slot === null && act === 0 ? 0 : (acts[act - 1]?.slot === 'charge' ? 0 : (acts[act - 1]?.feathers ?? 0)), doing.feathers ?? 0]
+        const spent = doing.slot === 'charge' && t >= GATHERS
+        const count = spent ? 0 : Math.floor(had + (more - had) * clamp(t / (doing.slot === 'charge' ? GATHERS : Math.min(doing.lasts, 1.4))) + 0.01)
+        // The fire burns down from the moment it was called to the last act's end
+        const calls = acts.findIndex(({ slot }) => slot === 2)
+        const since = powered ? acts.slice(calls, act).reduce((sum, { lasts }) => sum + lasts + REST, 0) + t - acts[calls]!.powered! : 0
+        const all = acts.slice(calls).reduce((sum, { lasts }) => sum + lasts + REST, 0) - acts[calls]!.powered!
+        for (const at of doing.slot === 'charge' ? [GATHERS] : doing.slot === 0 ? [0.12, 0.36, 1.32] : doing.slot === null ? [0.05, 0.4, 0.75] : [0.1]) if (last < at && t >= at) quills.flap()
+        quills.draw(plumage, (e) => void (e.life ? live.push({ e, age: 0 }) : now.push(e)), dt, clock, seen ? back : null, count, powered ? Math.max(0.05, 1 - since / all) : 0, 'fire')
       }
       smears.update(dt)
       bolts.update(dt)
@@ -772,6 +782,7 @@ export const createShow = (blade: Blade, density: number) => {
       for (const { e, age } of all) if ((e.depth ?? FRONT) < 10) paintOne(ctx, e, age)
       for (const one of joined) paintCopy(ctx, one)
       far.draw(ctx)
+      plumage.draw(ctx)
       if (seen) {
         ctx.save()
         ctx.translate(x, 0)

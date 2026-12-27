@@ -1,7 +1,7 @@
 import type { Slot } from '../rules/realms.ts'
 import { cast, closeGarden, sever, swarm, unleash } from './abilities.ts'
 import { UNITED } from '../rules/realms.ts'
-import { dashed, slashed, charged } from './passives.ts'
+import { dashed, slashed, charged, lifted, QUILLS, shed, singe, stretch } from './passives.ts'
 import { BREAKS, chargeOf, FLURRY, LEAST, REND, STRIKE } from '../rules/charge.ts'
 import { AIMS, HANGS, HOLDS, PAST, popOf, QUICKENS, RISES_AGAIN } from '../rules/juggle.ts'
 import { PARRY as TIMING, POISE } from '../rules/parry.ts'
@@ -89,7 +89,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   guard: 0, fed: [], cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
   parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, grudge: 0, burst: 0, flock: 0, glaze: 0, plumes: [], plumesT: 0, darts: 0, darted: { hit: 0, of: 0 }, swooped: 0, volleys: [0, 0, 0], veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, night: 0, venom: 0, mask: 0, share: 0,
-  rain: 0, stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, wind: 0,
+  rain: 0, stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, quills: 0, plucks: 0, spent: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
   beat: 0, charge: 0, force: 0, travel: 0, outX: 0, outY: 0, aimX: 1, aimY: 0, lock: null, lunge: 0, began: 0,
   rising: 0, hang: 0, elan: 0, elanT: 0, quick: 'no',
@@ -207,7 +207,7 @@ const tryJump = (w: World, grounded: boolean) => {
   }
   take(w, JUMP)
   const again = !grounded && p.coyote > COYOTE
-  p.vy = again ? AIR_JUMP : JUMP_SPEED
+  p.vy = (again ? AIR_JUMP : JUMP_SPEED) * lifted(w)
   p.risen = false
   p.y += 0.1
   p.coyote = 99
@@ -266,7 +266,8 @@ const release = (w: World) => {
   const aim = aimOf(w)
   if (aim.x) p.face = aim.x < 0 ? -1 : 1
   p.force = Math.min(1, p.charge / ticks)
-  p.travel = near + (far - near) * p.force
+  shed(w)
+  p.travel = (near + (far - near) * p.force) * (1 + QUILLS.reach * p.spent)
   p.outX = p.x
   p.outY = p.y
   p.aimX = aim.y ? aim.x : p.face
@@ -289,7 +290,7 @@ const release = (w: World) => {
   enter(p, 'draw')
   p.vx = p.vy = 0
   p.safe = Math.max(p.safe, DRAW.off + 1)
-  emit(w, { type: 'draw', style, x: p.x, y: p.y, face: p.face, force: p.force, far: p.travel, aimX: p.aimX, aimY: p.aimY })
+  emit(w, { type: 'draw', style, x: p.x, y: p.y, face: p.face, force: p.force, far: p.travel, aimX: p.aimX, aimY: p.aimY, quills: p.spent })
 }
 
 /** Throws the player up along with a rising slash. */
@@ -405,6 +406,7 @@ const strike = (w: World, far: number, again = false) => {
     if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND[again ? 1 : 0] : 1), push: p.face * 5, lift: 5, slash: true, drawn: true, last: true })) continue
     w.hold = Math.max(w.hold, p.struck.length ? 2 : p.force === 1 ? 8 : 5)
     p.struck.push(foe.key)
+    singe(w, foe)
     if (p.force === 1 && w.run.blade === 'kumeyuri') afflict(foe, 'drunk', 240)
     if (electric(w)) shocked(w, foe)
   }
@@ -533,7 +535,7 @@ const beats = (w: World) => {
 export const hastened = (w: World) => imbued(w, 'kuregumo') || (grove(w) && (!united(w) || w.tick % 2 === 0)) || w.player.boost > 0 || (w.player.cloak > 0 && varied(w, 'enten', 2)) || (ascended(w) && w.tick % 5 < 2)
 
 /** How much a tick of holding adds to a charge. */
-export const gathersBy = (w: World) => (hastened(w) ? 2 : 1) * (w.player.quick === 'ready' ? QUICKENS.times : 1)
+export const gathersBy = (w: World) => (hastened(w) ? 2 : 1) * (w.player.quick === 'ready' ? QUICKENS.times : 1) * (w.player.quills === QUILLS.most ? QUILLS.gathers : 1)
 
 /** A second tap the same way starts a sprint, which lasts for as long as that way is held. */
 const trySprint = (w: World) => {
@@ -590,6 +592,7 @@ const crash = (w: World) => {
   const fell = Math.min(SLAM.most, Math.max(0, p.above - p.y) * SLAM.perFall)
   const reach = SLAM.reach * w.kit.reach + fell * 2.4 + (has(w, 'falling-star') ? 45 : 0)
   emit(w, { type: 'burst', kind: 'plunge', x: p.x, y: p.y, face: p.face, r: reach })
+  if (has(w, 'falling-star')) emit(w, { type: 'burst', kind: 'star', x: p.x, y: p.y, face: p.face, r: reach })
   for (const foe of living(w))
     // Those in the air are shaken up as well, unless the blade has just met them on the way down
     if (foe.state === 'aloft' ? !p.struck.includes(foe.key) && touches(foe, p.x, p.y + 60, reach, 150) : touches(foe, p.x, p.y + 24, reach, 46)) hurtFoe(w, foe, { damage: SLAM.damage * grown(w) + fell + card(w, 'falling-star'), push: Math.sign(foe.x - p.x) * 6, lift: 8, slash: true })
@@ -626,7 +629,6 @@ export const movePlayer = (w: World) => {
   if (p.poiseT > 0 && --p.poiseT === 0) p.poise = 0
   if (p.countered > 0) p.countered--
   if (p.gardenRest > 0) p.gardenRest--
-  if (p.wind > 0) p.wind--
   if (p.dashRest > 0 && --p.dashRest === 0) p.dashes = 0
   if (grounded) {
     p.coyote = 0
@@ -789,6 +791,7 @@ export const movePlayer = (w: World) => {
         for (const foe of living(w))
           if (!p.struck.includes(foe.key) && touches(foe, p.x, p.y + 45, 26, 45)) {
             p.struck.push(foe.key)
+            if (has(w, 'ghost-step')) emit(w, { type: 'burst', kind: 'ghost', x: foe.x, y: foe.y + tall(foe) / 2, face: p.face, r: 0 })
             hurtFoe(w, foe, { damage: card(w, 'ghost-step') + (electric(w) ? 22 : 0), push: p.face * 2 })
             if (!electric(w)) continue
             shocked(w, foe)
@@ -875,6 +878,7 @@ export const movePlayer = (w: World) => {
 
   const before = p.y
   p.x = clamp(p.x + p.vx, left + 24, right - 24)
+  if (p.state === 'dash' || p.state === 'slide') stretch(w)
   if (gravity) {
     // A short press makes a short jump
     const cut = p.vy > 3 && !(w.held & JUMP) && p.state === 'free' && !p.risen ? 2.2 : 1

@@ -15,6 +15,8 @@ import { crawl, spread } from '../../src/features/game/sim/ground'
 import { chargeOf, FLURRY, chargeText, FLASH_FROM, REND } from '../../src/features/game/rules/charge'
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
 import { gardenReach, STREWN, WREATH } from '../../src/features/game/sim/abilities'
+import { QUILLS } from '../../src/features/game/sim/passives'
+import { gathersBy } from '../../src/features/game/sim/player'
 import { castFile, wreathFile } from '../../src/features/game/sounds'
 import { GROWN, costs, focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { kits } from '../../src/features/game/rules/blades'
@@ -1114,14 +1116,65 @@ describe('passives', () => {
     expect(soaked).toEqual([false, false, true])
   })
 
-  it('Tobimune: slashes hit harder for a moment after a dash', () => {
-    const { w, foe } = duel('tobimune')
-    foe.x = w.player.x + 2000
-    wait(w, 1, DASH)
-    expect(w.player.wind).toBeGreaterThan(60)
-    wait(w, 80)
-    expect(w.player.wind).toBe(0)
-    expect(damage(({ w: other }) => (other.player.wind = 5), 'tobimune')).toBeGreaterThan(damage(() => {}, 'tobimune') * 1.3)
+  describe('Tobimune: growing wings', () => {
+    const ready = (quills: number, change: (w: World) => void = () => {}) => {
+      const { w, foe } = duel('tobimune')
+      foe.hp = foe.maxHp = 1e5
+      foe.x = w.player.x + 2000
+      w.player.quills = quills
+      change(w)
+      return { w, foe }
+    }
+    const charged = (quills: number, change?: (w: World) => void) => {
+      const { w, foe } = ready(quills, change)
+      for (let i = 0; i < 400 && w.player.force < 1; i++) step(w, SLASH)
+      foe.x = w.player.x + 120
+      wait(w, 30)
+      return { w, foe, dealt: 1e5 - foe.hp }
+    }
+
+    it('a dash grows a feather, and so does every second hit, up to six', () => {
+      const { w, foe } = ready(0)
+      wait(w, 1, DASH)
+      wait(w, 40)
+      expect(w.player.quills).toBe(1)
+      for (let i = 0; i < 2; i++) hurtFoe(w, foe, { damage: 1, slash: true })
+      expect(w.player.quills).toBe(2)
+      for (let i = 0; i < 40; i++) hurtFoe(w, foe, { damage: 1, slash: true })
+      expect(w.player.quills).toBe(QUILLS.most)
+    })
+
+    it('a charged attack spends them all, for more damage', () => {
+      const plain = charged(0)
+      const full = charged(6)
+      expect(full.dealt).toBeGreaterThan(plain.dealt * 1.9)
+      expect(full.w.player.quills).toBeLessThan(3)
+    })
+
+    it('they burn whoever it cuts while Pyre Mantle lasts', () => {
+      const burning = charged(6, (w) => void (w.player.flames = 2000))
+      expect(burning.dealt).toBeGreaterThan(charged(6).dealt)
+      expect(burning.foe.status.burning).toBeGreaterThan(200)
+    })
+
+    it('three lift a jump higher', () => {
+      const peak = (quills: number) => {
+        const { w } = ready(quills)
+        let top = 0
+        for (let i = 0; i < 60; i++) {
+          step(w, i < 30 ? JUMP : 0)
+          top = Math.max(top, w.player.y)
+        }
+        return top
+      }
+      expect(peak(2)).toBe(peak(0))
+      expect(peak(3)).toBeGreaterThan(peak(0) * 1.15)
+    })
+
+    it('six gather a charge faster', () => {
+      expect(gathersBy(ready(5).w)).toBe(1)
+      expect(gathersBy(ready(6).w)).toBeCloseTo(QUILLS.gathers)
+    })
   })
 
   it('Magatsumi: every 10,000 in the life pool adds 9% damage, and 1% past 100,000', () => {
@@ -1703,10 +1756,39 @@ describe('what counts as a parry or a dash', () => {
     let shadow = false
     for (let i = 0; i < 30; i++) {
       step(w, i < 3 ? PRIMARY : 0)
-      shadow ||= w.shots.some(({ kind }) => kind === 'wave')
+      shadow ||= w.shots.some(({ kind }) => kind === 'shadow')
     }
     expect(shadow).toBe(true)
-    expect(w.player.wind).toBeGreaterThan(0)
+    expect(w.player.quills).toBeGreaterThan(0)
+  })
+
+  it('Long Shadow cuts along the whole dash, half a second after it', () => {
+    const { w, foe } = duel('enten', (r) => (r.techniques = ['long-shadow']))
+    foe.hp = foe.maxHp = 1e5
+    foe.x = w.player.x + 2000
+    const from = w.player.x
+    let ended = 0
+    let struck = 0
+    for (let i = 0; i < 90 && !struck; i++) {
+      step(w, i === 0 ? DASH | RIGHT : 0)
+      foe.rest = 1e5
+      foe.x = (from + w.player.x) / 2
+      if (w.player.state === 'dash') ended = i
+      if (foe.hp < 1e5) struck = i
+    }
+    expect(struck - ended).toBeGreaterThanOrEqual(28)
+    expect(struck - ended).toBeLessThanOrEqual(33)
+  })
+
+  it('and misses whoever stands past its end', () => {
+    const { w, foe } = duel('enten', (r) => (r.techniques = ['long-shadow']))
+    foe.hp = foe.maxHp = 1e5
+    for (let i = 0; i < 90; i++) {
+      step(w, i === 0 ? DASH | RIGHT : 0)
+      foe.rest = 1e5
+      if (i < 20) foe.x = w.player.x + 300
+    }
+    expect(foe.hp).toBe(1e5)
   })
 })
 
@@ -1881,7 +1963,7 @@ describe('a charged attack', () => {
     let shadow = false
     for (let i = 0; i < 60; i++) {
       step(w, 0)
-      shadow ||= w.shots.some(({ kind }) => kind === 'wave')
+      shadow ||= w.shots.some(({ kind }) => kind === 'shadow')
     }
     expect(shadow).toBe(true)
   })

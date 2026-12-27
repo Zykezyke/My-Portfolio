@@ -42,10 +42,12 @@ export const band = (penAt: (joint: Joint) => Pen, joints: readonly Joint[], wid
     const [nx, ny] = [(-dy / long) * half, (dx / long) * half]
     const now = [joint.x + nx, joint.y + ny, joint.x - nx, joint.y - ny] as const
     if (was) {
-      const g = penAt(joint)
-      g.fillStyle(color, alpha)
-      g.fillTriangle(was[0], was[1], was[2], was[3], now[0], now[1])
-      g.fillTriangle(was[2], was[3], now[0], now[1], now[2], now[3])
+      // Where it goes behind the fighter, both sides draw the piece between them, so no gap shows
+      for (const g of new Set([penAt(a), penAt(joint)])) {
+        g.fillStyle(color, alpha)
+        g.fillTriangle(was[0], was[1], was[2], was[3], now[0], now[1])
+        g.fillTriangle(was[2], was[3], now[0], now[1], now[2], now[3])
+      }
     }
     was = now
   }
