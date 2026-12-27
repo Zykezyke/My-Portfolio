@@ -104,6 +104,8 @@ export interface Player extends Body {
   /** Parries in a row, and ticks left of the strength they give. */
   poise: number
   poiseT: number
+  /** Koyoi's: ticks left of hitting as hard as with no health left. */
+  borrowed: number
   /** Whether Iron Will has been used up this level. */
   will: boolean
   /** True Realms. Ticks left of: an imbued sword, the centipede's coil, the flock, the owl's hush, the dance, the extra rounds. */

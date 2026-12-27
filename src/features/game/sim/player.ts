@@ -87,7 +87,7 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, risen: false, ran: 0, drop: 0, above: 0, follow: 0, followT: 0, aerial: 0, spare: 0, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
   guard: 0, fed: [], cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
-  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, grudge: 0, burst: 0, flock: 0, glaze: 0, plumes: [], plumesT: 0, flown: { hit: 0, of: 0 }, swooped: 0, volleys: [0, 0, 0], veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
+  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, borrowed: 0, will: false, imbue: 0, coil: 0, grudge: 0, burst: 0, flock: 0, glaze: 0, plumes: [], plumesT: 0, flown: { hit: 0, of: 0 }, swooped: 0, volleys: [0, 0, 0], veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, night: 0, venom: 0, mask: 0, share: 0,
   rain: 0, stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, quills: 0, plucks: 0, spent: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
@@ -624,6 +624,7 @@ export const movePlayer = (w: World) => {
   if (p.hang > 0) p.hang--
   if (p.elanT > 0 && --p.elanT === 0) Object.assign(p, { elan: 0, quick: 'no' })
   if (p.riposte > 0) p.riposte--
+  if (p.borrowed > 0) p.borrowed--
   if (p.poiseT > 0 && --p.poiseT === 0) p.poise = 0
   if (p.countered > 0) p.countered--
   if (p.gardenRest > 0) p.gardenRest--

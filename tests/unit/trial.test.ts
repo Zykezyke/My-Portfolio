@@ -15,10 +15,10 @@ import { crawl, spread } from '../../src/features/game/sim/ground'
 import { chargeOf, FLURRY, chargeText, FLASH_FROM, REND } from '../../src/features/game/rules/charge'
 import { PARRY as TIMING, POISE } from '../../src/features/game/rules/parry'
 import { gardenReach, NIGHT, STREWN, WREATH } from '../../src/features/game/sim/abilities'
-import { QUILLS } from '../../src/features/game/sim/passives'
+import { BORROWS, QUILLS } from '../../src/features/game/sim/passives'
 import { gathersBy } from '../../src/features/game/sim/player'
 import { castFile, wreathFile } from '../../src/features/game/sounds'
-import { GROWN, costs, focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
+import { GROWN, grownHealth, grownSkills, poolShield, poolStrength, costs, focusOn, MENDS, gardens, mendsAt, PER_HEALTH, PER_SECOND, POOL_CAP, POOL_FLOOR, POOL_START } from '../../src/features/game/rules/pool'
 import { kits } from '../../src/features/game/rules/blades'
 import { waned } from '../../src/features/game/rules/wanes'
 import { botInput } from '../support/bot'
@@ -43,7 +43,7 @@ const duel = (blade: Blade, change: (run: ReturnType<typeof startRun>) => void =
 }
 
 describe('levels', () => {
-  it('sizes The Peerless One to the blade on Fierce and Peerless, and to nothing below', () => {
+  it('sizes The Peerless One to the blade on Steady and above, but not on Calm', () => {
     const his = (blade: Blade, difficulty: Difficulty) => {
       const w = createWorld(Object.assign(startRun(blade, 7, false, difficulty), { level: 25 }))
       return addFoe(w, 'shadow', 0)
@@ -55,7 +55,7 @@ describe('levels', () => {
         expect(his(blade, difficulty).strength / his('enten', difficulty).strength).toBeCloseTo(more(blade) / more('enten'), 2)
       }
     }
-    expect(Object.keys(RIVALRY)).toEqual(['fierce', 'peerless'])
+    expect(Object.keys(RIVALRY)).toEqual(['steady', 'fierce', 'peerless'])
   })
 
   it('puts a boss every 10, and starts counting again after The Peerless One', () => {
@@ -1210,7 +1210,8 @@ describe('passives', () => {
   it('Magatsumi: every 10,000 in the life pool adds 9% damage, and 1% past 100,000', () => {
     const at = (pool: number) => damage(({ run }) => (run.pool = pool), 'magatsumi')
     expect(at(100_000) / at(0)).toBeCloseTo(1.9, 1)
-    expect(at(POOL_CAP) / at(0)).toBeCloseTo(2, 1)
+    expect(at(200_000) / at(0)).toBeCloseTo(2, 1)
+    expect(at(POOL_CAP) / at(0)).toBeCloseTo(2 + GROWN.stronger, 1)
   })
 
   it('Kuregumo: hits bosses 35% harder', () => {
@@ -1388,7 +1389,9 @@ describe('the life pool', () => {
     expect(lost(0)).toBeCloseTo(40 * 0.65, 0)
     expect(lost(60_000)).toBeCloseTo(40 * 0.62, 0)
     expect(lost(POOL_FLOOR)).toBeCloseTo(40 * 0.575, 0)
-    expect(lost(POOL_CAP)).toBeCloseTo(40 * 0.55, 0)
+    expect(lost(200_000)).toBeCloseTo(40 * 0.55, 0)
+    // Much more life goes on helping, but nothing makes the player safe
+    expect(lost(POOL_CAP)).toBeCloseTo(40 * (0.55 - GROWN.tougher), 0)
   })
 
   it('takes life from an enemy beaten while the garden is open, more in a combo, and less from the second stage on', () => {
@@ -1404,7 +1407,7 @@ describe('the life pool', () => {
     expect(gained(true, 600)).toBe(750)
   })
 
-  it('evolves at 50,000, 100,000 and 200,000, stays that way, and never holds more', () => {
+  it('evolves at 50,000, 100,000 and 200,000, stays that way, and holds up to a million', () => {
     const { run, w, foe } = pool(49_500, 0, { open: true })
     hurtFoe(w, foe, { damage: 1e6, quiet: true })
     expect(run.evo).toBe(1)
@@ -1413,7 +1416,11 @@ describe('the life pool', () => {
     expect(run.evo).toBe(1)
     const more = pool(199_900, 2, { open: true })
     hurtFoe(more.w, more.foe, { damage: 1e6, quiet: true })
-    expect(more.run).toMatchObject({ evo: 3, pool: POOL_CAP, open: true })
+    expect(more.run).toMatchObject({ evo: 3, open: true })
+    expect(more.run.pool).toBeGreaterThan(200_000)
+    absorb(more.w, 5_000_000)
+    expect(more.run.pool).toBe(POOL_CAP)
+    expect(POOL_CAP).toBe(1_000_000)
   })
 
   it('drinks from living enemies at every stage, and reaches further with every one', () => {
@@ -2031,19 +2038,81 @@ describe('a charged attack', () => {
     expect(hit(3, all) / hit(3, [])).toBeCloseTo(1 + 3 * GROWN.awakened, 2)
   })
 
-  it('gives the final form more health, once and the same for every run, and hits bosses hardest', () => {
+  it('gives the final form more health, and more with more life in the pool', () => {
     const { run, w } = duel('magatsumi', (r) => Object.assign(r, { evo: 2, pool: 150_000 }))
     const [full, left] = [w.stats.maxHp, run.hp]
     absorb(w, 10_000)
     expect([w.stats.maxHp - full, run.hp - left]).toEqual([0, 0])
-    absorb(w, 100_000)
+    absorb(w, 40_000)
     expect(run.evo).toBe(3)
     expect([w.stats.maxHp - full, run.hp - left]).toEqual([GROWN.health, GROWN.health])
-    absorb(w, 100_000)
+    run.pool = POOL_CAP
+    expect(createWorld(structuredClone(run)).stats.maxHp - full).toBe(GROWN.health + GROWN.healthier)
+    // It follows the pool within a fight, up and down, and never leaves more health than fits
+    wait(w, 24)
+    expect(w.stats.maxHp - full).toBeGreaterThanOrEqual(GROWN.health + GROWN.healthier - 1)
+    run.hp = w.stats.maxHp
+    run.pool = POOL_FLOOR
+    wait(w, 24)
     expect(w.stats.maxHp - full).toBe(GROWN.health)
-    // The next level keeps it
-    expect(createWorld(run).stats.maxHp - full).toBe(GROWN.health)
+    expect(run.hp).toBeLessThanOrEqual(w.stats.maxHp)
     expect(GROWN.bosses).toBeGreaterThan(GROWN.awakened)
+  })
+
+  it('goes on growing past 200,000 life, with less for every step', () => {
+    const at = [200_000, 400_000, 600_000, 800_000, 1_000_000]
+    for (const of of [poolStrength, poolShield, grownHealth, grownSkills, (pool: number) => mendsAt(3, 1, pool)]) {
+      const gains = at.slice(1).map((pool, i) => of(pool) - of(at[i]!))
+      for (const [i, gain] of gains.entries()) {
+        expect(gain).toBeGreaterThan(0)
+        if (i) expect(gain).toBeLessThan(gains[i - 1]!)
+      }
+      expect(of(2_000_000)).toBe(of(POOL_CAP))
+      // Right after the last evolution there is nothing of it yet
+      expect(of(200_001)).toBeCloseTo(of(200_000), 2)
+    }
+    const hit = (pool: number, from: 1 | null) => {
+      const { w, foe } = duel('magatsumi', (run) => Object.assign(run, { evo: 3, pool }))
+      Object.assign(foe, { hp: 1e7, maxHp: 1e7, shield: 0 })
+      w.from = from
+      hurtFoe(w, foe, { damage: 10_000, quiet: true })
+      return 1e7 - foe.hp
+    }
+    expect(hit(POOL_CAP, null)).toBeGreaterThan(hit(200_000, null))
+    // Techniques gain the most
+    expect(hit(POOL_CAP, 1) / hit(200_000, 1)).toBeGreaterThan((hit(POOL_CAP, null) / hit(200_000, null)) * 1.1)
+  })
+
+  it('Palebloom hits as if it had no health left after a parry or a dash through an attack, but not after a plain dash', () => {
+    const { run, w, foe } = duel('koyoi')
+    Object.assign(foe, { hp: 1e6, maxHp: 1e6, shield: 0 })
+    const hit = () => {
+      const before = foe.hp
+      hurtFoe(w, foe, { damage: 1000, quiet: true })
+      return before - foe.hp
+    }
+    const usual = hit()
+    w.player.state = 'dash'
+    w.player.safe = 10
+    expect(hit()).toBe(usual)
+    run.hp -= 50
+    const left = run.hp
+    expect(hurtPlayer(w, 20, foe.x, foe)).toBe(false)
+    expect(run.hp - left).toBeCloseTo(w.stats.maxHp * BORROWS.heals, 5)
+    // The same attack counts once
+    hurtPlayer(w, 20, foe.x, foe)
+    expect(run.hp - left).toBeCloseTo(w.stats.maxHp * BORROWS.heals, 5)
+    run.hp = w.stats.maxHp
+    expect(hit() / usual).toBeCloseTo(1 + BORROWS.most, 2)
+    w.player.borrowed = 0
+    Object.assign(w.player, { state: 'block', step: 1, t: 1, safe: 0 })
+    expect(hurtPlayer(w, 20, foe.x, foe)).toBe(true)
+    expect(w.player.borrowed).toBe(BORROWS.lasts)
+    // No other blade gets it
+    const other = duel('enten')
+    Object.assign(other.w.player, { state: 'dash', safe: 10 })
+    hurtPlayer(other.w, 20, other.foe.x, other.foe)
+    expect(other.w.player.borrowed).toBe(0)
   })
 
   it('keeps two thirds of its strength through a hit, and ends with a dash', () => {

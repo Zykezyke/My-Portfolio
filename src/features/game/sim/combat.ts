@@ -9,10 +9,10 @@ import { boltReach, CARD_EVERY, needed, skillCooldown, skillDamage, skillsAt } f
 import { PARRY, POISE } from '../rules/parry.ts'
 import { waned } from '../rules/wanes.ts'
 import { PAIRED, realmCard, slotOf, type Slot } from '../rules/realms.ts'
-import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, EVOLVES, ASCENDED, ECLOSION, IRON, GROWN } from '../rules/pool.ts'
+import { poolShield, PER_CHARGE, POOL_CAP, POOL_FLOOR, SATED, EVOLVES, ASCENDED, ECLOSION, IRON, GROWN, grownSkills } from '../rules/pool.ts'
 import { rise } from './foes.ts'
 import { floorAt } from './ground.ts'
-import { fallen, plucked, soaking, strength } from './passives.ts'
+import { borrow, fallen, plucked, soaking, strength } from './passives.ts'
 
 export { floorAt, ledgeUnder } from './ground.ts'
 import type { Foe, GameEvent, Origin, Shot, Status, World, Zone } from './types.ts'
@@ -107,7 +107,7 @@ export const charge = (w: World, amount: number, hit = false) => {
 export const absorb = (w: World, life: number) => {
   const { run, player: p } = w
   if (run.blade !== 'magatsumi' || p.state === 'dead') return
-  run.pool = Math.min(POOL_CAP, run.pool + Math.round(life))
+  run.pool = Math.min(POOL_CAP, run.pool + Math.round(life * (run.evo === 3 ? SATED : 1)))
   while (run.evo < 3 && run.pool >= EVOLVES[run.evo as 0 | 1 | 2]) {
     run.evo++
     // Fully grown, it never closes again
@@ -512,7 +512,7 @@ export const hurtFoe = (w: World, foe: Foe, { damage, push = 0, lift = 0, slash 
   if (stray || exact) power = damage
   else {
     power *= strength(w, foe, drawn)
-    if (!slash && w.from !== null) power *= skillDamage(w.run.skills[w.from]) * (w.from === 2 ? 1 + card(w, 'grand-finale') * Math.min(1, w.combo / 100) : 1)
+    if (!slash && w.from !== null) power *= skillDamage(w.run.skills[w.from]) * (ascended(w) ? grownSkills(w.run.pool) : 1) * (w.from === 2 ? 1 + card(w, 'grand-finale') * Math.min(1, w.combo / 100) : 1)
     if (p.zeal > 0) power *= 1.25
     power *= 1 + POISE.damage * p.poise
     if (w.rallied && !foe.type.rallies) power *= 0.8
@@ -737,6 +737,7 @@ const parry = (w: World, by: Foe | Shot | undefined) => {
     afflict(by, 'stunned', 70)
     trigger(by, 2)
   }
+  borrow(w)
   counter(w)
 }
 
@@ -820,7 +821,10 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
     stopped(w, fromX, by)
     return true
   }
-  if (p.safe > 0 || p.mask > 0) return false
+  if (p.safe > 0 || p.mask > 0) {
+    if (by && (p.state === 'dash' || p.state === 'slide')) borrow(w)
+    return false
+  }
   if (p.coil > 0) {
     p.grudge++
     if (IRON[p.tier].heals) heal(w, w.stats.maxHp * IRON[p.tier].heals)
@@ -848,6 +852,7 @@ export const hurtPlayer = (w: World, damage: number, fromX: number, by?: Foe | S
   const weak = from !== undefined && (w.run.blade === 'koyoi' ? marked(from) : weakens[w.run.blade]?.some((status) => from.status[status] > 0))
   const amount = Math.max(1, Math.round(damage * tough * w.stats.taken * (sheltered ? 0.65 : 1) * (weak ? WEAK[w.run.blade] ?? 1 : 1) * (w.clones.length ? DECOYS : 1) * (p.cloak > 0 && varied(w, 'enten', 2) ? 1.15 : 1)))
   if (p.poise > 0 && --p.poise === 0) p.poiseT = 0
+  p.borrowed = 0
   if (blackFire(w)) {
     // It hurts, but it all grows back
     const lost = Math.max(0, Math.min(amount, w.run.hp - 1))

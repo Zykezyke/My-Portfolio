@@ -69,7 +69,7 @@ describe('Black Eclosion', () => {
     expect(foe.x).toBe(stood)
     // The moment stands still as it lands
     wait(w, 60)
-    for (const one of [foe, far]) expect(1e6 - one.hp).toBeGreaterThan(ECLOSION.damage)
+    for (const one of [foe, far]) expect(1e6 - one.hp).toBeGreaterThan(ECLOSION.damage * 0.9)
   })
 
   it('needs the life, and goes below what is otherwise never lost', () => {

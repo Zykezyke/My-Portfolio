@@ -5,9 +5,9 @@ import type { Slot } from './realms.ts'
 /* Magatsumi's life pool. It takes the place of the special gauge: the garden is switched on and off, and
    what it absorbs heals the player, makes them stronger, and lets all three techniques evolve. */
 
-/** What a run starts with, the most it holds, and what it never goes below once the garden is fully grown. */
+/** What a run starts with, the most it holds, and what it never goes below once the garden is fully grown. That happens at 200,000, but it goes on growing. */
 export const POOL_START = 10_000
-export const POOL_CAP = 200_000
+export const POOL_CAP = 1_000_000
 export const POOL_FLOOR = 150_000
 /** Life for each enemy beaten while the garden is open, before what its stage and the combo multiply it by. Bosses give more. */
 export const PER_KILL = 1_000
@@ -15,9 +15,9 @@ export const PER_BOSS = 5_000
 /** How much more a kill is worth in a combo: half as much again at 60 hits, and no more than that. */
 export const comboLife = (combo: number) => 1 + Math.min(0.5, combo / 120)
 /** Health it gives back each second at each stage. The final form heals twice as fast as its stage would. */
-export const MENDS = [2.7, 3.3, 4, 4.4] as const
+export const MENDS = [2.7, 3.3, 4, 4.1] as const
 /** The less health is left, the faster it comes back: up to three times as fast. */
-export const mendsAt = (evo: Evo, left: number) => MENDS[evo] * (1 + 2 * (1 - Math.min(1, Math.max(0, left))))
+export const mendsAt = (evo: Evo, left: number, pool = 0) => (MENDS[evo] + (evo === 3 ? GROWN.mends * beyond(pool) : 0)) * (1 + 2 * (1 - Math.min(1, Math.max(0, left))))
 /** Life for one point of health, less with every stage. */
 export const PER_HEALTH = [18, 17, 16, 14] as const
 /** What the open garden takes each second. From 100,000 on it is far hungrier, or it would be fully grown too soon. Fully grown, it costs nothing. */
@@ -28,6 +28,11 @@ export const PER_CHARGE = 60
 /** The life at which the garden evolves. The other two techniques evolve with it. Reached once, it lasts for the run. */
 export const EVOLVES = [50_000, 100_000, 200_000] as const
 export type Evo = 0 | 1 | 2 | 3
+/** How much of what life past the last evolution gives is there: none at 200,000, 40% at 400,000, two thirds at 600,000, and all of it at a million. */
+export const beyond = (pool: number) => {
+  const far = Math.min(1, Math.max(0, (pool - EVOLVES[2]) / (POOL_CAP - EVOLVES[2])))
+  return (2 * far) / (far + 1)
+}
 /** How far the garden reaches each way, how hard each of its cuts is, what a kill's life is multiplied by, and the life each cut drinks from
     everyone it hits. From 50,000 on most of it comes from the living, more with every stage, and less from those who fall. */
 export const gardens = [
@@ -36,8 +41,10 @@ export const gardens = [
   { reach: 310, damage: 3.2, life: 0.45, drinks: 110 },
   { reach: 400, damage: 3.6, life: 0.45, drinks: 130 },
 ] as const
-/** How much more there is to drink from a boss, so that a long fight with one feeds the garden as well as a crowd does. */
-export const BOSS_DRINKS = 4
+/** How much more there is to drink from a boss, so that a long fight with one feeds the garden as well as a crowd does. Less once it is fully grown, or one long fight would do for what should take many levels. */
+export const BOSS_DRINKS = [4, 4, 4, 2.9] as const
+/** The share of all it gains that is left once fully grown, so that what comes after has to be earned over many levels. */
+export const SATED = 0.85
 /** How much harder it drinks and cuts with only a few to share it: alone, in twos and in threes. */
 const FOCUS = [1.7, 1.4, 1.2] as const
 export const focusOn = (count: number) => FOCUS[count - 1] ?? 1
@@ -142,15 +149,20 @@ export const WEARS = [
 /** How much harder normal attacks hit at each stage, as the ink runs down the blade. */
 export const INKS = [1, 1.02, 1.04, 1.06] as const
 
-/** What the pool multiplies all damage by: 9% for every 10,000, and only 1% past 100,000. */
-export const poolStrength = (pool: number) => 1 + (Math.min(pool, 100_000) * 9 + Math.max(0, pool - 100_000)) / 1_000_000
+/** What the pool multiplies all damage by: 9% for every 10,000, only 1% past 100,000, and past 200,000 up to `GROWN.stronger` in all. */
+export const poolStrength = (pool: number) => 1 + (Math.min(pool, 100_000) * 9 + Math.min(100_000, Math.max(0, pool - 100_000))) / 1_000_000 + GROWN.stronger * beyond(pool)
 
 /** What the final form multiplies all damage by, what each Awakened technique adds to that, and what it adds against bosses.
-    `health` is added to full health, the same for every run. */
-export const GROWN = { strength: 0.74, awakened: 0.18, bosses: 0.25, health: 100 } as const
+    `health` is added to full health. It starts out weaker than it ends up: the rest is what a full pool adds (see `beyond`) to its damage, to that
+    of its techniques once more, to its health, to what it heals each second, and to the share of every hit it takes off. */
+export const GROWN = { strength: 0.57, awakened: 0.18, bosses: 0.25, health: 50, stronger: 0.8, skills: 0.25, healthier: 150, mends: 1.8, tougher: 0.09 } as const
+/** The health the final form adds, with so much life in the pool. */
+export const grownHealth = (pool: number) => GROWN.health + Math.round(GROWN.healthier * beyond(pool))
+/** What it multiplies the damage of its techniques by. */
+export const grownSkills = (pool: number) => 1 + GROWN.skills * beyond(pool)
 
-/** The share of every hit that the pool takes off: 35%, and half a percent more for every 10,000. */
-export const poolShield = (pool: number) => 0.35 + pool / 2_000_000
+/** The share of every hit that the pool takes off: 35%, half a percent more for every 10,000 up to 45%, and past 200,000 up to 54%. */
+export const poolShield = (pool: number) => 0.35 + Math.min(pool, EVOLVES[2]) / 2_000_000 + GROWN.tougher * beyond(pool)
 
 /** The final form's pace. */
 export const ASCENDED = { speed: 1.28, revives: 0.5 } as const

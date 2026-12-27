@@ -38,8 +38,9 @@ export const difficulties: Record<Difficulty, Rules> = {
 /** How much more health The Peerless One has for each blade, and how much harder he hits, so that all of them get past him
     about as often. The practiced hands of Peerless get other things out of a blade than those of Fierce. */
 export const RIVALRY: Partial<Record<Difficulty, Record<Blade, number>>> = {
+  steady: { enten: 0.83, kuregumo: 0.97, tobimune: 1.07, koyoi: 0.95, kumeyuri: 0.93, magatsumi: 1.1 },
   fierce: { enten: 0.82, kuregumo: 0.99, tobimune: 1.07, koyoi: 0.98, kumeyuri: 0.89, magatsumi: 1.15 },
-  peerless: { enten: 1.01, kuregumo: 1.06, tobimune: 1.16, koyoi: 1.01, kumeyuri: 1.1, magatsumi: 1.23 },
+  peerless: { enten: 1.01, kuregumo: 1.06, tobimune: 1.16, koyoi: 1.02, kumeyuri: 1.1, magatsumi: 1.23 },
 }
 
 export const difficultyIds = Object.keys(difficulties) as Difficulty[]

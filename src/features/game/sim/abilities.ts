@@ -2,6 +2,7 @@ import type { Blade } from '../../../content/sections.ts'
 import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, floorOf, footing, has, heal, hurtFoe, hurtPlayer, ice, imbued, kindle, living, realm, united, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, fledge, QUILLS, techniqueUsed } from './passives.ts'
+import { statsOf } from '../rules/cards.ts'
 import { BOSS_DRINKS, costs, ECLOSION, focusOn, GARDEN_EVERY, gardens, mendsAt, PER_HEALTH, PER_SECOND, DEVOURS, ENDLESS, ENDLESS_ENDS, GRUDGE, IRON, NEEDLES, RUSH, TIGHTER, WEARS, WINGS, type Slash } from '../rules/pool.ts'
 import { BOTH_WAYS, boltReach, CLONE_DAMAGE, clonesAt, FIELD, reachAt, regenAt, spikesAt, strikesAt } from '../rules/growth.ts'
 import { HOLDS } from '../rules/juggle.ts'
@@ -699,12 +700,17 @@ const GARDEN_HIGH = 170
 const tend = (w: World) => {
   const { run, player: p } = w
   if (run.blade !== 'magatsumi' || p.state === 'dead') return
+  // The final form's health grows and shrinks with the pool. What is gained has to heal first
+  if (run.evo === 3 && w.tick % 12 === 0) {
+    w.stats = statsOf(run, w.extras)
+    run.hp = Math.min(run.hp, w.stats.maxHp)
+  }
   const least = floorOf(w)
   const missing = w.stats.maxHp - run.hp
   // Slowly, for as long as there is life to spare
   if (missing > 0 && run.pool > least && w.tick % 12 === 0) {
     const price = PER_HEALTH[run.evo]
-    const mends = Math.min(missing, mendsAt(run.evo, run.hp / w.stats.maxHp) / 5, (run.pool - least) / price)
+    const mends = Math.min(missing, mendsAt(run.evo, run.hp / w.stats.maxHp, run.pool) / 5, (run.pool - least) / price)
     run.hp += mends
     run.pool = Math.max(least, run.pool - Math.ceil(mends * price - 1e-6))
   }
@@ -728,7 +734,7 @@ const tend = (w: World) => {
     // It drinks from the living, too
     if (foe.type.still || drunk === 5) continue
     drunk++
-    absorb(w, drinks * focus * (foe.boss ? BOSS_DRINKS : 1) * (run.evo > 0 && last ? WEARS[run.evo].life : 1))
+    absorb(w, drinks * focus * (foe.boss ? BOSS_DRINKS[run.evo] : 1) * (run.evo > 0 && last ? WEARS[run.evo].life : 1))
     emit(w, { type: 'burst', kind: 'sap', x: foe.x, y: foe.y + 50, face: 1, r: 0, toX: p.x, toY: p.y + 45 })
   }
   w.from = null

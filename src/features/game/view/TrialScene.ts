@@ -86,7 +86,7 @@ export interface Hud {
   grown: number
   lost: number
   /** A boss, or one of the rare strong enemies. Sealed ones can't be hurt for now. `doom` is how many seconds are left until The Peerless One cuts through everything, and `takes` the share of the player's health that would cost by now. */
-  boss: { name: string; share: number; sealed: boolean; big: boolean; doom: number | null; takes: number } | null
+  boss: { name: string; hp: number; maxHp: number; sealed: boolean; big: boolean; doom: number | null; takes: number } | null
   /** Someone is cutting through the screen: nothing else is to be seen. */
   cutting: boolean
   /** While a boss is being introduced. */
@@ -756,7 +756,7 @@ export class TrialScene extends Scene {
       learned: clamp(run.exp / needed(run.grade), 0, 1),
       grown: this.grown,
       lost: this.lost,
-      boss: boss ? { name: boss.type.name ?? '', share: clamp(boss.hp / boss.maxHp, 0, 1), sealed: isSealed(world, boss), big: boss.boss, doom: boss.id === 'shadow' ? doomOf(boss) : null, takes: riftShare(boss) } : null,
+      boss: boss ? { name: boss.type.name ?? '', hp: clamp(Math.ceil(boss.hp), 0, boss.maxHp), maxHp: boss.maxHp, sealed: isSealed(world, boss), big: boss.boss, doom: boss.id === 'shadow' ? doomOf(boss) : null, takes: riftShare(boss) } : null,
       cutting: this.cutting,
       intro: phase === 'intro' && known ? { name: known.name, title: known.title, special: known.tier === 'special', shown: world.phaseT > (known.tier === 'special' ? 168 : 96) } : null,
       music: plan.boss === 'shadow' && boss && boss.phase > 0 ? `shadow-loop-${boss.phase + 1}` : plan.boss && !isBossLevel(run.level) ? 'boss-loop' : musicFor(run.level),
@@ -1383,6 +1383,7 @@ export class TrialScene extends Scene {
     if (shown(p.share)) around(['cup'], 5, 74, 0.62, 1.6)
     if (shown(p.venom)) around(['cup'], 2, 60, 0.6, 2, false, 0xb58cff)
     if (shown(p.poiseT) && p.poise === POISE.most) this.fx.add({ key: 'halo', x, y: y - 46, life: 0, from: 0.46 + 0.03 * Math.sin(this.clock * 7), alpha: 0.45, fade: 1, rotate: this.clock * 1.5, depth: 9.5, tint: 0xf0d35e })
+    if (shown(p.borrowed)) around(['petal'], 5, 50, 0.8, 2.2, true)
     if (p.stored > 0) around(['fishRed'], p.stored, 62, 0.3, 2.4, true)
     if (shown(p.boost)) {
       // Grows with the strength it gives

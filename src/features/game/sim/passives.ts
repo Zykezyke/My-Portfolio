@@ -99,6 +99,17 @@ export const dashed = (w: World, from?: { x: number; y: number }) => {
   shock(w)
 }
 
+/** Koyoi: how much harder it hits with no health left. A parry, or a dash through an attack, gives all of that for so many ticks whatever
+    health is left, or until a hit hurts, and a share of full health back. `rests` keeps one attack from counting twice. */
+export const BORROWS = { most: 0.35, lasts: 360, heals: 0.025, rests: 30 } as const
+export const borrow = (w: World) => {
+  const p = w.player
+  if (w.run.blade !== 'koyoi' || p.borrowed > BORROWS.lasts - BORROWS.rests) return
+  p.borrowed = BORROWS.lasts
+  heal(w, w.stats.maxHp * BORROWS.heals)
+  emit(w, { type: 'burst', kind: 'lily', x: p.x, y: p.y + 48, face: p.face, r: 70 })
+}
+
 /** What the phoenix adds to a full charge. */
 const BLAZE = { damage: 55, reach: 260, heals: 0.03 } as const
 /** After a full charge has gone through everyone. */
@@ -131,7 +142,7 @@ export const strength = (w: World, foe: Foe, drawn: boolean) => {
     case 'kuregumo':
       return foe.boss ? STORMS : 1
     case 'koyoi':
-      return 1 + 0.3 * (1 - w.run.hp / w.stats.maxHp)
+      return 1 + BORROWS.most * (w.player.borrowed > 0 ? 1 : 1 - w.run.hp / w.stats.maxHp)
     case 'kumeyuri':
       return foe.status.drunk > 0 ? (living(w).length === 1 ? 1.4 : 1.2) : 1
     default:
