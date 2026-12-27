@@ -181,7 +181,7 @@ export const drawSword = (ctx: Ctx, blade: Blade, ink = 0) => {
 }
 
 /** Its scabbard, from the mouth along +x: lacquer the color of the grip, with metal at the mouth and the tip. */
-export const drawSheath = (ctx: Ctx, blade: Blade) => {
+export const drawSheath = (ctx: Ctx, blade: Blade, cord?: string) => {
   const { long, curve, metal, wrap } = swords[blade]
   const rise = (x: number) => -curve * (x / long) ** 1.7
   const body = new Path2D()
@@ -195,6 +195,7 @@ export const drawSheath = (ctx: Ctx, blade: Blade) => {
   paint(ctx, shine, undefined, 'rgba(235,231,223,.34)', 1)
   paint(ctx, new Path2D('M-1 -4.2 h5 v8.4 h-5z'), metal, INK, 0.8)
   paint(ctx, new Path2D(`M${long * 0.2} ${rise(long * 0.2) - 4} l2 8 M${long * 0.2 + 5} ${rise(long * 0.2 + 5) - 4} l2 8`), undefined, wrap, 2)
+  if (cord) paint(ctx, new Path2D('M27 2 C23 11 31 15 26 24 M30 2 C30 10 36 14 34 22'), undefined, cord, 1.6)
 }
 
 /** The kind anyone can carry. */

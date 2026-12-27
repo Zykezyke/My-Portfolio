@@ -22,7 +22,7 @@ export const playerLook = (blade: Blade): Look => {
 const base: Look = { robe: '#7d776d', under: '#4a4742', trim: '#b9b0a0', skin: '#cfae90', headgear: 'straw', weapon: 'short', steel: '#c9ccd2', metal: '#8f7a4c', bulk: 1 }
 
 /** Enemies stay in bone, earth and iron, so the blade's color always belongs to the player. */
-type Fighter = Exclude<FoeId | BossId, Extract<HelperId, 'post' | 'gong' | 'pillar' | 'thorn'>> | 'armed'
+type Fighter = Exclude<FoeId | BossId, Extract<HelperId, 'post' | 'gong' | 'pillar' | 'thorn'>> | 'armed' | 'drawn'
 const reflection: Look = { ...base, robe: '#c9d2d6', under: '#5d6a72', trim: '#3f4a52', headgear: 'mask', weapon: 'katana', steel: '#eef2f4' }
 const shadowLook: Look = { ...base, robe: '#17141f', under: '#241f30', trim: '#e4ddcd', headgear: 'long', weapon: 'none', skin: '#d9cfc6', metal: '#d3aa52', bulk: 1.05, hem: 44, lining: '#8f78c4' }
 export const foeLooks: Record<Fighter, { look: Look; manner: Manner }> = {
@@ -51,6 +51,7 @@ export const foeLooks: Record<Fighter, { look: Look; manner: Manner }> = {
   mask: { look: { ...base, robe: '#ddd5c6', under: '#49434b', trim: '#8d2f36', headgear: 'mask', weapon: 'twin', bulk: 1.05 }, manner: 'dance' },
   gate: { look: { ...base, robe: '#5e5148', under: '#3a312c', trim: '#c2b79c', headgear: 'horns', weapon: 'gate', bulk: 1.8 }, manner: 'heavy' },
   shadow: { look: shadowLook, manner: 'peerless' },
-  // The same man once he has taken hold of his blade
-  armed: { look: { ...shadowLook, weapon: 'katana', sword: 'magatsumi', ink: 3, bare: true, steel: '#eef0f2' }, manner: 'armed' },
+  // The same man with the scabbard at his hip, once his blade has left it, and once he has taken hold of that
+  drawn: { look: { ...shadowLook, scabbard: 'magatsumi', cord: '#8f78c4' }, manner: 'peerless' },
+  armed: { look: { ...shadowLook, weapon: 'katana', sword: 'magatsumi', ink: 3, cord: '#8f78c4', steel: '#eef0f2' }, manner: 'armed' },
 }

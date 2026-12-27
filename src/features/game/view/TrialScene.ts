@@ -25,15 +25,15 @@ import { canvasOf, detailOf, drawArt, drawBackdrop, drawDigits, drawSheet, drawS
 import { createEffects, type Effects } from './effects'
 import { foeLooks, palettes, playerLook } from './looks'
 import { beats, entrance, type Entrance } from './entrances'
-import { bladeOf, drawFigure, edgeOf, things, type Look, type Pair } from './figure'
+import { bladeOf, drawFigure, edgeOf, skeleton, things, type Look, type Pair } from './figure'
 import { BLACK, BLACK_FIRE, coatSword, dresses, drip, onBlade, sheds, shedsEvery, STROKES, swim, wear, type BladePoint, type Dress } from './coats'
 import { bedSpot, LILIES } from './bed'
 import { drawMoon, fieldTones } from './field'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
-import { drawPeerless, peerlessDetail } from './peerless'
+import { drawPeerless, HELD, peerlessDetail } from './peerless'
 import { SHEATHING } from '../rules/sheathing'
 import { createRift, riftLine } from './rift'
-import { drawFloating } from './stagecraft'
+import { BELTED, drawFloating, type Resting } from './stagecraft'
 import { createQuills, onBack, type Blaze, type WingMood, type WingMove } from './quills'
 import { createStrokes, hang } from './strokes'
 import { createWings, type Wings } from './wings'
@@ -1631,7 +1631,11 @@ export class TrialScene extends Scene {
 
   /** How a boss looks. The Peerless One changes once he holds his blade. */
   private guise(foe: Foe) {
-    return foeLooks[foe.id === 'shadow' && foe.phase === 2 && (foe.state !== 'rise' || foe.t > CLAIMS.at) ? 'armed' : (foe.id as BossId)]
+    if (foe.id !== 'shadow') return foeLooks[foe.id as BossId]
+    const rises = foe.state === 'rise'
+    if (foe.phase === 2 && (!rises || foe.t > CLAIMS.at)) return foeLooks.armed
+    // The scabbard is at his hip from the moment the blade has left it
+    return foe.phase === 2 || (foe.phase === 1 && (!rises || foe.t > risesFor(foe) * BELTED)) ? foeLooks.drawn : foeLooks.shadow
   }
 
   /** Draws a boss as it stands right now. */
@@ -1657,7 +1661,7 @@ export class TrialScene extends Scene {
     context.translate(FRAME.footX, FRAME.footY)
     drawFigure(context, look, pose, still ? undefined : body.dress(pose, dt * held, drift))
     context.restore()
-    this.bossPosed = look.sword || claiming(foe) ? pose : null
+    this.bossPosed = look.sword || foe.id === 'shadow' ? pose : null
     const { tip } = edgeOf(look, pose)
     this.bossTip = { x: x + tip[0] * foe.face * foe.type.size, y: y + tip[1] * foe.type.size }
     this.stage.refresh()
@@ -2277,16 +2281,22 @@ export class TrialScene extends Scene {
     // It comes down out of the sky when he lifts a hand for it, and stops before it touches the ground
     const t = still && this.options.motion !== 'none' ? this.world.phaseT + this.between : Infinity
     if (t < 262) return
-    drawFloating(this.fx, foe, this.since(foe.key, `${foe.state}${foe.move}`, foe.t), x, y - 460 * (1 - clamp((t - 262) / 32, 0, 1)) ** 2, clock, risesFor(foe), claims ? this.holdOf(foe, x, y) : null)
+    drawFloating(this.fx, foe, this.since(foe.key, `${foe.state}${foe.move}`, foe.t), x, y - 460 * (1 - clamp((t - 262) / 32, 0, 1)) ** 2, clock, risesFor(foe), this.spotsOf(foe, x, y))
   }
 
-  /** Where his sword would be if he held it already: its middle, and which way it points for someone who faces right. */
-  private holdOf(foe: Foe, x: number, y: number) {
-    const point = this.bossPosed && bladeOf(foeLooks.armed.look, this.bossPosed)
-    if (!point) return null
-    const [hilt, tip] = [point(0, 0), point(1, 0)]
-    const at = (from: number, to: number) => (from + (to - from) * 0.36) * foe.type.size
-    return { x: x + at(hilt.x, tip.x) * foe.face, y: y + at(hilt.y, tip.y), angle: Math.atan2(tip.y - hilt.y, tip.x - hilt.x) }
+  /** Where his sword would be if he held it already, and his scabbard at his hip. */
+  private spotsOf(foe: Foe, x: number, y: number): { hold: Resting | null; hip: Resting | null } {
+    const pose = this.bossPosed
+    if (!pose || foe.state !== 'rise') return { hold: null, hip: null }
+    /** Drawn from `from` on, but placed by its middle. */
+    const spot = (from: { x: number; y: number }, to: { x: number; y: number }): Resting => {
+      const angle = Math.atan2(to.y - from.y, to.x - from.x)
+      const size = foe.type.size / HELD
+      return { x: x + (from.x * foe.type.size + Math.cos(angle) * 52 * size) * foe.face, y: y + from.y * foe.type.size + Math.sin(angle) * 52 * size, angle, size }
+    }
+    const { sword, tip, saya } = skeleton(foeLooks.armed.look, pose)
+    const at = ([px, py]: readonly [number, number]) => ({ x: px, y: py })
+    return { hold: spot(at(sword.hand), at(tip)), hip: saya && spot(at(saya.mouth), at(saya.end)) }
   }
 
   /** The wings run into his sword, and the line along which he will cut shows itself. */

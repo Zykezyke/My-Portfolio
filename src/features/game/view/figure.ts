@@ -60,8 +60,9 @@ export interface Look {
   sword?: Blade
   /** How far ink has taken over the blade, 0 to 3. */
   ink?: number
-  /** Carries no scabbard, but for the moment in which the sword goes into it. */
-  bare?: boolean
+  /** Whose scabbard hangs at the hip while the sword is elsewhere, and the color of the cord tied around it. */
+  scabbard?: Blade
+  cord?: string
   steel: string
   metal: string
   /** How wide the body is drawn. */
@@ -354,7 +355,9 @@ export const skeleton = (look: Look, pose: Pose) => {
     off = { root: off.root, ...reachFor(off.root, [lerp(off.hand[0], grip[0], pose.both), lerp(off.hand[1], grip[1], pose.both)], upper, fore) }
   }
   let saya: { mouth: Point; end: Point; shows: number } | null = null
-  if (look.sword) {
+  const cased = look.sword ?? look.scabbard
+  if (cased) {
+    const long = swordLength(cased)
     // In the belt, and level enough to clear the ground
     // The hand on the scabbard draws it back to meet the point, and brings it forward again as the blade goes home
     const drawn = pose.sheath > 0 ? Math.min(1, pose.sheath / FINDS) * Math.min(1, (1 - pose.sheath) / (1 - FINDS)) : 0
@@ -661,11 +664,12 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
   const away = turnX < -0.1
   const { saya } = joints
   const scabbard = () => {
-    if (!saya || !look.sword || (look.bare && pose.sheath === 0)) return
+    const cased = look.sword ?? look.scabbard
+    if (!saya || !cased) return
     const [dx, dy] = [saya.end[0] - saya.mouth[0], saya.end[1] - saya.mouth[1]]
     at(ctx, saya.mouth[0], saya.mouth[1], Math.atan2(dy, dx), 1, () => {
-      ctx.scale(Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look)), 1)
-      drawSheath(ctx, look.sword!)
+      ctx.scale(Math.max(0.3, Math.hypot(dx, dy) / swordLength(cased)), 1)
+      drawSheath(ctx, cased, look.cord)
     })
   }
   const weapon = () => {
