@@ -1,5 +1,5 @@
 import { bosses, foes, phasesOf, RIFT, RIFT_WINDS, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
-import { difficulties, RIVALRY, RIVALS } from '../rules/difficulty.ts'
+import { difficulties, RIVALRY } from '../rules/difficulty.ts'
 import { BOSS_SLOWS, HANGS, LAUNCH, RECOVERS } from '../rules/juggle.ts'
 import { attackers, pace, toughness } from '../rules/levels.ts'
 import { DARTS, NEEDLES, WINGS } from '../rules/pool.ts'
@@ -49,7 +49,7 @@ export const risesFor = (foe: Pick<Foe, 'id'>) => (foe.id === 'shadow' ? 130 : R
 export const isBoss = (id: FoeId | BossId): id is BossId => id in bosses
 
 /** Once it has shown everything on its fifth hundredth level, the Shadow only grows stronger, each time it comes. */
-const shadowMight = ({ run }: World) => (1 + Math.max(0, Math.floor((run.level - 500) / 50)) * 0.12) * (1 + (RIVALRY[run.blade] - 1) * RIVALS[run.difficulty])
+const shadowMight = ({ run }: World) => (1 + Math.max(0, Math.floor((run.level - 500) / 50)) * 0.12) * (RIVALRY[run.difficulty]?.[run.blade] ?? 1)
 
 export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly Trait[] = [], perch: number | null = null, seals: number | null = null) => {
   const boss = isBoss(id)
@@ -61,7 +61,7 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
   const foe: Foe = {
     key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
-    hp: maxHp, maxHp, strength: tough.damage * (boss ? hard.bossDamage : hard.damage) * (id === 'shadow' ? 0.76 * shadowMight(w) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
+    hp: maxHp, maxHp, strength: tough.damage * (boss ? hard.bossDamage : hard.damage) * (id === 'shadow' ? 0.62 * shadowMight(w) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
     state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, doom: 0, braced: 0, open: false,
     shield: type.shield ?? 0, seals, phase: 0, sealed: 0, line: [], bag: [], last: -1,
     status: Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>,

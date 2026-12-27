@@ -1,4 +1,4 @@
-import { RIFT_WINDS, type Move, type MoveKind } from '../rules/foes'
+import { RIFT_POURS, RIFT_WINDS, type Move, type MoveKind } from '../rules/foes'
 import { SHEATHING } from '../rules/sheathing'
 import { blend, type Pose } from './figure'
 import { cut1, cut2, cut3, dash, lowCut, p, stand, stride } from './poses'
@@ -257,8 +257,8 @@ const wills = (manner: 'peerless' | 'armed', kind: MoveKind): Act => {
           [0, guards[manner]],
           [before(0.1), f({ lean: 26, front: [44, -44], back: [16, -70], arm: [10, 70], off: [20, 84], blade: 40, nod: 22, lift: 12, wind: 0.2 }), 'out'],
           [before(0.3), f({ lean: -24, front: [24, 0], back: [-14, -34], arm: [112, 124], off: [-108, -122], blade: 150, nod: -32, lift: 30, wind: 1 }), 'over'],
-          [before(0.58), f({ lean: -20, front: [24, -2], back: [-14, -36], arm: [110, 122], off: [-106, -120], blade: 148, nod: -28, lift: 34, wind: 1 })],
-          [before(0.82), f({ lean: 22, shift: -5, front: [46, -40], back: [8, -70], arm: [-34, 34], off: [-20, 52], blade: -96, spin: -38, nod: 12, lift: 22, wind: 0.3 }), 'even'],
+          [before(RIFT_POURS[0]), f({ lean: -20, front: [24, -2], back: [-14, -36], arm: [110, 122], off: [-106, -120], blade: 148, nod: -28, lift: 34, wind: 1 })],
+          [before(RIFT_POURS[1]), f({ lean: 22, shift: -5, front: [46, -40], back: [8, -70], arm: [-34, 34], off: [-20, 52], blade: -96, spin: -38, nod: 12, lift: 22, wind: 0.3 }), 'even'],
           [before(0.98), f({ lean: 26, shift: -6, front: [46, -40], back: [8, -72], arm: [-46, 22], off: [-24, 48], blade: -112, spin: -50, nod: 12, lift: 22, wind: 0.2 })],
           [after(1), cut, 'snap'],
           [after(SHEATHING.starts - 8), { ...cut, lean: 11, arm: [104, 108], off: [-82, -92], blade: 112, lift: 22, wind: 0.5 }],

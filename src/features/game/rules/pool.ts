@@ -157,7 +157,7 @@ export const ASCENDED = { speed: 1.28, revives: 0.5 } as const
 /** The final form's own move, in place of the garden, which stays open by itself: wings of ink open, are pressed into the blade, and one cut goes
     through everything on the map. What it takes from the pool, ticks until it can be used again, which nothing shortens, how hard it hits,
     and the ticks at which the wings are open, begin to fold, are in the blade, cut, at which the cut takes effect, and at which it is over. */
-export const ECLOSION = { name: 'Black Eclosion', costs: 50_000, rests: 4500, damage: 420, open: 30, folds: 44, pressed: 62, cuts: 74, lands: 74 + SHEATHING.lands, lasts: 74 + SHEATHING.lands + 34 } as const
+export const ECLOSION = { name: 'Black Eclosion', costs: 50_000, rests: 4500, damage: 420, open: 30, folds: 42, pressed: 78, cuts: 96, lands: 96 + SHEATHING.lands, lasts: 96 + SHEATHING.lands + 34 } as const
 
 /** Ticks of a technique until it takes effect and until it is over. The centipede hardly needs a moment from 100,000 life on. */
 export const castTimes = ({ blade, evo }: { blade: Blade; evo: number }, kit: { abilities: readonly { windup: number; lasts: number }[] }, slot: Slot) =>

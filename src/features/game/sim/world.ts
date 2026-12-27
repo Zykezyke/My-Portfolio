@@ -11,7 +11,7 @@ import { roll } from '../rules/rng.ts'
 import { burnOut, sustain } from './abilities.ts'
 import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, entering, has, heal, living, loseCombo, sheathing } from './combat.ts'
 import { moveClones } from './clones.ts'
-import { addFoe, moveFoes, moveShots } from './foes.ts'
+import { addFoe, moveFoes, moveShots, rise } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, type Phase, type Run, type World } from './types.ts'
 
@@ -144,6 +144,11 @@ const direct = (w: World) => {
     if (w.phaseT < lasts && !(w.phaseT > 24 && w.held & SKIPS)) return
     go(w, 'fight')
     for (const foe of w.foes) Object.assign(foe, { state: 'walk', t: 0, rest: 30 })
+    const his = w.run.meets ? w.foes.find(({ id }) => id === 'shadow') : undefined
+    if (his) {
+      his.phase = w.run.meets! - 1
+      rise(w, his)
+    }
     return
   }
   const stretch = w.plan.stretches[w.stretch]!

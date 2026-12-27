@@ -45,6 +45,8 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
   /** Seconds since the line was drawn, while the picture still holds, and since the sword clicked home. */
   let marked = Infinity
   let gleams = Infinity
+  /** Whether the line is new, and nothing has come off it yet. */
+  let struck = false
 
   /** Copies what is on the screen, once above the line and once below it. */
   const tear = () => {
@@ -94,13 +96,13 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
     const [ux, uy] = [(toX - fromX) / long, (toY - fromY) / long]
     const drawn = motion === 'none' ? 1 : clamp(marked / 0.05)
     // Wide as it is struck, and then hardly there
-    const wide = 0.7 + 3.4 * Math.exp(-marked * 9)
+    const wide = 0.7 + 13 * Math.exp(-marked * 13)
     const at = clamp(gleams / 0.15) * 1.3 - 0.15
     const joints = (more: number): Joint[] =>
       Array.from({ length: 48 }, (_, i) => {
         const k = (drawn * i) / 47
         const lit = gleams < Infinity && motion !== 'none' ? Math.max(0, 1 - Math.abs(k - at) / 0.13) ** 2 * 5 : 0
-        return { x: fromX + ux * long * k, y: fromY + uy * long * k, w: wide * (0.35 + 0.65 * Math.sin(Math.PI * k)) + lit + more, lit: 0 }
+        return { x: fromX + ux * long * k, y: fromY + uy * long * k, w: (wide * (0.35 + 0.65 * Math.sin(Math.PI * k)) + lit + more) * (drawn < 1 ? Math.min(1, (47 - i) / 14) : 1), lit: 0 }
       })
     band(() => g, joints(1.5), ({ w }) => w, 0x08080b, 1)
     band(() => g, joints(0), ({ w }) => w, 0xffffff, 1)
@@ -110,6 +112,7 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
     /** The cut is made, but nothing shows for it yet except its line. */
     mark: () => {
       marked = 0
+      struck = true
       gleams = Infinity
     },
     /** The sword is home: a light runs along the line. */
@@ -130,7 +133,15 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
       gleams += dt
       // Gone without having taken effect
       if (!hushed && age > GIVES && marked > 0.1) marked = Infinity
-      if (marked < Infinity) drawMark(view)
+      if (marked < Infinity) {
+        drawMark(view)
+        if (struck && motion !== 'none') {
+          const [fromX, fromY, toX, toY] = riftLine(view)
+          const long = Math.hypot(toX - fromX, toY - fromY)
+          throwInk(fromX, fromY, (toX - fromX) / long, (toY - fromY) / long, long, density * 0.6)
+        }
+        struck = false
+      }
       if (age > LINGERS) {
         for (const { image } of halves) image.setVisible(false)
         return

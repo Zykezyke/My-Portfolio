@@ -8,7 +8,7 @@ import type { Coach } from '../sim/coach'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
 import { BED, bedReach, BLOOMS, GATHER, ICE, LILY, WREATH } from '../sim/abilities'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
-import { bosses, foes as kinds, RIFT_OMEN, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
+import { bosses, foes as kinds, RIFT_OMEN, RIFT_POURS, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, FLURRY, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
 import { POISE } from '../rules/parry'
@@ -30,7 +30,8 @@ import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
 import { SHEATHING } from '../rules/sheathing'
 import { createRift, riftLine } from './rift'
-import { drawFloating, drawWings } from './stagecraft'
+import { drawFloating } from './stagecraft'
+import { createWings, type Wings } from './wings'
 import { flurrySweep, flurryTrack, housedAt } from './charge'
 import { createMover, flurryAt, full, sweepOf } from './moves'
 import { arrival } from './arrivals'
@@ -189,6 +190,11 @@ const RIFT_FILES = {
   his: { cut: 'shadow-eclosion-cut', sheath: 'shadow-eclosion-sheath', after: 'shadow-eclosion-after' },
 } as const
 
+/** Seconds in which The Peerless One's wings grow back after his cut. */
+const REGROWS = 3
+/** Ticks after a cut in which the ink comes off the blade. */
+const SHEDS = 11
+
 /** Seconds until his cut lands, while it is on its way. */
 const doomOf = (foe: Foe) => {
   const left = !alive(foe) || foe.state === 'rise' ? 0 : foe.doom > 0 ? foe.doom + RIFT_WINDS : rifting(foe) && foe.state === 'windup' ? RIFT_WINDS - foe.t : 0
@@ -319,8 +325,11 @@ export class TrialScene extends Scene {
   private meadow: Meadow | null = null
   /** How far the flowers have dried up. */
   private dry = 0
-  /** How far the great wings are open. */
+  /** How far the great wings are open, and whether they have to grow back. */
   private wings = 0
+  private regrows = false
+  /** The great wings themselves. */
+  private spread!: Record<'mine' | 'his', ReturnType<typeof createWings>>
   /** Height of the camera above where it rests. */
   private lifted = 0
   private introAt = 0
@@ -386,6 +395,7 @@ export class TrialScene extends Scene {
     this.riftAura = this.add.graphics().setDepth(9.6)
     this.flash = this.add.rectangle(0, 0, 10, 10, 0xebe7df).setDepth(20).setAlpha(0)
     this.fx = createEffects(this, (key) => this.details.get(key) ?? 1)
+    this.spread = { mine: createWings(this, this.fx), his: createWings(this, this.fx) }
     this.rift = createRift(this, this.fx, this.options.motion)
     this.garden = createGarden(this, this.fx, (key) => this.details.get(key) ?? 1)
     this.scale.on(Scale.Events.RESIZE, this.resize, this)
@@ -414,6 +424,8 @@ export class TrialScene extends Scene {
     this.doom = null
     this.riftAura.clear()
     this.bossPosed = null
+    this.regrows = false
+    for (const wings of Object.values(this.spread)) wings.hide()
     this.foretold = false
     this.trod.clear()
     this.fx.clear()
@@ -624,6 +636,7 @@ export class TrialScene extends Scene {
     this.lines.clear()
     this.below.clear()
     this.above.clear()
+    for (const wings of Object.values(this.spread)) wings.hide()
     this.introduce(dt)
     this.entered = entering(w) ? (w.phase === 'won' ? 1 : clamp((w.phaseT + this.between) / ENTERS, 0, 1)) : 0
     this.drawPlayer(dt)
@@ -869,13 +882,14 @@ export class TrialScene extends Scene {
     const t = this.since(0, this.doing(p), p.t)
     const folding = clamp((t - ECLOSION.folds) / (ECLOSION.pressed - ECLOSION.folds), 0, 1)
     const out = clamp(t / ECLOSION.open, 0, 1)
-    // A little too far at first, as anything that unfolds
-    const open = out < 1 ? clamp(1.08 * (1 - (1 - out) ** 2.4), 0, 1) : 1 - folding ** 1.6
-    if (open > 0 && t < ECLOSION.pressed) drawWings(this.fx, x - p.face * 4, y - 84, open, 0.62 + 0.04 * out - folding * 0.2, 1, still ? 0 : this.clock * 2)
+    const open = out < 1 ? 1 - (1 - out) ** 2.4 : 1
     const at = this.onBlade(x, y)
+    if (t < ECLOSION.pressed) this.spread.mine.draw({ x: x - p.face * 4, y: y - 84, open, size: 0.62 + 0.04 * out, alpha: 1, clock: still ? 0 : this.clock * 1.4, poured: at ? { k: folding, at } : undefined })
     if (!at) return
-    // All of it goes into the scabbard with the blade
-    const heavy = folding * (1 - 0.7 * clamp((t - ECLOSION.cuts) / SHEATHING.home, 0, 1)) * (t < ECLOSION.lands ? 1 : 0)
+    // The cut takes all of it off the blade
+    const heavy = folding * (1 - clamp((t - ECLOSION.cuts) / SHEDS, 0, 1))
+    if (!still) this.shed(at, t - ECLOSION.cuts, p.face)
+    if (t >= ECLOSION.pressed - 4 && t < ECLOSION.cuts) this.imbue(at, (t - ECLOSION.pressed + 4) / (ECLOSION.cuts - ECLOSION.pressed + 4))
     if (heavy > 0) this.coatSword(at, heavy, still ? 0 : this.clock, t >= ECLOSION.pressed && t < ECLOSION.cuts)
     if (still || folding === 0 || folding === 1) return
     // What the wings were made of streams into it
@@ -889,6 +903,30 @@ export class TrialScene extends Scene {
     const [fromX, fromY] = [x + Math.cos(a) * far * (0.4 + Math.random() * 0.6), y + Math.sin(a) * far * (0.3 + Math.random() * 0.7) + 40]
     const life = 0.16 + Math.random() * 0.08
     this.fx.add({ key: 'px-drop', x: fromX, y: fromY, life, from: 0.3 + Math.random() * 0.4, to: 0.2, wide: 2, tall: 0.7, vx: (to.x - fromX) / life, vy: (to.y - fromY) / life, rotate: Math.atan2(to.y - fromY, to.x - fromX), fade: 0.9, depth: 12.7 })
+  }
+
+  /** The cut shakes the butterfly off the blade: it goes up in ink and small butterflies, which drift off through the silence. `since` is the ticks since the cut. */
+  private shed(at: BladePoint, since: number, face: number) {
+    if (since < 0 || since > SHEDS) return
+    // Most of it at once
+    const some = 1 + Math.round((since < 2 ? 12 : 4) * this.density)
+    for (let i = 0; i < some; i++) {
+      const { x, y } = at(0.1 + Math.random() * 0.9)
+      const a = -Math.PI / 2 + face * (Math.random() * 2.3 - 0.5)
+      const far = 90 + Math.random() * 330
+      if (i % 3 === 0) this.fx.add({ key: 'px-flit', x, y, life: 0.55 + Math.random() * 0.5, from: 0.3 + Math.random() * 0.45, to: 0.12, wide: 0.5 + Math.random() * 0.5, vx: Math.cos(a) * far, vy: Math.sin(a) * far, rotate: (Math.random() - 0.5) * 1.6, spin: (Math.random() - 0.5) * 3, fade: 0.5, depth: 12.8 })
+      else this.fx.add({ key: 'px-drop', x, y, life: 0.3 + Math.random() * 0.4, from: 0.35 + Math.random() * 0.6, to: 0.05, vx: Math.cos(a) * far * 1.5, vy: Math.sin(a) * far * 1.5, gravity: 240, rotate: a, spin: 2, fade: 0.5, depth: 12.7 })
+    }
+  }
+
+  /** The butterfly has gone into the blade, and shows itself there: small wings beat on it until it cuts. `k` runs from 0 to 1. */
+  private imbue(at: BladePoint, k: number) {
+    const still = this.options.motion === 'none'
+    const { x, y, on } = at(0.6)
+    const out = still ? 1 : 1 - (1 - clamp(k / 0.35, 0, 1)) ** 3
+    this.fx.add({ key: 'px-flit', x, y, life: 0, from: 2.1 * out, wide: still ? 1 : 0.78 + 0.22 * Math.cos(this.clock * 24), rotate: Math.atan2(on[1], on[0]) + Math.PI / 2, fade: 1, depth: 9.4 })
+    // A ring goes out as the last of it is in
+    if (!still && k < 0.6) this.fx.add({ key: 'halo', x, y, life: 0, from: 0.25 + k * 1.9, alpha: 0.9 * (1 - k / 0.6), fade: 1, tint: 0xb096e6, depth: 12.4 })
   }
 
   /** A sword that has taken in more ink than it can hold: black, swollen, and with a pale edge that trembles just before the cut. */
@@ -951,16 +989,17 @@ export class TrialScene extends Scene {
     }
   }
 
-  /** The cut itself: one stroke of the brush, and a line across a picture that still holds. */
-  private slashed(x: number, y: number, face: number, files: (typeof RIFT_FILES)['mine' | 'his']) {
+  /** The cut itself: nothing but its line, struck across a picture that still holds. */
+  private slashed(files: (typeof RIFT_FILES)['mine' | 'his']) {
     this.rift.mark()
-    this.jolt(5)
+    this.jolt(16)
+    if (this.options.motion === 'full') {
+      this.punch = Math.max(this.punch, 0.09)
+      this.flash.setAlpha(0.3)
+    }
     // Timed from here, so that they keep to what is seen
     this.options.sound.playAlone(files.sheath, 1, SHEATHING.home * TICK)
     this.options.sound.playAlone(files.after, 1, SHEATHING.lands * TICK)
-    const at = { x, y }
-    const edges = turned(bow(340, 56, false), -0.1)
-    this.smears.add({ edges, sweep: 0.012, linger: 0.4, face, at: () => at, shown: () => null, deep: 0.9, made: 'brush', ...STROKES[3]! })
   }
 
   /** Strength gathering in the sheathed sword: the air is drawn in, the ground answers, and once it is full, it shows. */
@@ -2168,9 +2207,14 @@ export class TrialScene extends Scene {
       const [dry, open] = [clamp((t - 46) / 100, 0, 1), foe && w.phase === 'intro' && t >= 150 && t < SHADOW_INTRO - 44 ? 1 : 0]
       this.dry += (dry - this.dry) * (1 - Math.exp(-dt * 9))
       // From his second phase on they stay out, but for the moment in which they are in his sword
-      const spent = foe && foe.phase === 2 && foe.moves[foe.move]?.kind === 'rift' && ((foe.state === 'windup' && foe.t > RIFT_WINDS * 0.6) || foe.state === 'strike' || (foe.state === 'recover' && foe.t < 40))
+      const spent = foe && foe.phase === 2 && foe.moves[foe.move]?.kind === 'rift' && ((foe.state === 'windup' && foe.t > RIFT_WINDS * RIFT_POURS[1]) || foe.state === 'strike')
       const kept = spent ? 0 : foe && alive(foe) && foe.phase > 0 && (foe.state !== 'rise' || foe.t > 60) ? 1 : foe && foe.state === 'rise' ? 0.8 : open
-      this.wings += (kept - this.wings) * (1 - Math.exp(-dt * (kept > this.wings ? 7 : spent ? 8 : 3)))
+      // All of it is in the sword by then. After the cut they run out of his back again, slowly
+      if (spent) [this.wings, this.regrows] = [0, true]
+      else if (this.regrows && kept === 1) {
+        this.wings = Math.min(1, this.wings + dt / REGROWS)
+        this.regrows = this.wings < 1
+      } else this.wings += (kept - this.wings) * (1 - Math.exp(-dt * (kept > this.wings ? 7 : 3)))
       if (options.motion === 'none') [this.dry, this.wings] = [dry, kept]
     }
     if (w.phase !== 'intro' || !foe) {
@@ -2309,9 +2353,10 @@ export class TrialScene extends Scene {
     const rift = rifting(foe) && foe.state !== 'recover'
     // Everything he has goes into them before the cut
     const grown = rift ? 1 - (1 - clamp(t0 / 34, 0, 1)) ** 2 : 0
-    if (this.wings > 0.02) drawWings(this.fx, x, y - 74, this.wings, still ? 0.84 : 0.5 + grown * 0.2, still ? Math.min(1, this.wings * 2) : (0.72 + 0.28 * grown) * Math.min(1, this.wings * 1.6), clock, still || rift ? 8.2 : 5.2)
     this.riftAura.clear()
-    if (rift && move && this.world.phase === 'fight') this.drawRiftOf(foe, x, y, foe.state === 'windup' ? t0 / RIFT_WINDS : 2)
+    const wings = { x, y: y - 74, open: this.wings, size: still ? 0.84 : 0.5 + grown * 0.2, alpha: still ? Math.min(1, this.wings * 2) : (0.72 + 0.28 * grown) * Math.min(1, this.wings * 3), clock, depth: still || rift ? 8.2 : 5.2 }
+    if (this.wings > 0.02 && !rift) this.spread.his.draw(wings)
+    if (rift && move && this.world.phase === 'fight') this.drawRiftOf(wings, foe, x, y, foe.state === 'windup' ? t0 / RIFT_WINDS : 2)
     if (foe.state === 'windup' && move?.kind === 'coil') this.drawCoiling(x, y, clamp(t0 / (move.windup * haste(this.world, foe)), 0, 1))
     // It comes down out of the sky when he lifts a hand for it, and stops before it touches the ground
     const t = still && this.options.motion !== 'none' ? this.world.phaseT + this.between : Infinity
@@ -2320,12 +2365,15 @@ export class TrialScene extends Scene {
   }
 
   /** The wings run into his sword, and the line along which he will cut shows itself. */
-  private drawRiftOf(foe: Foe, x: number, y: number, k: number) {
+  private drawRiftOf(wings: Wings, foe: Foe, x: number, y: number, k: number) {
     const still = this.options.motion === 'none'
-    // Into the sword with it, and then with the sword into the scabbard
-    const pressed = clamp((k - 0.58) / 0.24, 0, 1) * (1 - 0.7 * clamp(((k - 1) * RIFT_WINDS) / SHEATHING.home, 0, 1))
-    const folding = k < 0.82
+    // Into the sword with it, and off it again with the cut
+    const poured = clamp((k - RIFT_POURS[0]) / (RIFT_POURS[1] - RIFT_POURS[0]), 0, 1)
+    const pressed = poured * (1 - clamp(((k - 1) * RIFT_WINDS) / SHEDS, 0, 1))
+    const folding = k < RIFT_POURS[1]
     const point = this.bossPosed && bladeOf(foeLooks.armed.look, this.bossPosed)
+    // They hang in the air until there is a sword to take them
+    if (!point && this.wings > 0.02) this.spread.his.draw(wings)
     if (point) {
       const size = foe.type.size
       const put = (n: number, off: number) => {
@@ -2337,7 +2385,10 @@ export class TrialScene extends Scene {
         const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
         return { ...put(n, off), on: [(b.x - a.x) / long, (b.y - a.y) / long] }
       }
+      if (this.wings > 0.02) this.spread.his.draw({ ...wings, poured: { k: poured, at } })
+      if (k >= RIFT_POURS[1] - 0.03 && k < 1) this.imbue(at, (k - RIFT_POURS[1] + 0.03) / (1.03 - RIFT_POURS[1]))
       if (pressed > 0) this.coatSword(at, pressed, still ? 0 : this.clock, !folding && k < 1, this.riftAura)
+      if (!still) this.shed(at, (k - 1) * RIFT_WINDS, foe.face)
       if (!still && pressed > 0 && folding) for (let i = 0; i < 1 + Math.round(3 * this.density); i++) this.pour(at, x, y - 80, 300 * (1 - pressed * 0.6))
     }
     if (k >= 1) return
@@ -3161,7 +3212,7 @@ export class TrialScene extends Scene {
         this.severed(r === 0)
         break
       case 'slash':
-        this.slashed(x, up, face, r === 0 ? RIFT_FILES.mine : RIFT_FILES.his)
+        this.slashed(r === 0 ? RIFT_FILES.mine : RIFT_FILES.his)
         break
       case 'reborn':
         for (let i = 0; i < 16; i++) {

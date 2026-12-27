@@ -214,13 +214,15 @@ const rush = (damage: number, speed: number, windup: number, more: Partial<Move>
 const leap = (damage: number, windup: number, recover = 30): Move => ({ kind: 'leap', windup, active: 42, recover, ...anywhere, damage })
 
 /** The Peerless One's last: ticks from the moment he begins it until he cuts. It lands once his sword is put away. */
-export const RIFT_WINDS = 80
+export const RIFT_WINDS = 108
 /** Ticks from one landing until he begins the next, for how many he holds back before it, and the share of any damage that reaches him while he doesn't fight. */
-export const RIFT = { every: 2020, calm: 18, shields: 0.5 } as const
+export const RIFT = { every: 2292, calm: 18, shields: 0.5 } as const
+/** The share of his wind-up at which his wings start to run into his sword, and at which they are all in it. */
+export const RIFT_POURS = [0.4, 0.8] as const
 /** Seconds before it at which the player is warned. */
 export const RIFT_OMEN = 10
 /** The share of the health that is left which it takes if nobody hurt him while he counted down, the least it ever takes, and the share of his own health that has to go for that. */
-export const RIFT_SHARE = { most: 0.99, least: 0.5, asks: 0.6 } as const
+export const RIFT_SHARE = { most: 0.99, least: 0.25, asks: 0.25 } as const
 
 /** Everything The Peerless One can do. Which of it he uses depends on the phase. */
 const shadowMoves = {
@@ -278,7 +280,7 @@ const shadowPhases: readonly Phase[] = [
   phase<ShadowMove>(
     shadowMoves,
     [['cut1', 'cut2', 'heavy'], ['charge', 'vanish', 'cut1', 'pierce'], ['snare', 'chase', 'heavy'], ['garden', 'charge', 'chase'], ['vanish', 'pierce', 'vanish', 'heavy'], ['volley', 'charge', 'cut1', 'cut2'], ['coils', 'cut1', 'heavy'], ['crimson', 'chase', 'cut1']],
-    { hp: 1.6, late: [['chase', 'chase', 'charge', 'heavy']], seals: [{ at: 0.4, who: ['thorn', 'shade', 'thorn'] }] },
+    { hp: 3.2, late: [['chase', 'chase', 'charge', 'heavy']], seals: [{ at: 0.4, who: ['thorn', 'shade', 'thorn'] }] },
   ),
 ]
 

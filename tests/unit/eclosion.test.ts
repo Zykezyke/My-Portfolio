@@ -123,7 +123,7 @@ describe('The Peerless One’s cut', () => {
     expect(w.player.state).not.toBe('dead')
   })
 
-  it('takes less the more he was hurt while he counted down, but never less than half', () => {
+  it('takes less the more he was hurt while he counted down, but never less than a quarter', () => {
     const left = (lost: number) => {
       const { run, w, foe } = met()
       run.hp = w.stats.maxHp
@@ -132,8 +132,8 @@ describe('The Peerless One’s cut', () => {
       return run.hp / w.stats.maxHp
     }
     expect(left(RIFT_SHARE.asks / 2)).toBeCloseTo(1 - (RIFT_SHARE.most + RIFT_SHARE.least) / 2, 5)
-    expect(left(RIFT_SHARE.asks)).toBeCloseTo(0.5, 5)
-    expect(left(0.9)).toBeCloseTo(0.5, 5)
+    expect(left(0.25)).toBeCloseTo(0.75, 5)
+    expect(left(0.9)).toBeCloseTo(0.75, 5)
   })
 
   it('only lands once his sword is put away, and nobody else moves until then', () => {
@@ -158,8 +158,8 @@ describe('The Peerless One’s cut', () => {
     expect(foe.doom).toBeGreaterThan(RIFT.every - 10)
   })
 
-  it('comes 35 seconds after the last, and he takes half as much while he pauses for it', () => {
-    expect(Math.round((RIFT.every + RIFT_WINDS) / 60)).toBe(35)
+  it('comes 40 seconds after the last, and he takes half as much while he pauses for it', () => {
+    expect(Math.round((RIFT.every + RIFT_WINDS) / 60)).toBe(40)
     const { w, foe } = met()
     const rift = bosses.shadow.phases[2]!.moves.findIndex(({ kind }) => kind === 'rift')
     foe.moves = bosses.shadow.phases[2]!.moves

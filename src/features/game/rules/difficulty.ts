@@ -33,11 +33,12 @@ export const difficulties: Record<Difficulty, Rules> = {
   peerless: { name: 'Peerless', does: 'Almost no room for a mistake. Nothing but a parry, ice or a stun stops an attack.', hp: 2.05, boss: 2.6, damage: 1.32, bossDamage: 1.3, windup: 0.78, rest: 0.6, calm: 1.3, footing: 0, attackers: 2, exp: 1, score: 2.2 },
 }
 
-/** How much more health The Peerless One has on Peerless, and how much harder he hits, for each blade. A practiced hand gets
-    less out of Emberwing there than out of the others, so he is tougher on those. */
-export const RIVALRY: Record<Blade, number> = { enten: 1.18, kuregumo: 1, tobimune: 1, koyoi: 1.14, kumeyuri: 1.14, magatsumi: 1.09 }
+/** How much more health The Peerless One has for each blade, and how much harder he hits, so that all of them get past him
+    about as often. The practiced hands of Peerless get other things out of a blade than those of Fierce. */
+export const RIVALRY: Partial<Record<Difficulty, Record<Blade, number>>> = {
+  fierce: { enten: 1, kuregumo: 0.98, tobimune: 1.02, koyoi: 1.07, kumeyuri: 1.07, magatsumi: 0.96 },
+  peerless: { enten: 1.12, kuregumo: 0.94, tobimune: 1.06, koyoi: 1.14, kumeyuri: 1.13, magatsumi: 1.08 },
+}
 
 export const difficultyIds = Object.keys(difficulties) as Difficulty[]
 export const isDifficulty = (v: unknown): v is Difficulty => typeof v === 'string' && Object.hasOwn(difficulties, v)
-/** How much of that counts on each difficulty. */
-export const RIVALS: Record<Difficulty, number> = { calm: 0, steady: 0, fierce: 0.35, peerless: 1 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { bladeNames, type Blade } from '../../src/content/sections'
 import { deriveStats, HAND, MAX_TECHNIQUES, noStats, offerCards, REROLLS, statIds, techniqueCardIds, type Owned } from '../../src/features/game/rules/cards'
-import { difficultyIds, RIVALRY, RIVALS, type Difficulty } from '../../src/features/game/rules/difficulty'
+import { difficultyIds, RIVALRY, type Difficulty } from '../../src/features/game/rules/difficulty'
 import { BOTH_WAYS, CARD_CAP, clonesAt, FIELD, gaugeOf, reachAt, regenAt, SKILL_CAP, SKILL_EVERY, skillsAt, SLASH_CAP, slashGrowth, slashLevel, strikesAt } from '../../src/features/game/rules/growth'
 import { bosses } from '../../src/features/game/rules/foes'
 import { bossFor, exitOf, levelKind, musicFor, planLevel } from '../../src/features/game/rules/levels'
@@ -40,18 +40,19 @@ const duel = (blade: Blade, change: (run: ReturnType<typeof startRun>) => void =
 }
 
 describe('levels', () => {
-  it('meets the blades that do best on Peerless with a tougher Peerless One, less so on Fierce, and never below', () => {
+  it('sizes The Peerless One to the blade on Fierce and Peerless, and to nothing below', () => {
     const his = (blade: Blade, difficulty: Difficulty) => {
       const w = createWorld(Object.assign(startRun(blade, 7, false, difficulty), { level: 25 }))
       return addFoe(w, 'shadow', 0)
     }
-    for (const blade of Object.keys(bladeNames) as Blade[])
-      for (const difficulty of difficultyIds) {
-        const more = 1 + (RIVALRY[blade] - 1) * RIVALS[difficulty]
-        expect(his(blade, difficulty).maxHp / his('tobimune', difficulty).maxHp).toBeCloseTo(more, 2)
-        expect(his(blade, difficulty).strength / his('tobimune', difficulty).strength).toBeCloseTo(more, 2)
+    for (const difficulty of difficultyIds) {
+      const more = (blade: Blade) => RIVALRY[difficulty]?.[blade] ?? 1
+      for (const blade of Object.keys(bladeNames) as Blade[]) {
+        expect(his(blade, difficulty).maxHp / his('enten', difficulty).maxHp).toBeCloseTo(more(blade) / more('enten'), 2)
+        expect(his(blade, difficulty).strength / his('enten', difficulty).strength).toBeCloseTo(more(blade) / more('enten'), 2)
       }
-    expect([RIVALS.calm, RIVALS.steady]).toEqual([0, 0])
+    }
+    expect(Object.keys(RIVALRY)).toEqual(['fierce', 'peerless'])
   })
 
   it('puts a boss every 10, and starts counting again after The Peerless One', () => {

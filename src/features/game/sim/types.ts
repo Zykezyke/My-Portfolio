@@ -397,6 +397,8 @@ export interface Run {
   cards: number
   /** Played with the blade The Forge gave, so it started with that blade's gift. */
   forged: boolean
+  /** The phase The Peerless One stands up into as soon as his fight begins. Only the playtest page sets it. */
+  meets?: number
   realms: RealmId[]
   score: number
   beaten: number

@@ -8,6 +8,16 @@ import { drawSword, paintGrip } from './swords'
 export const PEERLESS = { accent: '#b096e6', gold: '#e6cc66' } as const
 const RIM = 'rgba(235,231,223,.5)'
 
+/** How far the upper wing reaches, by how far round it is from its upper side, and the directions between which it stands. */
+const [FIRST, LAST] = [-1.2, -0.27]
+const high = (k: number) => 436 + 112 * Math.sin(clamp(k / 0.4) * Math.PI * 0.5) - 250 * Math.max(0, k - 0.42) ** 1.05
+/** Points along the far edge of the upper wing, from its joint. */
+export const WING_EDGE: readonly (readonly [number, number])[] = Array.from({ length: 24 }, (_, i) => {
+  const k = 0.1 + (i / 23) * 0.86
+  const a = lerp(FIRST, LAST, k)
+  return [Math.cos(a) * high(k) * 0.96, Math.sin(a) * high(k) * 0.96] as const
+})
+
 /** The size of one wing's picture, and where in it the wing is joined to the body. */
 export const WING = { w: 460, h: 640, x: 14, y: 420 } as const
 
@@ -19,7 +29,7 @@ export const WING = { w: 460, h: 640, x: 14, y: 420 } as const
 const wing = (ctx: Ctx) => {
   const rand = seeded(23)
   const on = (angle: number, r: number): [number, number] => [Math.cos(angle) * r, Math.sin(angle) * r]
-  /** An outline as far from the shoulder as `long` says, with a brush's ragged ends between its veins. */
+  /** An outline as far from the shoulder as `long` says, with lobes of ink between its veins. */
   const sheet = (from: number, to: number, count: number, long: (k: number) => number, torn: number) => {
     const edge: [number, number][] = []
     for (let i = 0; i <= count; i++) {
@@ -31,7 +41,11 @@ const wing = (ctx: Ctx) => {
     const path = new Path2D()
     path.moveTo(0, 0)
     path.quadraticCurveTo(...on(from - 0.05, long(0) * 0.5), ...edge[0]!)
-    for (const [x, y] of edge) path.lineTo(x, y)
+    // It runs out in rounded lobes, as anything wet
+    for (const [i, [x, y]] of edge.entries()) {
+      const [nextX, nextY] = edge[i + 1] ?? [x, y]
+      path.quadraticCurveTo(x, y, (x + nextX) / 2, (y + nextY) / 2)
+    }
     path.quadraticCurveTo(...on(to - 0.07, long(1) * 0.55), 0, 0)
     path.closePath()
     return { path, edge }
@@ -52,8 +66,6 @@ const wing = (ctx: Ctx) => {
       const [a, b] = [long * full * 0.45, long * (full + (1 - full) * 0.72)]
       const cell = new Path2D(`M0 0 C${a} ${-wide * 0.42} ${long * full * 0.7} ${-wide * 0.62} ${long * full} ${-wide * 0.56} C${b} ${-wide * 0.5} ${long} ${-wide * 0.3} ${long} ${(rand() - 0.5) * wide * 0.2} C${long} ${wide * 0.34} ${b} ${wide * 0.52} ${long * full} ${wide * 0.52} C${long * full * 0.7} ${wide * 0.52} ${a} ${wide * 0.3} 0 0z`)
       clear(cell)
-      // Dry strokes of the brush run into it
-      if (wide > 12) paint(ctx, new Path2D(`M${long * 0.06} ${wide * 0.05} L${long * (0.45 + rand() * 0.2)} ${-wide * 0.2} M${long * 0.98} ${wide * 0.1} L${long * (0.8 - rand() * 0.1)} ${wide * 0.16}`), undefined, INK, 1.5)
     })
   }
   /** A rounder one. */
@@ -66,13 +78,17 @@ const wing = (ctx: Ctx) => {
   }
   const spill = (edge: readonly [number, number][], often: number) => {
     for (const [x, y] of edge)
-      if (rand() < often) paint(ctx, new Path2D(`M${x - 4} ${y - 6} q4 ${10 + rand() * 16} 4 ${18 + rand() * 26} q3 -16 5 -${18 + rand() * 12}z`), INK, RIM, 0.9)
+      if (rand() < often) {
+        // Heavy at its end, as it hangs
+        const [long, fat] = [16 + rand() * 26, 2.4 + rand() * 2.6]
+        paint(ctx, new Path2D(`M${x - 7} ${y - 8} C${x - 2} ${y} ${x - 1.4} ${y + long * 0.5} ${x - fat} ${y + long} a${fat} ${fat * 1.25} 0 1 0 ${fat * 2} 0 C${x + 1.4} ${y + long * 0.5} ${x + 2} ${y} ${x + 7} ${y - 8}z`), INK, RIM, 0.9)
+      }
   }
   ctx.translate(WING.x, WING.y)
 
   // Below: short, broad, and cut nearly straight at its end
   const low = (k: number) => 214 + 44 * Math.sin(k * Math.PI * 0.9) - 30 * k
-  const under = sheet(0.02, 1.0, 17, low, 0.08)
+  const under = sheet(0.02, 1.0, 15, low, 0.12)
   paint(ctx, under.path, INK, RIM, 2)
   spill(under.edge, 0.4)
   for (let i = 0; i < 6; i++) {
@@ -83,12 +99,10 @@ const wing = (ctx: Ctx) => {
   }
 
   // Above: twice as long, with nearly all of its weight along the upper side
-  const [first, last] = [-1.2, -0.27]
-  const high = (k: number) => 436 + 112 * Math.sin(clamp(k / 0.4) * Math.PI * 0.5) - 250 * Math.max(0, k - 0.42) ** 1.05
-  const over = sheet(first, last, 34, high, 0.08)
+  const over = sheet(FIRST, LAST, 30, high, 0.11)
   paint(ctx, over.path, INK, RIM, 2.2)
   spill(over.edge.slice(12), 0.42)
-  const to = (k: number) => lerp(first, last, k)
+  const to = (k: number) => lerp(FIRST, LAST, k)
   // The great window, and what is left open around it
   window(to(0.31), high(0.31) * 0.735, 74, 37, 0.1)
   window(to(0.13), high(0.13) * 0.86, 34, 13, 0.1)
@@ -111,12 +125,12 @@ const wing = (ctx: Ctx) => {
     const r = high(k)
     window(to(k), r * (0.9 + (i % 2) * 0.012), 13 + ((i * 5) % 4) * 2, 5.4 + ((i * 7) % 3) * 1.5, (rand() - 0.5) * 0.7)
   }
-  // A dry brush leaves hairs of paper in the heavy side
-  for (let i = 0; i < 15; i++) {
+  // Wet light on the heavy side
+  for (let i = 0; i < 9; i++) {
     const [k, near] = [0.03 + rand() * 0.2, 0.2 + rand() * 0.45]
     const r = high(k)
     const [[x, y], [endX, endY]] = [on(to(k), r * near), on(to(k) + 0.012, r * (near + 0.1 + rand() * 0.14))]
-    paint(ctx, new Path2D(`M${x} ${y} L${endX} ${endY}`), undefined, 'rgba(243,237,226,.75)', 0.9 + rand() * 0.8)
+    paint(ctx, new Path2D(`M${x} ${y} Q${(x + endX) / 2 + 5} ${(y + endY) / 2 + 3} ${endX} ${endY}`), undefined, 'rgba(176,150,230,.8)', 1.4 + rand() * 1.4)
   }
 
   // Threads of it shoot up between the wings, with drops torn off them

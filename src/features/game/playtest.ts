@@ -16,13 +16,17 @@ export interface Setup {
   difficulty: Difficulty
   /** Magatsumi's stage. */
   evo: Evo
+  /** The Peerless One's phase to start with, from 0, on his level. */
+  phase: number
   realms: RealmId[]
   /** Whether the run holds as many other cards as players have by then. */
   cards: boolean
 }
 
+/** The level on which The Peerless One waits. */
+export const HIS = 25
 /** Not 24, where nobody waits. */
-export const levels = [1, 5, 10, 15, 20, 23, 25] as const
+export const levels = [1, 5, 10, 15, 20, 23, HIS] as const
 /** Magatsumi's stages: the life each starts with, which leaves room to use it, and a level at which players usually reach it. */
 export const stages: readonly { name: string; pool: number; level: (typeof levels)[number] }[] = [
   { name: 'Start', pool: POOL_START, level: 5 },
@@ -34,9 +38,10 @@ export const stages: readonly { name: string; pool: number; level: (typeof level
 /** The player's own level by the time they get to a level of the trial, from runs of the balance bot. */
 export const gradeAt = (level: number) => (level === 1 ? 1 : Math.round(level * 1.1 + 1))
 
-export const testRun = ({ blade, level, difficulty, evo, realms, cards }: Setup, seed: number): Run => {
+export const testRun = ({ blade, level, difficulty, evo, phase, realms, cards }: Setup, seed: number): Run => {
   const grade = gradeAt(level)
   const run: Run = { ...startRun(blade, seed, false, difficulty), level, grade, skills: skillsAt(grade), realms: [...realms], gauge: 100 }
+  if (level === HIS && phase > 0) run.meets = phase
   if (blade === 'magatsumi') Object.assign(run, { evo, pool: stages[evo]!.pool, open: evo === 3 })
   if (cards) {
     // Dealt as in a run, and one the run doesn't hold yet if there is any. No awakenings, since those are picked by hand
