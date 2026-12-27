@@ -71,6 +71,8 @@ export const charged = (w: World) => {
   w.from = null
 }
 
+/** How many times harder Kuregumo hits bosses, who wear down slowly and never freeze for long. */
+const STORMS = 1.12
 /** How many times harder the blade's passive makes a hit. */
 export const strength = (w: World, foe: Foe, slash: boolean) => {
   const p = w.player
@@ -79,6 +81,8 @@ export const strength = (w: World, foe: Foe, slash: boolean) => {
       return slash && p.wind > 0 ? 1.4 : 1
     case 'magatsumi':
       return poolStrength(w.run.pool)
+    case 'kuregumo':
+      return foe.boss ? STORMS : 1
     case 'koyoi':
       return 1 + 0.3 * (1 - w.run.hp / w.stats.maxHp)
     case 'kumeyuri':

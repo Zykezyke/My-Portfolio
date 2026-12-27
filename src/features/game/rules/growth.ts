@@ -41,10 +41,10 @@ const usual = { health: 150, healthier: 0.035, stronger: 0.024, taken: 0.92 } as
 const builds: Partial<Record<Blade, { health: number; healthier: number; stronger: number; taken: number }>> = {
   magatsumi: { health: 95, healthier: 0.026, stronger: 0.026, taken: 1 },
   koyoi: { ...usual, health: 185, healthier: 0.01, taken: 0.77 },
-  kumeyuri: { ...usual, health: 150, taken: 0.96 },
+  kumeyuri: { ...usual, health: 150, taken: 0.88 },
   enten: { ...usual, health: 188, taken: 0.92 },
   kuregumo: { ...usual, health: 115, taken: 1 },
-  tobimune: { ...usual, health: 155, taken: 0.86 },
+  tobimune: { ...usual, health: 155, taken: 0.8 },
 }
 
 /** Health that every blade but Magatsumi gets back each second, more with every third level of the player's own. */
@@ -91,7 +91,7 @@ export const CLONE_DAMAGE = { usual: 0.15, awakened: 0.25 } as const
 
 /** What the first technique gains at level 3, one for each blade. */
 const signatures: Record<Blade, string> = {
-  enten: 'A second goldfish follows the first.',
+  enten: 'A second slash of ink follows the first.',
   kuregumo: 'Lightning also strikes the two enemies furthest away, wherever they are.',
   tobimune: 'It marks the three nearest enemies, who then take more damage.',
   magatsumi: 'It stuns everyone close ahead for a moment.',

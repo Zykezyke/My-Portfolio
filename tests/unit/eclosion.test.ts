@@ -113,8 +113,8 @@ describe('The Peerless One’s cut', () => {
     expect(w.player.state).not.toBe('dead')
   })
 
-  it('comes 20 seconds after the last, and he takes half as much while he pauses for it', () => {
-    expect(Math.round((RIFT.every + RIFT_WINDS) / 60)).toBe(20)
+  it('comes 35 seconds after the last, and he takes half as much while he pauses for it', () => {
+    expect(Math.round((RIFT.every + RIFT_WINDS) / 60)).toBe(35)
     const { w, foe } = met()
     const rift = bosses.shadow.phases[2]!.moves.findIndex(({ kind }) => kind === 'rift')
     foe.moves = bosses.shadow.phases[2]!.moves

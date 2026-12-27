@@ -1052,6 +1052,11 @@ describe('passives', () => {
     expect(at(POOL_CAP) / at(0)).toBeCloseTo(2, 1)
   })
 
+  it('Kuregumo: hits bosses 12% harder', () => {
+    const against = (boss: boolean) => damage(({ foe }) => (foe.boss = boss), 'kuregumo')
+    expect(against(true) / against(false)).toBeCloseTo(1.12, 1)
+  })
+
   it('Koyoi: hits harder the less health is left', () => {
     const at = (share: number) => damage(({ w, run }) => (run.hp = w.stats.maxHp * share), 'koyoi')
     expect(at(0.1)).toBeGreaterThan(at(0.5))

@@ -1171,6 +1171,7 @@ export class TrialScene extends Scene {
     const at = this.onBlade(x, y)
     if (!at) return
     if (ink) this.inkSword(g, at, ink, time)
+    if (blade === 'enten' && p.imbue > 0) this.swim(at, time)
     if (fire) this.burnSword(g, at, fire, time)
     // Petals come off a sword that has taken on their colors
     if (own && coat) {
@@ -1221,6 +1222,17 @@ export class TrialScene extends Scene {
       const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
       return { ...put(k, off), on: [(b.x - a.x) / long, (b.y - a.y) / long] }
     }
+  }
+
+  /** The small black goldfish that keeps to the sword: up one side of it, around the point and back down the other, now before it and now behind. */
+  private swim(at: BladePoint, time: number) {
+    const place = (t: number) => {
+      const a = t * 2.6
+      return at(0.55 + 0.47 * Math.sin(a), 15 * Math.cos(a) + 2.5 * Math.sin(t * 7))
+    }
+    const [now, next] = [place(time), place(time + 0.04)]
+    const turn = Math.atan2(next.y - now.y, next.x - now.x)
+    this.fx.add({ key: ['smallKoi', 'smallKoi2', 'smallKoi', 'smallKoi3'][Math.floor(time * 11) % 4]!, x: now.x, y: now.y, life: 0, from: 0.62, fade: 1, rotate: turn + Math.sin(time * 9) * 0.12, depth: Math.cos(time * 2.6) > -0.2 ? 12.7 : 9.8 })
   }
 
   /** The sword's own outline, so much wider all around, up to and past its point. */
@@ -1312,7 +1324,6 @@ export class TrialScene extends Scene {
     if (p.imbue > 0) {
       // Blinks when it is about to run out
       if (p.imbue < 70 && Math.floor(this.clock * 10) % 2) return
-      if (blade === 'enten') around([Math.floor(this.clock * 8) % 2 ? 'fishBlack' : 'fishBlack2'], 1, 66, 0.55, 3.6, true)
       if (blade === 'koyoi') {
         around(['petal'], 5, 60, 0.9, 2.4, false, BLACK)
         this.fx.add({ key: 'lily', x, y: y + 2, life: 0, from: 0.62, tall: 0.3, fade: 1, depth: 5.5, tint: BLACK })
@@ -1740,6 +1751,16 @@ export class TrialScene extends Scene {
     if (kind === 'drop') this.fx.add({ ...this.flame(), x, y: -floor - w * 0.5, life: 0.36, from: w / 30, to: w / 44, fade: 0.35, depth: 12.3 })
   }
 
+  /** One flying slash of black ink, which runs dry behind it and drips. */
+  private dressInk(shot: Shot, x: number, y: number, angle: number, set: (key: string, size: number, rotate?: number) => unknown) {
+    const size = shot.damage > 15 ? 0.7 : 0.54
+    set(Math.floor(this.clock * 12) % 2 === 0 ? 'inkSlash' : 'inkSlash2', size, angle)
+    if (this.options.motion === 'none' || Math.random() > 0.55 * this.density) return
+    const [cos, sin, off] = [Math.cos(angle), Math.sin(angle), (Math.random() - 0.5) * 120 * size]
+    const at = { x: x - cos * 70 * size - sin * off, y: y - sin * 70 * size + cos * off }
+    this.fx.add({ key: 'blot', ...at, life: 0.5, from: 0.3 * size + Math.random() * 0.16, to: 0.05, wide: 0.75, tall: 1.5, vx: cos * 50, vy: sin * 50 + 10, gravity: 460, fade: 0.6, depth: 10.8 })
+  }
+
   private dressShot(image: GameObjects.Image, shot: Shot, x: number, y: number) {
     const { kind, vx, vy } = shot
     const way = vx < 0 ? -1 : 1
@@ -1755,9 +1776,7 @@ export class TrialScene extends Scene {
     }
     switch (kind) {
       case 'fish':
-        set(beat ? 'fishBlack' : 'fishBlack2', (shot.damage > 15 ? 1.05 : 0.7) * 0.9, angle)
-        this.fx.add({ key: 'slash', x: x + way * 26, y, life: 0, from: shot.damage > 15 ? 0.85 : 0.6, fade: 1, flip: way < 0, depth: 11 })
-        if (this.density > 0 && Math.random() < 0.3 * this.density) this.fx.add({ key: 'ink', x: x - way * 60, y: y + (Math.random() - 0.5) * 40, life: 0.5, from: 0.5, to: 0.1, vx: -way * 40, vy: 30 })
+        this.dressInk(shot, x, y, angle, set)
         break
       case 'petal':
         set('petal', shot.seeks ? 1.5 : 1.1, angle + this.clock * 9)

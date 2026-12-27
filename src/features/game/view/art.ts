@@ -3,7 +3,7 @@ import { drawPuff } from '../../../powers/bloom'
 import { crow } from '../../../powers/birds'
 import { dragonfly, lilySprite, segmentSprites } from '../../../powers/garden'
 import { plants } from './plants'
-import { at, blob, brushed, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
+import { at, blob, brushed, clamp, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { drawKoi } from '../../../powers/koi'
 import { BLUE, forked, spark } from './bolts'
 import { boundsOf, drawFigure, things, type Look } from './figure'
@@ -99,6 +99,57 @@ const koi = (kind: 'black' | 'red' | 'tricolour', bend: number) =>
   sprite(190, (ctx) => {
     const spine = Array.from({ length: 20 }, (_, i): [number, number] => [70 - i * 7.6, Math.sin(i * 0.16) * bend * i * 0.9])
     drawKoi(ctx, spine, 160, kind, bend * 3)
+  }, 1.5)
+
+/** A goldfish small enough to swim along a sword, so with only what can be seen at that size. Swims to the right. */
+const smallKoi = (beat: number) =>
+  sprite(64, (ctx) => {
+    const [ink, rim] = ['#0a090d', '#d8d3cb']
+    const fin = (d: string) => new Path2D(d)
+    const parts = [
+      // The forked tail, soft as a brush lets go, then two fins, the body and its bulging eyes
+      fin(`M-7 -1 C-12 ${-3 + beat} -16 ${-10 + beat * 4} -27 ${-8 + beat * 8} C-24 ${-3 + beat * 6} -20 ${1 + beat * 3} -12 ${1 + beat} C-19 ${4 + beat * 3} -21 ${8 + beat * 5} -25 ${12 + beat * 7} C-15 ${12 + beat * 4} -10 6 -7 2z`),
+      fin(`M4 -6 C1 -11 -4 -13 -9 ${-12 + beat * 2} C-6 -9 -4 -6 -3 -4z`),
+      fin(`M4 6 C1 11 -3 13 -8 ${12 + beat * 2} C-6 9 -4 6 -3 4z`),
+      fin('M19 0 C18 -7 10 -8.6 3 -7 C-3 -5.6 -7 -2.6 -10 0 C-7 2.6 -3 5.6 3 7 C10 8.6 18 7 19 0z'),
+      fin('M13 -10.4 a4 4 0 1 0 .1 0z M13 2.4 a4 4 0 1 0 .1 0z'),
+    ]
+    for (const part of parts) paint(ctx, part, rim, rim, 2.2)
+    for (const part of parts) paint(ctx, part, ink)
+    paint(ctx, fin('M14 -8 a1.7 1.7 0 1 0 .1 0z M14 4.8 a1.7 1.7 0 1 0 .1 0z'), rim)
+    paint(ctx, fin('M5 -2 q-4 2 -8 1 M4 2 q-3 1.4 -6 .8'), undefined, '#8b8792', 0.9)
+  })
+
+/**
+ * A flying slash of nothing but wet black ink, to the right: a full crescent, and behind it the long strokes in
+ * which the brush ran dry, each at its own length, with drops that didn't keep up.
+ */
+const inkSlash = (seed: number) =>
+  sprite(250, (ctx) => {
+    const rand = seeded(seed)
+    const [ink, wet, rim] = ['#0a090d', '#8b8792', '#c9c4bd']
+    /** On the back of the crescent, from its upper tip at 0 to its lower one at 1. */
+    const back = (k: number): [number, number] => [34 + 52 * Math.sin(k * Math.PI) ** 0.8 - 26 * (k - 0.5) ** 2 * 4, -80 + 160 * k]
+    // A few long ones that wind like ink in water, with short ragged ones between them
+    const tails = Array.from({ length: 11 }, (_, i) => {
+      const k = clamp(0.05 + (i / 10) * 0.9 + (rand() - 0.5) * 0.05)
+      const [x, y] = back(k)
+      const great = i % 3 === 1
+      const long = (great ? 104 + rand() * 40 : 26 + rand() * 30) * (0.62 + 0.42 * Math.sin(k * Math.PI))
+      const [bend, thick, sway, turn] = [(k - 0.5) * (great ? 44 : 18), great ? 7.5 + rand() * 2.5 : 5 + rand() * 3, great ? 7 + rand() * 4 : 2, rand() * 6]
+      const at = (t: number) => [x + 7 - long * t, y - bend * t ** 1.3 + (Math.sin(t * 5.2 + turn) - Math.sin(turn)) * sway * t] as const
+      return { path: ribbon(Array.from({ length: 22 }, (_, n) => at(n / 21)), (t) => thick * (1 - t) ** 1.25 * (1 + 0.22 * Math.sin(t * 13 + turn)) + 0.3), end: at(1.06), great }
+    })
+    const body = new Path2D('M12 -88 C70 -78 112 -40 112 2 C112 44 68 82 6 90 C44 66 64 40 66 6 C68 -28 50 -62 12 -88z')
+    // One pale edge around all of it, then the black on top
+    for (const { path } of tails) paint(ctx, path, rim, rim, 3)
+    paint(ctx, body, rim, rim, 4)
+    for (const { path } of tails) paint(ctx, path, ink)
+    paint(ctx, body, ink)
+    for (const { end: [x, y], great } of tails)
+      if (great) paint(ctx, new Path2D(`M${x} ${y} q-4 -3.6 -9 0 q4 3.6 9 0z M${x - 14} ${y + 2} q-2 -2 -5 0 q2 2 5 0z`), ink, rim, 1.2)
+    // Where the bristles left it a little thinner
+    paint(ctx, new Path2D('M30 -74 C74 -60 100 -30 101 0 M44 -50 C74 -34 84 -14 85 4 M97 26 C90 48 66 66 40 76'), undefined, wet, 1.7)
   }, 1.5)
 
 const ring = (ctx: Ctx, color: string) => {
@@ -327,6 +378,11 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
   const own: Record<Blade, () => void> = {
     enten: () => {
       for (const [name, fill, line] of [['blot', '#0a090d', '#c9c4bd'], ['blotRed', '#d63a31', INK], ['blotWhite', '#fbf6ec', INK]] as const) art[name] = sprite(44, (ctx) => paint(ctx, BLOT(), fill, line, 1.8))
+      art.smallKoi = smallKoi(0)
+      art.smallKoi2 = smallKoi(0.9)
+      art.smallKoi3 = smallKoi(-0.9)
+      art.inkSlash = inkSlash(11)
+      art.inkSlash2 = inkSlash(29)
       art.fishBlack = koi('black', 0.6)
       art.fishBlack2 = koi('black', -0.6)
       art.fishRed = koi('red', 0.5)
@@ -464,7 +520,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
 
 /** Pixels for each unit of a picture that drawArt makes. */
 export const detailOf = (key: string) =>
-  key.startsWith('fish') || key.startsWith('bolt') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2
+  key.startsWith('fish') || key.startsWith('inkSlash') || key.startsWith('bolt') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2
 
 /** Digits for damage numbers, in the site's display type. */
 export const drawDigits = () =>

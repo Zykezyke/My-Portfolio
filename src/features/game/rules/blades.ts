@@ -41,19 +41,19 @@ const { enten, kuregumo, tobimune, magatsumi, koyoi, kumeyuri } = techniqueNames
 export const kits: Record<Blade, Kit> = {
   enten: {
     style: 'Even, with slowing ink',
-    passive: { name: 'Goldfish Wake', does: 'After any technique, your next two slashes each send a small black goldfish flying on. Its ink slows everyone it swims through.' },
+    passive: { name: 'Goldfish Wake', does: 'After any technique, your next two slashes each send a small slash of black ink flying on. It slows everyone it goes through.' },
     damage: 1.44,
     reach: 1,
     speed: 1,
     abilities: [
-      { name: enten.kuro, sound: 'kuro', does: 'A black goldfish rides a flying slash that cuts through everyone in its path.', cooldown: 150, windup: 8, lasts: 22 },
+      { name: enten.kuro, sound: 'kuro', does: 'A flying slash of black ink that cuts through everyone in its path.', cooldown: 150, windup: 8, lasts: 22 },
       { name: enten.aka, sound: 'aka', does: 'A red goldfish swallows attacks for a moment, then goes back at each attacker with their own force.', cooldown: 360, windup: 2, lasts: 48 },
       { name: enten.nishiki, sound: 'nishiki', does: 'A tricolor goldfish cloaks you: faster, stronger, and both techniques are ready again.', cooldown: 0, windup: 10, lasts: 24 },
     ],
   },
   kuregumo: {
     style: 'Control the field',
-    passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer. Soaked, drenched, zapped and frozen enemies do 40% less damage to you.' },
+    passive: { name: 'Gathering Rain', does: 'The last slash of each combo soaks those it hits. Lightning jumps between soaked enemies, and ice holds them longer. Soaked, drenched, zapped and frozen enemies do 40% less damage to you. You do 12% more damage to bosses.' },
     damage: 0.79,
     reach: 1,
     speed: 1,

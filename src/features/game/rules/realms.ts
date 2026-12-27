@@ -35,7 +35,7 @@ const realm = (path: string, pairs: Pairs, does: string, cooldown: number, windu
 
 const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   enten: [
-    realm('Combo', ['crescendo', 'long-breath'], 'The black goldfish swims with your sword for 8 seconds. Every slash throws an Inkstream of its own, a tenth stronger with each combo rank.', 780, 8, 20),
+    realm('Combo', ['crescendo', 'long-breath'], 'A small black goldfish swims around your sword for 8 seconds. Every slash throws an Inkstream of its own, a tenth stronger with each combo rank.', 780, 8, 20),
     realm('Parry', ['mirror-edge', 'second-wind'], 'The red goldfish circles you for 3 seconds and swallows everything, even while you attack. Each attack counts as a parry, and goes back at whoever made it, a quarter stronger.', 1440, 2, 14),
     realm('Healing', ['red-thread', 'quick-sheath'], 'A longer, deeper cloak. Your techniques recover twice as fast and every slash heals you. As it falls, 30% of all the damage you did under it comes again, shared among everyone left.', 0, 10, 24),
   ],
