@@ -100,13 +100,13 @@ export const bow = (wide: number, tall: number, up: boolean): Edge[] => {
 /** A thrust: one narrow stroke along the blade of `pose` and on past its point, broadest a little before its end. */
 export const spike = (look: Look, pose: Pose, reach: number, half: number): Edge[] => {
   const { hand, tip } = edgeOf(look, pose)
-  const slope = (tip[1] - hand[1]) / Math.max(1, tip[0] - hand[0])
+  const long = Math.hypot(tip[0] - hand[0], tip[1] - hand[1]) || 1
+  const [dx, dy] = [(tip[0] - hand[0]) / long, (tip[1] - hand[1]) / long]
   return Array.from({ length: 40 }, (_, i) => {
     const k = i / 39
-    const x = hand[0] + 6 + k * (reach - hand[0] - 6)
-    const y = hand[1] + (x - hand[0]) * slope
+    const [x, y] = [hand[0] + dx * (6 + k * reach), hand[1] + dy * (6 + k * reach)]
     const wide = half * (k < 0.72 ? 0.12 + 0.88 * (k / 0.72) ** 1.3 : ((1 - k) / 0.28) ** 0.8)
-    return { x, y: y - wide, inX: x, inY: y + wide, near: true, k }
+    return { x: x + dy * wide, y: y - dx * wide, inX: x - dy * wide, inY: y + dx * wide, near: true, k }
   })
 }
 

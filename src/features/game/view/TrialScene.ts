@@ -32,8 +32,8 @@ import { SHEATHING } from '../rules/sheathing'
 import { createRift, riftLine } from './rift'
 import { drawFloating } from './stagecraft'
 import { createWings, type Wings } from './wings'
-import { housedAt, slants, stabbing, stabs } from './charge'
-import { createMover, flurryAt, full, sweepOf } from './moves'
+import { housedAt, stabs } from './charge'
+import { createMover, flurryAt, full, steepness, sweepOf, thrusting } from './moves'
 import { arrival } from './arrivals'
 import { bossAct } from './bossMoves'
 import { createGarden, drawWreath } from './garden'
@@ -780,13 +780,22 @@ export class TrialScene extends Scene {
     return last && last.state === state && last.t <= t && t - last.t < 4 ? last.t + (t - last.t) * this.between : t
   }
 
+  /** How far up a charged attack points, in degrees: where it is going, or would go if it were let go now. */
+  private aims(p: Player) {
+    if (p.state === 'draw') return steepness(p.aimX, p.aimY)
+    if (p.state !== 'charge') return 0
+    const lock = lockOf(this.world)
+    const aim = lock ? { x: lock.x - p.x, y: lock.y + tall(lock) / 2 - p.y - 46 } : aimOf(this.world)
+    return steepness(aim.x, aim.y)
+  }
+
   /** Draws the player as they stand right now. */
   private pose(p: Player, dt: number) {
     const { run, kit, phase, foes } = this.world
     if (run.blade === 'magatsumi' && this.look.ink !== run.evo) this.look = { ...this.look, ink: run.evo }
     const still = this.options.motion === 'none'
     const { pose, cloth } = this.mover(
-      { p, run, kit, t: this.since(0, this.doing(p), p.t), turn: this.turn, round: this.round, clock: still ? 0 : this.clock, tense: phase === 'intro' || foes.some(alive) },
+      { p, run, kit, t: this.since(0, this.doing(p), p.t), turn: this.turn, round: this.round, clock: still ? 0 : this.clock, tense: phase === 'intro' || foes.some(alive), aims: this.aims(p) },
       this.world.hold > 0 ? dt * 0.15 : dt, !still,
     )
     this.posed = pose
@@ -1087,12 +1096,14 @@ export class TrialScene extends Scene {
   private sheddings = 0
 
   /** The cut that lets it all go: one trail of the blade, which goes along with the player, and a thin line along the way they take. */
-  private drawnCut({ style, x, y, face, force, far, aimX, aimY }: Extract<GameEvent, { type: 'draw' }>) {
+  private drawnCut({ style, x, y, face, force, far: goes, aimX, aimY }: Extract<GameEvent, { type: 'draw' }>) {
     const { fx, round } = this
     const { motion, sound } = this.options
     const { blade, evo } = this.world.run
     const { player } = this.world
     const [main, second] = [toNumber(palettes[blade].accent), toNumber(palettes[blade].second)]
+    // The ground is as far as it gets
+    const far = aimY < 0 ? Math.min(goes, y / -aimY) : goes
     const up = -y - 48
     const flash = style === 'flash'
     const flurry = style === 'flurry'
@@ -1104,13 +1115,16 @@ export class TrialScene extends Scene {
     sound.playFile(flash ? 'charge-flash' : 'charge-draw', 0.65 + force * 0.35, waits)
     // One straight line through everyone on the way, thin and long
     const lasts = flash ? 0.32 : 0.24 + force * 0.1
-    if (!flurry) for (const [i, thin] of (flash ? [0.5, 0.2] : [0.3]).entries()) fx.add({ key: 'streak', x: x + (aimX * far) / 2, y: up - (aimY * far) / 2 + 4, life: lasts + i * 0.12, delay: waits + 0.02, from: 1, wide: (far + 90) / 72, tall: thin * (1 + force), rotate: turn, fade: 0.35, tint: i ? undefined : main, depth: 12.85 })
+    // Magatsumi's final form is an arrow when it goes slantwise, and the line runs through it
+    const through = evo === 3 && Math.abs(aimY) > 0.1 ? -42 : 4
+    if (!flurry) for (const [i, thin] of (flash ? [0.5, 0.2] : [0.3]).entries()) fx.add({ key: 'streak', x: x + (aimX * far) / 2, y: up - (aimY * far) / 2 + through, life: lasts + i * 0.12, delay: waits + 0.02, from: 1, wide: (far + 90) / 72, tall: thin * (1 + force), rotate: turn, fade: 0.35, tint: i ? undefined : main, depth: 12.85 })
     // Magatsumi's final form only cuts once it looks back
     if (!flurry && evo < 3) {
       const [from, to] = [1.2, DRAW.off + 0.2]
       const plain = turned(bow(100 + force * 38, 66 + force * 16, !flash), tilt)
       // The ground cuts it off
-      const edges = y > 4 || aimY > 0.1 ? plain : plain.map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
+      const clear = flash && aimY < 0 ? y + aimY * far > 40 : y > 4
+      const edges = clear || aimY > 0.1 ? plain : plain.map((edge) => ({ ...edge, y: Math.min(edge.y, -5), inY: Math.min(edge.inY, -14) }))
       this.smears.add({ edges, sweep: (to - from) * TICK, linger: 0.24 + force * 0.12, face, at: () => (this.round === round || player.state === 'draw' ? this.stood : null), shown: () => (player.state === 'draw' ? (this.since(0, 'draw', player.t) - from) * TICK : null), deep: 0.98, ...this.dressed() })
     }
     if (this.density > 0 && y < 4) for (let i = 0; i < 3; i++) fx.add({ key: 'dust', x: x - face * (10 + i * 16), y: -y - 6, life: 0.45, delay: waits, from: 0.12, to: 0.4 + force * 0.2, tall: 0.6, alpha: 0.55, vx: -face * (120 + i * 50), fade: 0, depth: 9 })
@@ -1123,9 +1137,11 @@ export class TrialScene extends Scene {
     }
     const { key, size, life, gravity, spin, tinted } = sheds[blade]
     const count = Math.round((5 + force * 9) * this.density)
+    // Spread to both sides of its way, whichever way that is
+    const aside = (i: number) => (((i * 37) % 11) - 5) * 7
     for (let i = 0; i < count; i++) {
       const k = (i + 0.5) / count
-      fx.add({ key, x: x + aimX * far * k, y: up - aimY * far * k + (((i * 37) % 11) - 5) * 7, delay: waits + (flash ? 0.05 : (i / count) * (flurry ? 0.5 : 0.3)), life: life * (0.8 + (i % 4) * 0.2), from: size * (0.7 + (i % 3) * 0.3), to: size * 0.2, vx: aimX * (90 + ((i * 53) % 90)), vy: -aimY * 90 - 70 + ((i * 29) % 90), gravity, rotate: i * 2.1, spin: spin * (i % 2 ? 1 : -1), tint: tinted ? (i % 2 ? main : second) : undefined, fade: 0.35, depth: 12.8 })
+      fx.add({ key, x: x + aimX * far * k + aimY * aside(i), y: up - aimY * far * k + aimX * aside(i), delay: waits + (flash ? 0.05 : (i / count) * (flurry ? 0.5 : 0.3)), life: life * (0.8 + (i % 4) * 0.2), from: size * (0.7 + (i % 3) * 0.3), to: size * 0.2, vx: aimX * (90 + ((i * 53) % 90)), vy: -aimY * 90 - 70 + ((i * 29) % 90), gravity, rotate: i * 2.1, spin: spin * (i % 2 ? 1 : -1), tint: tinted ? (i % 2 ? main : second) : undefined, fade: 0.35, depth: 12.8 })
     }
     this.jolt(6 + force * (flash ? 14 : flurry ? 3 : 8))
   }
@@ -1138,17 +1154,19 @@ export class TrialScene extends Scene {
     const last = n === FLURRY.cuts - 1
     const strong = last || n === 0
     this.cuts = n
-    // The way the blade points in this one, in screen directions
-    const slant = (-slants[n]! * Math.PI) / 180
+    const pose = thrusting(n, steepness(aimX, aimY), y > 0.1)
     const lasts = 2 * TICK
-    const long = reach * (last ? 1.4 : n ? 1.12 : 1.25)
-    this.smears.add({ edges: turned(spike(this.look, stabbing(n), long, last ? 17 : strong ? 14 : 10), Math.atan2(-aimY, aimX * face)), sweep: lasts, linger: last ? 0.24 : 0.11, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round && player.state === 'draw' ? Math.min(lasts, Math.max(0.4, flurryAt(player, this.since(0, 'draw', player.t)) - stabs(n) + 0.6) * TICK) : null), deep: 1, ...this.dressed() })
-    const turn = Math.atan2(-aimY, aimX) + slant * face
-    const [tipX, tipY] = [x + Math.cos(turn) * long, -y - 44 + Math.sin(turn) * long]
+    // How far it goes on from the hand
+    const long = reach * (last ? 0.98 : n ? 0.74 : 0.86)
+    this.smears.add({ edges: spike(this.look, pose, long, last ? 17 : strong ? 14 : 10), sweep: lasts, linger: last ? 0.24 : 0.11, face, at: () => (this.round === round ? this.stood : null), shown: () => (this.round === round && player.state === 'draw' ? Math.min(lasts, Math.max(0.4, flurryAt(player, this.since(0, 'draw', player.t)) - stabs(n) + 0.6) * TICK) : null), deep: 1, ...this.dressed() })
+    const { hand, tip } = edgeOf(this.look, pose)
+    const turn = Math.atan2(tip[1] - hand[1], (tip[0] - hand[0]) * face)
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+    const out = (far: number) => ({ x: x + hand[0] * face + cos * far, y: -y + hand[1] + sin * far })
     // The air opens in front of the point
-    if (strong && this.density > 0) fx.add({ key: 'halo', x: tipX - Math.cos(turn) * 22, y: tipY - Math.sin(turn) * 22, life: last ? 0.28 : 0.2, from: 0.08, to: last ? 0.5 : 0.32, wide: 0.32, rotate: turn, tint: main, fade: 0.2, depth: 12.8 })
+    if (strong && this.density > 0) fx.add({ key: 'halo', ...out(long - 14), life: last ? 0.28 : 0.2, from: 0.08, to: last ? 0.5 : 0.32, wide: 0.32, rotate: turn, tint: main, fade: 0.2, depth: 12.8 })
     if (last) {
-      fx.add({ key: 'streak', x: x + Math.cos(turn) * long * 0.75, y: -y - 44 + Math.sin(turn) * long * 0.75, life: 0.24, from: 1, wide: 3, tall: 0.45, rotate: turn, vx: Math.cos(turn) * 200, vy: Math.sin(turn) * 200, fade: 0.2, tint: main, depth: 12.85 })
+      fx.add({ key: 'streak', ...out(long * 1.05), life: 0.24, from: 1, wide: 2.1, tall: 0.45, rotate: turn, vx: cos * 200, vy: sin * 200, fade: 0.2, tint: main, depth: 12.85 })
       if (this.options.motion !== 'none') this.punch = Math.max(this.punch, 0.03)
     }
     this.jolt(last ? 10 : 2)
@@ -2546,7 +2564,7 @@ export class TrialScene extends Scene {
     felt.flash = quick ? 0.025 : strong ? 0.1 : 0.065
     felt.jar = clamp(felt.jar + way * (strong ? 17 : 10) * (foe.boss ? 0.5 : 1), -22, 22)
     // One clean line through the enemy, a glint where it lands, and ink thrown off the far side
-    if (slash && !quick) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 1.9 : 1.4, to: strong ? 2.4 : 1.8, tall: strong ? 0.85 : 0.65, rotate: this.stabs() ? 0 : way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
+    if (slash && !quick) this.fx.add({ key: 'streak', x: x + way * 6, y: -y, life: strong ? 0.2 : 0.14, from: strong ? 1.9 : 1.4, to: strong ? 2.4 : 1.8, tall: strong ? 0.85 : 0.65, rotate: this.stabs() ? Math.atan2(-this.world.player.aimY, this.world.player.aimX) : way * (((key + this.world.combo) % 3) * 0.55 - 0.55), vx: way * 160, fade: 0.3, depth: 13.4 })
     this.fx.add({ key: 'mark', x, y: -y, life: strong && !quick ? 0.18 : 0.12, from: quick ? 0.8 : strong ? 2 : 1.25, to: 0.3, rotate: 0.4 + (key % 3) * 0.3, depth: 13.5 })
     this.scatter('ink', strong ? 6 : 3, x + way * 12, -y, 300, 0.42, 0.45)
     this.sparks(x, -y, quick ? 2 : strong ? 8 : 4, strong ? 640 : 430)

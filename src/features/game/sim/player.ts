@@ -46,8 +46,8 @@ export const DRAW = { off: 3, ahead: 62, next: 5, again: 9, rests: 20 } as const
 /** Magatsumi's final form cuts twice: ticks after it arrives until the second cut takes everything on the way. */
 export const REND_AFTER = 7
 /** Each cut of a flurry: how far it reaches behind, ahead and up, how hard it pushes, and how hard the last one does.
-    The dash before it stops `room` before whoever is in the way, so every cut lands. */
-export const RUSH = { behind: 40, ahead: 112, tall: 60, push: 2, throws: 9, lift: 7, room: 54 } as const
+    The dash before it stops `room` before whoever is in the way, so every cut lands, and going down `above` the ground. */
+export const RUSH = { behind: 40, ahead: 112, tall: 60, push: 2, throws: 9, lift: 7, room: 54, above: 76 } as const
 
 /** The three slashes: when they start and stop hitting, when they end, and what they do. */
 export const slashes = [
@@ -282,6 +282,8 @@ const release = (w: World) => {
   if (p.aimY > 0) p.travel = Math.min(p.travel, Math.max(60, (AIMS.top - p.y) / p.aimY))
   if (p.aimY < 0) p.drop = 9
   p.began = 0
+  // Downwards, the thrusts come from as high above the ground as above an enemy
+  if (style === 'flurry' && p.aimY < 0) p.travel = Math.max(1, Math.min(p.travel, (p.y - RUSH.above) / -p.aimY))
   p.lunge = style === 'flurry' ? p.travel : 0
   if (p.quick === 'ready') p.quick = 'used'
   enter(p, 'draw')
@@ -474,7 +476,8 @@ const rush = (w: World) => {
   }
   const met = onTheWay(w, 120).some(({ away, half }) => away > 0 && away < half + RUSH.room)
   p.vx = met ? 0 : p.aimX * steps
-  p.y = Math.max(0, p.y + (met ? 0 : p.aimY * steps))
+  // Up after them, but never down any further
+  if (!met && p.aimY > 0) p.y += p.aimY * steps
   p.step = p.t
   if (t < cuts * every - 1) return
   p.travel = 0

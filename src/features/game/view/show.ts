@@ -484,7 +484,7 @@ export const createShow = (blade: Blade, density: number) => {
           for (let n = 0; n < FLURRY.cuts; n++) {
             const at = GATHERS + stabs(n) * TICK
             const final = n === FLURRY.cuts - 1
-            if (last < at && t >= at) smears.add({ edges: spike(look, stabbing(n), final ? 158 : 134, final ? 17 : 11), sweep: 2 * TICK, linger: final ? 0.3 : 0.14, face: 1, at: () => ({ x: 0, y: 0 }), shown: () => (name === 'let go' ? t - at : null), color: main, core: light, deep: 1 })
+            if (last < at && t >= at) smears.add({ edges: spike(look, stabbing(n), final ? 108 : 88, final ? 17 : 11), sweep: 2 * TICK, linger: final ? 0.3 : 0.14, face: 1, at: () => ({ x: 0, y: 0 }), shown: () => (name === 'let go' ? t - at : null), color: main, core: light, deep: 1 })
           }
         } else if (last < GATHERS && t >= GATHERS) {
           live.push({ e: { key: 'streak', x: 60, y: -46, life: 0.4, from: 1, wide: 4.6, tall: 0.9, fade: 0.35, tint: main }, age: -0.04 })

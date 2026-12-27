@@ -9,7 +9,8 @@ import type { Aim, Player, Run } from '../sim/types'
 import { castTrack } from './casts'
 import { coiled, ascendedSweeps, hovering, rending } from './ascended'
 import { createBody } from './body'
-import { afloat, gathering, letGo } from './charge'
+import { bearing, eyeing } from './aiming'
+import { afloat, gathering, letGo, stabbing } from './charge'
 import { blend, type Cloth, type Look, type Pose } from './figure'
 import { air1, air2, air3, backhand, beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, dive, fall, float, heave, heave2, hurt, kneel, lowCut, lunge, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, overCut, stand, stride, tuck } from './poses'
 import { along, type Track } from './tracks'
@@ -92,6 +93,8 @@ export interface Moment {
   clock: number
   /** Whether anyone is left to fight. */
   tense: boolean
+  /** How far up a charged attack is aimed, in degrees. */
+  aims: number
 }
 /** What the mover keeps track of by itself. */
 interface Going {
@@ -104,6 +107,9 @@ interface Going {
   armed: number
   /** How much of a charged attack has been gathered, evenly. */
   gathered: number
+  /** How far up or down it points, evenly, and whether it went that way at all. */
+  up: number
+  steep: boolean
 }
 
 /** How the sword is carried on the run between two blows: low and ahead, ready for the next one. */
@@ -140,10 +146,20 @@ const aloft = (p: Player) => p.y > 0 && Math.abs(p.vy) > 0.01
 /** The tick of a flurry's own track. Its point is out ahead for as long as the dash before it goes on. */
 export const flurryAt = (p: Pick<Player, 'began' | 'lunge'>, t: number) => (p.began === 0 || p.lunge > 0 ? Math.min(t, DRAW.off - 1) : Math.max(0, t - p.began) + DRAW.off)
 
-/** Turned the way a charged attack goes, and upright again soon after. */
-const heading = (p: Player, pose: Pose, after: number): Pose => {
-  const up = (Math.atan2(p.aimY, Math.abs(p.aimX)) * 180) / Math.PI
-  return up === 0 ? pose : { ...pose, flip: pose.flip - up * 0.75 * (1 - share(after, 6, 16)) }
+/** How high in the air the hips are when nothing else says so. */
+const HIGH = 48
+/** How far up a direction points, in degrees, or down below 0. */
+export const steepness = (x: number, y: number) => (Math.atan2(y, Math.abs(x)) * 180) / Math.PI
+/** The body as a thrust of the flurry lands, for the stroke it leaves. */
+export const thrusting = (n: number, up: number, flies: boolean) => bearing(flies || up !== 0 ? afloat(stabbing(n), HIGH) : stabbing(n), up)
+
+/** On the way of a charged attack, and out of it again: falling, or with the knees taking the landing. */
+const heading = (p: Player, pose: Pose, up: number, after: number): Pose => {
+  const flies = p.y > 0 || p.travel > 0
+  const on = bearing(pose, up)
+  if (flies) return after < 0 ? on : blend(on, blend(fall, float, share(p.vy, -7, 3)), ease(share(after, 9, 20)))
+  const low = { ...kneel, arm: on.arm, off: on.off, both: on.both, blade: on.blade, spin: on.spin }
+  return blend(blend(on, low, share(after, -1, 3)), ready, ease(share(after, 9, 20)))
 }
 
 const aim = (moment: Moment, going: Going): Pose => {
@@ -153,9 +169,10 @@ const aim = (moment: Moment, going: Going): Pose => {
     const { style } = chargeOf(run.blade, slashLevel(run.grade), run.evo)
     const after = p.travel > 0 || p.t < p.step ? -1 : t - p.step
     const pose = p.state === 'charge' ? gathering(style, going.gathered, clock) : letGo(style, style === 'flurry' ? flurryAt(p, t) : t, after)
-    if (run.evo === 3) return p.state === 'charge' ? coiled(pose, going.gathered, clock) : heading(p, rending(t, after), after)
-    if (p.state === 'draw' && p.aimY !== 0) return heading(p, afloat(pose, 48), after)
-    return aloft(p) ? afloat(pose, 48) : p.state === 'charge' ? carried(pose, p, going) : pose
+    if (run.evo === 3) return p.state === 'charge' ? eyeing(coiled(pose, going.gathered, clock), going.up, 0) : rending(t, after, going.up)
+    if (p.state === 'draw') return going.steep ? heading(p, afloat(pose, HIGH), going.up, after) : aloft(p) ? afloat(pose, HIGH) : pose
+    const eyed = eyeing(pose, going.up, style === 'flurry' ? 1 : pose.out)
+    return aloft(p) ? afloat(eyed, HIGH) : carried(eyed, p, going)
   }
   if (run.evo === 3) return hovering(moment, rolled)
   switch (p.state) {
@@ -235,6 +252,8 @@ export const createMover = (look: Look) => {
   let steps = 0
   let armed = 0
   let gathered = 0
+  let bears = 0
+  let steep = false
   /** Haste makes ticks pass in ones and twos. The body goes at their even pace. */
   const paced = ({ p, t, round: now }: Moment, dt: number) => {
     const swinging = p.state === 'slash' || p.state === 'air' || p.state === 'up' || p.state === 'sweep'
@@ -251,7 +270,7 @@ export const createMover = (look: Look) => {
   }
   return (moment: Moment, dt: number, smooth: boolean): { pose: Pose; cloth?: Cloth } => {
     const { p } = moment
-    if (!smooth) return { pose: aim(moment, { since: 0, rolled: 1, steps: 0, armed: 0, gathered: full(moment) }) }
+    if (!smooth) return { pose: aim(moment, { since: 0, rolled: 1, steps: 0, armed: 0, gathered: full(moment), up: moment.aims, steep: moment.aims !== 0 }) }
     const up = aloft(p)
     if (p.face !== face) body.mirror()
     face = p.face
@@ -272,10 +291,14 @@ export const createMover = (look: Look) => {
     const t = paced(moment, dt)
     // A hit knocks some of it loose again, but not in one frame
     gathered = p.state !== 'charge' ? 0 : full(moment) === 1 && gathered > 0.96 ? 1 : gathered + (full(moment) - gathered) * (1 - Math.exp(-dt * 16))
+    // Gets there at once when it is let go, and turns smoothly otherwise
+    if (p.state !== 'draw') steep = false
+    else if (moment.aims !== 0) steep = true
+    bears = p.state === 'charge' || p.state === 'draw' ? bears + (moment.aims - bears) * (1 - Math.exp(-dt * (p.state === 'draw' ? 45 : 14))) : 0
     // The faster the blows, the sooner each has to have taken over from the last
     const hurried = Math.max(0.6, Math.min(1, 60 / pace))
     const busy = p.state === 'free' && !up && quick > 1
-    let pose = body.follow(aim({ ...moment, t }, { since, rolled, steps, armed: Math.min(1, armed * 2), gathered }), `${moment.round}${up}${p.sprint}${moment.tense}${rolled < 1}`, (settles[p.state] ?? 0.12) * (p.state === 'free' && up ? 0.7 : 1) * hurried, dt, busy ? 1.7 : 1.15)
+    let pose = body.follow(aim({ ...moment, t }, { since, rolled, steps, armed: Math.min(1, armed * 2), gathered, up: bears, steep }), `${moment.round}${up}${p.sprint}${moment.tense}${rolled < 1}`, (settles[p.state] ?? 0.12) * (p.state === 'free' && up ? 0.7 : 1) * hurried, dt, busy ? 1.7 : 1.15)
     // Leans into speeding up and away from slowing down
     push += ((dt > 0 ? (p.vx - speed) * p.face : 0) - push) * (1 - Math.exp(-dt * 9))
     speed = p.vx

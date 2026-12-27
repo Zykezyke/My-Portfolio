@@ -109,6 +109,8 @@ const castTrack = (slot: number, windup: number, lasts: number): Track => {
   return [[0, idle], ...keys.map(([at, pose], i) => [at <= 1 ? at * windup : windup + (at - 1) * after, pose, i === 1 ? 'snap' : 'out'] as const), [windup + after, { ...idle, spin: spun }]]
 }
 
+const share = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)))
+
 /* The charged attack. It curls up in the air around the sheathed sword, crosses the field turning about itself with the
    blade out flat, and only then looks back: one hand goes up, and everything it passed is cut again. */
 
@@ -124,8 +126,18 @@ const again = f({ lean: -18, shift: 6, hip: HIGH + 16, front: [22, -6], back: [-
 const over = f({ lean: -10, shift: 4, hip: HIGH + 12, front: [18, -10], back: [-12, -38], arm: [152, 172], off: [-104, -118], blade: 186, spin: 720, nod: -10, wind: 0.5 })
 const flight: Track = [[0, { ...curled, arm: [-30, 40], blade: -90, spin: -40 }], [DRAW.off, spun(60), 'snap'], [DRAW.off + 12, spun(540)], [DRAW.off + 24, spun(900)]]
 const closing: Track = [[0, spun(540)], [REND_AFTER - 3, passed, 'out'], [REND_AFTER + 1, again, 'snap'], [REND_AFTER + 9, over, 'out'], [DRAW.rests + 8, { ...idle, spin: 720 }]]
-/** Letting go, in the ticks since, and since it arrived, or below 0 on the way. */
-export const rending = (t: number, after: number): Pose => along(after < 0 ? flight : closing, after < 0 ? t : after)
+/** Up, down or slantwise it goes as an arrow does: point first, one line from the blade to the feet, boring its way through. */
+const arrow = f({ lean: 0, shift: 0, hip: HIGH, front: [6, -4], back: [-8, -22], arm: [174, 178], both: 1, blade: 180, nod: -14, wind: 1 })
+/** Letting go, in the ticks since, and since it arrived, or below 0 on the way. `up` is how far up it is aimed, in degrees. */
+export const rending = (t: number, after: number, up: number): Pose => {
+  const level = along(after < 0 ? flight : closing, after < 0 ? t : after)
+  const aimed = share(Math.abs(up), 5, 30)
+  if (aimed === 0) return level
+  const bored = { ...arrow, flip: 90 - up, spin: level.spin }
+  if (after < 0) return blend(level, bored, aimed * share(t, 0, 2))
+  // Rights itself in the air, the shorter way round, before it looks back
+  return blend(level, bored, aimed * (1 - share(after, 0, REND_AFTER - 2)))
+}
 
 /** The part of each swing in which the blade cuts. */
 export const ascendedSweeps = (aim: Aim, step: number, turn: number): { track: Track; from: number; to: number } | null => {
@@ -169,8 +181,6 @@ const severTrack: Track = [
   [ECLOSION.lasts - 14, { ...home, lean: -2, nod: -6, wind: 0.8 }],
   [ECLOSION.lasts + 4, idle],
 ]
-
-const share = (v: number, from: number, to: number) => Math.min(1, Math.max(0, (v - from) / (to - from)))
 
 /** Where the body is. `rolled` counts through the second jump's turn. */
 export const hovering = ({ p: player, run, kit, t, turn, clock }: Moment, rolled: number): Pose => {

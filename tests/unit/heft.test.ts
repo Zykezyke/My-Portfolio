@@ -144,6 +144,21 @@ describe('aiming a charged attack', () => {
     expect(release(blade, DOWN).went).toBeGreaterThan(200)
   })
 
+  it('stops Palebloom above the ground on the way down, where the thrusts still reach it', () => {
+    const lows: number[] = []
+    const { w } = field('koyoi')
+    Object.assign(w.player, { y: 260, state: 'charge', charge: 1e6, face: 1 })
+    w.pressed[3] = 99
+    step(w, DOWN)
+    expect(w.player.state).toBe('draw')
+    while (w.player.state === 'draw' && lows.length < 90) {
+      lows.push(w.player.y)
+      step(w, 0)
+    }
+    expect(Math.min(...lows)).toBeGreaterThan(60)
+    expect(Math.min(...lows)).toBeLessThan(90)
+  })
+
   it('goes down through the air and off a ledge, and stops at the ground', () => {
     const down = release('kuregumo', DOWN, (w) => void Object.assign(w.player, { y: 260 }))
     expect(down.low).toBe(-260)

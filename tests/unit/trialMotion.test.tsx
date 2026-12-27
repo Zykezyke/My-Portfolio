@@ -10,7 +10,9 @@ import { stand } from '../../src/features/game/view/poses'
 import { bladeNames, type Blade } from '../../src/content/sections'
 import { ROOM } from '../../src/features/game/Opening'
 import { foeLooks, playerLook } from '../../src/features/game/view/looks'
-import { flourish } from '../../src/features/game/view/moves'
+import { bearing, eyeing } from '../../src/features/game/view/aiming'
+import { rending } from '../../src/features/game/view/ascended'
+import { flourish, steepness, thrusting } from '../../src/features/game/view/moves'
 import { gathering, housedAt, letGo, stabbing } from '../../src/features/game/view/charge'
 import { along } from '../../src/features/game/view/tracks'
 import { INTRO, SHADOW_INTRO } from '../../src/features/game/sim/world'
@@ -68,6 +70,27 @@ it('Palebloom draws the blade back level with the enemy to charge, and every thr
     expect(hand[0]).toBeGreaterThan(held!.hand[0] + 30)
     expect(Math.abs(tip[1] - hand[1])).toBeLessThan((tip[0] - hand[0]) * 0.35)
   }
+})
+
+it('a charged attack points the blade where it goes, with a body of its own for every way instead of a tilted one', () => {
+  const look = playerLook('koyoi')
+  const pointing = (pose: Pose) => {
+    const { hand, tip } = edgeOf(look, pose)
+    return (Math.atan2(hand[1] - tip[1], tip[0] - hand[0]) * 180) / Math.PI
+  }
+  for (const up of [90, 45, -45, -90]) {
+    for (let n = 0; n < 5; n++) {
+      const pose = thrusting(n, up, true)
+      expect(apart(pointing(pose), up), `thrust ${n} at ${up}`).toBeLessThan(25)
+      expect([pose.turn, pose.flip]).toEqual([0, 0])
+    }
+    // Thornswarm's final form is an arrow, all of it in one line
+    expect(apart(pointing(rending(4, -1, up)), up), `arrow at ${up}`).toBeLessThan(15)
+  }
+  for (let up = -90; up <= 90; up += 5) {
+    for (const pose of [bearing(stand, up), eyeing(stand, up, 1), thrusting(2, up, true), rending(2, -1, up), rending(9, 4, up)]) expect(sound(pose), `at ${up}`).toBe(true)
+  }
+  expect([steepness(0, 1), steepness(-1, 0), steepness(-1, -1)].map(Math.round)).toEqual([90, 0, -45])
 })
 
 it('the sword is home in the scabbard before the charge is full, and Koyoi never puts it away', () => {
