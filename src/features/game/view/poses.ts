@@ -144,6 +144,12 @@ export const dash = {
   through: p({ lean: 64, shift: 12, front: [78, -22], back: [-66, -84], arm: [-62, -74], off: [-54, -70], blade: -88, nod: -46, wind: 1, lift: 5 }),
   brake: p({ lean: 4, shift: 6, front: [60, 14], back: [-10, -60], arm: [-20, 10], off: [60, 100], blade: -50, nod: 4, wind: 0.5 }),
 }
+/** Palebloom's dash: low, and once around itself with the blade drawn close, like a petal in the wind. */
+export const flit = {
+  gather: p({ lean: 30, shift: 4, front: [58, -40], back: [-34, -72], arm: [-34, -20], off: [44, 96], blade: -120, nod: -14, wind: 0.8, spin: 40 }),
+  whirl: p({ lean: 42, shift: 10, front: [70, -10], back: [-58, -82], arm: [-70, -40], off: [-52, -78], blade: -104, nod: -30, wind: 1, lift: 9, spin: 230 }),
+  land: p({ lean: 18, shift: 6, front: [60, 4], back: [-34, -70], arm: [-46, -30], off: [48, 70], blade: -96, nod: -8, wind: 0.8, lift: 2, spin: 360 }),
+}
 export const block = {
   flick: p({ lean: -10, shift: -5, front: [34, 4], back: [-36, -44], arm: [84, 150], off: [40, 108], blade: 200, nod: 4, wind: 0.3 }),
   hold: p({ lean: 6, shift: -3, front: [44, -6], back: [-38, -46], arm: [58, 122], both: 0.75, blade: 178, nod: 6, wind: 0.3 }),

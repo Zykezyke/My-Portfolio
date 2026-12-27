@@ -2,7 +2,7 @@ import { draw, roll, type Rng } from './rng.ts'
 import type { Blade } from '../../../content/sections.ts'
 import { pairedWith, realmsLeft, type RealmId } from './realms.ts'
 import { AWAKENED, CARD_CAP, CARD_EXTRAS, growth, MASTERED, SKILL_CAP, skillsAt } from './growth.ts'
-import { GROWN } from './pool.ts'
+import { grownHealth } from './pool.ts'
 import { power } from './steady.ts'
 
 /* Cards offered between levels, one for every four of the player's own. Stat cards come once five ability cards are held, and stack without limit,
@@ -45,7 +45,7 @@ export const techniqueCards = {
   'quick-sheath': { name: 'Quick Sheath', does: 'Each defeated enemy takes {} off your cooldowns.', value: [0.5, 0.15], unit: 's', extras: ['quick', 'leech'] },
   'falling-star': { name: 'Falling Star', does: 'Slashing downwards in the air drops you hard and shakes the ground for {} damage.', value: [22, 6], unit: 'n', extras: ['sharp', 'shock'] },
   'ghost-step': { name: 'Ghost Step', does: 'Dashing through enemies cuts them for {} damage.', value: [13, 5], unit: 'n', extras: ['swift', 'crit'] },
-  'second-step': { name: 'Second Step', does: 'Dash twice before it needs to recover, which takes {} less time.', value: [0.1, 0.08], unit: '%', extras: ['swift', 'shock'] },
+  'second-step': { name: 'Second Step', does: 'Dash once more before you need to recover, which takes {} less time.', value: [0.1, 0.08], unit: '%', extras: ['swift', 'shock'] },
   'sky-step': { name: 'Sky Step', does: 'Jump a third time in the air. Slashes in the air do {} more damage.', value: [0.1, 0.05], unit: '%', extras: ['swift', 'sharp'] },
   'thorn-guard': { name: 'Thorn Guard', does: 'Getting hit bursts back at everyone close for {} damage.', value: [16, 6], unit: 'n', extras: ['tough', 'shock'] },
   'ember-edge': { name: 'Ember Edge', does: 'Slashes set enemies on fire for {}.', value: [3, 0.5], unit: 's', extras: ['sharp', 'ember'] },
@@ -63,7 +63,7 @@ export const techniqueCards = {
   'iron-stance': { name: 'Iron Stance', does: 'Blocking stops {} of the damage.', value: [0.94, 0.01], unit: '%', extras: ['tough', 'shock'], about: 'parry' },
   'turning-tide': { name: 'Turning Tide', does: 'A parry takes {} off your cooldowns.', value: [1.5, 0.3], unit: 's', extras: ['quick', 'gauge'], about: 'parry' },
   'still-water': { name: 'Still Water', does: 'A parry slows every enemy for {}.', value: [2, 0.4], unit: 's', extras: ['chill', 'tough'], about: 'parry' },
-  'long-shadow': { name: 'Long Shadow', does: 'A dash leaves your shadow behind, which cuts a moment later for {} damage.', value: [17, 6], unit: 'n', extras: ['swift', 'sharp'] },
+  'long-shadow': { name: 'Long Shadow', does: 'A dash leaves a cut hanging along its way. Half a second later it slashes everyone on it for {} damage.', value: [17, 6], unit: 'n', extras: ['swift', 'sharp'] },
   crescendo: { name: 'Crescendo', does: 'Each hit of a combo adds 1% damage, up to {}.', value: [0.3, 0.06], unit: '%', extras: ['linger', 'sharp'], about: 'combo' },
   'final-cut': { name: 'Final Cut', does: 'Enemies below a quarter of their health take {} more damage.', value: [0.5, 0.1], unit: '%', extras: ['crit', 'leech'] },
   kindling: { name: 'Kindling', does: 'Burning enemies burst when beaten for {} damage and set others on fire.', value: [15, 5], unit: 'n', extras: ['ember', 'sharp'] },
@@ -137,12 +137,12 @@ export interface Stats {
 }
 
 /** What the cards, the player's own level and so many Awakened techniques come to. */
-export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record<ExtraId, number>> = {}, blade?: Blade, awakened = 0, evo = 0): Stats => {
+export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record<ExtraId, number>> = {}, blade?: Blade, awakened = 0, evo = 0, pool = 0): Stats => {
   const { base, health, damage, taken } = growth(grade, blade)
   const awake = blade === 'magatsumi' ? 0 : awakened
   const mastered = skillsAt(grade)[0] === SKILL_CAP ? 1 : 0
   return {
-    maxHp: Math.round((base + towards(200, counts.vigor, 0.15)) * health * (1 + AWAKENED.health * awake + MASTERED.health * mastered)) + (blade === 'magatsumi' && evo === 3 ? GROWN.health : 0),
+    maxHp: Math.round((base + towards(200, counts.vigor, 0.15)) * health * (1 + AWAKENED.health * awake + MASTERED.health * mastered)) + (blade === 'magatsumi' && evo === 3 ? grownHealth(pool) : 0),
     damage: (1 + towards(1.3, counts.edge, 0.13)) * damage * (1 + 0.05 * (small.sharp ?? 0)),
     speed: 1 + towards(0.3, counts.stride, 0.2) + 0.05 * (small.swift ?? 0),
     mend: 0.14 + towards(0.36, counts.mend, 0.2),
@@ -152,8 +152,8 @@ export const deriveStats = (counts: StatCounts, grade = 1, small: Partial<Record
 }
 
 /** The same for a run. Without its small effects, for comparing what one card changes. */
-export const statsOf = (run: { stats: StatCounts; grade: number; blade: Blade; realms: readonly RealmId[]; evo: number }, small?: Partial<Record<ExtraId, number>>) =>
-  deriveStats(run.stats, run.grade, small, run.blade, run.realms.length, run.evo)
+export const statsOf = (run: { stats: StatCounts; grade: number; blade: Blade; realms: readonly RealmId[]; evo: number; pool: number }, small?: Partial<Record<ExtraId, number>>) =>
+  deriveStats(run.stats, run.grade, small, run.blade, run.realms.length, run.evo, run.pool)
 
 /** How likely each place of an offer is a True Realm, after a normal level and after a boss, for as long as any of the
     blade's techniques is without one. That makes about two in three offers have one, and after a boss five in six. */

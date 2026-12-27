@@ -3,12 +3,13 @@ import { drawPuff } from '../../../powers/bloom'
 import { crow } from '../../../powers/birds'
 import { dragonfly, lilySprite, segmentSprites } from '../../../powers/garden'
 import { plants } from './plants'
-import { at, blob, brushed, clamp, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
+import { at, blob, brushed, clamp, INK, lerp, paint, PAPER, ribbon, seeded, smokePuff, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { drawKoi } from '../../../powers/koi'
 import { BLUE, forked, spark } from './bolts'
 import { boundsOf, drawFigure, things, type Look } from './figure'
 import type { Dressed } from './strips'
 import { palettes } from './looks'
+import { drawQuills } from './quills'
 import type { Mood } from '../rules/levels'
 import { drawField, fieldTones } from './field'
 import { drawProps, gorge, harbor, hours, pines, PROPS, ruins, tones } from './places'
@@ -231,53 +232,8 @@ const flame = (ctx: Ctx, deep = '#e04a1c', bright = '#ffc93c', edge = INK, momen
   paint(ctx, new Path2D(heart), bright)
 }
 
-const FLAME = { edge: '#7d1f0c', deep: '#cf3f1b', mid: '#f0792b', bright: '#ffc766' }
-type Flame = typeof FLAME
 /** Black fire, with embers along its edges so it stands out against the dark. */
-const BLACK_FLAME: Flame = { edge: '#f2703a', deep: '#0d0b11', mid: '#2b1d24', bright: '#a8321c' }
-
-/** One of the phoenix's wings, raised to the right from its shoulder: flames for feathers, longest at the top. */
-const phoenixWing = (ctx: Ctx, fire: Flame) => {
-  // A flame that licks upwards at its tip
-  const feather = (turn: number, long: number, wide: number) =>
-    place(new Path2D(`M0 0 C${long * 0.25} ${-wide * 0.9} ${long * 0.6} ${-wide * 0.7} ${long} ${-wide * 1.7} C${long * 0.93} ${-wide * 0.5} ${long * 0.8} ${wide * 0.75} ${long * 0.52} ${wide * 0.85} C${long * 0.3} ${wide * 0.9} ${long * 0.1} ${wide * 0.5} 0 0z`), 0, 0, turn, 1)
-  const row = (count: number, reach: number, wide: number) =>
-    Array.from({ length: count }, (_, i) => {
-      const k = i / (count - 1)
-      return feather(lerp(0.55, -1.02, k), reach * lerp(0.42, 1, Math.sin(k * 1.9)), wide * lerp(0.8, 1, k))
-    })
-  fuse(ctx, row(8, 156, 12), fire.deep, fire.edge, 1.6)
-  fuse(ctx, row(7, 112, 9), fire.mid, fire.edge, 0.7)
-  for (const path of row(6, 70, 6)) paint(ctx, path, fire.bright)
-}
-
-/** Its body: a small crested head on a long curved neck, and tail plumes streaming out behind. Faces right. */
-const phoenixBody = (ctx: Ctx, fire: Flame) => {
-  const plume = (points: [number, number][], wide: number) => ribbon(points, (k) => wide * (0.35 + 0.65 * Math.sin(Math.min(1, k * 1.15) * Math.PI)))
-  const tail = [
-    plume([[-2, 12], [-26, 40], [-62, 52], [-100, 44], [-126, 20], [-130, 2]], 6),
-    plume([[-1, 14], [-18, 52], [-52, 76], [-94, 78], [-124, 62], [-136, 46]], 6),
-    plume([[0, 14], [-8, 58], [-34, 94], [-72, 106], [-104, 100], [-120, 86]], 5.5),
-  ]
-  const neck = ribbon([[-1, 26], [-3, 4], [-9, -20], [-6, -44], [6, -60], [17, -64]], (k) => lerp(12, 4, k))
-  const head = new Path2D('M8 -62 C8 -72 18 -76 26 -71 C32 -70 38 -66 44 -61 C36 -62 32 -60 28 -57 C20 -53 10 -54 8 -62z')
-  const crest = [new Path2D('M17 -72 C12 -84 2 -92 -12 -94 C-4 -86 2 -78 8 -68z'), new Path2D('M13 -69 C4 -78 -8 -82 -22 -80 C-10 -76 -2 -70 6 -62z')]
-  fuse(ctx, [...tail, neck, ...crest, head], fire.deep, fire.edge, 1.6)
-  for (const [i, end] of ([[-129, 6], [-133, 48], [-117, 88]] as const).entries()) {
-    // Plumes end in an eye, like a peacock's
-    paint(ctx, disc(end[0], end[1], 9 - i), fire.mid, fire.edge, 1.6)
-    paint(ctx, disc(end[0], end[1], 4.5 - i * 0.5), fire.bright)
-  }
-  paint(ctx, new Path2D('M-2 14 C-24 42 -60 54 -100 45 M-1 16 C-16 54 -52 78 -94 79 M0 16 C-6 60 -34 96 -72 107'), undefined, fire.bright, 2.6)
-  paint(ctx, ribbon([[-1, 22], [-3, 4], [-7, -20], [-4, -42], [6, -56]], (k) => lerp(6, 1.6, k)), fire.bright)
-  paint(ctx, new Path2D('M29 -70 C36 -69 40 -65 44 -61 C38 -62 33 -62 29 -61z'), '#ffe3a6', fire.edge, 0.9)
-  paint(ctx, new Path2D('M19 -66.5 l6 1'), undefined, INK, 2.2)
-}
-const disc = (x: number, y: number, r: number) => {
-  const path = new Path2D()
-  path.arc(x, y, r, 0, TAU)
-  return path
-}
+const BLACK_FLAME = { edge: '#f2703a', deep: '#0d0b11', mid: '#2b1d24', bright: '#a8321c' }
 
 const icons: Record<string, (ctx: Ctx) => void> = {
   slowed: (ctx) => paint(ctx, new Path2D('M-7 -8 L0 -2 L7 -8 M-7 1 L0 7 L7 1'), undefined, PAPER, 3),
@@ -447,11 +403,8 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
       }, 1.5)
       art.flameBlack = sprite(90, (ctx) => flame(ctx, BLACK_FLAME.deep, BLACK_FLAME.bright, BLACK_FLAME.edge))
       art.flameBlack2 = sprite(90, (ctx) => flame(ctx, BLACK_FLAME.deep, BLACK_FLAME.bright, BLACK_FLAME.edge, 1))
+      Object.assign(art, drawQuills())
       art.eye = sprite(180, eye)
-      art.wing = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx, FLAME)))
-      art.phoenix = sprite(290, (ctx) => phoenixBody(ctx, FLAME))
-      art.wingBlack = canvasOf(190, 220, (ctx) => at(ctx, 14, 160, 0, 1, () => phoenixWing(ctx, BLACK_FLAME)))
-      art.phoenixBlack = sprite(290, (ctx) => phoenixBody(ctx, BLACK_FLAME))
     },
     magatsumi: () => {
       art.dragonfly = sprite(190, (ctx) => dragonfly(ctx, 0), 1.5)
@@ -520,7 +473,7 @@ export const drawArt = (blade: Blade): Record<string, HTMLCanvasElement> => {
 
 /** Pixels for each unit of a picture that drawArt makes. */
 export const detailOf = (key: string) =>
-  key.startsWith('fish') || key.startsWith('inkSlash') || key.startsWith('bolt') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) ? 1 : 2
+  key.startsWith('fish') || key.startsWith('inkSlash') || key.startsWith('bolt') || key.startsWith('crow') || key.startsWith('dragonfly') || ['flood', 'smoke', 'haze', 'plume'].includes(key) ? 1.5 : ['dust', 'shade'].includes(key) || key.startsWith('quill') ? 1 : 2
 
 /** Digits for damage numbers, in the site's display type. */
 export const drawDigits = () =>

@@ -857,10 +857,31 @@
     line-height: 1.2;
     text-shadow: 0 0 6px var(--ground), 0 0 3px var(--ground);
   }
+  div {
+    position: relative;
+  }
   progress {
-    height: 1rem;
+    height: 1.75rem;
     box-shadow: 0 0 0 2px rgb(8 8 11 / 0.72);
     color: #d5604f;
+  }
+  /* What is left of its health, in the middle of the bar, where it never moves */
+  span:not(.sr-only) {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 0.35em;
+    font-size: 1.05rem;
+    font-weight: 650;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 3px #08080b, 0 0 5px #08080b, 0 1px 0 #08080b;
+  }
+  b {
+    font-size: 1.3rem;
+    font-weight: 800;
   }
 }
 /* The rare strong ones have a thinner bar than bosses */
@@ -870,7 +891,13 @@
     font-size: 1.25rem;
   }
   progress {
-    height: 0.5rem;
+    height: 1.25rem;
+  }
+  span:not(.sr-only) {
+    font-size: 0.85rem;
+  }
+  b {
+    font-size: 1rem;
   }
 }
 .trial-boss[data-sealed='true'] progress {
@@ -1666,10 +1693,19 @@
       max-width: 27vw;
     }
     .trial-boss {
-      top: 2.75rem;
+      top: 3.5rem;
       width: min(24rem, 42%);
       p {
         font-size: 1.35rem;
+      }
+      progress {
+        height: 1.4rem;
+      }
+      span:not(.sr-only) {
+        font-size: 0.9rem;
+      }
+      b {
+        font-size: 1.1rem;
       }
     }
   }

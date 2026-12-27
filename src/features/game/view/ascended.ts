@@ -233,3 +233,19 @@ export const hovering = ({ p: player, run, kit, t, turn, clock }: Moment, rolled
     }
   }
 }
+
+/** For the start page, which has no fight: standing still, the three slashes one after another, and Black Eclosion. `t` is in ticks. */
+export const hanging = (clock: number): Pose => {
+  const still = blend(idle, idleHigh, 0.5 - 0.5 * Math.cos(clock * 1.9))
+  return { ...still, hip: still.hip + Math.sin(clock * 2.3) * 3.5 }
+}
+export const ascendedFlourish = (t: number, clock: number): Pose => {
+  let at = t
+  for (const [i, { next, end }] of finalSlashes.entries()) {
+    const lasts = i < 2 ? next : end
+    if (at < lasts) return along(ascendedCuts[i]!, at)
+    at -= lasts
+  }
+  return hanging(clock)
+}
+export const severing = (t: number): Pose => along(severTrack, t)

@@ -1,4 +1,4 @@
-import { bosses, foes, FURY, phasesOf, RIFT, RIFT_WINDS, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
+import { bosses, CLAIMS, foes, FURY, phasesOf, RIFT, RIFT_WINDS, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
 import { difficulties, RIVALRY } from '../rules/difficulty.ts'
 import { BOSS_SLOWS, HANGS, LAUNCH, RARE, RECOVERS } from '../rules/juggle.ts'
 import { attackers, pace, toughness } from '../rules/levels.ts'
@@ -6,8 +6,8 @@ import { DARTS, NEEDLES, WINGS } from '../rules/pool.ts'
 import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
 import { bloom, BLOOMS, TIDE_WARNS } from './abilities.ts'
-import { INKED } from './passives.ts'
-import { addShot, addZone, afflict, alive, bounds, CHARRED, chill, clamp, cleave, emit, final, FIRM, floorAt, fury, heal, height, HEATS, hostile, hurtFoe, hurtPlayer, hushed, ice, rifting, ledgeUnder, living, might, PETALS, realm, scatter, tall, touches, towards, varied, wide, ZAPS } from './combat.ts'
+import { INKED, slice } from './passives.ts'
+import { addShot, addZone, afflict, alive, bounds, CHARRED, chill, claiming, clamp, cleave, emit, final, FIRM, floorAt, fury, heal, height, HEATS, hostile, hurtFoe, hurtPlayer, hushed, ice, rifting, ledgeUnder, living, might, PETALS, realm, scatter, tall, touches, towards, varied, wide, ZAPS } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
@@ -43,8 +43,8 @@ const PATIENCE = 46
 export const RISE = 80
 /** Ticks the ground stays deadly. */
 const TIDE_LASTS = 70
-/** The Peerless One takes his time over it. */
-export const risesFor = (foe: Pick<Foe, 'id'>) => (foe.id === 'shadow' ? 130 : RISE)
+/** The Peerless One takes his time over it, but for the last one, which goes straight into his cut. */
+export const risesFor = (foe: Foe) => (final(foe) ? CLAIMS.cuts : foe.id === 'shadow' ? 130 : RISE)
 
 export const isBoss = (id: FoeId | BossId): id is BossId => id in bosses
 
@@ -62,7 +62,7 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
     key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
     hp: maxHp, maxHp, strength: tough.damage * (boss ? hard.bossDamage : hard.damage) * (id === 'shadow' ? 0.62 * shadowMight(w) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
-    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, planted: 0, worn: [], heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, doom: 0, braced: 0, open: false,
+    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, planted: 0, worn: [], heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, doom: 0, braced: 0, opening: false, open: false,
     shield: type.shield ?? 0, seals, phase: 0, sealed: 0, line: [], bag: [], last: -1,
     status: Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>,
   }
@@ -96,6 +96,9 @@ const begin = (w: World, foe: Foe, move: number) => {
   foe.face = foe.stray || (preyOf(w, foe).x < foe.x ? -1 : 1)
   emit(w, { type: 'warn', x: foe.x, y: foe.y + tall(foe), key: foe.key })
 }
+
+/** His cut through the screen. */
+const cut = (w: World, foe: Foe) => begin(w, foe, foe.moves.findIndex(({ kind }) => kind === 'rift'))
 
 /** How much harder drunk enemies hit each other than they would the player. */
 const BRAWLS = 1.8
@@ -259,7 +262,7 @@ const release = (w: World, foe: Foe, move: Move) => {
     }
     case 'rift':
       cleave(w, foe)
-      Object.assign(foe, { doom: RIFT.every, braced: foe.hp })
+      Object.assign(foe, { doom: RIFT.every, braced: foe.hp, opening: false })
       break
     case 'harvest': {
       // Safe only in the gaps, which are always within reach
@@ -462,8 +465,8 @@ const climb = (w: World, foe: Foe, distance: number) => {
 /** In the air, thrown there by a slash: it can do nothing until it has come down, and not much right after. */
 const tumble = (w: World, foe: Foe) => {
   const { left, right } = bounds(w)
-  // Moonless Night holds everything where it is
-  if (w.player.night > 0) return
+  // Moonless Night holds everyone but a boss where they are
+  if (w.player.night > 0 && !foe.boss) return
   foe.t++
   const before = foe.y
   foe.x = clamp(foe.x + foe.vx, left + 30, right - 30)
@@ -476,6 +479,9 @@ const tumble = (w: World, foe: Foe) => {
   emit(w, { type: 'fell', n: foe.juggled, x: foe.x, y: floor, key: foe.key })
   Object.assign(foe, { y: floor, vx: 0, vy: 0, state: 'land', t: 0, shaken: 0, planted: foe.type.name && !foe.boss ? RARE.plants : 0 })
 }
+
+/** Awakened Golden Gaze slows everything of the enemies' by a third. */
+const lags = (w: World) => w.player.hush > 0 && w.tick % 3 === 0
 
 /** What keeps someone from doing anything, or slows it. */
 const HOLDS = ['frozen', 'stunned', 'slowed', 'drenched', 'zapped', 'drunk', 'blinded'] as const satisfies readonly Status[]
@@ -505,7 +511,7 @@ const moveFoe = (w: World, foe: Foe) => {
   if (foe.doom > 0 && w.phase === 'fight' && p.state !== 'dead' && --foe.doom === 0) {
     // Whatever holds him, he breaks out of it
     Object.assign(foe, { y: floorAt(w, foe.x, foe.y), vx: 0, vy: 0, line: [] })
-    begin(w, foe, foe.moves.findIndex(({ kind }) => kind === 'rift'))
+    cut(w, foe)
   }
   if (rifting(foe)) for (const s of HOLDS) status[s] = 0
   if (jolted) status.stunned = Math.max(status.stunned, ZAPS.halts)
@@ -518,6 +524,7 @@ const moveFoe = (w: World, foe: Foe) => {
   }
   // Slowed ones skip ticks, so everything they do takes longer
   if ((status.slowed > 0 || status.drenched > 0) && w.tick % 5 < 2 && foe.state !== 'flinch') return
+  if (lags(w) && foe.state !== 'flinch' && !claiming(foe)) return
   if (foe.shaken > 0) foe.shaken = Math.max(0, foe.shaken - type.poise / 240)
   if (foe.rest > 0) foe.rest--
   if (foe.drop > 0) foe.drop--
@@ -535,7 +542,11 @@ const moveFoe = (w: World, foe: Foe) => {
         foe.state = 'walk'
         foe.t = 0
         foe.rest = 20
-        if (foe.id === 'shadow' && !phasesOf('shadow', w.run.level)[foe.phase + 1]) Object.assign(foe, { doom: RIFT.every, braced: foe.maxHp })
+        // The blade is in his own hand at last, and that is the first thing he does with it
+        if (final(foe)) {
+          Object.assign(foe, { braced: foe.maxHp, opening: true })
+          cut(w, foe)
+        }
       }
       break
     case 'arrive':
@@ -706,8 +717,8 @@ export const moveShots = (w: World) => {
     return hostileShots
   }
   for (const shot of [...w.shots]) {
-    // Under the owl's eyes, enemy shots only move every third tick, and in its night not at all
-    if (!shot.mine && (p.night > 0 || hushed(w) || (p.hush > 0 && w.tick % 3))) continue
+    // Under the owl's eyes, enemy shots miss every third tick, and in its night they don't move at all
+    if (!shot.mine && (p.night > 0 || hushed(w) || lags(w))) continue
     if (shot.wait > 0) {
       shot.wait--
       continue
@@ -719,6 +730,11 @@ export const moveShots = (w: World) => {
       continue
     }
     w.from = shot.from
+    if (shot.kind === 'shadow') {
+      shot.life = 0
+      slice(w, shot)
+      continue
+    }
     if (shot.kind === 'wisp' && !shot.mine && !shot.blind) home(w, shot)
     if (shot.seeks !== undefined) seek(w, shot)
     shot.life--

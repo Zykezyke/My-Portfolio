@@ -44,9 +44,10 @@ export function FightHud({ run, hud, settings, onPause, touch, instead }: FightH
             </div>
             {hud.life ? (
               <div className="trial-life" data-evo={hud.life.evo} data-open={hud.life.open}>
-                <progress aria-label={`Life pool, stage ${hud.life.evo + 1} of 4`} value={hud.life.pool} max={POOL_CAP} />
-                {EVOLVES.slice(0, 2).map((at, i) => (
-                  <i key={at} data-met={hud.life!.evo > i} style={{ left: `${(at / POOL_CAP) * 100}%` }} aria-hidden="true" />
+                <progress aria-label={`Life pool, stage ${hud.life.evo + 1} of 4`} value={hud.life.pool} max={hud.life.evo === 3 ? POOL_CAP : EVOLVES[2]} />
+                {/* Fully grown, the bar starts over with room for all it can still hold */}
+                {hud.life.evo < 3 && EVOLVES.slice(0, 2).map((at, i) => (
+                  <i key={at} data-met={hud.life!.evo > i} style={{ left: `${(at / EVOLVES[2]) * 100}%` }} aria-hidden="true" />
                 ))}
                 <span>{hud.life.pool.toLocaleString('en')}</span>
               </div>
@@ -100,7 +101,12 @@ export function FightHud({ run, hud, settings, onPause, touch, instead }: FightH
       {hud.boss && !hud.intro && (
         <div className="trial-boss" data-sealed={hud.boss.sealed} data-big={hud.boss.big}>
           <p>{hud.boss.name}</p>
-          <progress aria-label={`${hud.boss.name}’s health`} value={hud.boss.share} max={1} />
+          <div>
+            <progress aria-label={`${hud.boss.name}’s health`} value={hud.boss.hp} max={hud.boss.maxHp} />
+            <span>
+              <b>{hud.boss.hp.toLocaleString('en')}</b> / {hud.boss.maxHp.toLocaleString('en')}
+            </span>
+          </div>
           {hud.boss.sealed && <p className="trial-sealed">Protected. Break what it’s tied to.</p>}
           {hud.boss.doom !== null && (
             <p className="trial-doom" data-near={hud.boss.doom <= RIFT_OMEN || undefined}>

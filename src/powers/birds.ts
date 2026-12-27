@@ -1,10 +1,9 @@
-import { shape, at, clamp, crescent, ease, INK, lerp, merge, mod, paint, ribbon, seeded, sprite, stamp, TAU, tileDown, trim, billows, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { shape, at, clamp, crescent, ease, INK, lerp, merge, mod, paint, seeded, sprite, stamp, TAU, tileDown, trim, billows, type Cover, type Ctx, type Frame, type Power } from './kit'
+import { blazes, burntQuills, burntTo, FIRE, licks, QUILL, quill, RIM, sparkOf, tongue } from './feathers'
 
 /* Tobimune: crow feathers and crows, the owl's watching eyes, and Suzaku's fire, known only by
    its embers. It opens under a mass of black feathers. A flaming slash cuts across them, and
    its flames burn them away to either side. */
-
-const RIM = 'rgba(214,208,200,.55)'
 
 export const crow = (ctx: Ctx, flap: number) => {
   for (const s of [-1, 1]) {
@@ -96,18 +95,6 @@ const owlEyes = (ctx: Ctx, cx: number, cy: number, size: number, t: number, poin
   }
 }
 
-const FIRE = ['#8f1f12', '#d63d1e', '#f2782c', '#ffc35c'] as const
-
-/** One lick of flame standing on (x, y): it sways more towards its tip and never holds still. */
-const tongue = (x: number, y: number, tall: number, wide: number, t: number, seed: number, lean = 0) => {
-  const reach = tall * (0.82 + 0.18 * Math.sin(t * 9 + seed * 1.9))
-  const line = Array.from({ length: 10 }, (_, j) => {
-    const k = j / 9
-    return [x + (Math.sin(k * 4.4 - t * 8 + seed * 1.3) * wide * 0.75 + lean * tall) * k, y - reach * k] as const
-  })
-  return ribbon(line, (k) => wide * Math.sin(Math.min(1, k * 2 + 0.5) * Math.PI * 0.5) * (1 - k) ** 0.8)
-}
-
 /** Steps a feather goes through as it burns from its tip down to the quill. */
 const STAGES = 24
 
@@ -124,32 +111,8 @@ const RISE = -0.26
 const LASTS = 2.2
 
 export const createBirds = (): Power => {
-  const slim = (image: HTMLCanvasElement) => trim(image, 120, -60, -22, 60, 18)
-  const quill = (fill: string, line: string) =>
-    slim(sprite(120, (ctx) => {
-      paint(ctx, shape('M-56 6 C-34 -14 6 -24 40 -14 L30 -10 L46 -10 C52 -6 56 -2 57 1 C44 12 12 16 -8 12 L-14 5 L-16 13 C-32 13 -46 10 -56 6z'), fill, line, 1.6)
-      ctx.strokeStyle = line
-      ctx.lineWidth = 1
-      ctx.stroke(shape('M-59 7 C-30 2 20 -4 54 0 M-20 2 L-8 -12 M0 -1 L14 -15 M-6 0 L4 10 M20 -2 L30 8'))
-    }))
-  const feather = quill(INK, RIM)
-  // The same feather with more and more of it burnt off, the edge still glowing
-  const burning = Array.from({ length: STAGES }, (_, stage) => {
-    const edge = lerp(62, -58, stage / STAGES)
-    const rand = seeded(90)
-    const line = Array.from({ length: 13 }, (_, i) => [edge + (rand() - 0.5) * 13, -24 + i * 4] as const)
-    return slim(sprite(120, (ctx) => {
-      ctx.drawImage(feather, -60, -60, 120, 120)
-      const burnt = new Path2D()
-      burnt.moveTo(70, -30)
-      for (const point of line) burnt.lineTo(...point)
-      burnt.lineTo(70, 30)
-      ctx.globalCompositeOperation = 'source-atop'
-      for (const [width, color] of [[26, '#8f1f12'], [15, '#f2782c'], [7, '#ffc35c']] as const) paint(ctx, burnt, undefined, color, width)
-      ctx.globalCompositeOperation = 'destination-out'
-      paint(ctx, burnt, '#000')
-    }))
-  })
+  const feather = quill()
+  const burning = burntQuills(feather, STAGES)
   const face = sprite(800, (ctx) => owlFace(ctx, 800))
 
   // The large feathers of the cover: a curved vane split in places, with every barb inked
@@ -328,22 +291,17 @@ export const createBirds = (): Power => {
   /** A falling feather on fire: `burnt` runs from 0, just caught, to 1, all gone. */
   const burningFeather = (ctx: Ctx, x: number, y: number, size: number, turn: number, squash: number, burnt: number, t: number, seed: number) => {
     stamp(ctx, burning[Math.min(STAGES - 1, Math.floor(burnt * STAGES))]!, x, y, size, turn, clamp((1 - burnt) * 8), squash)
-    const unit = size / 120
-    const edge = lerp(58, -56, burnt) * unit
+    const unit = size / QUILL
+    const edge = burntTo(burnt) * unit
     const [ex, ey] = [x + Math.cos(turn) * edge, y + Math.sin(turn) * edge]
-    const strength = clamp(burnt * 8) * clamp((1 - burnt) * 6)
-    for (const [layer, color] of FIRE.slice(1).entries())
-      for (let i = -1; i <= 1; i++) {
-        const spread = i * 8 * unit
-        paint(ctx, tongue(ex - Math.sin(turn) * spread, ey + Math.cos(turn) * spread * squash + 4 * unit, (i ? 25 : 40) * unit * strength * (1 - layer * 0.26), 7.5 * unit * strength * (1 - layer * 0.24), t, seed * 3 + i), color)
-      }
-    // Sparks drift up from the burning edge
+    const strength = blazes(burnt)
+    licks(ctx, ex, ey, unit, turn, squash, strength, t, seed)
     for (let i = 0; i < 5; i++) {
-      const life = mod(t * 0.55 + i / 5 + seed * 0.13, 1)
-      ctx.globalAlpha = (1 - life) * strength
+      const spark = sparkOf(i, t, seed)
+      ctx.globalAlpha = spark.left * strength
       ctx.fillStyle = FIRE[1 + (i % 3)]!
       ctx.beginPath()
-      ctx.arc(ex + Math.sin(life * 6 + i * 2 + seed) * 14 * unit, ey - life * 92 * unit, 2.6 * unit * (1 - life * 0.5), 0, TAU)
+      ctx.arc(ex + spark.x * unit, ey + spark.y * unit, spark.r * unit, 0, TAU)
       ctx.fill()
     }
     ctx.globalAlpha = 1

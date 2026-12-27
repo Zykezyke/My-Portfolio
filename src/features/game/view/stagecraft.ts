@@ -1,4 +1,5 @@
 import { clamp, lerp } from '../../../powers/kit'
+import { CLAIMS } from '../rules/foes'
 import type { Foe } from '../sim/types'
 import type { Effects } from './effects'
 import { WING } from './peerless'
@@ -8,7 +9,7 @@ import { WING } from './peerless'
 const smooth = (k: number) => k * k * (3 - 2 * k)
 
 /** The great wings behind him. `open` is how far they are spread, 0 to 1. In a fight they are further back than whatever warns of an attack. */
-export const drawWings = (fx: Effects, x: number, y: number, open: number, size: number, alpha: number, clock: number, depth = 8.2) => {
+export const drawWings = (fx: Pick<Effects, 'add'>, x: number, y: number, open: number, size: number, alpha: number, clock: number, depth = 8.2) => {
   if (open <= 0 || alpha <= 0) return
   const beat = Math.sin(clock * 1.7)
   const spread = smooth(open) * (0.93 + 0.07 * beat)
@@ -20,36 +21,44 @@ export const drawWings = (fx: Effects, x: number, y: number, open: number, size:
   fx.add({ key: 'px-body', x, y: y + 6 * size, life: 0, from: size * 0.9, alpha, fade: 1, depth: depth + 0.1 })
 }
 
+/** Where something of his is to end up: its middle, which way it points for someone who faces right, and its size. */
+export interface Resting { x: number; y: number; angle: number; size: number }
+/** How far into getting up the first time the scabbard is at his hip. */
+export const BELTED = 0.8
+
 /** Where his blade is while nobody holds it: before him, or on its way through a cut. `t` is how long it has been at what it does. */
-export const drawFloating = (fx: Effects, foe: Foe, t: number, x: number, y: number, clock: number, rises: number) => {
+export const drawFloating = (fx: Effects, foe: Foe, t: number, x: number, y: number, clock: number, rises: number, { hold, hip }: { hold: Resting | null; hip: Resting | null }) => {
   const { face } = foe
   const bob = Math.sin(clock * 2.1) * 5
   const front = x + face * 50
   const high = y - 70 + bob
-  const put = (key: string, bx: number, by: number, angle: number, alpha = 1, size = 0.8) => fx.add({ key, x: bx, y: by, life: 0, from: size, tall: face, alpha, fade: 1, rotate: angle, depth: 12.1 })
+  const put = (key: string, bx: number, by: number, angle: number, alpha = 1, size = 0.8, depth = 12.1) => fx.add({ key, x: bx, y: by, life: 0, from: size, tall: face, alpha, fade: 1, rotate: angle, depth })
   /** How it hangs in the air before him: straight down. */
   const DOWN = Math.PI / 2
   /** Angles are for facing right, and mirrored otherwise. */
   const turned = (angle: number) => (face > 0 ? angle : Math.PI - angle)
   const changing = foe.state === 'rise' ? clamp(t / rises) : 1
 
-  if (foe.phase === 0 || foe.state === 'dead') {
+  if (foe.phase === 0) {
     // Upright in its sheath, turning a little when he calls on it
     const called = foe.state === 'windup' || foe.state === 'strike' ? 0.22 * Math.sin(clock * 16) : 0
-    return put('px-sheathed', front, high, Math.PI / 2 + called, foe.state === 'dead' ? Math.max(0, 1 - t / 40) : 1)
+    return put('px-sheathed', front, high, Math.PI / 2 + called)
   }
   if (foe.phase === 1 && changing < 1) {
-    // The sheath slides off the point and drops away
-    const out = smooth(clamp((changing - 0.3) / 0.5))
-    put('px-drawn', front, high - out * 14, DOWN)
-    if (out < 1 || changing < 0.95) put('px-sheathed', front - face * out * 12, high + out * 96, DOWN, 1 - clamp((changing - 0.6) / 0.35))
+    // The blade draws itself, straight up out of the scabbard. That goes to his hip, and the blade sinks back to where it was
+    const [out, home, back] = [smooth(clamp((changing - 0.2) / 0.28)), smooth(clamp((changing - 0.44) / (BELTED - 0.44))), smooth(clamp((changing - 0.6) / 0.4))]
+    put('px-drawn', front, high - 14 * out - 100 * out * (1 - back), DOWN)
+    const to = hip ?? { x, y: y - 50, angle: DOWN + 0.6, size: 0.65 }
+    // Over the blade, which slides out of it. From the same tick on that he is drawn with it at his hip
+    if (foe.t <= rises * BELTED) put('px-scabbard', lerp(front, to.x, home), lerp(high, to.y, home), turned(lerp(DOWN, to.angle, home)), 1, lerp(0.8, to.size, home), 12.15)
     return
   }
   if (foe.phase === 2) {
     // Into his hand
-    if (foe.state !== 'rise' || changing > 0.6) return
-    const k = smooth(clamp((changing - 0.35) / 0.25))
-    return put('px-drawn', lerp(front, x + face * 26, k), lerp(high - 14, y - 62, k), turned(lerp(DOWN, -1.2, k)))
+    if (foe.state !== 'rise' || t > CLAIMS.at) return
+    const k = smooth(clamp((t / CLAIMS.at - 0.6) / 0.4))
+    const to = hold ?? { x: front, y: high - 14, angle: DOWN, size: 0.8 }
+    return put('px-drawn', lerp(front, to.x, k), lerp(high - 14, to.y, k), turned(lerp(DOWN, to.angle, k)), 1, lerp(0.8, to.size, k))
   }
 
   const move = foe.moves[foe.move]!

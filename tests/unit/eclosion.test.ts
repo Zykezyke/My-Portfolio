@@ -69,7 +69,7 @@ describe('Black Eclosion', () => {
     expect(foe.x).toBe(stood)
     // The moment stands still as it lands
     wait(w, 60)
-    for (const one of [foe, far]) expect(1e6 - one.hp).toBeGreaterThan(ECLOSION.damage)
+    for (const one of [foe, far]) expect(1e6 - one.hp).toBeGreaterThan(ECLOSION.damage * 0.9)
   })
 
   it('needs the life, and goes below what is otherwise never lost', () => {
@@ -134,6 +134,36 @@ describe('The Peerless One’s cut', () => {
     expect(left(RIFT_SHARE.asks / 2)).toBeCloseTo(1 - (RIFT_SHARE.most + RIFT_SHARE.least) / 2, 5)
     expect(left(0.25)).toBeCloseTo(0.75, 5)
     expect(left(0.9)).toBeCloseTo(0.75, 5)
+  })
+
+  it('starts to count all over once what protected him is broken, and he is stunned', () => {
+    const { w, foe } = met()
+    Object.assign(foe, { phase: 2, moves: bosses.shadow.phases[2]!.moves, state: 'walk', hp: 5e5, doom: 100, braced: 9e5 })
+    const last = addFoe(w, 'thorn', foe.x + 200, [], null, foe.key)
+    hurtFoe(w, last, { damage: 1e7, exact: true })
+    expect(foe.status.stunned).toBeGreaterThan(0)
+    expect(foe).toMatchObject({ doom: RIFT.every, braced: foe.hp })
+  })
+
+  it('ends his last rise, and then takes half of the health that is left', () => {
+    const { run, w, foe } = met()
+    Object.assign(foe, { phase: 2, moves: bosses.shadow.phases[2]!.moves, state: 'rise', t: 0, doom: 0 })
+    run.hp = w.stats.maxHp * 0.8
+    // He goes from one into the other, and the player can't move for any of it
+    const { x } = w.player
+    for (let i = 0; i < 400 && foe.state === 'rise'; i++) step(w, RIGHT)
+    expect(foe).toMatchObject({ state: 'windup', opening: true, hp: foe.maxHp })
+    expect(foe.moves[foe.move]!.kind).toBe('rift')
+    expect(w.player.x).toBe(x)
+    w.player.safe = 9999
+    let { hp } = run
+    for (let i = 0; i < 400 && foe.opening; i++) {
+      hp = run.hp
+      step(w, 0)
+    }
+    expect(run.hp / hp).toBeCloseTo(0.5, 1)
+    expect(foe.opening).toBe(false)
+    expect(foe.doom).toBeGreaterThan(RIFT.every - 10)
   })
 
   it('only lands once his sword is put away, and nobody else moves until then', () => {

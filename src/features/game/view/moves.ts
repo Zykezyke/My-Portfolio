@@ -12,7 +12,7 @@ import { createBody } from './body'
 import { bearing, eyeing } from './aiming'
 import { afloat, gathering, letGo, stabbing } from './charge'
 import { blend, type Cloth, type Look, type Pose } from './figure'
-import { air1, air2, air3, backhand, beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, dive, fall, float, heave, heave2, hurt, kneel, lowCut, lunge, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, overCut, stand, stride, tuck } from './poses'
+import { air1, air2, air3, backhand, beaten, block, breathe, crouch, crouched, cut1, cut2, cut3, dash, dive, fall, flit, float, heave, heave2, hurt, kneel, lowCut, lunge, plunge, ready, readyBreath, rise, shoulder, skid, slide, sprinting, overCut, stand, stride, tuck } from './poses'
 import { along, type Track } from './tracks'
 
 /* How the player's figure moves from one key pose to the next. It is worked out for every frame
@@ -45,6 +45,7 @@ const upTrack: Track = [[0, overCut.coil], [1.6, overCut.coil], [aimedSlashes.up
 const sweepTrack: Track = [[0, blend(crouch, lowCut.coil, 0.5)], [3.6, lowCut.coil, 'out'], [aimedSlashes.sweep.from + 2, lowCut.hit, 'even'], [aimedSlashes.sweep.to + 1, lowCut.through, 'out'], [aimedSlashes.sweep.end + 4, { ...crouch, spin: 360 }]]
 const slamTrack: Track = [[0, blend(rise, plunge.coil, 0.5)], [3.5, plunge.coil, 'out'], [6, plunge.down, 'in']]
 const dashTrack: Track = [[0, dash.push], [2, dash.push], [4, dash.through, 'snap'], [9, dash.through], [13, blend(dash.through, stride[0]!, 0.6)]]
+const flitTrack: Track = [[0, flit.gather], [1.5, flit.gather], [5.5, flit.whirl, 'even'], [9.5, flit.land, 'out'], [13, { ...blend(dash.through, stride[0]!, 0.6), spin: 360 }]]
 const slideTrack: Track = [[0, blend(crouch, slide[0]!, 0.5)], [3, slide[0]!, 'out'], [8, slide[1]!, 'out'], [26, slide[1]!], [36, crouch]]
 const blockTrack: Track = [[0, block.flick], [3, block.flick], [8, block.hold, 'over']]
 const hurtTrack: Track = [[0, hurt.struck], [5, hurt.struck], [15, hurt.reel], [26, ready]]
@@ -203,7 +204,7 @@ const aim = (moment: Moment, going: Going): Pose => {
       return aloft(p) ? { ...pose, air: 1, hip: Math.max(pose.hip, 45) } : carried(pose, p, going)
     }
     case 'dash':
-      return along(dashTrack, t)
+      return along(run.blade === 'koyoi' ? flitTrack : dashTrack, t)
     case 'dead':
       return along(beatenTrack, t)
     case 'plunge':

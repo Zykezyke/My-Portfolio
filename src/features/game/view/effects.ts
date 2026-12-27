@@ -45,7 +45,8 @@ export const createEffects = (scene: Scene, pictureScale: (key: string) => numbe
     add: (e: Effect) => {
       const soft = e.life > 0 && !CRISP.test(e.key)
       const alike = counts.get(e.key) ?? 0
-      if (live.length > 200 || (soft && alike >= MOST)) return
+      // Whatever is drawn anew every frame is part of someone, and would flicker
+      if ((e.life > 0 && live.length > 200) || (soft && alike >= MOST)) return
       // The more is going on, the less each cloud and spark gets in the way
       if (soft && live.length > CROWDED) e = { ...e, alpha: (e.alpha ?? 1) * Math.max(0.35, 1 - (live.length - CROWDED) / 110) }
       counts.set(e.key, alike + 1)

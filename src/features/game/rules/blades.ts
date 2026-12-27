@@ -65,8 +65,8 @@ export const kits: Record<Blade, Kit> = {
   },
   tobimune: {
     style: 'Dash and charge',
-    passive: { name: 'Tailwind', does: 'For a second after a dash, your slashes hit 40% harder, and each sends a feather flying on.' },
-    damage: 1.06,
+    passive: { name: 'Growing Wings', does: 'Every dash, every technique and every second hit grows a feather on your back, up to six. Three lift your jumps a quarter higher, and all six charge attacks 30% faster. A charged attack spends them, each for 25% more damage and 5% more reach. Pyre Mantle grows all six and sets them on fire, so they burn whoever it cuts.' },
+    damage: 1.2,
     reach: 0.95,
     speed: 1.1,
     abilities: [
@@ -77,7 +77,7 @@ export const kits: Record<Blade, Kit> = {
   },
   magatsumi: {
     style: 'Weak early, strongest late',
-    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you at every stage, up to three times as fast the more you are hurt, for 18 life a point, and less with every evolution, down to 14. Your blade grows darker with each one, and hits harder. Every 10,000 in it adds 9% damage, and 1% past 100,000, and what hits you is 35% weaker, and half a percent more for every 10,000, up to 45%. Fully grown, you gain 100 health, and each Awakened technique makes everything you do hit 18% harder, and bosses 25%.' },
+    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds up to 1,000,000. It heals you at every stage, up to three times as fast the more you are hurt, for 18 life a point, and less with every evolution, down to 14. Your blade grows darker with each one, and hits harder. Every 10,000 in it adds 9% damage, and 1% past 100,000, and what hits you is 35% weaker, and half a percent more for every 10,000, up to 45% at 200,000. That is where it is fully grown: you gain 50 health, and each Awakened technique makes everything you do hit 18% harder, and bosses 25%. It is not at its strongest yet. All the way to 1,000,000, more life makes you hit harder, your techniques most of all, take less damage, heal faster, and adds up to 150 more health, a little less with every step.' },
     // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
     damage: 0.86,
     reach: 1.05,
@@ -90,7 +90,7 @@ export const kits: Record<Blade, Kit> = {
   },
   koyoi: {
     style: 'Short reach, heals the most',
-    passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
+    passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 35%. Parry an attack or dash through one, and you heal a little and hit as if you had no health left, for 6 seconds or until a hit hurts you. Its dash starts even in the middle of a cut, keeps you safe for longer, and can be used three times in a row.' },
     // Its blade is short: it reaches about two thirds as far as the others, and makes up for that up close
     damage: 1.1,
     reach: 0.7,

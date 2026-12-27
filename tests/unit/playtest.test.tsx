@@ -9,8 +9,8 @@ import { createWorld, step } from '../../src/features/game/sim/world'
 import type { Run } from '../../src/features/game/sim/types'
 
 it('starts each stage with the life it takes, and at full health', () => {
-  for (const evo of [0, 1, 2, 3] as const) {
-    const run = testRun({ blade: 'magatsumi', level: stages[evo]!.level, difficulty: 'steady', evo, phase: 0, realms: ['magatsumi-1-b'], cards: true }, 5)
+  for (const [stage, { evo }] of stages.entries()) {
+    const run = testRun({ blade: 'magatsumi', level: stages[stage]!.level, difficulty: 'steady', stage, phase: 0, realms: ['magatsumi-1-b'], cards: true }, 5)
     expect(run.cards).toBe(0)
     if (evo > 0) expect(run.techniques.length).toBeGreaterThan(1)
     expect(run).toMatchObject({ evo, realms: ['magatsumi-1-b'], open: evo === 3 })
@@ -20,17 +20,17 @@ it('starts each stage with the life it takes, and at full health', () => {
   }
 })
 
-it('starts The Peerless One in the phase that was picked, at its full health, and with his countdown in the last', () => {
+it('starts The Peerless One in the phase that was picked, at its full health, and with his cut at the start of the last', () => {
   for (const phase of [0, 1, 2]) {
-    const w = createWorld(testRun({ blade: 'enten', level: HIS, difficulty: 'steady', evo: 0, phase, realms: [], cards: true }, 5))
+    const w = createWorld(testRun({ blade: 'enten', level: HIS, difficulty: 'steady', stage: 0, phase, realms: [], cards: true }, 5))
     for (let t = 0; t < 900 && (w.phase === 'intro' || w.foes[0]!.state === 'rise'); t++) step(w, 0)
     const foe = w.foes[0]!
     expect(foe).toMatchObject({ id: 'shadow', phase })
     expect(foe.hp).toBe(foe.maxHp)
-    expect(foe.doom > 0).toBe(phase === 2)
+    expect(foe.state === 'windup' && foe.opening).toBe(phase === 2)
   }
   // Only on his level
-  expect(testRun({ blade: 'enten', level: 20, difficulty: 'steady', evo: 0, phase: 2, realms: [], cards: true }, 5).meets).toBeUndefined()
+  expect(testRun({ blade: 'enten', level: 20, difficulty: 'steady', stage: 0, phase: 2, realms: [], cards: true }, 5).meets).toBeUndefined()
 })
 
 it('hands over the fight that was picked, with one awakening for each technique', async () => {

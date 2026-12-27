@@ -1,7 +1,7 @@
 import type { Slot } from '../rules/realms.ts'
-import { cast, closeGarden, sever, swarm, unleash } from './abilities.ts'
+import { cast, closeGarden, recall, sever, unleash } from './abilities.ts'
 import { UNITED } from '../rules/realms.ts'
-import { dashed, slashed, charged } from './passives.ts'
+import { dashed, slashed, charged, lifted, QUILLS, shed, singe, stretch } from './passives.ts'
 import { BREAKS, chargeOf, FLURRY, LEAST, REND, STRIKE } from '../rules/charge.ts'
 import { AIMS, HANGS, HOLDS, PAST, popOf, QUICKENS, RISES_AGAIN } from '../rules/juggle.ts'
 import { PARRY as TIMING, POISE } from '../rules/parry.ts'
@@ -15,8 +15,12 @@ const RUN = 5
 const JUMP_SPEED = 14.4
 const AIR_JUMP = 13
 const GRAVITY = 0.62
-const DASH_TICKS = 12
-const DASH_SPEED = 15
+/** A dash: how long and how fast it goes, the ticks after it in which nothing can hurt yet, and how many fit in before it has to recover.
+    Palebloom's is over sooner, may start in the middle of a cut or a technique, and leads into the next one after `chains` ticks. */
+const DODGES = { ticks: 12, speed: 15, safe: 3, most: 1, chains: Infinity } as const
+const FLITS = { ticks: 10, speed: 18, safe: 12, most: 3, chains: 6 } as const
+const nimble = (w: World) => w.run.blade === 'koyoi'
+const dodgeOf = (w: World) => (nimble(w) ? FLITS : DODGES)
 const DASH_REST = 40
 /** How long an early press still counts. */
 const BUFFER = 9
@@ -87,9 +91,9 @@ export const createPlayer = (x: number, gauge: number): Player => ({
   gauge, state: 'free', t: 0, step: 0, struck: [],
   cooldowns: [0, 0], safe: 0, dashes: 0, dashRest: 0, airJumps: 0, risen: false, ran: 0, drop: 0, above: 0, follow: 0, followT: 0, aerial: 0, spare: 0, sprint: 0, dragged: 0, zeal: 0, counted: 0, coyote: 0,
   guard: 0, fed: [], cloak: 0, pollen: 0, flames: 0, slowed: 0, echo: 0, sparks: 0,
-  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, will: false, imbue: 0, coil: 0, grudge: 0, burst: 0, flock: 0, glaze: 0, plumes: [], plumesT: 0, darts: 0, darted: { hit: 0, of: 0 }, swooped: 0, volleys: [0, 0, 0], veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
+  parryRest: 0, riposte: 0, poise: 0, poiseT: 0, borrowed: 0, flit: 0, will: false, imbue: 0, coil: 0, grudge: 0, burst: 0, flock: 0, glaze: 0, plumes: [], plumesT: 0, flown: { hit: 0, of: 0 }, swooped: 0, volleys: [0, 0, 0], veil: 0, hush: 0, dance: 0, rounds: 0, ashes: false,
   rime: 0, night: 0, venom: 0, mask: 0, share: 0,
-  rain: 0, stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, wind: 0,
+  rain: 0, stored: 0, boost: 0, might: 1, mending: 0, spared: 0, wake: 0, quills: 0, plucks: 0, spent: 0,
   gardenRest: 0, tier: 0, reborn: false, countered: 0,
   beat: 0, charge: 0, force: 0, travel: 0, outX: 0, outY: 0, aimX: 1, aimY: 0, lock: null, lunge: 0, began: 0,
   rising: 0, hang: 0, elan: 0, elanT: 0, quick: 'no',
@@ -114,13 +118,11 @@ const tryAbility = (w: World) => {
   const p = w.player
   for (const [slot, button] of [[2, SPECIAL], [0, PRIMARY], [1, SECONDARY]] as const) {
     if (!wants(w, button)) continue
-    // The feathers are out already: on to the first of them
-    if (slot === 0 && p.plumes.length > 0) {
-      if (p.darts > 0) continue
+    // The feathers are out already: back they come, whatever the player goes on doing
+    if (slot === 0 && p.plumes.some(({ back }) => !back)) {
       take(w, button)
-      enter(p, 'free')
-      swarm(w)
-      return true
+      recall(w)
+      continue
     }
     // What Divine Protection kept comes first
     if (slot === 1 && p.stored > 0 && p.guard === 0) {
@@ -162,7 +164,8 @@ const electric = (w: World) => imbued(w, 'kuregumo') && !varied(w, 'kuregumo', 0
 
 const tryDash = (w: World, grounded = false) => {
   const p = w.player
-  if (!wants(w, DASH) || p.dashes >= (has(w, 'second-step') ? 2 : 1)) return false
+  if (!wants(w, DASH) || p.dashes >= dodgeOf(w).most + (has(w, 'second-step') ? 1 : 0)) return false
+  const { ticks, safe } = dodgeOf(w)
   take(w, DASH)
   const low = grounded && (p.state === 'crouch' || (w.held & DOWN) > 0)
   const way = (w.held & RIGHT ? 1 : 0) - (w.held & LEFT ? 1 : 0)
@@ -171,16 +174,17 @@ const tryDash = (w: World, grounded = false) => {
   p.dashRest = Math.round(DASH_REST * (1 - card(w, 'second-step')) * (electric(w) ? 0.5 : 1))
   if (!w.kit.abilities[1].realm) p.guard = 0
   if (electric(w)) emit(w, { type: 'burst', kind: 'bolt', x: p.x, y: p.y, face: p.face, r: 30 })
+  if (nimble(w)) p.flit = ticks + safe
   if (low) {
     // Under whatever comes, and further than a dash
     enter(p, 'slide', 1)
-    p.safe = Math.max(p.safe, DASH_TICKS)
+    p.safe = Math.max(p.safe, DODGES.ticks, p.flit)
     dashed(w)
     emit(w, { type: 'slide', x: p.x, y: p.y })
     return true
   }
   enter(p, 'dash')
-  p.safe = Math.max(p.safe, DASH_TICKS + 3)
+  p.safe = Math.max(p.safe, ticks + safe)
   dashed(w)
   emit(w, { type: 'dash', x: p.x, y: p.y })
   return true
@@ -207,7 +211,7 @@ const tryJump = (w: World, grounded: boolean) => {
   }
   take(w, JUMP)
   const again = !grounded && p.coyote > COYOTE
-  p.vy = again ? AIR_JUMP : JUMP_SPEED
+  p.vy = (again ? AIR_JUMP : JUMP_SPEED) * lifted(w)
   p.risen = false
   p.y += 0.1
   p.coyote = 99
@@ -266,7 +270,8 @@ const release = (w: World) => {
   const aim = aimOf(w)
   if (aim.x) p.face = aim.x < 0 ? -1 : 1
   p.force = Math.min(1, p.charge / ticks)
-  p.travel = near + (far - near) * p.force
+  shed(w)
+  p.travel = (near + (far - near) * p.force) * (1 + QUILLS.reach * p.spent)
   p.outX = p.x
   p.outY = p.y
   p.aimX = aim.y ? aim.x : p.face
@@ -289,7 +294,7 @@ const release = (w: World) => {
   enter(p, 'draw')
   p.vx = p.vy = 0
   p.safe = Math.max(p.safe, DRAW.off + 1)
-  emit(w, { type: 'draw', style, x: p.x, y: p.y, face: p.face, force: p.force, far: p.travel, aimX: p.aimX, aimY: p.aimY })
+  emit(w, { type: 'draw', style, x: p.x, y: p.y, face: p.face, force: p.force, far: p.travel, aimX: p.aimX, aimY: p.aimY, quills: p.spent })
 }
 
 /** Throws the player up along with a rising slash. */
@@ -405,6 +410,7 @@ const strike = (w: World, far: number, again = false) => {
     if (!hurtFoe(w, foe, { damage: STRIKE * (1 + (power - 1) * p.force) * (ascended(w) ? REND[again ? 1 : 0] : 1), push: p.face * 5, lift: 5, slash: true, drawn: true, last: true })) continue
     w.hold = Math.max(w.hold, p.struck.length ? 2 : p.force === 1 ? 8 : 5)
     p.struck.push(foe.key)
+    singe(w, foe)
     if (p.force === 1 && w.run.blade === 'kumeyuri') afflict(foe, 'drunk', 240)
     if (electric(w)) shocked(w, foe)
   }
@@ -533,7 +539,7 @@ const beats = (w: World) => {
 export const hastened = (w: World) => imbued(w, 'kuregumo') || (grove(w) && (!united(w) || w.tick % 2 === 0)) || w.player.boost > 0 || (w.player.cloak > 0 && varied(w, 'enten', 2)) || (ascended(w) && w.tick % 5 < 2)
 
 /** How much a tick of holding adds to a charge. */
-export const gathersBy = (w: World) => (hastened(w) ? 2 : 1) * (w.player.quick === 'ready' ? QUICKENS.times : 1)
+export const gathersBy = (w: World) => (hastened(w) ? 2 : 1) * (w.player.quick === 'ready' ? QUICKENS.times : 1) * (w.player.quills === QUILLS.most ? QUILLS.gathers : 1)
 
 /** A second tap the same way starts a sprint, which lasts for as long as that way is held. */
 const trySprint = (w: World) => {
@@ -590,6 +596,7 @@ const crash = (w: World) => {
   const fell = Math.min(SLAM.most, Math.max(0, p.above - p.y) * SLAM.perFall)
   const reach = SLAM.reach * w.kit.reach + fell * 2.4 + (has(w, 'falling-star') ? 45 : 0)
   emit(w, { type: 'burst', kind: 'plunge', x: p.x, y: p.y, face: p.face, r: reach })
+  if (has(w, 'falling-star')) emit(w, { type: 'burst', kind: 'star', x: p.x, y: p.y, face: p.face, r: reach })
   for (const foe of living(w))
     // Those in the air are shaken up as well, unless the blade has just met them on the way down
     if (foe.state === 'aloft' ? !p.struck.includes(foe.key) && touches(foe, p.x, p.y + 60, reach, 150) : touches(foe, p.x, p.y + 24, reach, 46)) hurtFoe(w, foe, { damage: SLAM.damage * grown(w) + fell + card(w, 'falling-star'), push: Math.sign(foe.x - p.x) * 6, lift: 8, slash: true })
@@ -623,10 +630,11 @@ export const movePlayer = (w: World) => {
   if (p.hang > 0) p.hang--
   if (p.elanT > 0 && --p.elanT === 0) Object.assign(p, { elan: 0, quick: 'no' })
   if (p.riposte > 0) p.riposte--
+  if (p.borrowed > 0) p.borrowed--
+  if (p.flit > 0) p.flit--
   if (p.poiseT > 0 && --p.poiseT === 0) p.poise = 0
   if (p.countered > 0) p.countered--
   if (p.gardenRest > 0) p.gardenRest--
-  if (p.wind > 0) p.wind--
   if (p.dashRest > 0 && --p.dashRest === 0) p.dashes = 0
   if (grounded) {
     p.coyote = 0
@@ -688,6 +696,7 @@ export const movePlayer = (w: World) => {
       p.follow = (p.step + 1) % 3
       p.followT = 24
       // Getting away works before the cut lands too, just not in the middle of it
+      if (nimble(w) && tryDash(w, grounded)) break
       if ((p.t < s.from || p.t > s.to) && (tryDash(w, grounded) || tryBlock(w) || tryJump(w, grounded))) break
       if (p.t > s.to && tryAbility(w)) break
       if (p.t >= s.next && (trySlash(w, grounded, p.follow) || tryCharge(w))) break
@@ -710,6 +719,7 @@ export const movePlayer = (w: World) => {
       }
       p.aerial = (p.step + 1) % 3
       p.followT = 24
+      if (nimble(w) && tryDash(w)) break
       if (p.t > s.to && (tryDash(w) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded) || trySlam(w, grounded))) break
       if (p.t >= s.next && (trySlash(w, grounded) || tryCharge(w))) break
       if (grounded || p.t >= s.end) enter(p, 'free')
@@ -738,6 +748,7 @@ export const movePlayer = (w: World) => {
         swing(w, s, aims[kind], planted)
       }
       // Quick to follow up, whichever way is held next
+      if (nimble(w) && tryDash(w, grounded)) break
       if (p.t > s.to && (tryDash(w, grounded) || tryBlock(w) || tryAbility(w) || tryJump(w, grounded) || trySlam(w, grounded) || (p.t >= next && (trySlash(w, grounded) || tryCharge(w))))) break
       if (p.t >= s.end || (p.state === 'up' && !planted && grounded && p.t > 4)) enter(p, 'free')
       break
@@ -759,6 +770,8 @@ export const movePlayer = (w: World) => {
       } else steer(p, way * pace, grounded)
       if (p.t === windup) cast(w, p.step as Slot)
       if (p.step === 2 && w.run.blade !== 'magatsumi') p.safe = Math.max(p.safe, 2)
+      // A technique that is on its way is still paid for, so it has to have been cast
+      if (nimble(w) && p.t > windup && tryDash(w, grounded)) break
       if (p.t > windup + 4 && (tryDash(w, grounded) || tryJump(w, grounded))) break
       if (p.t >= lasts) enter(p, 'free')
       break
@@ -782,20 +795,22 @@ export const movePlayer = (w: World) => {
       }
       break
     case 'dash':
-      p.vx = p.face * DASH_SPEED * (electric(w) ? 1.45 : 1)
+      p.vx = p.face * dodgeOf(w).speed * (electric(w) ? 1.45 : 1)
       p.vy = 0
       gravity = false
       if (has(w, 'ghost-step') || electric(w))
         for (const foe of living(w))
           if (!p.struck.includes(foe.key) && touches(foe, p.x, p.y + 45, 26, 45)) {
             p.struck.push(foe.key)
+            if (has(w, 'ghost-step')) emit(w, { type: 'burst', kind: 'ghost', x: foe.x, y: foe.y + tall(foe) / 2, face: p.face, r: 0 })
             hurtFoe(w, foe, { damage: card(w, 'ghost-step') + (electric(w) ? 22 : 0), push: p.face * 2 })
             if (!electric(w)) continue
             shocked(w, foe)
           }
       // Straight on into a slash or a jump, once it has covered some ground
-      if (p.t >= DASH_TICKS - 3 && (trySlash(w, grounded, 0) || tryJump(w, grounded))) break
-      if (p.t >= DASH_TICKS) {
+      if (p.t >= dodgeOf(w).chains && tryDash(w, grounded)) break
+      if (p.t >= dodgeOf(w).ticks - 3 && (trySlash(w, grounded, 0) || tryJump(w, grounded))) break
+      if (p.t >= dodgeOf(w).ticks) {
         p.vx = p.face * Math.max(pace, 8)
         enter(p, 'free')
       }
@@ -875,6 +890,7 @@ export const movePlayer = (w: World) => {
 
   const before = p.y
   p.x = clamp(p.x + p.vx, left + 24, right - 24)
+  if (p.state === 'dash' || p.state === 'slide') stretch(w)
   if (gravity) {
     // A short press makes a short jump
     const cut = p.vy > 3 && !(w.held & JUMP) && p.state === 'free' && !p.risen ? 2.2 : 1

@@ -9,7 +9,7 @@ import { realmCard, realmsOf, slotOf, slots, type RealmId } from './rules/realms
 import { Sign, techniqueSign } from './Signs'
 import type { Run } from './sim/types'
 
-const usual: Setup = { blade: tested[0]!, level: stages[0]!.level, difficulty: 'steady', evo: 0, phase: 0, realms: [], cards: true }
+const usual: Setup = { blade: tested[0]!, level: stages[0]!.level, difficulty: 'steady', stage: 0, phase: 0, realms: [], cards: true }
 
 interface ChoiceProps<T extends string | number> {
   legend: string
@@ -42,7 +42,7 @@ function Choice<T extends string | number>({ legend, name, options, value, onPic
 export default function Playtest({ setup: given, onSetup, onStart }: { setup: Setup | null; onSetup: (setup: Setup) => void; onStart: (make: () => Run) => void }) {
   const setup = given ?? usual
   const change = (part: Partial<Setup>) => onSetup({ ...setup, ...part })
-  const { blade, level, difficulty, evo, phase, realms, cards } = setup
+  const { blade, level, difficulty, stage, phase, realms, cards } = setup
   const awaken = (slot: number, id: RealmId | '') => change({ realms: [...realms.filter((one) => slotOf(one) !== slot), ...(id ? [id] : [])] })
   return (
     <>
@@ -52,7 +52,7 @@ export default function Playtest({ setup: given, onSetup, onStart }: { setup: Se
         <p>Pick where the run stands, then fight. Pause and quit to come back here. Nothing here is saved or counts for the leaderboard.</p>
         {tested.length > 1 && <Choice<Blade> legend="Blade" name="blade" options={tested.map((id) => ({ value: id, label: bladeNames[id] }))} value={blade} onPick={(next) => change({ blade: next, realms: [] })} />}
         {blade === 'magatsumi' && (
-          <Choice legend="Life pool" name="stage" options={stages.map(({ name }, i) => ({ value: i, label: name }))} value={evo} onPick={(next) => change({ evo: next as Setup['evo'], level: stages[next]!.level })} />
+          <Choice legend="Life pool" name="stage" options={stages.map(({ name }, i) => ({ value: i, label: name }))} value={stage} onPick={(next) => change({ stage: next, level: stages[next]!.level })} />
         )}
         {slots.map((slot) => (
           <Choice<RealmId | ''>

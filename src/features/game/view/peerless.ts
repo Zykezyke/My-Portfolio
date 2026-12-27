@@ -1,7 +1,7 @@
 import { segmentSprites } from '../../../powers/garden'
 import { at, blob, clamp, fuse, INK, lerp, paint, PAPER, place, ribbon, seeded, sprite, TAU, type Ctx } from '../../../powers/kit'
 import { canvasOf } from './art'
-import { drawSword, paintGrip } from './swords'
+import { drawGlow, drawSheath, drawSword, paintGrip } from './swords'
 
 /* What belongs to The Peerless One alone. He brings it to every blade's trial, so it doesn't depend on the player's. */
 
@@ -157,19 +157,21 @@ const body = (ctx: Ctx) => {
   paint(ctx, new Path2D('M-9 14 q9 6 18 0 M-9 32 q9 6 18 0 M-8 50 q8 5 16 0 M-6 68 q6 4 12 0'), undefined, 'rgba(176,150,230,.7)', 1.8)
 }
 
+/** How much larger his blade is drawn than at his size. */
+export const HELD = 1.55
 /** His blade, pointing right from the middle. */
 const drawn = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M-44 0 C0 -1 60 -4 90 -9'), undefined, 'rgba(176,150,230,.4)', 11)
-  at(ctx, -52, 0, 0, 1.55, () => {
+  at(ctx, -52, 0, 0, HELD, () => {
+    drawGlow(ctx, 'magatsumi', 'rgba(176,150,230,.55)', 9)
     // The same black one as Thornswarm at its last
     drawSword(ctx, 'magatsumi', 3)
   })
 }
+/** Its scabbard alone, the one he wears at his hip later. */
+const scabbard = (ctx: Ctx) => at(ctx, -52, 0, 0, HELD, () => drawSheath(ctx, 'magatsumi', PEERLESS.accent))
 const sheathed = (ctx: Ctx) => {
-  paint(ctx, new Path2D('M-46 -5 C0 -7 60 -9 96 -14 L98 -6 C60 0 0 5 -46 5z'), '#131118', 'rgba(201,184,240,.5)', 1.4)
-  paint(ctx, new Path2D('M-20 -6.4 l1 11 M8 -7 l1 11 M62 -10 l1 10'), undefined, PEERLESS.gold, 2.2)
-  paint(ctx, new Path2D('M-10 4 C-16 18 -4 24 -12 38 M-6 4 C-6 16 4 22 0 34'), undefined, PEERLESS.accent, 2.4)
-  at(ctx, -52, 0, 0, 1.55, () => hilt(ctx))
+  scabbard(ctx)
+  at(ctx, -52, 0, 0, HELD, () => hilt(ctx))
 }
 /** The same hoop of beads as Magatsumi's own. */
 const hilt = (ctx: Ctx) => {
@@ -256,6 +258,7 @@ export const drawPeerless = (): Record<string, HTMLCanvasElement> => {
     'px-body': sprite(280, body, 1.5),
     'px-drawn': sprite(210, drawn),
     'px-sheathed': sprite(210, sheathed),
+    'px-scabbard': sprite(210, scabbard),
     'px-needle': sprite(160, needle(0)),
     'px-needle2': sprite(160, needle(0.14)),
     'px-redwing': sprite(160, needle(0, REDS)),
