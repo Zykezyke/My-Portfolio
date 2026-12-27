@@ -3,7 +3,7 @@ import { clamp, lerp } from '../../../powers/kit'
 import { band, dice, type Joint } from './bolts'
 import type { Effects } from './effects'
 
-/* The cut that goes through the picture itself. What was on the screen comes apart along one long line, and
+/* The cut that goes through the picture itself. First there is only its line, while the sword is put away. Then what was on the screen comes apart along one long line, and
    its two halves slide against each other before they close again. */
 
 /** How steeply the line rises to the right, and how high in the view it crosses the middle, from the top. */
@@ -41,6 +41,10 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
   let age = Infinity
   let light = 0
   let torn = false
+
+  /** Seconds since the line was drawn, while the picture still holds, and since the sword clicked home. */
+  let marked = Infinity
+  let gleams = Infinity
 
   /** Copies what is on the screen, once above the line and once below it. */
   const tear = () => {
@@ -83,17 +87,50 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
     }
   }
 
+  /** The line across a picture that still holds: a hair, that a light runs along once the sword is home. */
+  const drawMark = (view: View) => {
+    const [fromX, fromY, toX, toY] = riftLine(view)
+    const long = Math.hypot(toX - fromX, toY - fromY)
+    const [ux, uy] = [(toX - fromX) / long, (toY - fromY) / long]
+    const drawn = motion === 'none' ? 1 : clamp(marked / 0.05)
+    // Wide as it is struck, and then hardly there
+    const wide = 0.7 + 3.4 * Math.exp(-marked * 9)
+    const at = clamp(gleams / 0.15) * 1.3 - 0.15
+    const joints = (more: number): Joint[] =>
+      Array.from({ length: 48 }, (_, i) => {
+        const k = (drawn * i) / 47
+        const lit = gleams < Infinity && motion !== 'none' ? Math.max(0, 1 - Math.abs(k - at) / 0.13) ** 2 * 5 : 0
+        return { x: fromX + ux * long * k, y: fromY + uy * long * k, w: wide * (0.35 + 0.65 * Math.sin(Math.PI * k)) + lit + more, lit: 0 }
+      })
+    band(() => g, joints(1.5), ({ w }) => w, 0x08080b, 1)
+    band(() => g, joints(0), ({ w }) => w, 0xffffff, 1)
+  }
+
   return {
-    /** The screen is cut now. */
+    /** The cut is made, but nothing shows for it yet except its line. */
+    mark: () => {
+      marked = 0
+      gleams = Infinity
+    },
+    /** The sword is home: a light runs along the line. */
+    gleam: () => {
+      gleams = 0
+    },
+    /** The screen gives way along it now. */
     cut: () => {
       age = 0
       torn = false
     },
-    /** `wash` is how far the place turns to blank paper behind the fighters, 0 to 1. */
-    update: (dt: number, view: View, wash: number, density: number) => {
+    /** `wash` is how far the place turns to blank paper behind the fighters, 0 to 1. `hushed` while everything waits for the cut to take effect. */
+    update: (dt: number, view: View, wash: number, hushed: boolean, density: number) => {
       light += (wash - light) * (motion === 'none' ? 1 : 1 - Math.exp(-dt * (wash > light ? 9 : 5)))
       paper.setVisible(light > 0.01).setPosition(view.x + view.width / 2, view.y + view.height / 2).setSize(view.width + 60, view.height + 60).setAlpha(light * (motion === 'none' ? 0.5 : 0.93))
       g.clear()
+      marked += dt
+      gleams += dt
+      // Gone without having taken effect
+      if (!hushed && age > GIVES && marked > 0.1) marked = Infinity
+      if (marked < Infinity) drawMark(view)
       if (age > LINGERS) {
         for (const { image } of halves) image.setVisible(false)
         return
@@ -144,7 +181,7 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
         }
     },
     clear: () => {
-      age = Infinity
+      age = marked = gleams = Infinity
       light = 0
       g.clear()
       paper.setVisible(false)

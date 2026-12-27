@@ -3,13 +3,13 @@ import { dealAgain, deriveStats, extrasOf, HAND, MAX_TECHNIQUES, noStats, offerC
 import type { Difficulty } from '../rules/difficulty.ts'
 import { CARD_CAP, skillsAt } from '../rules/growth.ts'
 import { exitOf, isBossLevel, planLevel, STAGE, type LevelPlan } from '../rules/levels.ts'
-import { POOL_START } from '../rules/pool.ts'
+import { ECLOSION, POOL_START } from '../rules/pool.ts'
 import { forgedGift } from '../rules/forged.ts'
 import { foes, type FoeId } from '../rules/foes.ts'
 import { kitWith } from '../rules/realms.ts'
 import { roll } from '../rules/rng.ts'
 import { burnOut, sustain } from './abilities.ts'
-import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, entering, has, heal, living, loseCombo } from './combat.ts'
+import { blackFire, bounds, card, charge, clamp, comboLasts, earn, emit, entering, has, heal, living, loseCombo, sheathing } from './combat.ts'
 import { moveClones } from './clones.ts'
 import { addFoe, moveFoes, moveShots } from './foes.ts'
 import { createPlayer, movePlayer } from './player.ts'
@@ -197,6 +197,22 @@ const findGifts = (w: World) => {
   w.gifts = w.gifts.filter(({ t }) => t !== -Infinity)
 }
 
+/** Between a cut through the screen and what it does, only whoever made it moves, and only to put the sword away. True while that lasts. */
+const stilled = (w: World) => {
+  const { player: p } = w
+  if (p.state === 'dead') return false
+  if (p.state === 'sever' && p.t >= ECLOSION.cuts && p.t < ECLOSION.lands - 1) {
+    p.t++
+    return true
+  }
+  const foe = w.foes.find(sheathing)
+  if (!foe) return false
+  if (foe.state === 'windup' && foe.t < foe.moves[foe.move]!.windup - 1) foe.t++
+  // The last of it is his own to do, before anyone else gets to move
+  else moveFoes(w)
+  return true
+}
+
 /** One tick. `held` is the buttons held down now. */
 export const step = (w: World, held: number) => {
   w.events = []
@@ -213,6 +229,7 @@ export const step = (w: World, held: number) => {
   }
   w.tick++
   w.run.ticks++
+  if (w.phase === 'fight' && stilled(w)) return
   // It only runs out while there is someone to hit
   if (w.combo > 0 && w.phase === 'fight' && w.foes.some((foe) => foe.state !== 'arrive' && foe.state !== 'rise') && --w.comboT <= 0) loseCombo(w)
   if (w.phase === 'intro') {

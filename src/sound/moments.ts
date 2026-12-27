@@ -66,6 +66,8 @@ export const moments: Partial<Record<string, number>> = {
   'magatsumi-coil-3': 0.42,
   'magatsumi-iron': 0.6,
   'magatsumi-eclosion-cut': 0.05,
+  'magatsumi-eclosion-sheath': 1.11,
+  'magatsumi-eclosion-after': 0.1,
   'garden-open': 0.4,
   'garden-evolve': 0.1,
   'magatsumi-mukade-tr': 0.01,
@@ -118,4 +120,6 @@ export const moments: Partial<Record<string, number>> = {
   'shadow-coil': 0.78,
   'shadow-crimson': 0.64,
   'shadow-eclosion-cut': 0.06,
+  'shadow-eclosion-sheath': 1.11,
+  'shadow-eclosion-after': 0.1,
 }

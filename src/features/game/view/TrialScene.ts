@@ -1,6 +1,6 @@
 import type { GameObjects, Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, breathing, card, clamp, comboLasts, entering, floorAt, footing, gateOpen, isSealed, parryLasts, PETALS, realm, rifting, tall, united, varied } from '../sim/combat'
+import { alive, breathing, card, clamp, comboLasts, entering, floorAt, footing, gateOpen, isSealed, parryLasts, PETALS, realm, rifting, riftShare, sheathing, tall, united, varied } from '../sim/combat'
 import { caught, covered, crawl } from '../sim/ground'
 import { RECOVERS } from '../rules/juggle'
 import { haste, risesFor } from '../sim/foes'
@@ -8,7 +8,7 @@ import type { Coach } from '../sim/coach'
 import type { Foe, GameEvent, GiftKind, Player, Run, Shot, World, Zone } from '../sim/types'
 import { BED, bedReach, BLOOMS, GATHER, ICE, LILY, WREATH } from '../sim/abilities'
 import { createWorld, ENTERS, INTRO, SHADOW_INTRO, step, TICK } from '../sim/world'
-import { bosses, foes as kinds, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
+import { bosses, foes as kinds, RIFT_OMEN, RIFT_WINDS, type BossId, type FoeId, type MoveKind } from '../rules/foes'
 import { chargeOf, FLURRY, LEAST } from '../rules/charge'
 import { needed, slashLevel } from '../rules/growth'
 import { POISE } from '../rules/parry'
@@ -28,6 +28,7 @@ import { bladeOf, drawFigure, edgeOf, things, type Look, type Pair } from './fig
 import { drawMoon, fieldTones } from './field'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, peerlessDetail } from './peerless'
+import { SHEATHING } from '../rules/sheathing'
 import { createRift, riftLine } from './rift'
 import { drawFloating, drawWings } from './stagecraft'
 import { flurrySweep, flurryTrack, housedAt } from './charge'
@@ -79,8 +80,10 @@ export interface Hud {
   /** Counts up with every level gained and every combo lost, so that both can be shown once. */
   grown: number
   lost: number
-  /** A boss, or one of the rare strong enemies. Sealed ones can't be hurt for now. `doom` is how many seconds are left until The Peerless One cuts through everything. */
-  boss: { name: string; share: number; sealed: boolean; big: boolean; doom: number | null } | null
+  /** A boss, or one of the rare strong enemies. Sealed ones can't be hurt for now. `doom` is how many seconds are left until The Peerless One cuts through everything, and `takes` the share of the player's health that would cost by now. */
+  boss: { name: string; share: number; sealed: boolean; big: boolean; doom: number | null; takes: number } | null
+  /** Someone is cutting through the screen: nothing else is to be seen. */
+  cutting: boolean
   /** While a boss is being introduced. */
   intro: { name: string; title: string; special: boolean; shown: boolean } | null
   /** The loop that goes with this moment. */
@@ -180,8 +183,11 @@ const TALLIES = 1
 /** Larger the more there is of it. */
 const tollSize = ({ sum, seep }: Felt) => (seep ? 0.55 : 0.62) + Math.min(0.42, Math.sqrt(sum) * 0.012)
 
-/** The cut through the screen: the player's, and The Peerless One's. */
-const RIFT_FILES = { mine: 'magatsumi-eclosion-cut', his: 'shadow-eclosion-cut' } as const
+/** The cut through the screen, the sword going home, and what the cut then does: the player's, and The Peerless One's. */
+const RIFT_FILES = {
+  mine: { cut: 'magatsumi-eclosion-cut', sheath: 'magatsumi-eclosion-sheath', after: 'magatsumi-eclosion-after' },
+  his: { cut: 'shadow-eclosion-cut', sheath: 'shadow-eclosion-sheath', after: 'shadow-eclosion-after' },
+} as const
 
 /** Seconds until his cut lands, while it is on its way. */
 const doomOf = (foe: Foe) => {
@@ -218,6 +224,10 @@ export class TrialScene extends Scene {
   private bossTip: Spot = { x: 0, y: 0 }
   /** How he stands once he holds a sword of his own, and the ink on it. */
   private bossPosed: Pose | null = null
+  /** Whether the dark has closed in for a cut, whether the sword was home by the last frame, and the seconds to his cut by then. */
+  private cutting = false
+  private homed = false
+  private doom: number | null = null
   private riftAura!: GameObjects.Graphics
   /** How much closer the view has moved, for whoever is being introduced. */
   private close = 0
@@ -400,6 +410,8 @@ export class TrialScene extends Scene {
     this.bolts.clear()
     this.garden.clear()
     this.rift.clear()
+    this.cutting = this.homed = false
+    this.doom = null
     this.riftAura.clear()
     this.bossPosed = null
     this.foretold = false
@@ -624,12 +636,26 @@ export class TrialScene extends Scene {
     this.follow(dt)
     // Everything behind the fighters turns to blank paper while the wings are out, his or the player's
     const his = this.peerless()
-    this.rift.update(dt, this.cameras.main.worldView, w.player.state === 'sever' && w.player.t <= ECLOSION.cuts ? 1 : his && his.state !== 'dead' && rifting(his) && (his.state === 'windup' || w.hold > 0) ? 1 : 0, this.density)
+    const mine = w.player.state === 'sever' && w.player.t <= ECLOSION.lands
+    const cuts = mine || (his !== undefined && his.state !== 'dead' && rifting(his) && (his.state === 'windup' || his.t === 0 || w.hold > 0))
+    const waits = this.waiting()
+    this.rift.update(dt, this.cameras.main.worldView, cuts ? 1 : 0, waits !== null, this.density)
+    this.sheathe(waits)
+    if (cuts !== this.cutting) {
+      this.cutting = cuts
+      this.report()
+    }
+    const doom = his && w.phase === 'fight' ? doomOf(his) : null
+    if (doom === RIFT_OMEN && this.doom !== null && this.doom > RIFT_OMEN) {
+      options.sound.playFile('shadow-omen')
+      this.report()
+    }
+    this.doom = doom
     // Beaten before he could cut, so it isn't heard either
     if (this.foretold && (!his || his.state !== 'windup')) {
       this.foretold = false
       if (!his || his.state !== 'strike') {
-        options.sound.silence(RIFT_FILES.his)
+        for (const file of Object.values(RIFT_FILES.his)) options.sound.silence(file)
         options.sound.endHush()
       }
     }
@@ -647,10 +673,10 @@ export class TrialScene extends Scene {
     }
     this.air.clear()
     if (this.density > 0) drawWeather(this.air, w.plan.mood, w.plan.scene === 7 && !this.meadow, this.clock, this.cameras.main.worldView, this.density)
-    this.fx.update(dt)
+    this.fx.update(waits ? dt * 0.3 : dt)
     // They hang in the air with everything else while a blow lands
-    this.smears.update(dt * (w.hold > 0 ? 0.15 : 1))
-    this.bolts.update(dt * (w.hold > 0 ? 0.15 : 1))
+    this.smears.update(dt * (waits ? 0.3 : w.hold > 0 ? 0.15 : 1))
+    this.bolts.update(dt * (waits || w.hold > 0 ? 0.15 : 1))
     options.sound.linger(lingeringIn(w))
 
     if (w.phase !== this.told) {
@@ -710,7 +736,8 @@ export class TrialScene extends Scene {
       learned: clamp(run.exp / needed(run.grade), 0, 1),
       grown: this.grown,
       lost: this.lost,
-      boss: boss ? { name: boss.type.name ?? '', share: clamp(boss.hp / boss.maxHp, 0, 1), sealed: isSealed(world, boss), big: boss.boss, doom: boss.id === 'shadow' ? doomOf(boss) : null } : null,
+      boss: boss ? { name: boss.type.name ?? '', share: clamp(boss.hp / boss.maxHp, 0, 1), sealed: isSealed(world, boss), big: boss.boss, doom: boss.id === 'shadow' ? doomOf(boss) : null, takes: riftShare(boss) } : null,
+      cutting: this.cutting,
       intro: phase === 'intro' && known ? { name: known.name, title: known.title, special: known.tier === 'special', shown: world.phaseT > (known.tier === 'special' ? 168 : 96) } : null,
       music: plan.boss === 'shadow' && boss && boss.phase > 0 ? `shadow-loop-${boss.phase + 1}` : plan.boss && !isBossLevel(run.level) ? 'boss-loop' : musicFor(run.level),
       phase,
@@ -847,7 +874,8 @@ export class TrialScene extends Scene {
     if (open > 0 && t < ECLOSION.pressed) drawWings(this.fx, x - p.face * 4, y - 84, open, 0.62 + 0.04 * out - folding * 0.2, 1, still ? 0 : this.clock * 2)
     const at = this.onBlade(x, y)
     if (!at) return
-    const heavy = folding * (1 - clamp((t - ECLOSION.cuts - 16) / 24, 0, 1))
+    // All of it goes into the scabbard with the blade
+    const heavy = folding * (1 - 0.7 * clamp((t - ECLOSION.cuts) / SHEATHING.home, 0, 1)) * (t < ECLOSION.lands ? 1 : 0)
     if (heavy > 0) this.coatSword(at, heavy, still ? 0 : this.clock, t >= ECLOSION.pressed && t < ECLOSION.cuts)
     if (still || folding === 0 || folding === 1) return
     // What the wings were made of streams into it
@@ -877,10 +905,59 @@ export class TrialScene extends Scene {
     }
   }
 
-  /** The cut itself, wherever it comes from: the screen parts, and one stroke of the brush is left in the air. */
-  private severed(x: number, y: number, face: number) {
+  /** The ticks since a cut that hasn't taken effect yet, and who made it. Null while there is none. */
+  private waiting(): { since: number; foe: Foe | null } | null {
+    const { player: p, phase } = this.world
+    if (phase !== 'fight') return null
+    if (p.state === 'sever' && p.t >= ECLOSION.cuts && p.t < ECLOSION.lands) return { since: this.since(0, this.doing(p), p.t) - ECLOSION.cuts, foe: null }
+    const foe = this.peerless()
+    if (!foe || !sheathing(foe) || p.state === 'dead') return null
+    return { since: foe.state === 'windup' ? this.since(foe.key, `${foe.state}${foe.move}`, foe.t) - RIFT_WINDS : SHEATHING.lands, foe }
+  }
+
+  /** As the guard meets the scabbard, a glint there, and a light along the line of the cut. */
+  private sheathe(waits: ReturnType<TrialScene['waiting']>) {
+    const homed = waits !== null && waits.since >= SHEATHING.home
+    if (homed && !this.homed) {
+      this.rift.gleam()
+      const { foe } = waits
+      const pose = foe ? this.bossPosed : this.posed
+      if (pose) {
+        const { hand } = edgeOf(foe ? foeLooks.armed.look : this.look, pose)
+        const at = foe ? this.spot(foe.key, foe.x, foe.y) : this.stood
+        const [size, face] = foe ? [foe.type.size, foe.face] : [1, this.world.player.face]
+        const [x, y] = [at.x + hand[0] * size * face, at.y + hand[1] * size]
+        // Slowed down with everything else, so it is gone as the cut lands
+        for (const [turn, from] of [[0.2, 1.5], [0.98, 0.8]] as const) this.fx.add({ key: 'mark', x, y, life: 0.05, from, to: 0.2, rotate: turn, fade: 0.4, depth: 13.5 })
+      }
+    }
+    this.homed = homed
+  }
+
+  /** What the cut did shows at last: the screen parts, and ink bursts out of everyone it went through. */
+  private severed(mine: boolean) {
     this.rift.cut()
-    this.jolt(this.options.motion === 'full' ? 22 : 8)
+    this.jolt(this.options.motion === 'full' ? 28 : 8)
+    if (this.options.motion === 'full') this.flash.setAlpha(0.2)
+    const { foes, player } = this.world
+    const cut = mine ? foes.filter((foe) => foe.state !== 'arrive').map((foe) => ({ x: foe.x, y: -foe.y - tall(foe) / 2, size: foe.type.size })) : [{ x: player.x, y: -player.y - 46, size: 1 }]
+    for (const { x, y, size } of cut) {
+      for (const [tint, tall] of [[0x08080b, 1.5], [0xffffff, 0.6]] as const) this.fx.add({ key: 'streak', x, y, life: 0.28, from: 1.2 * size, to: 1.9 * size, wide: 2.6, tall, rotate: -0.115, tint, fade: 0.4, depth: 13.2 })
+      for (let i = 0; i < Math.round(6 + 8 * this.density); i++) {
+        const [way, far] = [i % 2 ? 1 : -1, 160 + Math.random() * 380]
+        const a = -0.115 + (Math.random() - 0.5) * 0.7
+        this.fx.add({ key: 'px-drop', x, y: y + (Math.random() - 0.5) * 20, life: 0.45 + Math.random() * 0.4, from: 0.5 + Math.random() * 0.6 * size, to: 0.08, vx: Math.cos(a) * far * way, vy: Math.sin(a) * far * way - 90, gravity: 560, rotate: a, fade: 0.55, depth: 12.9 })
+      }
+    }
+  }
+
+  /** The cut itself: one stroke of the brush, and a line across a picture that still holds. */
+  private slashed(x: number, y: number, face: number, files: (typeof RIFT_FILES)['mine' | 'his']) {
+    this.rift.mark()
+    this.jolt(5)
+    // Timed from here, so that they keep to what is seen
+    this.options.sound.playAlone(files.sheath, 1, SHEATHING.home * TICK)
+    this.options.sound.playAlone(files.after, 1, SHEATHING.lands * TICK)
     const at = { x, y }
     const edges = turned(bow(340, 56, false), -0.1)
     this.smears.add({ edges, sweep: 0.012, linger: 0.4, face, at: () => at, shown: () => null, deep: 0.9, made: 'brush', ...STROKES[3]! })
@@ -1508,13 +1585,13 @@ export class TrialScene extends Scene {
       if (waiting) {
         // Exactly where it lands
         telegraph(this.world, this.below, this.above, foe, stood.x, y, top)
-        this.fx.add({ key: 'mark', x, y: top - 24, life: 0, from: (foe.boss ? 0.62 : 0.4) * (near ? 1.35 : 1), fade: 1, rotate: near ? 0.785 : 0, depth: 14.7, tint: near ? 0xffffff : 0xffb08c })
+        if (!this.cutting) this.fx.add({ key: 'mark', x, y: top - 24, life: 0, from: (foe.boss ? 0.62 : 0.4) * (near ? 1.35 : 1), fade: 1, rotate: near ? 0.785 : 0, depth: 14.7, tint: near ? 0xffffff : 0xffb08c })
       }
       if (foe.status.frozen > 0) this.icon(icon++, 'ice', x, y - 45 * size, size)
       if (foe.ward > 0) this.icon(icon++, 'ward', x, y - 48 * size, size)
       let slot = 0
       for (const status of ['stunned', 'cracked', 'zapped', 'drenched', 'burning', 'soaked', 'drunk', 'charred', 'marked', 'blinded', 'slowed'] as const) {
-        if (foe.status[status] <= 0 || slot > 3) continue
+        if (foe.status[status] <= 0 || slot > 3 || this.cutting) continue
         this.icon(icon++, `is-${status}`, x - 24 + slot++ * 18, top - 8, 0.8)
       }
       if (foe.status.burning > 0 && Math.random() < 0.12 * this.density) this.fx.add({ ...this.flame(), x: x + (Math.random() - 0.5) * 30, y: y - Math.random() * 70, life: 0.4, from: 0.35, to: 0.1, vy: -60, depth: 11 })
@@ -1523,8 +1600,8 @@ export class TrialScene extends Scene {
       if (this.world.rallied && !foe.type.rallies && !foe.type.still && foe.state !== 'arrive')
         // Two strokes upwards: stronger while the flag stands
         for (const up of [0, 6]) this.lines.lineStyle(2.4, 0xe2675c, 0.95).lineBetween(x + 26, top + 8 - up, x + 31, top + 3 - up).lineBetween(x + 31, top + 3 - up, x + 36, top + 8 - up)
-      if (foe.type.shield && foe.shield > 0) for (let i = 0; i < foe.type.shield; i++) this.above.fillStyle(i < foe.shield ? 0xd8c48c : 0x3a3840, 0.95).fillRect(x - 20 + i * 11, top - 8, 9, 4)
-      if (!foe.boss && !foe.type.name && foe.hp < foe.maxHp) {
+      if (foe.type.shield && foe.shield > 0 && !this.cutting) for (let i = 0; i < foe.type.shield; i++) this.above.fillStyle(i < foe.shield ? 0xd8c48c : 0x3a3840, 0.95).fillRect(x - 20 + i * 11, top - 8, 9, 4)
+      if (!this.cutting && !foe.boss && !foe.type.name && foe.hp < foe.maxHp) {
         const share = (hp: number) => 46 * clamp(hp / foe.maxHp, 0, 1)
         this.above.fillStyle(0x08080b, 0.92).fillRect(x - 25, top - 1, 50, 9)
         this.above.fillStyle(0xfff1e2).fillRect(x - 23, top + 1, share(felt.bar), 5)
@@ -2023,8 +2100,10 @@ export class TrialScene extends Scene {
     // Slowly closer while a boss makes its entrance, and back before the fight
     const lasts = plan.boss === 'shadow' ? SHADOW_INTRO : INTRO
     const watching = phase === 'intro' && phaseT > 14 && phaseT < lasts - 30
-    const nearer = watching && this.options.motion === 'full' ? 0.06 + 0.12 * (phaseT / lasts) : 0
-    this.close += (nearer - this.close) * (1 - Math.exp(-dt * (watching ? 1.8 : 6)))
+    // And while the sword is put away
+    const waits = this.waiting()
+    const nearer = this.options.motion !== 'full' ? 0 : watching ? 0.06 + 0.12 * (phaseT / lasts) : waits ? 0.05 + 0.15 * (waits.since / SHEATHING.lands) : 0
+    this.close += (nearer - this.close) * (1 - Math.exp(-dt * (watching ? 1.8 : waits ? 3 : 6)))
     this.punch = this.options.motion === 'full' ? this.punch * Math.exp(-dt * 11) : 0
     camera.setZoom(this.zoom * (1 + this.punch + this.close))
     const [w, h] = [camera.width / camera.zoom, camera.height / camera.zoom]
@@ -2047,8 +2126,10 @@ export class TrialScene extends Scene {
     const at = this.spot(0, player.x, player.y)
     // Over to the boss while it is introduced, and back in time
     const boss = phase === 'intro' ? this.world.foes[0] : undefined
-    const want = clamp(boss && watching ? boss.x - 40 : at.x + this.ahead, left, Math.max(left, right))
-    this.cameraX += (want - this.cameraX) * (1 - Math.exp(-dt * (phase === 'intro' ? 4.2 : 9)))
+    // Towards him while he cuts, so his wings are seen whole
+    const cutter = waits?.foe ?? (this.cutting && player.state !== 'sever' ? this.peerless() : undefined)
+    const want = clamp(boss && watching ? boss.x - 40 : cutter ? at.x + (cutter.x - at.x) * 0.55 : at.x + this.ahead, left, Math.max(left, right))
+    this.cameraX += (want - this.cameraX) * (1 - Math.exp(-dt * (phase === 'intro' ? 4.2 : cutter || waits ? 3 : 9)))
     // Up with a player who has climbed near the top of the view
     const top = h * GROUND_AT - 175
     this.lifted += (Math.max(0, -at.y - top) - this.lifted) * (1 - Math.exp(-dt * 6))
@@ -2228,9 +2309,9 @@ export class TrialScene extends Scene {
     const rift = rifting(foe) && foe.state !== 'recover'
     // Everything he has goes into them before the cut
     const grown = rift ? 1 - (1 - clamp(t0 / 34, 0, 1)) ** 2 : 0
-    if (this.wings > 0.02) drawWings(this.fx, x, y - 74, this.wings, still ? 0.84 : 0.5 + grown * 0.34, still ? Math.min(1, this.wings * 2) : (0.72 + 0.28 * grown) * Math.min(1, this.wings * 1.6), clock, still || rift ? 8.2 : 5.2)
+    if (this.wings > 0.02) drawWings(this.fx, x, y - 74, this.wings, still ? 0.84 : 0.5 + grown * 0.2, still ? Math.min(1, this.wings * 2) : (0.72 + 0.28 * grown) * Math.min(1, this.wings * 1.6), clock, still || rift ? 8.2 : 5.2)
     this.riftAura.clear()
-    if (rift && move && this.world.phase === 'fight') this.drawRiftOf(foe, x, y, t0 / move.windup)
+    if (rift && move && this.world.phase === 'fight') this.drawRiftOf(foe, x, y, foe.state === 'windup' ? t0 / RIFT_WINDS : 2)
     if (foe.state === 'windup' && move?.kind === 'coil') this.drawCoiling(x, y, clamp(t0 / (move.windup * haste(this.world, foe)), 0, 1))
     // It comes down out of the sky when he lifts a hand for it, and stops before it touches the ground
     const t = still && this.options.motion !== 'none' ? this.world.phaseT + this.between : Infinity
@@ -2241,7 +2322,9 @@ export class TrialScene extends Scene {
   /** The wings run into his sword, and the line along which he will cut shows itself. */
   private drawRiftOf(foe: Foe, x: number, y: number, k: number) {
     const still = this.options.motion === 'none'
-    const pressed = foe.state === 'windup' ? clamp((k - 0.58) / 0.24, 0, 1) : 1
+    // Into the sword with it, and then with the sword into the scabbard
+    const pressed = clamp((k - 0.58) / 0.24, 0, 1) * (1 - 0.7 * clamp(((k - 1) * RIFT_WINDS) / SHEATHING.home, 0, 1))
+    const folding = k < 0.82
     const point = this.bossPosed && bladeOf(foeLooks.armed.look, this.bossPosed)
     if (point) {
       const size = foe.type.size
@@ -2254,10 +2337,10 @@ export class TrialScene extends Scene {
         const long = Math.hypot(b.x - a.x, b.y - a.y) || 1
         return { ...put(n, off), on: [(b.x - a.x) / long, (b.y - a.y) / long] }
       }
-      if (pressed > 0) this.coatSword(at, pressed, still ? 0 : this.clock, foe.state === 'windup' && pressed === 1, this.riftAura)
-      if (!still && pressed > 0 && pressed < 1) for (let i = 0; i < 1 + Math.round(3 * this.density); i++) this.pour(at, x, y - 80, 300 * (1 - pressed * 0.6))
+      if (pressed > 0) this.coatSword(at, pressed, still ? 0 : this.clock, !folding && k < 1, this.riftAura)
+      if (!still && pressed > 0 && folding) for (let i = 0; i < 1 + Math.round(3 * this.density); i++) this.pour(at, x, y - 80, 300 * (1 - pressed * 0.6))
     }
-    if (foe.state !== 'windup') return
+    if (k >= 1) return
     const [fromX, fromY, toX, toY] = riftLine(this.cameras.main.worldView)
     const seen = clamp((k - 0.2) / 0.8, 0, 1)
     this.above.lineStyle(1.2 + seen * 1.2, 0x08080b, 0.15 + seen * 0.5).lineBetween(fromX, fromY, fromX + (toX - fromX) * seen, fromY + (toY - fromY) * seen)
@@ -2345,9 +2428,16 @@ export class TrialScene extends Scene {
 
   /** One number for each enemy. It goes on adding up while the hits come within a second of each other. */
   private drawTolls() {
+    // Out of sight with everything else while someone cuts, until the cut takes effect
+    const { player: p } = this.world
+    const hidden = this.cutting && (p.state === 'sever' ? p.t < ECLOSION.lands : this.peerless()?.state === 'windup')
     for (const foe of this.world.foes) {
       const felt = this.felt.get(foe.key)
       if (!felt || felt.sum <= 0) continue
+      if (hidden) {
+        Object.assign(felt, { sum: 0, heavy: 0, seep: true })
+        continue
+      }
       if (this.clock - felt.told > (foe.state === 'dead' ? 0.35 : TALLIES)) {
         this.tell(foe, felt)
         continue
@@ -2568,7 +2658,7 @@ export class TrialScene extends Scene {
         if (foe && move?.kind === 'rift') {
           this.foretold = true
           sound.playFile('shadow-eclosion', 1)
-          sound.playAlone(RIFT_FILES.his, 1, move.windup * TICK)
+          sound.playAlone(RIFT_FILES.his.cut, 1, RIFT_WINDS * TICK)
           break
         }
         const file = foe?.id === 'shadow' && move ? powers[move.kind] : undefined
@@ -3060,7 +3150,7 @@ export class TrialScene extends Scene {
         this.inkArt()
         options.sound.playFile('magatsumi-eclosion')
         // It has begun: from here on only the cut is heard
-        options.sound.playAlone(RIFT_FILES.mine, 1, ECLOSION.cuts * TICK)
+        options.sound.playAlone(RIFT_FILES.mine.cut, 1, ECLOSION.cuts * TICK)
         for (let i = 0; i < some(20); i++) {
           const a = -Math.PI * (0.08 + 0.84 * (i / some(20)))
           fx.add({ key: 'px-drop', x: x + Math.cos(a) * 14, y: up - 20, life: 0.5 + (i % 4) * 0.12, from: 0.8 - (i % 3) * 0.2, to: 0.1, vx: Math.cos(a) * (260 + (i % 5) * 60), vy: Math.sin(a) * (300 + (i % 4) * 80), gravity: 620, rotate: a, fade: 0.5, depth: 12.2 })
@@ -3068,7 +3158,10 @@ export class TrialScene extends Scene {
         this.jolt(6)
         break
       case 'sever':
-        this.severed(x, up, face)
+        this.severed(r === 0)
+        break
+      case 'slash':
+        this.slashed(x, up, face, r === 0 ? RIFT_FILES.mine : RIFT_FILES.his)
         break
       case 'reborn':
         for (let i = 0; i < 16; i++) {

@@ -2,7 +2,7 @@ import { exitOf, YARD } from '../rules/levels.ts'
 import type { Blade } from '../../../content/sections.ts'
 import { extrasOf, statsOf, valueOf, type TechniqueCardId } from '../rules/cards.ts'
 import { COMBO_TICKS, rankOf, SLIPS, timesOf } from '../rules/combo.ts'
-import { RIFT } from '../rules/foes.ts'
+import { RIFT, RIFT_SHARE, RIFT_WINDS } from '../rules/foes.ts'
 import { difficulties } from '../rules/difficulty.ts'
 import { ENDS, AIR_COMBO, BOSS_OPENS, CEILING, DRAWN_CEILING, drawnPopOf, ELAN_LASTS, elanOf, HANGS, HEAVY, LAUNCH, popOf, QUICKENS } from '../rules/juggle.ts'
 import { boltReach, CARD_EVERY, needed, skillCooldown, skillDamage, skillsAt } from '../rules/growth.ts'
@@ -104,17 +104,21 @@ export const absorb = (w: World, life: number) => {
 }
 /** What healing and techniques leave in the pool. Only the final form's own move takes it lower than that. */
 export const floorOf = ({ run }: World) => (run.evo === 3 ? Math.min(POOL_FLOOR, run.pool) : 0)
-/** Whether the player's final form is about to cut, and everything else stands still. */
-export const hushed = ({ player: p }: World) => p.state === 'sever' && p.t < ECLOSION.cuts
+/** Whether the player's final form is cutting, and everything else stands still until that takes effect. */
+export const hushed = ({ player: p }: World) => p.state === 'sever' && p.t < ECLOSION.lands
 /** Whether The Peerless One is about to. Nothing stops him any more. */
 export const rifting = (foe: Foe) => attacking(foe) && foe.moves[foe.move]?.kind === 'rift'
+/** Whether he has made his cut, and it hasn't landed yet. */
+export const sheathing = (foe: Foe) => rifting(foe) && (foe.state === 'windup' ? foe.t >= RIFT_WINDS : foe.t === 0)
 /** Whether he has stopped fighting for it, just before and after as well. */
 export const pausing = (foe: Foe) => rifting(foe) || (foe.state === 'recover' && foe.moves[foe.move]?.kind === 'rift') || (foe.doom > 0 && foe.doom <= RIFT.calm && foe.state === 'walk')
+/** The share of the player's health his cut takes, by what he has lost since he began to count. */
+export const riftShare = ({ braced, hp, maxHp }: Foe) => RIFT_SHARE.most - (RIFT_SHARE.most - RIFT_SHARE.least) * clamp((braced - hp) / (maxHp * RIFT_SHARE.asks), 0, 1)
 /** His cut goes through whatever protects the player, but never takes the last of their health. */
 export const cleave = (w: World, foe: Foe) => {
   const p = w.player
   if (p.state === 'dead') return
-  const lost = Math.min(w.run.hp * RIFT.share, w.run.hp - 1)
+  const lost = Math.min(w.run.hp * riftShare(foe), w.run.hp - 1)
   w.run.hp -= Math.max(0, lost)
   w.tookDamage = true
   w.hold = Math.max(w.hold, 26)

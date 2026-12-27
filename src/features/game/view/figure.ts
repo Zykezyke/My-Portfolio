@@ -60,7 +60,7 @@ export interface Look {
   sword?: Blade
   /** How far ink has taken over the blade, 0 to 3. */
   ink?: number
-  /** Carries no scabbard. */
+  /** Carries no scabbard, but for the moment in which the sword goes into it. */
   bare?: boolean
   steel: string
   metal: string
@@ -647,7 +647,7 @@ export const drawFigure = (ctx: Ctx, look: Look, pose: Pose, moving?: Cloth) => 
   const away = turnX < -0.1
   const { saya } = joints
   const scabbard = () => {
-    if (!saya || !look.sword || look.bare) return
+    if (!saya || !look.sword || (look.bare && pose.sheath === 0)) return
     const [dx, dy] = [saya.end[0] - saya.mouth[0], saya.end[1] - saya.mouth[1]]
     at(ctx, saya.mouth[0], saya.mouth[1], Math.atan2(dy, dx), 1, () => {
       ctx.scale(Math.max(0.3, Math.hypot(dx, dy) / lengthOf(look)), 1)

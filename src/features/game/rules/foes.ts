@@ -1,3 +1,4 @@
+import { SHEATHING } from './sheathing.ts'
 /* Enemies and bosses as data. sim/foes.ts plays the moves; view/looks.ts draws them.
    All are original to this game. Times are in ticks, 60 a second. */
 
@@ -212,10 +213,14 @@ const far = (kind: MoveKind, windup: number, recover: number, damage: number, mo
 const rush = (damage: number, speed: number, windup: number, more: Partial<Move> = {}): Move => ({ kind: 'rush', windup, active: 24, recover: 18, from: 60, to: 1400, damage, speed, ...more })
 const leap = (damage: number, windup: number, recover = 30): Move => ({ kind: 'leap', windup, active: 42, recover, ...anywhere, damage })
 
-/** The Peerless One's last: ticks from the moment he begins it until it lands. */
+/** The Peerless One's last: ticks from the moment he begins it until he cuts. It lands once his sword is put away. */
 export const RIFT_WINDS = 80
-/** Ticks from the end of one to the next, for how many he holds back before it, the share of full health it takes, and the share of any damage that reaches him while he doesn't fight. */
-export const RIFT = { every: 2020, calm: 18, share: 0.75, shields: 0.5 } as const
+/** Ticks from one landing until he begins the next, for how many he holds back before it, and the share of any damage that reaches him while he doesn't fight. */
+export const RIFT = { every: 2020, calm: 18, shields: 0.5 } as const
+/** Seconds before it at which the player is warned. */
+export const RIFT_OMEN = 10
+/** The share of the health that is left which it takes if nobody hurt him while he counted down, the least it ever takes, and the share of his own health that has to go for that. */
+export const RIFT_SHARE = { most: 0.99, least: 0.5, asks: 0.6 } as const
 
 /** Everything The Peerless One can do. Which of it he uses depends on the phase. */
 const shadowMoves = {
@@ -246,7 +251,7 @@ const shadowMoves = {
   coil: far('coil', 46, 26, 20, { speed: 12, count: 1 }),
   coils: far('coil', 42, 30, 18, { speed: 13, count: 2 }),
   crimson: far('crimson', 36, 30, 18, { speed: 17, count: 2 }),
-  rift: far('rift', RIFT_WINDS, 60, 0),
+  rift: far('rift', RIFT_WINDS + SHEATHING.lands, 60, 0),
 } as const
 type ShadowMove = keyof typeof shadowMoves
 

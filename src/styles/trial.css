@@ -906,8 +906,56 @@
     font-weight: 800;
     text-align: left;
   }
+  small {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: #ebe7df;
+  }
   &[data-near] {
     color: #ff8f80;
+  }
+}
+
+/* Its warning, ten seconds before */
+.trial-omen {
+  position: absolute;
+  top: 27%;
+  left: 50%;
+  translate: -50% 0;
+  display: grid;
+  justify-items: center;
+  width: max-content;
+  max-width: 92%;
+  font-family: var(--font-display);
+  font-size: clamp(1.7rem, 4.4vw, 3.2rem);
+  font-weight: 900;
+  line-height: 1.05;
+  text-align: center;
+  color: #ff8f80;
+  text-shadow: 0 0 14px #121217, 0 0 5px #121217;
+  pointer-events: none;
+  animation: trial-omen-in 380ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards;
+  .trial-sign {
+    width: 1.5em;
+    height: 1.5em;
+    color: #d9ccf8;
+  }
+  span {
+    margin-top: 0.35rem;
+    font-size: clamp(1rem, 0.42em, 1.35rem);
+    font-weight: 700;
+    color: #ebe7df;
+  }
+}
+@keyframes trial-omen-in {
+  from {
+    opacity: 0;
+    scale: 1.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trial-omen {
+    animation: none;
   }
 }
 
@@ -1073,6 +1121,37 @@
 /* A boss is introduced between two bars of black, with nothing else over it */
 .trial:has(.trial-scene) :is(.trial-hud, .trial-boss, .trial-combo, .trial-controls) {
   visibility: hidden;
+}
+/* The same bars close in while someone cuts through the screen, and everything else goes. */
+.trial-bars {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  &::before,
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 12%;
+    background: #08080b;
+    translate: 0 -101%;
+    transition: translate 320ms cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  &::after {
+    inset: auto 0 0;
+    translate: 0 101%;
+  }
+  &[data-shut]::before,
+  &[data-shut]::after {
+    translate: 0 0;
+  }
+}
+.trial:has(.trial-bars[data-shut]) :is(.trial-hud, .trial-boss, .trial-combo, .trial-lost, .trial-grown, .trial-realm, .trial-omen, .trial-controls) {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 200ms, visibility 0s 200ms;
 }
 .trial-by-touch {
   display: none;

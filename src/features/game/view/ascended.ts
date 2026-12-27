@@ -1,6 +1,7 @@
 import type { Aim } from '../sim/types'
 import type { Moment } from './moves'
 import { castTimes, ECLOSION } from '../rules/pool'
+import { SHEATHING } from '../rules/sheathing'
 import { aimedSlashes, airSlashes, DRAW, finalSlashes, REND_AFTER } from '../sim/player'
 import { blend, type Pose } from './figure'
 import { p } from './poses'
@@ -143,10 +144,14 @@ export const ascendedSweeps = (aim: Aim, step: number, turn: number): { track: T
 }
 
 /* Black Eclosion. Everything opens as the wings come out, closes over the sword as they are pressed into it, and
-   then one cut goes from one side to the other without any effort at all. */
+   then one cut goes from one side to the other without any effort at all. The back stays turned to all of it while the
+   sword is slowly put away, and the head only comes up once it is home. */
 const unfolded = f({ lean: -26, hip: HIGH + 14, front: [26, 4], back: [-6, -26], arm: [112, 124], off: [-108, -122], blade: 150, nod: -34, wind: 1 })
 const drawnIn = f({ lean: 22, shift: -5, hip: HIGH - 2, front: [46, -40], back: [8, -70], arm: [-34, 34], off: [-20, 52], blade: -96, spin: -38, nod: 12, wind: 0.3 })
 const severed = f({ lean: 14, shift: 14, hip: HIGH + 4, front: [30, -18], back: [-34, -58], arm: [98, 100], off: [-88, -100], blade: 102, spin: 22, nod: -10, wind: 1 })
+/** The point at the mouth of the scabbard, and the guard against it, with the head bowed. */
+const reaching = f({ lean: 6, shift: 4, hip: HIGH + 4, front: [20, -14], back: [-18, -48], arm: [70, 96], off: [-26, 44], blade: -80, nod: 14, wind: 0.25, sheath: 0.2, saya: -66 })
+const home = f({ lean: 12, shift: 2, hip: HIGH + 2, front: [18, -16], back: [-14, -48], arm: [-20, 60], off: [-30, 42], blade: -80, nod: 28, wind: 0.15, sheath: 1, saya: -66 })
 const severTrack: Track = [
   [0, idle],
   [8, f({ lean: 30, hip: HIGH - 8, front: [54, -50], back: [24, -78], arm: [10, 70], off: [20, 84], blade: 40, nod: 22, wind: 0.2 }), 'out'],
@@ -155,7 +160,13 @@ const severTrack: Track = [
   [ECLOSION.pressed, drawnIn, 'even'],
   [ECLOSION.cuts - 2, { ...drawnIn, lean: 26, spin: -50, arm: [-46, 22], blade: -112 }],
   [ECLOSION.cuts + 1, severed, 'snap'],
-  [ECLOSION.lasts - 14, { ...severed, lean: 8, arm: [106, 112], off: [-80, -90], blade: 116 }],
+  [ECLOSION.cuts + SHEATHING.starts - 8, { ...severed, lean: 11, arm: [104, 108], off: [-82, -92], blade: 112, wind: 0.5 }],
+  [ECLOSION.cuts + SHEATHING.starts + 12, reaching],
+  [ECLOSION.cuts + SHEATHING.home - 6, { ...home, lean: 13, nod: 26, sheath: 0.9 }],
+  [ECLOSION.cuts + SHEATHING.home, home, 'in'],
+  [ECLOSION.lands, home],
+  [ECLOSION.lands + 5, { ...home, lean: -4, nod: -10, wind: 1 }, 'out'],
+  [ECLOSION.lasts - 14, { ...home, lean: -2, nod: -6, wind: 0.8 }],
   [ECLOSION.lasts + 4, idle],
 ]
 

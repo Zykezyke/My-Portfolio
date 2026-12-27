@@ -1,5 +1,5 @@
-import { bosses, foes, phasesOf, RIFT, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
-import { difficulties } from '../rules/difficulty.ts'
+import { bosses, foes, phasesOf, RIFT, RIFT_WINDS, type BossId, type FoeId, type Move, type Trait } from '../rules/foes.ts'
+import { difficulties, RIVALRY, RIVALS } from '../rules/difficulty.ts'
 import { BOSS_SLOWS, HANGS, LAUNCH, RECOVERS } from '../rules/juggle.ts'
 import { attackers, pace, toughness } from '../rules/levels.ts'
 import { DARTS, NEEDLES, WINGS } from '../rules/pool.ts'
@@ -49,7 +49,7 @@ export const risesFor = (foe: Pick<Foe, 'id'>) => (foe.id === 'shadow' ? 130 : R
 export const isBoss = (id: FoeId | BossId): id is BossId => id in bosses
 
 /** Once it has shown everything on its fifth hundredth level, the Shadow only grows stronger, each time it comes. */
-const shadowMight = (level: number) => 1 + Math.max(0, Math.floor((level - 500) / 50)) * 0.12
+const shadowMight = ({ run }: World) => (1 + Math.max(0, Math.floor((run.level - 500) / 50)) * 0.12) * (1 + (RIVALRY[run.blade] - 1) * RIVALS[run.difficulty])
 
 export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly Trait[] = [], perch: number | null = null, seals: number | null = null) => {
   const boss = isBoss(id)
@@ -57,12 +57,12 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
   const tough = toughness(w.run.level)
   const hard = difficulties[w.run.difficulty]
   // Bosses come back many levels later, so they grow a little faster than the rest
-  const maxHp = Math.round(type.hp * tough.hp * (boss ? hard.boss : hard.hp) * (id === 'shadow' ? shadowMight(w.run.level) : 1))
+  const maxHp = Math.round(type.hp * tough.hp * (boss ? hard.boss : hard.hp) * (id === 'shadow' ? shadowMight(w) : 1))
   const foe: Foe = {
     key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
-    hp: maxHp, maxHp, strength: tough.damage * (boss ? hard.bossDamage : hard.damage) * (id === 'shadow' ? 0.76 * shadowMight(w.run.level) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
-    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, doom: 0, open: false,
+    hp: maxHp, maxHp, strength: tough.damage * (boss ? hard.bossDamage : hard.damage) * (id === 'shadow' ? 0.76 * shadowMight(w) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
+    state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, doom: 0, braced: 0, open: false,
     shield: type.shield ?? 0, seals, phase: 0, sealed: 0, line: [], bag: [], last: -1,
     status: Object.fromEntries(statuses.map((s) => [s, 0])) as Record<Status, number>,
   }
@@ -243,7 +243,7 @@ const release = (w: World, foe: Foe, move: Move) => {
     }
     case 'rift':
       cleave(w, foe)
-      foe.doom = RIFT.every
+      Object.assign(foe, { doom: RIFT.every, braced: foe.hp })
       break
     case 'harvest': {
       // Safe only in the gaps, which are always within reach
@@ -389,7 +389,7 @@ export const rise = (w: World, foe: Foe) => {
   const next = phasesOf(foe.id as BossId, w.run.level)[foe.phase + 1]
   if (!next) return false
   foe.phase++
-  foe.maxHp = Math.round(bosses[foe.id as BossId].hp * toughness(w.run.level).hp * difficulties[w.run.difficulty].boss * next.hp * (foe.id === 'shadow' ? shadowMight(w.run.level) : 1))
+  foe.maxHp = Math.round(bosses[foe.id as BossId].hp * toughness(w.run.level).hp * difficulties[w.run.difficulty].boss * next.hp * (foe.id === 'shadow' ? shadowMight(w) : 1))
   // It fills while it stands up
   Object.assign(foe, { hp: 1, moves: next.moves, move: 0, state: 'rise', t: 0, vx: 0, line: [], bag: [], last: -1, sealed: 0, shaken: 0 })
   for (const s of statuses) foe.status[s] = 0
@@ -516,7 +516,7 @@ const moveFoe = (w: World, foe: Foe) => {
         foe.state = 'walk'
         foe.t = 0
         foe.rest = 20
-        if (foe.id === 'shadow' && !phasesOf('shadow', w.run.level)[foe.phase + 1]) foe.doom = RIFT.every
+        if (foe.id === 'shadow' && !phasesOf('shadow', w.run.level)[foe.phase + 1]) Object.assign(foe, { doom: RIFT.every, braced: foe.maxHp })
       }
       break
     case 'arrive':
@@ -557,6 +557,7 @@ const moveFoe = (w: World, foe: Foe) => {
     case 'windup': {
       const move = foe.moves[foe.move]!
       foe.vx = 0
+      if (move.kind === 'rift' && foe.t === RIFT_WINDS) emit(w, { type: 'burst', kind: 'slash', x: foe.x, y: foe.y + 60, face: foe.face, r: 1 })
       if (foe.t >= move.windup * haste(w, foe)) {
         foe.state = 'strike'
         foe.t = 0

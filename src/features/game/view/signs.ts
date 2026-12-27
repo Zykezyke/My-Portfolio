@@ -111,6 +111,8 @@ export const telegraph = (w: World, below: G, above: G, foe: Foe, x: number, y: 
     case 'stance':
       above.lineStyle(3, edge, 0.5 + 0.5 * k).strokeCircle(x, y - tall(foe) / 2, 40 + 26 * (1 - k))
   }
+  // The cut through the screen shows itself, and nothing else is to be seen then
+  if (move.kind === 'rift') return
   // A ring round the mark closes as time runs out
   const size = foe.boss ? 19 : 12
   above.lineStyle(foe.boss ? 7 : 5, 0x0d0c10, 0.7).strokeCircle(x, top - 24, size)

@@ -4,6 +4,7 @@ import type { Settings } from './Panels'
 import { statCards, statIds, techniqueCards, type Card } from './rules/cards'
 import { ranks } from './rules/combo'
 import { CARD_EVERY, gaugeOf, SKILL_EVERY, SLASH_EVERY, slashLevel } from './rules/growth'
+import { RIFT_OMEN } from './rules/foes'
 import { POISE } from './rules/parry'
 import { ECLOSION, EVOLVES, POOL_CAP } from './rules/pool'
 import { kitWith, realmCard, type Slot } from './rules/realms'
@@ -102,14 +103,23 @@ export function FightHud({ run, hud, settings, onPause, touch, instead }: FightH
           <progress aria-label={`${hud.boss.name}’s health`} value={hud.boss.share} max={1} />
           {hud.boss.sealed && <p className="trial-sealed">Protected. Break what it’s tied to.</p>}
           {hud.boss.doom !== null && (
-            <p className="trial-doom" data-near={hud.boss.doom <= 5 || undefined}>
+            <p className="trial-doom" data-near={hud.boss.doom <= RIFT_OMEN || undefined}>
               <Sign id="eclosion" />
               {ECLOSION.name} in <b>{hud.boss.doom}</b>
-              <span className="sr-only"> seconds</span>
+              <span className="sr-only"> seconds.</span>
+              <small>Takes {Math.round(hud.boss.takes * 100)}% of your health</small>
             </p>
           )}
         </div>
       )}
+      {hud.boss?.doom && hud.boss.doom <= RIFT_OMEN && hud.boss.doom > RIFT_OMEN - 3 && !hud.cutting && (
+        <p className="trial-omen" role="alert">
+          <Sign id="eclosion" />
+          {ECLOSION.name} in {RIFT_OMEN} seconds
+          <span>Hurt him to weaken it</span>
+        </p>
+      )}
+      <div className="trial-bars" data-shut={hud.cutting || undefined} aria-hidden="true" />
       {hud.combo > 2 && (
         <div className="trial-combo" data-rank={rank.name}>
           <p key={rank.name} className="trial-rank">

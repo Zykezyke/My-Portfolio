@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { BossId, FoeId } from '../../src/features/game/rules/foes'
-import { bosses, RIFT, RIFT_WINDS } from '../../src/features/game/rules/foes'
+import { bosses, RIFT, RIFT_SHARE, RIFT_WINDS } from '../../src/features/game/rules/foes'
 import { ECLOSION, POOL_FLOOR } from '../../src/features/game/rules/pool'
 import type { RealmId } from '../../src/features/game/rules/realms'
+import { SHEATHING } from '../../src/features/game/rules/sheathing'
 import { addShot, cleave, hurtFoe, hurtPlayer, PETALS } from '../../src/features/game/sim/combat'
 import { addFoe } from '../../src/features/game/sim/foes'
-import { DOWN, JUMP, SPECIAL, type Foe, type World } from '../../src/features/game/sim/types'
+import { DOWN, JUMP, RIGHT, SPECIAL, type Foe, type World } from '../../src/features/game/sim/types'
 import { createWorld, startRun, step } from '../../src/features/game/sim/world'
 
 const wait = (w: World, ticks: number, held = 0) => {
@@ -49,14 +50,23 @@ describe('the garden from 50,000 life on', () => {
 })
 
 describe('Black Eclosion', () => {
-  it('cuts everyone on the map for 50,000 life, and nobody moves until it does', () => {
+  it('cuts everyone on the map for 50,000 life, and nobody moves until the sword is put away and it does', () => {
     const { run, w, foe } = grown()
     const far = addFoe(w, 'brute', w.player.x + 3000)
     Object.assign(far, sturdy)
     step(w, SPECIAL)
     expect(run.pool).toBe(200_000 - ECLOSION.costs)
-    wait(w, ECLOSION.cuts - 4)
+    const kinds = () => w.events.flatMap((e) => (e.type === 'burst' ? [e.kind] : []))
+    const seen: [number, string][] = []
+    const stood = foe.x
+    for (let t = 2; t < ECLOSION.lands; t++) {
+      step(w, 0)
+      for (const kind of kinds()) if (kind === 'slash' || kind === 'sever') seen.push([t, kind])
+    }
+    // The cut shows, and nothing comes of it yet
+    expect(seen).toEqual([[ECLOSION.cuts + 1, 'slash']])
     expect(far.hp).toBe(1e6)
+    expect(foe.x).toBe(stood)
     // The moment stands still as it lands
     wait(w, 60)
     for (const one of [foe, far]) expect(1e6 - one.hp).toBeGreaterThan(ECLOSION.damage)
@@ -101,17 +111,51 @@ describe('The Peerless One’s cut', () => {
     Object.assign(foe, sturdy)
     return { run, w, foe }
   }
-  it('takes three quarters of the health that is left through anything, and never the last of it', () => {
+  it('takes nearly all the health that is left if he wasn’t hurt while he counted down, through anything, and never the last of it', () => {
     const { run, w, foe } = met()
     run.hp = w.stats.maxHp
+    foe.braced = foe.hp
     Object.assign(w.player, { guard: 100, safe: 100, mask: 100 })
     cleave(w, foe)
-    expect(run.hp).toBeCloseTo(w.stats.maxHp * 0.25, 5)
-    cleave(w, foe)
-    expect(run.hp).toBeCloseTo(w.stats.maxHp * 0.0625, 5)
+    expect(run.hp).toBeCloseTo(Math.max(1, w.stats.maxHp * (1 - RIFT_SHARE.most)), 5)
     for (let i = 0; i < 5; i++) cleave(w, foe)
     expect(run.hp).toBe(1)
     expect(w.player.state).not.toBe('dead')
+  })
+
+  it('takes less the more he was hurt while he counted down, but never less than half', () => {
+    const left = (lost: number) => {
+      const { run, w, foe } = met()
+      run.hp = w.stats.maxHp
+      Object.assign(foe, { braced: 1e6, hp: 1e6 * (1 - lost) })
+      cleave(w, foe)
+      return run.hp / w.stats.maxHp
+    }
+    expect(left(RIFT_SHARE.asks / 2)).toBeCloseTo(1 - (RIFT_SHARE.most + RIFT_SHARE.least) / 2, 5)
+    expect(left(RIFT_SHARE.asks)).toBeCloseTo(0.5, 5)
+    expect(left(0.9)).toBeCloseTo(0.5, 5)
+  })
+
+  it('only lands once his sword is put away, and nobody else moves until then', () => {
+    const { run, w, foe } = met()
+    const rift = bosses.shadow.phases[2]!.moves.findIndex(({ kind }) => kind === 'rift')
+    Object.assign(foe, { moves: bosses.shadow.phases[2]!.moves, phase: 2, state: 'walk', doom: 1, braced: foe.hp })
+    step(w, 0)
+    expect(foe).toMatchObject({ state: 'windup', move: rift })
+    let slashed = 0
+    for (let t = 1; !slashed && t < 200; t++) {
+      step(w, 0)
+      if (w.events.some((e) => e.type === 'burst' && e.kind === 'slash')) slashed = t
+    }
+    expect(slashed).toBe(RIFT_WINDS - 1)
+    const [hp, x] = [run.hp, w.player.x]
+    // The player can't use the time
+    wait(w, SHEATHING.lands - 2, RIGHT)
+    expect(run.hp).toBe(hp)
+    expect(w.player.x).toBe(x)
+    wait(w, 6)
+    expect(run.hp).toBeLessThan(hp * 0.1)
+    expect(foe.doom).toBeGreaterThan(RIFT.every - 10)
   })
 
   it('comes 35 seconds after the last, and he takes half as much while he pauses for it', () => {

@@ -35,7 +35,7 @@ export const wreathFile = ({ kit, zones }: Pick<World, 'kit' | 'zones'>) => {
   return coils[Math.max(1, 2 - again)]!
 }
 /** What only Magatsumi's garden and its stages sound like. */
-const garden = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', ...coils, 'magatsumi-iron', 'magatsumi-eclosion', 'magatsumi-eclosion-cut', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn']
+const garden = ['magatsumi-tonbo-1', 'magatsumi-tonbo-3', 'magatsumi-mukade-1', 'magatsumi-mukade-3', ...coils, 'magatsumi-iron', 'magatsumi-eclosion', 'magatsumi-eclosion-cut', 'magatsumi-eclosion-sheath', 'magatsumi-eclosion-after', 'garden-open', 'garden-close', 'garden-evolve', 'garden-reborn']
 
 /** Seconds from a technique taking effect until what its sound is about: Aka giving back what it swallowed, the water reaching the player, the first eruption. */
 export const lands: Partial<Record<string, number>> = { 'enten-aka': 40 * TICK, 'kuregumo-kou': 13 * TICK, 'magatsumi-mukade-3': WREATH.closes * TICK, 'magatsumi-coil': WREATH.closes * TICK }
@@ -126,7 +126,7 @@ const common = [
   ...['foe-swing', 'foe-shoot', 'foe-cast', 'foe-wisp', 'foe-rush', 'shield-clang', 'shield-break', 'banner', 'elite-arrive'],
 ]
 const forBosses = ['beaten-boss', 'tide', 'boss-intro', 'seal-up', 'seal-break', 'boss-rise']
-const forShadow = ['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest', 'coil', 'crimson', 'eclosion', 'eclosion-cut'].map((name) => `shadow-${name}`)
+const forShadow = ['intro', 'butterfly', 'draw', 'grasp', 'needle', 'swarm', 'snare', 'flutter', 'garden', 'gale', 'storm', 'stance', 'harvest', 'coil', 'crimson', 'eclosion', 'eclosion-cut', 'eclosion-sheath', 'eclosion-after', 'omen'].map((name) => `shadow-${name}`)
 
 /** Whether a fight can start without it: the music and the lingering sounds are most of the download. */
 export const canWait = (name: string) => /-(loop(-\d+)?|linger)$/.test(name)

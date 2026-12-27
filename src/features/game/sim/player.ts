@@ -744,7 +744,8 @@ export const movePlayer = (w: World) => {
       p.vx = p.vy = 0
       gravity = false
       p.safe = Math.max(p.safe, 20)
-      if (p.t === ECLOSION.cuts) sever(w)
+      if (p.t === ECLOSION.cuts) emit(w, { type: 'burst', kind: 'slash', x: p.x, y: p.y + 50, face: p.face, r: 0 })
+      if (p.t === ECLOSION.lands) sever(w)
       if (p.t >= ECLOSION.lasts) enter(p, 'free')
       break
     case 'block':
