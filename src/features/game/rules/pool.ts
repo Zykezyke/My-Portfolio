@@ -32,8 +32,8 @@ export type Evo = 0 | 1 | 2 | 3
 export const gardens = [
   { reach: 150, damage: 4, life: 0.5, drinks: 4 },
   { reach: 230, damage: 3.4, life: 0.45, drinks: 24 },
-  { reach: 310, damage: 3.2, life: 0.45, drinks: 70 },
-  { reach: 400, damage: 3.6, life: 0.45, drinks: 100 },
+  { reach: 310, damage: 3.2, life: 0.45, drinks: 110 },
+  { reach: 400, damage: 3.6, life: 0.45, drinks: 130 },
 ] as const
 /** How much more there is to drink from a boss, so that a long fight with one feeds the garden as well as a crowd does. */
 export const BOSS_DRINKS = 4
@@ -141,8 +141,8 @@ export const WEARS = [
 /** How much harder normal attacks hit at each stage, as the ink runs down the blade. */
 export const INKS = [1, 1.02, 1.04, 1.06] as const
 
-/** What the pool multiplies all damage by: 1% for every 1,000, and a third of that past 100,000. */
-export const poolStrength = (pool: number) => 1 + Math.min(pool, 100_000) / 100_000 + Math.max(0, pool - 100_000) / 300_000
+/** What the pool multiplies all damage by: 9% for every 10,000, and only 1% past 100,000. */
+export const poolStrength = (pool: number) => 1 + (Math.min(pool, 100_000) * 9 + Math.max(0, pool - 100_000)) / 1_000_000
 
 /** The share of every hit that the pool takes off: 35%, and 1% more for every 10,000, up to 50%. */
 export const poolShield = (pool: number) => Math.min(0.5, 0.35 + pool / 1_000_000)

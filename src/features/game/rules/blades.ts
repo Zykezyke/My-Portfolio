@@ -77,7 +77,7 @@ export const kits: Record<Blade, Kit> = {
   },
   magatsumi: {
     style: 'Weak early, strongest late',
-    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you at every stage, up to three times as fast the more you are hurt, for 18 life a point, and less with every evolution, down to 14. Your blade grows darker with each one, and hits harder. Every 1,000 in it adds 1% damage, a third of that past 100,000, and what hits you is 35% weaker, and 1% more for every 10,000, up to 50%.' },
+    passive: { name: 'Sole Survivor', does: 'You start with 10,000 life in a pool that holds 200,000. It heals you at every stage, up to three times as fast the more you are hurt, for 18 life a point, and less with every evolution, down to 14. Your blade grows darker with each one, and hits harder. Every 10,000 in it adds 9% damage, and 1% past 100,000, and what hits you is 35% weaker, and 1% more for every 10,000, up to 50%.' },
     // Starts out weak and grows slowly (rules/growth.ts), since the life pool makes up for all of it later
     damage: 0.86,
     reach: 1.05,

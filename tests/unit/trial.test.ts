@@ -1046,10 +1046,10 @@ describe('passives', () => {
     expect(damage(({ w: other }) => (other.player.wind = 5), 'tobimune')).toBeGreaterThan(damage(() => {}, 'tobimune') * 1.3)
   })
 
-  it('Magatsumi: every 1,000 in the life pool adds 1% damage, and a third of that past 100,000', () => {
+  it('Magatsumi: every 10,000 in the life pool adds 9% damage, and 1% past 100,000', () => {
     const at = (pool: number) => damage(({ run }) => (run.pool = pool), 'magatsumi')
-    expect(at(100_000) / at(0)).toBeCloseTo(2, 1)
-    expect(at(POOL_CAP) / at(0)).toBeCloseTo(2.33, 1)
+    expect(at(100_000) / at(0)).toBeCloseTo(1.9, 1)
+    expect(at(POOL_CAP) / at(0)).toBeCloseTo(2, 1)
   })
 
   it('Koyoi: hits harder the less health is left', () => {
