@@ -71,7 +71,7 @@ export const kits: Record<Blade, Kit> = {
     speed: 1.1,
     abilities: [
       { name: tobimune.karasu, sound: 'karasu', does: 'Trade places with a feather behind the nearest enemy, and cut on arrival. If it lands, it comes back almost twice as soon.', cooldown: 170, windup: 5, lasts: 18 },
-      { name: tobimune.fukuro, sound: 'fukuro', does: 'Owl eyes open in the sky. Enemies slow down and take more damage.', cooldown: 540, windup: 8, lasts: 20 },
+      { name: tobimune.fukuro, sound: 'fukuro', does: 'Owl eyes open in the sky. Enemies slow down, take more damage and hit you 15% weaker.', cooldown: 540, windup: 8, lasts: 20 },
       { name: tobimune.suzaku, sound: 'suzaku', does: 'Flames circle you, burning enemies and healing you by a quarter of your health. Your slashes set enemies on fire, too.', cooldown: 0, windup: 10, lasts: 26 },
     ],
   },
@@ -92,7 +92,7 @@ export const kits: Record<Blade, Kit> = {
     style: 'Short reach, heals the most',
     passive: { name: 'Borrowed Strength', does: 'The less health you have left, the harder you hit, up to 30%.' },
     // Its blade is short: it reaches about two thirds as far as the others, and makes up for that up close
-    damage: 1.06,
+    damage: 1.1,
     reach: 0.7,
     speed: 1.18,
     abilities: [

@@ -46,7 +46,7 @@ const first: Record<Blade, readonly [Realm, Realm, Realm]> = {
   ],
   tobimune: [
     realm('Dash', ['ghost-step', 'long-shadow'], 'You become the flock. Strike five times in a row, from feather to feather, and nothing can touch you. Each strike counts as a dash.', 420, 5, 14),
-    realm('Openings', ['opening-cut', 'back-cut'], 'The owl sees everything. For 7 seconds enemies and their arrows crawl, even ones who arrive late, and every hit on them lands far harder. The time to strike as they begin an attack, or from behind.', 840, 8, 20),
+    realm('Openings', ['opening-cut', 'back-cut'], 'The owl sees everything. For 7 seconds enemies and their arrows crawl, even ones who arrive late, and every hit on them lands far harder, while theirs are 15% weaker. The time to strike as they begin an attack, or from behind.', 840, 8, 20),
     realm('Fire', ['kindling', 'ember-edge'], 'A far wider fire that burns for 7 seconds, sets everyone near alight and heals you by two fifths of your health. Your slashes burn twice as hot. Every full charged attack blazes up around you, burning everyone close and healing you. If you fall while it burns, you rise from the ashes with a third of your health.', 0, 10, 26),
   ],
   magatsumi: [

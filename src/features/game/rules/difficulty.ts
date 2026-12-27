@@ -28,7 +28,7 @@ export const difficulties: Record<Difficulty, Rules> = {
   calm: { name: 'Calm', does: 'Slower attacks that hurt less. For learning the blades.', hp: 0.85, boss: 1.1, damage: 0.58, bossDamage: 0.6, windup: 1.2, rest: 1.35, calm: 1, footing: 0.6, attackers: 0, exp: 1.1, score: 0.7 },
   steady: { name: 'Steady', does: 'The trial as it was meant to be.', hp: 1.05, boss: 1.92, damage: 0.97, bossDamage: 1.04, windup: 1, rest: 1, calm: 1, footing: 0.4, attackers: 0, exp: 1, score: 1 },
   fierce: { name: 'Fierce', does: 'Tougher enemies who attack sooner and more at a time. Once they start, only a parry, ice or a stun stops them.', hp: 1.45, boss: 2.1, damage: 1.1, bossDamage: 1.15, windup: 0.88, rest: 0.8, calm: 1.3, footing: 0, attackers: 1, exp: 1, score: 1.5 },
-  peerless: { name: 'Peerless', does: 'Almost no room for a mistake. Nothing but a parry, ice or a stun stops an attack.', hp: 2.05, boss: 2.9, damage: 1.36, bossDamage: 1.45, windup: 0.78, rest: 0.6, calm: 1.3, footing: 0, attackers: 2, exp: 1, score: 2.2 },
+  peerless: { name: 'Peerless', does: 'Almost no room for a mistake. Nothing but a parry, ice or a stun stops an attack.', hp: 2.05, boss: 2.6, damage: 1.32, bossDamage: 1.3, windup: 0.78, rest: 0.6, calm: 1.3, footing: 0, attackers: 2, exp: 1, score: 2.2 },
 }
 export const difficultyIds = Object.keys(difficulties) as Difficulty[]
 export const isDifficulty = (v: unknown): v is Difficulty => typeof v === 'string' && Object.hasOwn(difficulties, v)

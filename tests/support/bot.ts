@@ -3,13 +3,13 @@ import type { Difficulty } from '../../src/features/game/rules/difficulty'
 import { chargeOf } from '../../src/features/game/rules/charge'
 import { gaugeOf, slashLevel } from '../../src/features/game/rules/growth'
 import { alive, isSealed, living } from '../../src/features/game/sim/combat'
-import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Run, type World } from '../../src/features/game/sim/types'
+import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Foe, type Run, type World } from '../../src/features/game/sim/types'
 import { haste } from '../../src/features/game/sim/foes'
 import { createWorld, needsRoom, nextLevel, offer, reroll, startRun, step, takeCard } from '../../src/features/game/sim/world'
 import { record, startTape, turnTape, type Deed } from '../../src/features/game/sim/tape'
 
-/** Plays plainly: walks up, slashes, uses techniques when ready, and dodges some attacks. `skill` is 0 to 1, and `charges` has it use charged attacks as well: now and then, or `mostly`, whenever no technique is ready. `juggles` is the share of the chances it takes to throw an enemy up and keep it there. */
-export const botInput = (w: World, skill: number, charges: boolean | 'mostly' = false, juggles = 0) => {
+/** Plays plainly: walks up, slashes, uses techniques when ready, and dodges some attacks. `skill` is 0 to 1, and `charges` has it use charged attacks as well: now and then, or `mostly`, whenever no technique is ready. `juggles` is the share of the chances it takes to throw an enemy up and keep it there. With a `lead` it sees attacks coming that many ticks sooner, and from everyone instead of only from whoever is nearest, to make up for a delay in what it presses, as a practiced player does. */
+export const botInput = (w: World, skill: number, charges: boolean | 'mostly' = false, juggles = 0, lead = 0) => {
   const p = w.player
   // Taps have to be let go again before they count as a new press
   const tap = w.tick % 6 < 3
@@ -27,10 +27,13 @@ export const botInput = (w: World, skill: number, charges: boolean | 'mostly' = 
   const d = foe.x - p.x
   let held = 0
   const alert = (key: number) => ((key * 7919 + Math.floor(w.tick / 90)) % 100) / 100 < skill
-  const move = foe.moves[foe.move]
+  const strikes = (one: Foe) => {
+    const move = one.moves[one.move]
+    return one.state === 'windup' && move && move.kind !== 'lob' && one.t > move.windup * haste(w, one) - 9 - lead && Math.abs(one.x - p.x) < (move.reach ?? 160) + 30 && alert(one.key)
+  }
   const danger =
-    (foe.state === 'windup' && move && move.kind !== 'lob' && foe.t > move.windup * haste(w, foe) - 9 && Math.abs(d) < (move.reach ?? 160) + 30 && alert(foe.key)) ||
-    w.shots.some((s) => !s.mine && s.wait === 0 && Math.abs(s.x + s.vx * 8 - p.x) < 40 && s.y < 100 && alert(s.key))
+    (lead ? living(w).some(strikes) : strikes(foe)) ||
+    w.shots.some((s) => !s.mine && s.wait === 0 && Math.abs(s.x + s.vx * (8 + lead) - p.x) < 40 && s.y < 100 && alert(s.key))
   // Close enough to stand and parry, some of the time
   if (danger && Math.floor(w.tick / 90) % 2) return PARRY | (d > 0 ? RIGHT : LEFT)
   if (danger) {
