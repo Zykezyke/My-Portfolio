@@ -22,6 +22,3 @@ export const POISE = {
   cools: 60,
   gauge: 12,
 } as const
-
-/** For the page's own words. */
-export const poiseText = `Each parry makes you ${POISE.damage * 100}% stronger, ${POISE.speed * 100}% faster and ${POISE.tough * 100}% tougher for ${POISE.lasts / 60} seconds, up to ${POISE.most} times over. A hit you neither parry nor block takes one of those away. With all ${POISE.most}, you have a little longer to parry, and every attack you parry yourself takes ${POISE.cools / 60} second off your cooldowns and fills more of your special.`

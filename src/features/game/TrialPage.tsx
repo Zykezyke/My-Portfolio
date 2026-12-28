@@ -25,14 +25,11 @@ import { Tutorial } from './Tutorial'
 import type { Setup } from './playtest'
 import { giftText } from './rules/forged'
 import { kits } from './rules/blades'
-import { poiseText } from './rules/parry'
-import { ECLOSION } from './rules/pool'
 import { difficulties, difficultyIds, type Difficulty } from './rules/difficulty'
 import { loadBest, loadBestTape, loadDifficulty, loadKeys, loadRun, saveDifficulty, saveKeys } from './saves'
 import type { Slot } from './rules/realms'
 import type { Run } from './sim/types'
 import { startRun } from './sim/world'
-import { awakenedText, CARD_CAP, CARD_EVERY, masteredText, regenText, SKILL_CAP, SKILL_EVERY, SLASH_CAP, SLASH_EVERY } from './rules/growth'
 import { chargeLine } from './rules/charge'
 import { canWait, fightFiles, loopsAhead } from './sounds'
 
@@ -344,33 +341,8 @@ function Menu({ blade, onBlade, settings, motion, arriving, onStart, onLearn }: 
             <p className="mt-4 text-muted">On a touch screen, the same buttons appear on the screen. On a phone, turn it sideways to play.</p>
           </div>
           <div>
-            <h2 className="trial-heading">Good to know</h2>
-            <ul className="mt-4 grid max-w-[52ch] list-disc gap-3 pl-5">
-              <li>Red ground shows where an attack will land, and it fills up until it does. Get out of it, dash through the attack, or parry with {settings.keys.parry.label}.</li>
-              <li>When the whole ground turns red, climb a ledge. Green light marks where you are safe, and gold arrows point to what protects a boss.</li>
-              <li>Ledges hold things worth fetching: health, gauge, or a short burst of strength. Press down to drop from one.</li>
-              <li>Parry just as an attack lands and it does nothing: attackers are stunned, and whatever they shot flies back at them. Too early, and you only block part of it.</li>
-              <li>Parries in a row build strength. {poiseText}</li>
-              <li>Every technique that stops attacks counts as a parry, and every one that carries you off counts as a dash, so cards for those work with them too. Cards about weakened enemies count drunk, zapped and blinded ones.</li>
-              <li>What a technique grows or sends along the ground goes over the edge of a ledge and on below, so it is worth using from up high.</li>
-              <li>{bladeNames.magatsumi} has no gauge, but a life pool. Its garden opens and closes with {settings.keys.special.label}, takes the life of everyone who falls while it is open, and evolves with its other techniques as the pool fills. Fully grown, it stays open for free, and {settings.keys.special.label} calls {ECLOSION.name} instead: one cut through everything on the map, for {ECLOSION.costs.toLocaleString('en')} life.</li>
-              <li>Up with a slash cuts upwards. Down in the air slams into the ground. Down on the ground crouches, and a dash from there is a slide.</li>
-              <li>Hold {settings.keys.slash.label} after a slash to charge your next one. The longer you hold, the harder it hits and the further it carries you, and nothing can hurt you on the way. You can walk and jump while you charge. A hit costs you a third of it, and a dash, a parry or a technique ends it.</li>
-              <li>Your normal attack starts out weak. It gets faster and stronger on every {SLASH_EVERY}nd level of your own, up to level {SLASH_CAP}, and its charged attack grows twice as much.</li>
-              <li>Shields stop slashes from the front. Get behind them, over them, or keep hitting until they break. Take down flag bearers early: everyone near them is stronger.</li>
-              <li>Beaten enemies give experience, and each level you gain makes you stronger. Your blade’s techniques go up by themselves, on every {SKILL_EVERY}th level of your own. At level {SKILL_CAP}, the highest, they also give you {masteredText(blade)}.</li>
-              <li>{regenText(blade)}</li>
-              <li>You choose one of five cards on every {CARD_EVERY}th level of your own, and can deal each place again twice. A card you deal away doesn’t come back to that choice. Copies of an ability stack up to {CARD_CAP}, and its next copy always comes up right after you take one. You can hold five different abilities.</li>
-              <li>Keep landing hits to build a combo. It multiplies your score, from rank F up to A, and ends if you wait too long or get hit too often.</li>
-              <li>There is a boss every tenth level. When nothing seems to hurt one, look for what is protecting it.</li>
-              <li>An Awakened card turns one of your blade’s three techniques into something else, for the rest of the run. Each technique has two that play in different ways, and can hold one. They come up often until all three of yours are Awakened. On every blade but {bladeNames.magatsumi}, each also gives you {awakenedText}. Every Awakened technique has two ability cards made for it, and each of those you hold has it ready 10% sooner.</li>
-              <li>
-                Not sure which blade is yours? <a className="text-link" href="/forge">Ask The Forge</a>. The blade it gives you starts each run with bonus stats and a free ability.
-              </li>
-              <li>The blades and techniques are inspired by Kagurabachi, but their names and what they do here are this game’s own.</li>
-              <li>{boardEnabled ? 'Your run and best score stay in this browser, unless you post one.' : 'Your run and best score stay in this browser.'}</li>
-            </ul>
-            <div className="mt-6">
+            <h2 className="trial-heading">Sound and motion</h2>
+            <div className="mt-4">
               <SettingsRow {...settings} />
             </div>
           </div>
