@@ -215,12 +215,9 @@
     color: var(--accent);
   }
   span {
-    min-width: 1.8em;
+    /* As wide as its longest label, so nothing beside it moves */
+    min-width: 5.1em;
     text-align: left;
-    /* The narrowest phones have room for the icon only */
-    @media (width < 22rem) {
-      display: none;
-    }
   }
 }
 /* Opens above the control, in its corner */
@@ -241,6 +238,11 @@
   p {
     padding-block: 0.375rem;
     color: var(--text-muted);
+  }
+  select {
+    margin-block: 0.5rem 0.25rem;
+    border: 1px solid var(--control-border);
+    border-radius: 4px;
   }
 }
 .switch {

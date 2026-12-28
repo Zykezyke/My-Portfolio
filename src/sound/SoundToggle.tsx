@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { siteSets, type SoundSet } from './sets'
 import { onSound, setIsOn, soundIsOn, soundState, switchSet, toggleSound } from './sound'
 
@@ -11,7 +11,7 @@ export function Speaker({ on }: { on: boolean }) {
   )
 }
 
-const labels = { on: 'On', off: 'Off', waiting: 'Start' }
+const labels = { on: 'Sound on', off: 'Sound off', waiting: 'Start sound' }
 
 /** Turns all of the page's sound on and off. It starts on, and the choice is remembered. Until the browser allows sound, it offers to start it. */
 export function SoundToggle() {
@@ -37,8 +37,8 @@ function SetSwitch({ set, label, disabled }: { set: SoundSet; label: string; dis
   )
 }
 
-/** Opens a small panel for turning sets of sounds on and off. Goes beside the toggle, inside `.motion-control`. */
-export function SoundSets({ sets = siteSets }: { sets?: Partial<Record<SoundSet, string>> }) {
+/** Opens a small panel for turning sets of sounds on and off, and whatever else it is given. Goes beside the toggle, inside `.motion-control`. */
+export function SoundSets({ sets = siteSets, label = 'Choose sounds', children }: { sets?: Partial<Record<SoundSet, string>>; label?: string; children?: ReactNode }) {
   const [open, setOpen] = useState(false)
   const all = useSyncExternalStore(onSound, soundIsOn)
   const button = useRef<HTMLButtonElement>(null)
@@ -66,18 +66,19 @@ export function SoundSets({ sets = siteSets }: { sets?: Partial<Record<SoundSet,
 
   return (
     <>
-      <button ref={button} type="button" className="sound-toggle" aria-label="Choose sounds" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+      <button ref={button} type="button" className="sound-toggle" aria-label={label} aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
           <path d="M4 8h9M19 8h1M4 16h1M11 16h9" />
           <circle cx="16" cy="8" r="2.5" />
           <circle cx="8" cy="16" r="2.5" />
         </svg>
       </button>
-      <div ref={panel} id={id} role="group" aria-label="Sounds you hear" className="sound-sets" hidden={!open}>
+      <div ref={panel} id={id} role="group" aria-label={children ? label : 'Sounds you hear'} className="sound-sets" hidden={!open}>
         {!all && <p>All sound is off.</p>}
-        {(Object.entries(sets) as [SoundSet, string][]).map(([set, label]) => (
-          <SetSwitch key={set} set={set} label={label} disabled={!all} />
+        {(Object.entries(sets) as [SoundSet, string][]).map(([set, name]) => (
+          <SetSwitch key={set} set={set} label={name} disabled={!all} />
         ))}
+        {children}
       </div>
     </>
   )

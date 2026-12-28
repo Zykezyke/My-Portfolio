@@ -25,7 +25,7 @@ export function Intro() {
             <a className="button bg-ground" href={profile.resume} download>
               Download resume
             </a>
-            <ExternalLink className="text-link inline-flex min-h-12 items-center px-2 font-semibold" href={profile.linkedin}>
+            <ExternalLink className="button bg-ground" href={profile.linkedin}>
               LinkedIn
             </ExternalLink>
           </div>

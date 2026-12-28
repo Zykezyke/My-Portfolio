@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { App } from '../../src/App'
 import { sections } from '../../src/content/sections'
 
@@ -37,6 +37,17 @@ it('lets visitors choose how much moves, and remembers it', async () => {
   expect(screen.getByRole('combobox', { name: 'Motion' })).toHaveValue('none')
   await user.selectOptions(screen.getByRole('combobox', { name: 'Motion' }), 'full')
   expect(document.documentElement).toHaveAttribute('data-motion', 'full')
+})
+
+it('puts the motion menu in the sound panel on phones', async () => {
+  const wide = window.matchMedia
+  vi.stubGlobal('matchMedia', (query: string) => ({ ...wide(query), matches: query.includes('40rem') }))
+  const user = userEvent.setup()
+  render(<App />)
+  expect(screen.queryByRole('combobox', { name: 'Motion' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Sound and motion settings' }))
+  expect(screen.getByRole('combobox', { name: 'Motion' })).toBeVisible()
+  vi.stubGlobal('matchMedia', wide)
 })
 
 it('publishes no phone number and no unconfirmed Drive links', () => {
