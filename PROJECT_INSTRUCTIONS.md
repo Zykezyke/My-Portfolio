@@ -44,13 +44,18 @@ Treat all employer and client information as confidential. Never include client 
 **FormFix (2024)**
 - Title: "FormFix: A Web and Mobile-Based Exercise Monitoring and Form Corrector Application Using Image Detection."
 - Role: Project Manager & Developer.
-- An Android fitness application using MediaPipe and OpenCV pose recognition.
+- An Android fitness application in Kotlin and Java. Pose recognition runs on Google's ML Kit (built on BlazePose, as in MediaPipe), with its sample classifier adapted to the exercises. OpenCV gathered the movement data (owner, 2026-12-28).
 - Features: exercise form-correctness estimation, repetition counting, real-time visual and text-to-speech feedback, workout planning, a fitness journal, dashboard summaries, and Firebase authentication/Realtime Database.
-- Contributions: implemented core pose recognition, repetition counting, and form estimation; coordinated with the course coordinator, technical adviser, panelists, and validators; helped set team goals and decisions; refined features; prepared documentation; deployed the app and promotional website.
+- Contributions: built pose recognition, repetition counting, and form estimation on ML Kit; coordinated with the course coordinator, technical adviser, panelists, and validators; helped set team goals and decisions; refined features; prepared documentation; deployed the app and promotional website.
 - GitHub: https://github.com/Zykezyke/PoseExercise
 - Documentation: https://drive.google.com/file/d/1vBSJLQCOmnlxHABr_BIxctNi13ClXzgh/view?usp=sharing
 
+**This website (2026)**, listed first (owner decision, 2026-12-28)
+- Role: direction, design decisions and testing. The owner set the requirements, decided the design, tested the changes and approved what went live. Claude, Anthropic's AI, wrote the code, and the entry says so.
+- GitHub: https://github.com/Zykezyke/My-Portfolio
+
 **Selene Printing Studio Website (2023–2024)**
+- Built with C#, ASP.NET Core, Entity Framework Core and PostgreSQL. Customer accounts, an admin area and messaging.
 - Role: Project Developer & QA Tester. UST Software Engineering project.
 - GitHub: https://github.com/Zykezyke/Selene_Website-main
 - Documentation: https://drive.google.com/drive/folders/1P7cqAZsqOy18Z12EvHArpiPtMJN7Jllb?usp=sharing
@@ -61,7 +66,7 @@ Before linking any shared document or folder publicly, the owner should confirm 
 ### Skills and strengths
 
 Present these honestly and appropriately qualified:
-- HTML, CSS, JavaScript, PHP, React, Node.js, Python, Java, C#.
+- HTML, CSS, JavaScript, PHP, React, Node.js, Python, Java, C#, Kotlin, ASP.NET Core, PostgreSQL. Not TypeScript: the TypeScript here was written by Claude.
 - Object-oriented programming, Agile, Git, UI/UX, Figma, QA/testing, technical documentation.
 - Foundational SAP Security knowledge and enterprise technology exposure.
 - Strengths: analytical thinking, problem-solving, attention to detail, critical thinking, work ethic, fast learning, collaboration, communication.
@@ -69,6 +74,8 @@ Present these honestly and appropriately qualified:
 ### Contact
 
 - GitHub: https://github.com/Zykezyke
+- LinkedIn: https://www.linkedin.com/in/zyke-victoria/
+- Resume: the public copy only, `public/zyke-victoria-resume.pdf`, which shows LinkedIn in place of the phone number.
 - Email: victoriazyke@gmail.com
 - Location: Quezon City, Philippines
 - No phone number unless the owner explicitly provides one.

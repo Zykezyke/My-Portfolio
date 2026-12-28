@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import exercises from '../assets/formfix/exercises.webp'
 import feedback from '../assets/formfix/feedback.webp'
 import journal from '../assets/formfix/journal.webp'
@@ -7,7 +8,8 @@ import { Screenshots } from '../components/Screenshots'
 import { ExternalLink } from '../components/ExternalLink'
 import { CutEdge } from '../components/SectionParts'
 import { Feather } from '../components/motifs'
-import { formfix, otherProjects } from '../content/profile'
+import { formfix, otherProjects, site } from '../content/profile'
+import { blogEnabled } from '../lib/supabase/config'
 
 const screens = [
   { src: planner, alt: 'Planner screen with a button for each day of the week', caption: 'Plan the week' },
@@ -16,6 +18,56 @@ const screens = [
   { src: feedback, alt: 'Completed workout screen with written advice on push-up form', caption: 'Get feedback on form' },
   { src: journal, alt: 'Recent activity list with repetitions, dates and durations', caption: 'Look back in the journal' },
 ]
+
+interface FeatureProps {
+  id: string
+  project: { name: string; role: string; year: string; summary: string; tech: readonly string[] }
+  /** A heading, and the list under it. */
+  points: [string, readonly string[]]
+  links: ReactNode
+  note?: string
+  children?: ReactNode
+}
+
+/** A project told in full. `children` goes under it, over the whole width. */
+function Feature({ id, project, points: [heading, points], links, note, children }: FeatureProps) {
+  return (
+    <article aria-labelledby={`${id}-title`} className="first-of-type:mt-12">
+      <div className="grid gap-x-16 gap-y-8 md:grid-cols-[1fr_1.2fr]">
+        <div className="quiet h-fit">
+          <h3 id={`${id}-title`} className="text-6xl leading-none text-accent">
+            {project.name}
+          </h3>
+          <p className="mt-3 font-semibold">{project.role}</p>
+          <p className="font-mono text-sm text-muted">{project.year}</p>
+          <p className="mt-6 text-xl">{project.summary}</p>
+          <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">{links}</div>
+        </div>
+        <div className="quiet h-fit">
+          <h4 className="text-xl font-bold">{heading}</h4>
+          <ul className="mt-4 space-y-4">
+            {points.map((item) => (
+              <li key={item} className="border-l-2 border-accent pl-4">
+                {item}
+              </li>
+            ))}
+          </ul>
+          <h4 className="mt-8 text-xl font-bold">Built with</h4>
+          <p className="mt-2 font-mono text-sm leading-relaxed text-muted">{project.tech.join(', ')}</p>
+          {note && <p className="mt-6 text-base text-muted">{note}</p>}
+        </div>
+      </div>
+      {children}
+    </article>
+  )
+}
+
+/** The feather between two projects. */
+const Between = () => (
+  <div className="py-14">
+    <Feather />
+  </div>
+)
 
 export function Projects() {
   return (
@@ -29,44 +81,43 @@ export function Projects() {
           <div data-power-anchor="owl" className="h-56 w-[30rem] shrink max-md:h-36 max-md:w-full" />
         </div>
 
-        <article aria-labelledby="formfix-title" className="mt-12">
-          <div className="grid gap-x-16 gap-y-8 md:grid-cols-[1fr_1.2fr]">
-            <div className="quiet h-fit">
-              <h3 id="formfix-title" className="text-6xl leading-none text-accent">
-                {formfix.name}
-              </h3>
-              <p className="mt-3 font-semibold">{formfix.role}</p>
-              <p className="font-mono text-sm text-muted">{formfix.year}</p>
-              <p className="mt-6 text-xl">{formfix.summary}</p>
-              <ExternalLink className="button mt-8" href={formfix.github}>
-                View FormFix on GitHub
+        <Feature
+          id="site"
+          project={site}
+          points={['What it does', site.highlights]}
+          links={
+            <>
+              <ExternalLink className="button" href={site.github}>
+                View this site on GitHub
               </ExternalLink>
-            </div>
-            <div className="quiet h-fit">
-              <h4 className="text-xl font-bold">What I did</h4>
-              <ul className="mt-4 space-y-4">
-                {formfix.contributions.map((item) => (
-                  <li key={item} className="border-l-2 border-accent pl-4">
-                    {item}
-                  </li>
-                ))}
-              </ul>
-              <h4 className="mt-8 text-xl font-bold">Built with</h4>
-              <p className="mt-2 font-mono text-sm leading-relaxed text-muted">{formfix.tech.join(', ')}</p>
-              <p className="mt-6 text-base text-muted">
-                University capstone project. Full title: “{formfix.fullTitle}.”
-              </p>
-            </div>
-          </div>
+              {blogEnabled && (
+                <a className="text-link py-2 font-semibold" href={site.post}>
+                  Read how a change reaches this site
+                </a>
+              )}
+            </>
+          }
+        />
 
+        <Between />
+
+        <Feature
+          id="formfix"
+          project={formfix}
+          points={['What I did', formfix.contributions]}
+          links={
+            <ExternalLink className="button" href={formfix.github}>
+              View FormFix on GitHub
+            </ExternalLink>
+          }
+          note={`University capstone project. Full title: “${formfix.fullTitle}.”`}
+        >
           <Screenshots label="FormFix screenshots" screens={screens} />
-        </article>
+        </Feature>
 
         {otherProjects.map((project) => (
           <div key={project.name}>
-            <div className="py-14">
-              <Feather />
-            </div>
+            <Between />
             <article className="quiet grid gap-x-16 gap-y-4 md:grid-cols-[1fr_1.2fr]">
               <div>
                 <h3 className="text-4xl leading-none">{project.name}</h3>
@@ -75,6 +126,7 @@ export function Projects() {
               </div>
               <div>
                 <p className="max-w-[58ch]">{project.summary}</p>
+                <p className="mt-4 max-w-[58ch] font-mono text-sm leading-relaxed text-muted">Built with {project.tech.join(', ')}</p>
                 {project.github && (
                   <ExternalLink className="text-link mt-4 inline-block py-2 font-semibold" href={project.github}>
                     View the Selene website on GitHub
