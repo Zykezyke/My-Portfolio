@@ -42,7 +42,7 @@ function Choice<T extends string | number>({ legend, name, options, value, onPic
 export default function Playtest({ setup: given, onSetup, onStart }: { setup: Setup | null; onSetup: (setup: Setup) => void; onStart: (make: () => Run) => void }) {
   const setup = given ?? usual
   const change = (part: Partial<Setup>) => onSetup({ ...setup, ...part })
-  const { blade, level, difficulty, stage, phase, realms, cards } = setup
+  const { blade, level, difficulty, stage, phase, realms, cards, echo = 0 } = setup
   const awaken = (slot: number, id: RealmId | '') => change({ realms: [...realms.filter((one) => slotOf(one) !== slot), ...(id ? [id] : [])] })
   return (
     <>
@@ -72,6 +72,7 @@ export default function Playtest({ setup: given, onSetup, onStart }: { setup: Se
         <Choice legend="Level" name="level" options={levels.map((value) => ({ value, label: value === 10 || value === 20 ? `${value}, boss` : value === HIS ? `${value}, The Peerless One` : `${value}` }))} value={level} onPick={(next) => change({ level: next })} />
         {level === HIS && <Choice legend="The Peerless One’s phase" name="phase" options={bosses.shadow.phases.map((_, i) => ({ value: i, label: ['First', 'Second', 'Third'][i]! }))} value={phase} onPick={(next) => change({ phase: next })} />}
         <Choice legend="Other cards" name="cards" options={[{ value: 1, label: 'As many as usual', does: 'Dealt at random, as many as players hold by that level.' }, { value: 0, label: 'None' }]} value={cards ? 1 : 0} onPick={(next) => change({ cards: next === 1 })} />
+        <Choice legend="Echo" name="echo" options={[{ value: 0, label: 'As dealt' }, { value: 1, label: 'One' }, { value: 4, label: 'Four', does: 'The first technique repeats at 70% strength, and a third more once techniques are at level 6.' }]} value={echo} onPick={(next) => change({ echo: next })} />
         <Choice legend="Difficulty" name="difficulty" options={difficultyIds.map((value) => ({ value, label: difficulties[value].name }))} value={difficulty} onPick={(next) => change({ difficulty: next })} />
         <button type="button" className="button button-primary" onClick={() => onStart(() => testRun(setup, newSeed()))}>
           <Sign id={techniqueSign(blade, 0)} />

@@ -1643,12 +1643,12 @@ export class TrialScene extends Scene {
     }
   }
 
-  /** How many petals are stuck in someone, over the ring above their head. */
+  /** How many petals are stuck in someone, right on them, out of the way of the numbers over their head. */
   private drawCount(foe: Foe, x: number, y: number) {
     const digits = String(foe.petals)
     const size = 0.7 + Math.min(1, foe.petals / PLENTY) * 0.35
-    const up = y - tall(foe) - (foe.boss ? 58 : 44)
-    for (const [i, digit] of [...digits].entries()) this.fx.add({ key: `digit${digit}`, x: x + (i - (digits.length - 1) / 2) * 15 * size, y: up, life: 0, from: size, fade: 1, depth: 14.6, tint: foe.fuse > 0 ? 0xffffff : 0xffb3d1 })
+    const middle = y - tall(foe) * 0.5
+    for (const [i, digit] of [...digits].entries()) this.fx.add({ key: `digit${digit}`, x: x + (i - (digits.length - 1) / 2) * 15 * size, y: middle, life: 0, from: size, fade: 1, depth: 14.6, tint: foe.fuse > 0 ? 0xffffff : 0xffb3d1 })
   }
 
   private icon(i: number, key: string, x: number, y: number, size: number) {
