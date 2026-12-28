@@ -21,6 +21,8 @@ export interface Setup {
   realms: RealmId[]
   /** Whether the run holds as many other cards as players have by then. */
   cards: boolean
+  /** Copies of Echo it holds for certain. */
+  echo?: number
 }
 
 /** The level on which The Peerless One waits. */
@@ -40,7 +42,7 @@ export const stages: readonly { name: string; evo: Evo; pool: number; level: (ty
 /** The player's own level by the time they get to a level of the trial, from runs of the balance bot. */
 const gradeAt = (level: number) => (level === 1 ? 1 : Math.round(level * 1.1 + 1))
 
-export const testRun = ({ blade, level, difficulty, stage, phase, realms, cards }: Setup, seed: number): Run => {
+export const testRun = ({ blade, level, difficulty, stage, phase, realms, cards, echo = 0 }: Setup, seed: number): Run => {
   const grade = gradeAt(level)
   const run: Run = { ...startRun(blade, seed, false, difficulty), level, grade, skills: skillsAt(grade), realms: [...realms], gauge: 100 }
   if (level === HIS && phase > 0) run.meets = phase
@@ -56,6 +58,12 @@ export const testRun = ({ blade, level, difficulty, stage, phase, realms, cards 
       const card = hand.find((one) => one.type === 'technique' && !run.techniques.includes(one.id)) ?? hand[0] ?? null
       takeCard(run, card, card && needsRoom(run, card) ? 0 : undefined)
     }
+  }
+  if (echo > 0) {
+    const echoed = { type: 'technique', id: 'echo' } as const
+    delete run.stacks.echo
+    if (!run.techniques.includes('echo')) takeCard(run, echoed, needsRoom(run, echoed) ? 0 : undefined)
+    if (echo > 1) run.stacks.echo = echo
   }
   // Full health at that level, which the copy works out
   run.hp = createWorld(structuredClone(run)).stats.maxHp

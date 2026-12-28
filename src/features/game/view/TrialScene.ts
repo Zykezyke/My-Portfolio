@@ -1,6 +1,6 @@
 import type { GameObjects, Textures } from 'phaser'
 import type { Motion } from '../../../powers/motion'
-import { alive, breathing, card, claiming, clamp, comboLasts, entering, floorAt, footing, gateOpen, isSealed, parryLasts, PETALS, realm, rifting, riftShare, sheathing, tall, united, varied } from '../sim/combat'
+import { alive, breathing, card, claiming, clamp, comboLasts, entering, floorAt, footing, gateOpen, isSealed, parryLasts, realm, rifting, riftShare, sheathing, tall, united, varied } from '../sim/combat'
 import { caught, covered, crawl } from '../sim/ground'
 import { RECOVERS } from '../rules/juggle'
 import { haste, risesFor } from '../sim/foes'
@@ -55,6 +55,8 @@ import type { SoundKit } from './sound'
 import { castFile, effectOf, lands, lingeringIn, wreathFile } from '../sounds'
 import { setOf } from '../../../sound/sets'
 
+/** From how many petals on White Requiem's look stops growing. */
+const PLENTY = 14
 /** How many crescents make up the centipede's round slash. */
 const CUTS = 10
 
@@ -1608,10 +1610,11 @@ export class TrialScene extends Scene {
   private drawGrowths(foe: Foe, x: number, y: number) {
     const [high, wide] = [tall(foe), 13 * foe.type.size]
     if (foe.petals > 0 || foe.lilies > BLOOMS.rests) this.drawBrand(foe, x, y)
-    for (let i = 0; i < foe.petals; i++) {
+    for (let i = 0; i < Math.min(foe.petals, PLENTY); i++) {
       const [a, b] = [((i * 37) % 11) / 11 - 0.5, ((i * 53 + 7) % 13) / 13]
       this.fx.add({ key: 'petal', x: x + a * wide * 2, y: y - high * (0.25 + b * 0.55), life: 0, from: 0.62 * (foe.fuse > 0 ? 1.35 : 1), fade: 1, rotate: a * 5 + (foe.x < this.stood.x ? 0.4 : 2.7), tint: foe.fuse > 0 ? 0xffffff : 0xf6c3d6, depth: 11.4 })
     }
+    if (foe.petals > 0) this.drawCount(foe, x, y)
     if (foe.lilies <= BLOOMS.rests) return
     const k = 1 - (foe.lilies - BLOOMS.rests) / BLOOMS.grows
     const swell = k > 0.85 && this.options.motion !== 'none' ? 1 + Math.sin(this.clock * 40) * 0.08 : 1
@@ -1627,7 +1630,7 @@ export class TrialScene extends Scene {
     const { size } = foe.type
     const blooms = foe.lilies > BLOOMS.rests
     // 1 just before it bursts
-    const k = blooms ? 1 - (foe.lilies - BLOOMS.rests) / BLOOMS.grows : foe.fuse > 0 ? 1 : foe.petals / PETALS.most
+    const k = blooms ? 1 - (foe.lilies - BLOOMS.rests) / BLOOMS.grows : foe.fuse > 0 ? 1 : Math.min(1, foe.petals / PLENTY)
     const time = still ? 0 : this.clock
     const floor = -floorAt(this.world, foe.x, foe.y)
     if (!foe.boss) this.fx.add({ key: 'lily', x, y: floor + 3, life: 0, from: (0.34 + k * 0.16) * size, tall: 0.26, alpha: 0.75, fade: 1, rotate: 0, depth: 5.6, tint: 0xf6c3d6 })
@@ -1638,6 +1641,14 @@ export class TrialScene extends Scene {
       const a = (i / count) * Math.PI * 2 + time * (1.6 + k * 4)
       this.fx.add({ key: 'petal', x: x + Math.cos(a) * far, y: up + Math.sin(a) * far * 0.36, life: 0, from: 0.5 + k * 0.14, fade: 1, rotate: a + 1.2, depth: Math.sin(a) > 0 ? 11.6 : 8.9, tint: k > 0.8 && Math.floor(time * 16) % 2 ? 0xffffff : 0xf0a3c2 })
     }
+  }
+
+  /** How many petals are stuck in someone, right on them, out of the way of the numbers over their head. */
+  private drawCount(foe: Foe, x: number, y: number) {
+    const digits = String(foe.petals)
+    const size = 0.7 + Math.min(1, foe.petals / PLENTY) * 0.35
+    const middle = y - tall(foe) * 0.5
+    for (const [i, digit] of [...digits].entries()) this.fx.add({ key: `digit${digit}`, x: x + (i - (digits.length - 1) / 2) * 15 * size, y: middle, life: 0, from: size, fade: 1, depth: 14.6, tint: foe.fuse > 0 ? 0xffffff : 0xffb3d1 })
   }
 
   private icon(i: number, key: string, x: number, y: number, size: number) {
@@ -3102,19 +3113,21 @@ export class TrialScene extends Scene {
         this.scatter('ink', 6, x, up, 300, 0.6)
         this.jolt(5)
         break
-      case 'petals':
+      case 'petals': {
         if (step === 0) {
           // What wasn't needed here flies on to somebody else
           fx.add({ key: 'halo', x, y: up, life: 0.26, from: 0.5, to: 0.1, tint: 0xf0a3c2, fade: 0.5 })
           this.scatter('petal', 6, x, up, 240, 0.8, 0.5, 120)
           break
         }
-        // The more there were, the larger
-        fx.add({ key: 'mark', x, y: up, life: 0.2, from: 1.5 + step * 0.12, to: 0.4, rotate: 0.4, spin: 2, tint: 0xffd9e6 })
+        // The more there were, the larger, up to a point
+        const many = Math.min(step, PLENTY)
+        fx.add({ key: 'mark', x, y: up, life: 0.2, from: 1.5 + many * 0.12, to: 0.4, rotate: 0.4, spin: 2, tint: 0xffd9e6 })
         fx.add({ key: 'halo', x, y: up, life: 0.3, from: 0.15, to: r / 130, tint: 0xf0a3c2, fade: 0.2 })
-        this.scatter('petal', 6 + step * 2, x, up, 380, 0.95, 0.75, 260)
-        this.jolt(3 + step)
+        this.scatter('petal', 6 + many * 2, x, up, 380, 0.95, 0.75, 260)
+        this.jolt(3 + many * 0.7)
         break
+      }
       case 'bloom':
         for (let i = 0; i < 6; i++) {
           const a = (i / 6) * Math.PI * 2 + 0.3

@@ -4,8 +4,9 @@ import { useState } from 'react'
 import { expect, it, vi } from 'vitest'
 import Playtest from '../../src/features/game/Playtest'
 import { HIS, stages, tested, testRun, type Setup } from '../../src/features/game/playtest'
+import { MAX_TECHNIQUES } from '../../src/features/game/rules/cards'
 import { EVOLVES } from '../../src/features/game/rules/pool'
-import { createWorld, step } from '../../src/features/game/sim/world'
+import { copiesOf, createWorld, step } from '../../src/features/game/sim/world'
 import type { Run } from '../../src/features/game/sim/types'
 
 it('starts each stage with the life it takes, and at full health', () => {
@@ -18,6 +19,16 @@ it('starts each stage with the life it takes, and at full health', () => {
     if (evo < 3) expect(run.pool).toBeLessThan(EVOLVES[evo as 0 | 1 | 2])
     expect(run.hp).toBe(createWorld(structuredClone(run)).stats.maxHp)
   }
+})
+
+it('holds as many copies of Echo as were picked, whatever else was dealt', () => {
+  for (const cards of [true, false])
+    for (const echo of [1, 4]) {
+      const run = testRun({ blade: 'koyoi', level: 23, difficulty: 'steady', stage: 0, phase: 0, realms: ['koyoi-0'], cards, echo }, 5)
+      expect(copiesOf(run, 'echo')).toBe(echo)
+      expect(run.techniques.length).toBeLessThanOrEqual(MAX_TECHNIQUES)
+      expect(run.cards).toBe(0)
+    }
 })
 
 it('starts The Peerless One in the phase that was picked, at its full health, and with his cut at the start of the last', () => {

@@ -425,24 +425,32 @@ const pop = (w: World, foe: Foe, drawn = false, ends = false) => {
   emit(w, { type: 'juggle', n: foe.juggled, x: foe.x, y: foe.y + tall(foe) / 2, key: foe.key })
 }
 
-/** Petals: what each does as they burst, to whoever they are stuck in and to those beside, how far, and the share of full health it heals. */
-export const PETALS = { most: 8, lasts: 600, damage: 20, beside: 10, reach: 130, heals: 0.01, up: 26, lands: 6, flies: 620 } as const
-/** Petals that whoever they were stuck in no longer needs burst out and fly on to the nearest others. False if there is nobody for them. */
+/** Who counts as beside someone, for what hits harder with nobody there to share it, and how much harder Palebloom's techniques do then. */
+export const COMPANY = { reach: 140, high: 170, alone: 1.3 } as const
+export const beside = (w: World, foe: Foe) => living(w).filter((other) => other !== foe && other.state !== 'arrive' && touches(other, foe.x, foe.y + 45, COMPANY.reach, COMPANY.high))
+export const lonely = (w: World, foe: Foe) => (beside(w, foe).length ? 1 : COMPANY.alone)
+
+/** Petals: what each does as they burst, to whoever they are stuck in and to those beside, how far, the share of full health it heals and how many do,
+    what it does as it lands, how far they fly, and as how many at most. Any number of them can stick in someone. */
+export const PETALS = { lasts: 600, damage: 20, beside: 10, reach: 130, heals: 0.01, healing: 10, up: 26, lands: 6, flies: 800, bunches: 12 } as const
+/** Whom petals go for: whoever has the least health left within their reach, so that they add up there and move on to the stronger ones. */
+export const weakest = (w: World, x: number, but?: Foe) =>
+  living(w)
+    .filter((foe) => foe !== but && foe.state !== 'arrive' && Math.abs(foe.x - x) < PETALS.flies)
+    .sort((a, b) => a.hp - b.hp || Math.abs(a.x - x) - Math.abs(b.x - x))[0]
+/** Petals that whoever they were stuck in no longer needs burst out and fly on to whoever is weakest. False if there is nobody for them. */
 const onward = (w: World, foe: Foe, count: number) => {
-  const others = living(w)
-    .filter((other) => other !== foe && other.state !== 'arrive' && Math.abs(other.x - foe.x) < PETALS.flies)
-    .sort((a, b) => Math.abs(a.x - foe.x) - Math.abs(b.x - foe.x))
-  if (!others.length) return false
+  const next = weakest(w, foe.x, foe)
+  if (!next) return false
   const before = w.from
   w.from = 0
   const y = foe.y + tall(foe) * 0.55
-  const room = others.map(({ petals }) => Math.max(0, PETALS.most - petals))
-  for (let i = 0; i < count; i++) {
-    const at = Math.max(0, room.findIndex((left) => left > 0))
-    room[at]!--
+  const shots = Math.min(count, PETALS.bunches)
+  for (let i = 0; i < shots; i++) {
     // Up and out in a fan first
-    const side = count === 1 ? 0 : (2 * i) / (count - 1) - 1
-    addShot(w, { kind: 'petal', mine: true, x: foe.x + side * 14, y, vx: side * 7, vy: 9 - Math.abs(side) * 4, w: 18, h: 22, damage: PETALS.lands, wait: i * 2, life: 130, seeks: others[at]!.key })
+    const side = shots === 1 ? 0 : (2 * i) / (shots - 1) - 1
+    const bunch = Math.floor(count / shots) + (i < count % shots ? 1 : 0)
+    addShot(w, { kind: 'petal', mine: true, x: foe.x + side * 14, y, vx: side * 7, vy: 9 - Math.abs(side) * 4, w: 18, h: 22, damage: PETALS.lands * bunch, wait: i * 2, life: 130, seeks: next.key, bunch })
   }
   emit(w, { type: 'burst', kind: 'petals', x: foe.x, y, face: 1, r: PETALS.reach * 0.6, step: 0 })
   w.from = before
@@ -459,12 +467,12 @@ export const scatter = (w: World, foe: Foe) => {
   foe.lifted[0] = -1
   emit(w, { type: 'burst', kind: 'petals', x: foe.x, y: foe.y + tall(foe) / 2, face: 1, r: PETALS.reach, step: count })
   const left = foe.hp
-  hurtFoe(w, foe, { damage: PETALS.damage * count, lift: 4 })
+  hurtFoe(w, foe, { damage: PETALS.damage * count * lonely(w, foe), lift: 4 })
   // More than it took to beat it, so the rest is for someone else
   const spare = alive(foe) || left <= 0 ? 0 : count - Math.min(count, Math.ceil(left / ((left - foe.hp) / count)))
   if (spare > 0) onward(w, foe, spare)
   for (const near of living(w)) if (near !== foe && touches(near, foe.x, foe.y + 40, PETALS.reach, 100)) hurtFoe(w, near, { damage: PETALS.beside * (count - spare), push: Math.sign(near.x - foe.x) * 3, lift: 4 })
-  heal(w, w.stats.maxHp * PETALS.heals * count)
+  heal(w, w.stats.maxHp * PETALS.heals * Math.min(count, PETALS.healing))
   w.from = before
 }
 /** Sets them off, a moment later. */

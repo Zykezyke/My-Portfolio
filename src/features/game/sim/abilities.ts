@@ -1,5 +1,5 @@
 import type { Blade } from '../../../content/sections.ts'
-import { addShot, addZone, afflict, bounds, card, chill, clamp, emit, absorb, floorAt, floorOf, footing, has, heal, hurtFoe, hurtPlayer, ice, imbued, kindle, living, realm, united, spend, tall, thaw, touches, towards, varied, wide, zap } from './combat.ts'
+import { absorb, addShot, addZone, afflict, beside, bounds, card, chill, clamp, COMPANY, emit, floorAt, floorOf, footing, has, heal, hurtFoe, hurtPlayer, ice, imbued, kindle, living, lonely, realm, spend, tall, thaw, touches, towards, united, varied, weakest, wide, zap } from './combat.ts'
 import { caught, covered, crawl, spread, stoodIn } from './ground.ts'
 import { dashed, fledge, QUILLS, techniqueUsed } from './passives.ts'
 import { statsOf } from '../rules/cards.ts'
@@ -24,9 +24,9 @@ export const BED = { ahead: 130, from: 60, to: 230, more: 12, tall: 170, life: 2
 export const bedReach = (level: number) => BED.to + BED.more * (level - 1)
 /** The lilies that grow on whoever steps in it: ticks until they burst, and until others can grow there. What they do to that one, how many
     times as much with nobody else near, what they do to each of the others, and how far that goes, to the sides and up. */
-export const BLOOMS = { grows: 24, rests: 16, damage: 40, alone: 1.7, beside: 15, reach: 140, high: 170 } as const
+export const BLOOMS = { grows: 24, rests: 16, damage: 40, alone: 1.9, beside: 15 } as const
 /** Petals sent out at once by the Awakened one, and what each does as it sticks. */
-const SENDS = { count: 5, damage: 4 } as const
+const SENDS = { count: 5, damage: 4, speed: 19 } as const
 /** Ticks between two strikes of the great lily. */
 export const LILY = 34
 /** Ticks Frostlock's ice stands. */
@@ -132,6 +132,19 @@ const alone = (w: World) => (living(w).length === 1 ? 1.4 : 1)
 
 /** Awakened Puppet Waltz: the blow as they set off, and the one as they arrive. */
 const DANCE = { called: 84, dazed: 54 } as const
+
+/** Awakened White Requiem: petals fly at whoever has the least health left, on either side, or where the player aims if nobody is near. */
+const send = (w: World, count: number) => {
+  const { x, y, face } = w.player
+  const target = weakest(w, x)
+  const way = target && towards(w, x, y + 50, { key: target.key, x: target.x, y: target.y })
+  for (let i = 0; i < count; i++) {
+    const apart = (((i * 2) % 5) - 2) * 7
+    const petal = { kind: 'petal', mine: true, w: 18, h: 22, damage: SENDS.damage, wait: i * 3 } as const
+    if (way) addShot(w, { ...petal, x: x + way.x * 34 - way.y * apart, y: y + 50 + way.y * 34 + way.x * apart, vx: way.x * SENDS.speed, vy: way.y * SENDS.speed, life: 90, seeks: target.key })
+    else addShot(w, aimed(w, { ...petal, x: x + face * 34, y: y + 50 + apart, vx: face * SENDS.speed, life: 42 }, 34))
+  }
+}
 
 /** Heady Haze: rolls out ahead, and in the end over everyone. */
 const haze = (w: World, power: number) => {
@@ -273,7 +286,7 @@ const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
       const r = 136 + 6 * w.run.skills[1]
       addZone(w, { kind: 'smoke', x, y, w: r, h: 130, life: 240, damage: 3 })
       emit(w, { type: 'burst', kind: 'smoke', x, y: y + 50, face, r })
-      for (const foe of living(w)) if (touches(foe, x, y + 60, r, 80)) hurtFoe(w, foe, { damage: 8 })
+      for (const foe of living(w)) if (touches(foe, x, y + 60, r, 80)) hurtFoe(w, foe, { damage: 8 * lonely(w, foe) })
     },
     (w) => {
       // Unleashing it wears the body down, but never kills
@@ -378,10 +391,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
     (w) => openGarden(w),
   ],
   koyoi: [
-    (w) => {
-      const { x, y, face } = w.player
-      for (let i = 0; i < SENDS.count; i++) addShot(w, aimed(w, { kind: 'petal', mine: true, x: x + face * 34, y: y + 50 + (((i * 2) % 5) - 2) * 7, vx: face * 19, w: 18, h: 22, damage: SENDS.damage, wait: i * 3, life: 42 }, 34))
-    },
+    (w) => send(w, SENDS.count),
     (w) => {
       const { left, right } = bounds(w)
       const { x, y, face } = w.player
@@ -389,7 +399,7 @@ const trueRealms: Record<Blade, readonly [Effect, Effect, Effect]> = {
       emit(w, { type: 'burst', kind: 'mimosa', x: x + face * 60, y: y + 120, face, r: 700 })
       for (let i = 0; i < clouds; i++) addZone(w, { kind: 'smoke', x: left + ((right - left) * (i + 0.5)) / clouds, y: 0, w: 72, h: 130, life: 330, damage: 4 })
       for (const foe of living(w)) {
-        hurtFoe(w, foe, { damage: 26, push: away(w, foe) * 3, lift: 4 })
+        hurtFoe(w, foe, { damage: 26 * lonely(w, foe), push: away(w, foe) * 3, lift: 4 })
         afflict(foe, 'blinded', 210)
       }
     },
@@ -602,7 +612,7 @@ const variants: Record<Blade, readonly [Effect, Effect, Effect]> = {
       emit(w, { type: 'burst', kind: 'wither', x: w.player.x, y: w.player.y + 45, face: w.player.face, r: 900 })
       let hit = 0
       for (const foe of living(w)) {
-        if (hurtFoe(w, foe, { damage: 300 * (foe.hp < foe.maxHp / 2 ? 1.5 : 1), push: away(w, foe) * 5, lift: 9 })) hit++
+        if (hurtFoe(w, foe, { damage: 300 * (foe.hp < foe.maxHp / 2 ? 1.5 : 1) * lonely(w, foe), push: away(w, foe) * 5, lift: 9 })) hit++
         afflict(foe, 'cracked', 300)
         afflict(foe, 'stunned', 90)
       }
@@ -932,7 +942,12 @@ export const sustain = (w: World) => {
     }
   }
   w.from = 0
-  if (p.echo > 0 && --p.echo === 0) effects[w.run.blade][0](w, card(w, 'echo') + (w.run.skills[0] >= 6 ? 0.33 : 0))
+  if (p.echo > 0 && --p.echo === 0) {
+    const power = card(w, 'echo') + (w.run.skills[0] >= 6 ? 0.33 : 0)
+    // Petals that are repeated add to those before
+    if (realm(w, 'koyoi', 0)) send(w, Math.max(1, Math.round(SENDS.count * power)))
+    else effects[w.run.blade][0](w, power)
+  }
   w.from = null
   if (p.zeal > 0) p.zeal--
 
@@ -994,7 +1009,7 @@ export const sustain = (w: World) => {
       }
       const every = zone.kind === 'lily' ? LILY : 40
       if (zone.t % every !== every - 1) continue
-      fed = hurtFoe(w, foe, { damage: zone.damage, quiet: zone.kind !== 'lily', lasting: true, push: 0, lift: zone.kind === 'lily' ? 2 : 0 }) || fed
+      fed = hurtFoe(w, foe, { damage: zone.damage * (zone.kind === 'lily' || zone.kind === 'smoke' ? lonely(w, foe) : 1), quiet: zone.kind !== 'lily', lasting: true, push: 0, lift: zone.kind === 'lily' ? 2 : 0 }) || fed
     }
     // Awakened, every strike of the great lily that lands gives some of its price back
     if (fed && zone.kind === 'lily' && realm(w, 'koyoi', 2)) heal(w, w.stats.maxHp * 0.0025)
@@ -1005,9 +1020,9 @@ export const sustain = (w: World) => {
 
 /** White Requiem's lilies on someone burst. */
 export const bloom = (w: World, foe: Foe) => {
-  const near = living(w).filter((other) => other !== foe && other.state !== 'arrive' && touches(other, foe.x, foe.y + 45, BLOOMS.reach, BLOOMS.high))
+  const near = beside(w, foe)
   w.from = 0
-  emit(w, { type: 'burst', kind: 'bloom', x: foe.x, y: foe.y + tall(foe) * 0.55, face: 1, r: BLOOMS.reach * (near.length ? 1 : 0.7) })
+  emit(w, { type: 'burst', kind: 'bloom', x: foe.x, y: foe.y + tall(foe) * 0.55, face: 1, r: COMPANY.reach * (near.length ? 1 : 0.7) })
   hurtFoe(w, foe, { damage: foe.sown * (near.length ? 1 : BLOOMS.alone), lasting: true })
   for (const other of near) hurtFoe(w, other, { damage: (BLOOMS.beside * foe.sown) / BLOOMS.damage, lasting: true, push: Math.sign(other.x - foe.x) * 2 })
   w.from = null
@@ -1060,7 +1075,7 @@ export const cast = (w: World, slot: Slot) => {
   } else effects[blade][slot](w, 1)
   if (slot === 0) {
     if (level >= 3) signature(w)
-    if (level >= 6 || (has(w, 'echo') && !other && !realm(w, blade, 0))) p.echo = 20
+    if (level >= 6 || (has(w, 'echo') && !other && (blade === 'koyoi' || !realm(w, blade, 0)))) p.echo = 20
   }
   if (slot === 1) {
     if (level >= 3) heal(w, w.stats.maxHp * 0.04)
