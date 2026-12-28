@@ -7,7 +7,7 @@ import { between, draw, roll } from '../rules/rng.ts'
 import { turned, wave } from '../rules/steady.ts'
 import { bloom, BLOOMS, TIDE_WARNS } from './abilities.ts'
 import { INKED, slice } from './passives.ts'
-import { addShot, addZone, afflict, alive, bounds, CHARRED, chill, claiming, clamp, cleave, emit, final, FIRM, floorAt, fury, heal, height, HEATS, hostile, hurtFoe, hurtPlayer, hushed, ice, rifting, ledgeUnder, living, might, PETALS, realm, scatter, tall, touches, towards, varied, wide, ZAPS } from './combat.ts'
+import { addShot, addZone, afflict, alive, bounds, CHARRED, chill, claiming, clamp, cleave, emit, final, FIRM, floorAt, fury, heal, HEATS, height, hostile, hurtFoe, hurtPlayer, hushed, ice, ledgeUnder, living, might, PETALS, realm, rifting, scatter, tall, touches, towards, varied, weakest, wide, ZAPS } from './combat.ts'
 import { statuses, type Facing, type Foe, type Shot, type Status, type World } from './types.ts'
 
 const GRAVITY = 0.62
@@ -59,7 +59,7 @@ export const addFoe = (w: World, id: FoeId | BossId, x: number, traits: readonly
   // Bosses come back many levels later, so they grow a little faster than the rest
   const maxHp = Math.round(type.hp * tough.hp * (boss ? hard.boss : hard.hp) * (id === 'shadow' ? shadowMight(w) : 1))
   const foe: Foe = {
-    key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0,
+    key: w.nextKey++, id, boss, type, moves: boss ? phasesOf(id, w.run.level)[0]!.moves : type.moves, stray: 0, astray: 0,
     x, y: perch ?? 0, vx: 0, vy: 0, face: x < w.player.x ? 1 : -1,
     hp: maxHp, maxHp, strength: tough.damage * (boss ? hard.bossDamage : hard.damage) * (id === 'shadow' ? 0.62 * shadowMight(w) : boss ? 0.95 : 1), traits, ward: traits.includes('warded') ? 3 : 0,
     state: 'arrive', t: 0, move: 0, rest: Math.round(between(w.run.rng, 12, 48)), shaken: 0, struck: false, perch, settles: 0, climb: 0, leaps: 0, drop: 0, brace: 0, juggled: 0, lifted: [0, 0, 0], hung: 0, planted: 0, worn: [], heat: HEATS.usual, lilies: 0, sown: 0, petals: 0, petalsT: 0, fuse: 0, doom: 0, braced: 0, opening: false, open: false,
@@ -76,7 +76,8 @@ const LURES = { reach: 620, closer: 0.65 } as const
 /** Whom an enemy goes for: the player, or a copy of them that is closer. Bosses are never fooled. */
 const preyOf = (w: World, foe: Foe) => {
   let prey: typeof w.player = w.player
-  if (foe.boss) return prey
+  // Blinded, they still have a rough idea of where the player is
+  if (foe.boss) return foe.status.blinded > 0 ? { ...prey, x: clamp(prey.x + foe.astray, bounds(w).left + 30, bounds(w).right - 30), vx: 0 } : prey
   let near = Math.abs(prey.x - foe.x)
   for (const { x, y, face, wait } of w.clones) {
     const far = Math.abs(x - foe.x)
@@ -87,8 +88,16 @@ const preyOf = (w: World, foe: Foe) => {
   return prey
 }
 
+/** How far off a blinded boss's idea of where the player is can be, and how often it gets a new one while it walks. */
+export const ASTRAY = { least: 60, most: 240, every: 50 } as const
+const mistake = (w: World, foe: Foe) => {
+  foe.astray = between(w.run.rng, ASTRAY.least, ASTRAY.most) * (roll(w.run.rng) < 0.5 ? -1 : 1)
+}
+
 const begin = (w: World, foe: Foe, move: number) => {
   if (!foe.moves[move]) return
+  // Every attack goes to a new guess
+  if (foe.boss && foe.status.blinded > 0) mistake(w, foe)
   foe.move = move
   foe.state = 'windup'
   foe.t = 0
@@ -121,8 +130,8 @@ const quakes = (w: World, foe: Foe, damage: number, speed: number, count: number
 /** The moment a move takes effect. */
 const release = (w: World, foe: Foe, move: Move) => {
   const { rng } = w.run
-  // Blinded, it takes a guess at where the player is
-  const p = foe.status.blinded > 0 ? { ...w.player, x: clamp(foe.x + (foe.stray || foe.face) * between(rng, 60, 420), bounds(w).left + 30, bounds(w).right - 30), y: 0, vx: 0 } : preyOf(w, foe)
+  // Blinded, it takes a guess at where the player is. Bosses know better, see `preyOf`
+  const p = foe.status.blinded > 0 && !foe.boss ? { ...w.player, x: clamp(foe.x + (foe.stray || foe.face) * between(rng, 60, 420), bounds(w).left + 30, bounds(w).right - 30), y: 0, vx: 0 } : preyOf(w, foe)
   const { left, right } = bounds(w)
   const damage = move.damage * might(w, foe)
   const count = move.count ?? 1
@@ -340,15 +349,13 @@ const flail = (w: World, foe: Foe) => {
   begin(w, foe, wild[Math.floor(roll(rng) * wild.length)]!)
 }
 
-/** Blinded ones strike out at wherever they think the player is. */
+/** Blinded ones strike out at wherever they think the player is. Bosses aim badly instead. */
 const grope = (w: World, foe: Foe) => {
   const { rng } = w.run
-  // What it is already playing comes first
-  const next = foe.line.shift()
-  const known = foe.moves.flatMap(({ kind }, i) => (kind === 'call' || kind === 'cheer' || kind === 'rift' ? [] : [i]))
+  const known = foe.moves.flatMap(({ kind }, i) => (kind === 'call' || kind === 'cheer' ? [] : [i]))
   if (!known.length) return
   foe.stray = roll(rng) < 0.5 ? -1 : 1
-  begin(w, foe, next ?? known[Math.floor(roll(rng) * known.length)]!)
+  begin(w, foe, known[Math.floor(roll(rng) * known.length)]!)
 }
 
 const choose = (w: World, foe: Foe, distance: number) => {
@@ -370,7 +377,6 @@ const phaseOf = (w: World, foe: Foe) => phasesOf(foe.id as BossId, w.run.level)[
  * is shuffled: each comes up once before any comes back, and never twice in a row.
  */
 const follow = (w: World, foe: Foe, distance: number) => {
-  if (foe.status.blinded > 0) return grope(w, foe)
   if (!foe.line.length) {
     const { sets, late } = phaseOf(w, foe)
     const open = foe.hp < foe.maxHp / 2 ? [...sets, ...late] : sets
@@ -487,6 +493,7 @@ const lags = (w: World) => w.player.hush > 0 && w.tick % 3 === 0
 const HOLDS = ['frozen', 'stunned', 'slowed', 'drenched', 'zapped', 'drunk', 'blinded'] as const satisfies readonly Status[]
 
 const moveFoe = (w: World, foe: Foe) => {
+  if (foe.boss && foe.status.blinded > 0 && (foe.astray === 0 || (foe.state === 'walk' && foe.t % ASTRAY.every === ASTRAY.every - 1))) mistake(w, foe)
   const p = preyOf(w, foe)
   const { status, type } = foe
   const { left, right } = bounds(w)
@@ -501,6 +508,7 @@ const moveFoe = (w: World, foe: Foe) => {
   // A boss recovers more slowly in the air
   const slowly = foe.boss && foe.state === 'aloft' && w.tick % BOSS_SLOWS > 0
   for (const s of statuses) if (status[s] > 0 && !(slowly && s === 'stunned')) status[s]--
+  if (status.blinded === 0) foe.astray = 0
   if (status.burning === 0) foe.heat = HEATS.usual
   if (foe.lilies > 0 && --foe.lilies === BLOOMS.rests) bloom(w, foe)
   if (foe.petalsT > 0 && --foe.petalsT === 0) foe.petals = 0
@@ -558,7 +566,7 @@ const moveFoe = (w: World, foe: Foe) => {
       break
     case 'walk': {
       // Blinded, it wanders about, and changes its mind now and then
-      const blind = status.blinded > 0
+      const blind = status.blinded > 0 && !foe.boss
       if (!blind) foe.stray = 0
       else if (!foe.stray || foe.t % 70 === 0) foe.stray = roll(w.run.rng) < 0.5 ? -1 : 1
       const face: Facing = foe.stray || (p.x < foe.x ? -1 : 1)
@@ -677,11 +685,9 @@ const home = (w: World, shot: Shot) => {
   shot.vy = (way.y / now) * speed
 }
 
-/** A petal turns towards whom it is meant for, or whoever is nearest once they are gone. */
+/** A petal turns towards whom it is meant for, or whoever has the least health left once they are gone. */
 const seek = (w: World, shot: Shot) => {
-  const foes = living(w)
-  const known = foes.some(({ key }) => key === shot.seeks)
-  if (!known) shot.seeks = foes.sort((a, b) => Math.abs(a.x - shot.x) - Math.abs(b.x - shot.x))[0]?.key ?? -1
+  if (!living(w).some(({ key }) => key === shot.seeks)) shot.seeks = weakest(w, shot.x)?.key ?? -1
   if (shot.seeks === undefined || shot.seeks === -1 || shot.life > 118) return
   const way = towards(w, shot.x, shot.y, { key: shot.seeks, x: shot.x, y: shot.y })
   shot.vx += (way.x * 17 - shot.vx) * 0.16
@@ -779,7 +785,7 @@ export const moveShots = (w: World) => {
         if (shot.kind === 'spike') chill(w, foe, wet ? 170 : 105)
         if (shot.kind === 'dragonfly') pierced(w, foe, shot)
         if (shot.kind === 'fish') afflict(foe, 'slowed', INKED)
-        if (shot.kind === 'petal' && alive(foe)) Object.assign(foe, { petals: Math.min(PETALS.most, foe.petals + 1), petalsT: PETALS.lasts })
+        if (shot.kind === 'petal' && alive(foe)) Object.assign(foe, { petals: foe.petals + (shot.bunch ?? 1), petalsT: PETALS.lasts })
         if (shot.kind === 'flood') afflict(foe, 'drenched', 540)
         if (!shot.pierce) shot.life = 0
       }

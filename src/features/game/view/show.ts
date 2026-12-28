@@ -2,7 +2,8 @@ import type { Blade } from '../../../content/sections'
 import { clamp, lerp, type Ctx } from '../../../powers/kit'
 import { kits } from '../rules/blades'
 import type { Slot } from '../rules/realms'
-import { BED, bedReach, BLOOMS } from '../sim/abilities'
+import { COMPANY } from '../sim/combat'
+import { BED, bedReach } from '../sim/abilities'
 import { DRAW, finalSlashes, slashes } from '../sim/player'
 import { ECLOSION } from '../rules/pool'
 import { detailOf, drawArt, drawSheet, FRAME, mixColor, toNumber, type Sheet } from './art'
@@ -299,7 +300,7 @@ const techniques: Record<Blade, readonly [Technique, Technique, Technique]> = {
             const a = (n / 6) * Math.PI * 2 + 0.3
             b.add({ key: 'lily', x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 18, life: 0.42, from: 0.16, to: 0.34, vx: Math.cos(a) * 170, vy: Math.sin(a) * 130, spin: n % 2 ? 2 : -2, rotate: a, fade: 0.35 })
           }
-          b.add({ key: 'halo', x, y, life: 0.34, from: 0.15, to: (BLOOMS.reach / 125) * 0.7, tint: 0xf6c3d6, fade: 0.2 })
+          b.add({ key: 'halo', x, y, life: 0.34, from: 0.15, to: (COMPANY.reach / 125) * 0.7, tint: 0xf6c3d6, fade: 0.2 })
           scatter(b, 'petal', 8, x, y, 380, 0.95, 0.8, 240)
         }
     },

@@ -261,6 +261,8 @@ export interface Foe extends Body {
   worn: number[]
   /** What burning does each time. */
   heat: number
+  /** Bosses: how far beside the player it believes them to be while it is blinded. */
+  astray: number
   /** White Requiem's lilies on it: ticks until they have burst and may take root again, and how hard they burst. */
   lilies: number
   sown: number
@@ -317,8 +319,10 @@ export interface Shot {
   iced?: number
   /** The drunk enemy that let it go. It hits whoever is in the way. */
   wild?: number
-  /** A petal on its way from someone who has fallen: whom it is meant for. */
+  /** A petal: whom it is meant for, though it sticks in whoever is in the way. -1 once nobody is left. */
   seeks?: number
+  /** How many petals fly as this one. */
+  bunch?: number
   /** Where a cut that hangs in the air ends. It strikes along the whole line, once. */
   to?: { x: number; y: number }
   /** Let go by someone blinded, so it doesn't follow the player. */

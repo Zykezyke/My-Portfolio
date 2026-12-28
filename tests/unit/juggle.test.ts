@@ -6,17 +6,17 @@ import type { BossId, FoeId } from '../../src/features/game/rules/foes'
 import { elanOf, PAST, RECOVERS, RISES_AGAIN } from '../../src/features/game/rules/juggle'
 import { INKS } from '../../src/features/game/rules/pool'
 import type { RealmId } from '../../src/features/game/rules/realms'
-import { addShot, hurtFoe, hurtPlayer, PETALS, wide } from '../../src/features/game/sim/combat'
-import { addFoe } from '../../src/features/game/sim/foes'
-import { JUMP, PRIMARY, SECONDARY, SLASH, UP, type Foe, type Status, type World } from '../../src/features/game/sim/types'
+import { addShot, COMPANY, hurtFoe, hurtPlayer, PETALS, wide } from '../../src/features/game/sim/combat'
+import { addFoe, ASTRAY } from '../../src/features/game/sim/foes'
+import { JUMP, PRIMARY, SECONDARY, SLASH, UP, type Foe, type Run, type Status, type World } from '../../src/features/game/sim/types'
 import { createWorld, startRun, step } from '../../src/features/game/sim/world'
 
 const wait = (w: World, ticks: number, held = 0) => {
   for (let i = 0; i < ticks; i++) step(w, held)
 }
 /** One enemy right in front of the player, with more health than anyone can take. */
-const against = (id: FoeId | BossId = 'brute', { blade = 'enten', difficulty = 'steady', realms = [] }: { blade?: Blade; difficulty?: Difficulty; realms?: RealmId[] } = {}) => {
-  const run = Object.assign(startRun(blade, 7, false, difficulty), { realms })
+const against = (id: FoeId | BossId = 'brute', { blade = 'enten', difficulty = 'steady', realms = [], techniques = [] }: { blade?: Blade; difficulty?: Difficulty; realms?: RealmId[]; techniques?: Run['techniques'] } = {}) => {
+  const run = Object.assign(startRun(blade, 7, false, difficulty), { realms, techniques })
   const w = createWorld(run)
   wait(w, 1)
   Object.assign(w, { wave: 0, foes: [], phase: 'fight' })
@@ -346,6 +346,37 @@ describe('blinded enemies', () => {
     expect(friend.hp).toBe(1e6)
   })
 
+  it('leaves bosses a rough idea: they go on with their patterns, but miss more often', () => {
+    const tries = (blinded: boolean) => {
+      const { run, w } = against('blade')
+      w.foes = []
+      const boss = addFoe(w, 'reed', w.player.x + 260, [], null)
+      Object.assign(boss, { state: 'walk', rest: 0, hp: 1e6, maxHp: 1e6 })
+      const seen = { hits: 0, toward: 0, strikes: 0, off: [] as number[] }
+      for (let i = 0; i < 9000; i++) {
+        if (blinded) boss.status.blinded = 60
+        run.hp = w.stats.maxHp
+        w.player.safe = 0
+        step(w, 0)
+        if (run.hp < w.stats.maxHp) seen.hits++
+        if (blinded) seen.off.push(Math.abs(boss.astray))
+        if (boss.state === 'windup' && boss.t === 1) {
+          seen.strikes++
+          if (boss.face === Math.sign(w.player.x - boss.x)) seen.toward++
+        }
+      }
+      return seen
+    }
+    const [sees, blind] = [tries(false), tries(true)]
+    expect(blind.strikes).toBeGreaterThan(20)
+    expect(blind.hits).toBeGreaterThan(0)
+    expect(blind.hits / blind.strikes).toBeLessThan((sees.hits / sees.strikes) * 0.85)
+    // Better than by chance
+    expect(blind.toward / blind.strikes).toBeGreaterThan(0.6)
+    expect(Math.min(...blind.off)).toBeGreaterThanOrEqual(ASTRAY.least)
+    expect(Math.max(...blind.off)).toBeLessThanOrEqual(ASTRAY.most)
+  })
+
   it('can still hit the player who stands in the way', () => {
     const { run, w, foe } = against('blade')
     foe.rest = 0
@@ -365,14 +396,59 @@ describe('Palebloom’s petals and lilies', () => {
     Object.assign(it.foe, { petals: count, petalsT: PETALS.lasts })
     return it
   }
-  it('sticks petals in the first enemy ahead', () => {
-    const { w, foe } = against('brute', { blade: 'koyoi', realms: ['koyoi-0'] })
-    const behind = addFoe(w, 'brute', foe.x + 80)
-    Object.assign(behind, { state: 'walk', rest: 1e6, hp: 1e6, maxHp: 1e6 })
-    step(w, PRIMARY)
-    wait(w, 40)
+  /** The first technique, with others besides the one ahead. */
+  const sent = (techniques: Run['techniques'] = [], before: (w: World, foe: Foe) => void = () => {}) => {
+    const it = against('brute', { blade: 'koyoi', realms: ['koyoi-0'], techniques })
+    before(it.w, it.foe)
+    step(it.w, PRIMARY)
+    wait(it.w, 80)
+    return it
+  }
+  const other = (w: World, x: number, hp: number, maxHp = hp) => Object.assign(addFoe(w, 'brute', x), { state: 'walk', rest: 1e6, hp, maxHp })
+  it.each([[], ['echo']] as Run['techniques'][])('sends petals at whoever has the least health, not the smallest share of it (%s)', (...techniques) => {
+    let weak: Foe | null = null
+    // Behind the player, with less health but a larger share of it
+    const { foe } = sent(techniques, (w, foe) => {
+      Object.assign(foe, { hp: 2e5, maxHp: 2e6 })
+      weak = other(w, w.player.x - 200, 1e5)
+    })
+    expect([foe.petals, weak!.petals]).toEqual([0, techniques.length ? 7 : 5])
+  })
+  it('has them stick in whoever is in the way', () => {
+    let weak: Foe | null = null
+    const { foe } = sent(['echo'], (w, foe) => (weak = other(w, foe.x + 200, 1e5)))
+    expect([foe.petals, weak!.petals]).toEqual([7, 0])
+  })
+  it('lets them add up without a limit, and Echo with them', () => {
+    const { foe } = sent([], (_, foe) => Object.assign(foe, { petals: 30, petalsT: PETALS.lasts }))
+    expect(foe.petals).toBe(35)
+    // 40% of five
+    expect(sent(['echo']).foe.petals).toBe(7)
+  })
+  it('passes on every one of a large stack', () => {
+    const { w, foe } = set(40)
+    const next = other(w, foe.x + 300, 1e6)
+    foe.hp = 1
+    hurtFoe(w, foe, { damage: 5, slash: true })
+    wait(w, 120)
+    expect(next.petals).toBe(40)
+  })
+  it('bursts harder in whoever is alone', () => {
+    const burst = (near: number | null) => {
+      const { w, foe } = set(10)
+      if (near !== null) other(w, foe.x + near, 2e6)
+      foe.fuse = 1
+      const { hp } = foe
+      step(w, 0)
+      return hp - foe.hp
+    }
+    expect(burst(90)).toBeGreaterThan(0)
+    expect(burst(null) / burst(90)).toBeCloseTo(COMPANY.alone, 1)
+    expect(burst(400)).toBe(burst(null))
+  })
+  it('sticks them in the enemy ahead until something sets them off', () => {
+    const { w, foe } = sent()
     expect(foe.petals).toBe(5)
-    expect(behind.petals).toBe(0)
     // Plain slashes leave them there
     hurtFoe(w, foe, { damage: 1, slash: true })
     wait(w, 20)

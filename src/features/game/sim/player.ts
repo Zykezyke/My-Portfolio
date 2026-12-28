@@ -8,7 +8,7 @@ import { PARRY as TIMING, POISE } from '../rules/parry.ts'
 import { gaugeOf, slashGrowth, slashLevel } from '../rules/growth.ts'
 import { rankOf } from '../rules/combo.ts'
 import { ASCENDED, castTimes, ECLOSION, GARDEN_REST, INKS } from '../rules/pool.ts'
-import { addShot, afflict, ascended, blackFire, breathing, bounds, card, clamp, crossed, emit, flow, floorAt, grove, has, hurtFoe, imbued, ledgeUnder, living, parryLasts, realm, restOf, small, tall, tiredness, touches, united, varied, wide, zap } from './combat.ts'
+import { addShot, afflict, ascended, blackFire, bounds, breathing, card, clamp, crossed, emit, floorAt, flow, grove, has, hurtFoe, imbued, ledgeUnder, living, lonely, parryLasts, realm, restOf, small, tall, tiredness, touches, united, varied, wide, zap } from './combat.ts'
 import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIAL, UP, type Aim, type Facing, type Foe, type Player, type World } from './types.ts'
 
 const RUN = 5
@@ -364,7 +364,7 @@ const throwOff = (w: World) => {
   w.run.hp = Math.max(1, w.run.hp - w.stats.maxHp * 0.003 * share)
   emit(w, { type: 'burst', kind: 'lily', x, y: p.y + 48, face: p.face, r })
   w.from = 0
-  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) hurtFoe(w, foe, { damage: 56 * share, push: p.face * 2 })
+  for (const foe of living(w)) if (touches(foe, x, p.y + 48, r, 80)) hurtFoe(w, foe, { damage: 62 * share * lonely(w, foe), push: p.face * 2 })
   w.from = null
 }
 
