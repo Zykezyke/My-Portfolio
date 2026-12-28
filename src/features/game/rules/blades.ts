@@ -20,7 +20,7 @@ export interface Ability {
 }
 
 /** Always at work, whatever cards the run has. All six are this game's own. sim/passives.ts plays them. */
-export interface Passive {
+interface Passive {
   name: string
   does: string
 }

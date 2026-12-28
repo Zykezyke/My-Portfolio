@@ -40,13 +40,13 @@ const FAR = 520
 const BEAT = 7
 const PATIENCE = 46
 /** Ticks a boss takes to stand up again. */
-export const RISE = 80
+const RISE = 80
 /** Ticks the ground stays deadly. */
 const TIDE_LASTS = 70
 /** The Peerless One takes his time over it, but for the last one, which goes straight into his cut. */
 export const risesFor = (foe: Foe) => (final(foe) ? CLAIMS.cuts : foe.id === 'shadow' ? 130 : RISE)
 
-export const isBoss = (id: FoeId | BossId): id is BossId => id in bosses
+const isBoss = (id: FoeId | BossId): id is BossId => id in bosses
 
 /** Once it has shown everything on its fifth hundredth level, the Shadow only grows stronger, each time it comes. */
 const shadowMight = ({ run }: World) => (1 + Math.max(0, Math.floor((run.level - 500) / 50)) * 0.12) * (RIVALRY[run.difficulty]?.[run.blade] ?? 1)
@@ -421,7 +421,7 @@ export const rise = (w: World, foe: Foe) => {
 }
 
 /** Bosses lose their patience when little of them is left. */
-export const angry = (foe: Foe) => foe.boss && foe.hp < foe.maxHp * 0.35
+const angry = (foe: Foe) => foe.boss && foe.hp < foe.maxHp * 0.35
 /** What is left of their windups and pauses then. The Peerless One's last phase begins slowly instead, and speeds up all along with what he loses. */
 const temper = (w: World, foe: Foe, left: number) => (final(foe) ? difficulties[w.run.difficulty].last.rest * (1 - FURY.haste * fury(foe)) : angry(foe) ? left : 1)
 
@@ -432,7 +432,7 @@ const progress = (w: World, foe: Foe) => {
   return Math.min(1, (steps(phases.slice(0, foe.phase)) + foe.sealed) / Math.max(1, steps(phases) - 1))
 }
 /** Bosses on the harder settings take their time at first, and less with each phase. */
-export const calmness = (w: World, foe: Foe) => (foe.boss ? 1 + (difficulties[w.run.difficulty].calm - 1) * (1 - progress(w, foe)) : 1)
+const calmness = (w: World, foe: Foe) => (foe.boss ? 1 + (difficulties[w.run.difficulty].calm - 1) * (1 - progress(w, foe)) : 1)
 
 /** What its windups are multiplied by. */
 export const haste = (w: World, foe: Foe) => foe.moves[foe.move]?.kind === 'rift' ? 1 : (foe.traits.includes('swift') ? 0.72 : 1) * (foe.boss ? (final(foe) ? 1 - 0.2 * fury(foe) : angry(foe) ? 0.85 : 1) : pace(w.run.level).windup) * difficulties[w.run.difficulty].windup * calmness(w, foe)

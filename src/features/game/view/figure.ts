@@ -43,10 +43,10 @@ export interface Pose {
   out: number
 }
 
-export type Headgear = 'tied' | 'straw' | 'hood' | 'helm' | 'mask' | 'monk' | 'horns' | 'long'
-export type Weapon = 'katana' | 'short' | 'bow' | 'spear' | 'mallet' | 'staff' | 'twin' | 'bell' | 'fan' | 'gate' | 'flag' | 'rings' | 'thread' | 'sticks' | 'none'
+type Headgear = 'tied' | 'straw' | 'hood' | 'helm' | 'mask' | 'monk' | 'horns' | 'long'
+type Weapon = 'katana' | 'short' | 'bow' | 'spear' | 'mallet' | 'staff' | 'twin' | 'bell' | 'fan' | 'gate' | 'flag' | 'rings' | 'thread' | 'sticks' | 'none'
 /** What the other hand holds. */
-export type Carried = 'shield' | 'spirit' | 'drum'
+type Carried = 'shield' | 'spirit' | 'drum'
 
 export interface Look {
   robe: string
@@ -407,7 +407,7 @@ export const skeleton = (look: Look, pose: Pose) => {
 type Skeleton = ReturnType<typeof skeleton>
 
 /** The same point once the whole figure has been turned over. */
-export const overturned = (point: Point, pose: Pose, { hip }: Skeleton): Point => {
+const overturned = (point: Point, pose: Pose, { hip }: Skeleton): Point => {
   const over = pose.flip ? turned(point, hip[0], hip[1] - 10, pose.flip) : point
   return pose.turn ? turned(over, 0, -8, pose.turn) : over
 }

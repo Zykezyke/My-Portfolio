@@ -12,7 +12,7 @@ import { createWorld, startRun, step } from './world.ts'
 
 export type Part = 'lessons' | 'crowd' | 'boss'
 /** `ask` is when time stands still. */
-export type CoachStage = 'scene' | 'ask' | 'practice' | 'done'
+type CoachStage = 'scene' | 'ask' | 'practice' | 'done'
 
 /** What the page shows about the tutorial. */
 export interface Guide {

@@ -33,7 +33,7 @@ export type Facing = 1 | -1
 /** Which way a slash goes: ahead, up, down, or low along the ground. */
 export type Aim = 'side' | 'up' | 'down' | 'low'
 
-export interface Body {
+interface Body {
   x: number
   y: number
   vx: number
@@ -44,7 +44,7 @@ export interface Body {
 /** How far one of Magatsumi's techniques has evolved. */
 export type Stage = Evo
 
-export type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'charge' | 'draw' | 'block' | 'sever' | 'hurt' | 'dead'
+type PlayerState = 'free' | 'slash' | 'air' | 'up' | 'sweep' | 'crouch' | 'slide' | 'plunge' | 'cast' | 'dash' | 'charge' | 'draw' | 'block' | 'sever' | 'hurt' | 'dead'
 
 export interface Player extends Body {
   gauge: number
@@ -190,7 +190,7 @@ export interface Player extends Body {
 }
 
 /** A thrown feather: ticks left of its flight out, or whether it is still on its way back, ticks until it sets off for that, whom it has cut on this way, and whether it has hurt anyone on the way back. */
-export interface Plume {
+interface Plume {
   key: number
   x: number
   y: number
@@ -203,7 +203,7 @@ export interface Plume {
   hit: boolean
 }
 
-export type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'aloft' | 'land' | 'dead'
+type FoeState = 'arrive' | 'intro' | 'rise' | 'walk' | 'windup' | 'strike' | 'recover' | 'flinch' | 'aloft' | 'land' | 'dead'
 export const statuses = ['frozen', 'slowed', 'burning', 'soaked', 'drenched', 'drunk', 'marked', 'cracked', 'charred', 'blinded', 'zapped', 'stunned'] as const
 export type Status = (typeof statuses)[number]
 
@@ -279,7 +279,7 @@ export interface Foe extends Body {
   status: Record<Status, number>
 }
 
-export type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'petal' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent' | 'shear' | 'redwing' | 'shadow'
+type ShotKind = 'fish' | 'shoal' | 'wave' | 'return' | 'dragonfly' | 'segment' | 'crawler' | 'petal' | 'flood' | 'spike' | 'arrow' | 'lantern' | 'drop' | 'quake' | 'wisp' | 'needle' | 'barb' | 'crescent' | 'shear' | 'redwing' | 'shadow'
 
 /** Who sent something, if anyone, and from where. */
 export interface Origin {
@@ -327,7 +327,7 @@ export interface Shot {
   grand?: true
 }
 
-export type ZoneKind = 'haven' | 'tide' | 'wreath' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare' | 'garden'
+type ZoneKind = 'haven' | 'tide' | 'wreath' | 'pool' | 'smoke' | 'lily' | 'bed' | 'snare' | 'garden'
 export interface Zone {
   key: number
   kind: ZoneKind
@@ -365,7 +365,7 @@ export interface Clone {
 
 export type GiftKind = 'heal' | 'gauge' | 'might'
 /** Something worth climbing for. It waits on a ledge until the player touches it. */
-export interface Gift {
+interface Gift {
   key: number
   kind: GiftKind
   x: number

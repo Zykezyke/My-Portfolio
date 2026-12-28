@@ -1,5 +1,4 @@
 import type { Blade } from '../../../content/sections.ts'
-import type { Slot } from './realms.ts'
 import type { ExtraId } from './cards.ts'
 
 /* How a player grows during a run. Beaten enemies give experience, experience gives levels, and
@@ -11,8 +10,6 @@ export const CARD_EVERY = 4
 /** The highest the blade's techniques get, and how many of the player's levels each of theirs takes. */
 export const SKILL_CAP = 10
 export const SKILL_EVERY = 4
-/** Every third level of them adds something new. */
-export const EXTRA_EVERY = 3
 /** How many copies of an ability card stack, and with which ones it gains something new. */
 export const CARD_CAP = 5
 export const CARD_EXTRAS = [3, 5] as const
@@ -89,28 +86,8 @@ export const BOTH_WAYS = 5
 export const clonesAt = (level: number) => 2 + Math.floor((level - 1) / 3)
 export const CLONE_DAMAGE = { usual: 0.15, awakened: 0.25 } as const
 
-/** What the first technique gains at level 3, one for each blade. */
-const signatures: Record<Blade, string> = {
-  enten: 'A second slash of ink follows the first.',
-  kuregumo: 'Lightning also strikes the two enemies furthest away, wherever they are.',
-  tobimune: 'It marks the three nearest enemies, who then take more damage.',
-  magatsumi: 'It stuns everyone close ahead for a moment.',
-  koyoi: 'It heals you a little.',
-  kumeyuri: 'Everyone nearby gets drunk.',
-}
-
 /** How much of the special gauge a special takes. Kuregumo's is weaker, but there are two in a full one. */
 export const gaugeOf = (blade: Blade) => (blade === 'kuregumo' ? 50 : 100)
-
-/** What a technique gains at levels 3, 6 and 9. */
-export const skillExtras = (blade: Blade, slot: Slot): readonly [string, string, string] =>
-  slot === 0
-    ? [signatures[blade], 'It repeats at a third of its strength.', 'Every enemy you beat brings it back a second sooner.']
-    : slot === 1
-      ? ['Using it heals 4% of your health.', 'Nothing can hurt you for a moment after using it.', 'It readies your first technique.']
-      : blade === 'magatsumi'
-        ? ['Every enemy you beat gives 20% more life.', 'The garden cuts a third faster.', 'It cuts 30% harder.']
-        : ['It readies your other two techniques.', 'You do 25% more damage for 8 seconds after it.', 'It leaves a quarter of the gauge.']
 
 /** What ability cards gain at 3 and 5 copies: small effects that add up across cards. */
 export const extras: Record<ExtraId, string> = {
@@ -128,6 +105,3 @@ export const extras: Record<ExtraId, string> = {
   shock: 'A dash, a parry or getting hit shakes everyone close to you.',
   wise: 'You gain 10% more experience.',
 }
-
-/** The same for a blade: one with a life pool has no gauge to fill. */
-export const extraText = (id: ExtraId, blade: Blade) => (id === 'gauge' && blade === 'magatsumi' ? 'Your life pool fills 12% faster.' : extras[id])

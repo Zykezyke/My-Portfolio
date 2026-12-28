@@ -46,7 +46,7 @@ export const gathering = (style: DrawStyle, k: number, clock: number): Pose => {
 }
 
 /** Out of the scabbard and up in one arc, then held there while the rest of the body catches up. */
-export const longCut = {
+const longCut = {
   out: p({ lean: 40, shift: 8, front: [82, -4], back: [-54, -80], arm: [62, 76], off: [-50, -30], blade: 70, spin: 6, nod: -24, wind: 1 }),
   hit: p({ lean: 34, shift: 16, front: [84, 2], back: [-58, -76], arm: [92, 98], off: [-72, -84], blade: 104, spin: 26, nod: -18, wind: 1 }),
   held: p({ lean: 28, shift: 16, front: [80, 2], back: [-56, -70], arm: [102, 112], off: [-76, -90], blade: 122, spin: 34, nod: -14, wind: 0.7 }),
@@ -74,17 +74,16 @@ const thrust = {
 export const stabs = (n: number) => DRAW.off + n * FLURRY.every
 const last = stabs(FLURRY.cuts - 1)
 /** How far up or down each thrust points, in degrees: never twice at the same height, and the first and the last straight ahead. */
-export const slants = [0, 9, -8, 5, 0] as const
+const slants = [0, 9, -8, 5, 0] as const
 const slanted = (pose: Pose, n: number): Pose => ({ ...pose, arm: [pose.arm[0] + slants[n]!, pose.arm[1] + slants[n]!], blade: pose.blade + slants[n]! })
 /** The body as a thrust lands. */
 export const stabbing = (n: number) => (n === FLURRY.cuts - 1 ? thrust.held : slanted(thrust.hit, n))
-export const flurryTrack: Track = [
+const flurryTrack: Track = [
   [0, aimed.full], [DRAW.off - 1, thrust.dash, 'in'],
   ...Array.from({ length: FLURRY.cuts - 1 }, (_, n) => [[stabs(n) + 0.4, slanted(thrust.hit, n), 'snap'], [stabs(n) + 1.6, slanted(thrust.hit, n)], [stabs(n + 1) - 1.4, n + 2 === FLURRY.cuts ? thrust.drawn : slanted(thrust.back, n + 1), 'glide']] as const).flat(),
   [last + 0.5, thrust.held, 'snap'], [last + 9, thrust.held],
 ]
-export const cutTrack: Track = [[0, hip.full], [DRAW.off - 0.5, longCut.out, 'in'], [DRAW.off + 3, longCut.hit, 'snap'], [DRAW.off + 7, longCut.held, 'out']]
-export const cutSweep = { from: 1.3, to: DRAW.off + 4 } as const
+const cutTrack: Track = [[0, hip.full], [DRAW.off - 0.5, longCut.out, 'in'], [DRAW.off + 3, longCut.hit, 'snap'], [DRAW.off + 7, longCut.held, 'out']]
 
 /** Letting go. `t` counts from there, and `after` from where it arrives, or is below 0 on the way. */
 export const letGo = (style: DrawStyle, t: number, after: number): Pose => {

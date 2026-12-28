@@ -94,7 +94,7 @@ export const signMedia = async (items: readonly Unsigned[]): Promise<Media[]> =>
   })
 }
 
-export const loadMedia = async (ids: readonly string[]) => {
+const loadMedia = async (ids: readonly string[]) => {
   if (ids.length === 0) return new Map<string, Media>()
   const { data, error } = await reader.from('media').select(MEDIA).in('id', ids)
   if (error) throw error

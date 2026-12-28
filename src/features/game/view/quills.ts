@@ -37,7 +37,7 @@ export const onBack = (look: Look, pose: Pose, x: number, y: number, [wide, tall
 
 /** The wing is one piece in six parts, from the shoulder out to its tip: how long and how wide each is. */
 const PARTS = [[34, 7.6], [42, 8.6], [49, 9.4], [56, 9.8], [62, 9.6], [67, 8.8]] as const
-export const WING = PARTS.length
+const WING = PARTS.length
 /** The two bones of the arm they grow from. */
 const BONES = [25, 23] as const
 const INKY = { rim: 0xc9c3ba, fill: 0x0c0b10, shaft: 0x6d6876 } as const

@@ -185,7 +185,7 @@ export function FightHud({ run, hud, settings, onPause, touch, instead }: FightH
   )
 }
 
-export type Touch = (button: number, down: boolean) => void
+type Touch = (button: number, down: boolean) => void
 
 /** How far the joystick's knob moves, out of the 120 its picture is wide. */
 const STICK = 32

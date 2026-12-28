@@ -29,6 +29,3 @@ export const along = (track: Track, t: number): Pose => {
   const [to, b, ease = 'glide'] = track[next]!
   return blend(a, b, Math.min(1.15, eases[ease]((t - from) / (to - from))))
 }
-
-/** The same poses at other times. */
-export const retimed = (track: Track, when: (at: number) => number): Track => track.map(([at, pose, ease]) => [when(at), pose, ease] as const)

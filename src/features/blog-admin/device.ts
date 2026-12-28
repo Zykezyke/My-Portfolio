@@ -32,7 +32,7 @@ export const loadAccess = async (): Promise<Access> => {
 }
 
 /** Such as "Chrome on Android", to tell devices apart in the list. */
-export const deviceName = (agent = navigator.userAgent) => {
+const deviceName = (agent = navigator.userAgent) => {
   const first = (names: [RegExp, string][], other: string) => names.find(([pattern]) => pattern.test(agent))?.[1] ?? other
   const browser = first([[/Edg/, 'Edge'], [/OPR|Opera/, 'Opera'], [/Firefox|FxiOS/, 'Firefox'], [/SamsungBrowser/, 'Samsung Internet'], [/Chrome|CriOS/, 'Chrome'], [/Safari/, 'Safari']], 'A browser')
   const system = first([[/Android/, 'Android'], [/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Windows/, 'Windows'], [/Mac OS/, 'Mac'], [/Linux/, 'Linux']], 'an unknown system')

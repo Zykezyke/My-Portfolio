@@ -52,7 +52,7 @@ export const musicFor = (level: number) => {
 }
 
 /** How much fuller than usual a level is: the one before a boss, and the four before an empty one. */
-export const crowding = (level: number) => {
+const crowding = (level: number) => {
   if (levelKind(level) !== 'normal') return 1
   const quiet = [1, 2, 3, 4].some((n) => levelKind(level + n) === 'meadow')
   const last = isBossLevel(level + 1) || levelKind(level + 1) === 'meadow'
@@ -68,7 +68,7 @@ export interface Ledge {
   y: number
   w: number
 }
-export interface Stretch {
+interface Stretch {
   waves: Spawn[][]
   ledges: Ledge[]
   /** What waits on the highest ledges, for whoever climbs them. */
@@ -115,7 +115,7 @@ const squads: readonly { from: number; who: readonly CommonId[] }[] = [
 ]
 
 /** How much one stretch spends on enemies. Rises quickly at first, then slowly forever. */
-export const budget = (level: number) => 5 + 13 * (1 - power(0.945, level)) + level * 0.09
+const budget = (level: number) => 5 + 13 * (1 - power(0.945, level)) + level * 0.09
 
 /**
  * What enemies gain besides, to keep up with a blade whose techniques awaken early: nothing on the first levels, and all of it once
@@ -139,7 +139,7 @@ export const pace = (level: number) => ({ windup: Math.max(0.68, 1 - level * 0.0
 export const attackers = (level: number) => Math.min(6, 2 + Math.floor(level / 8))
 
 /** How likely one of the rare strong enemies comes along. */
-export const eliteOdds = (level: number) => (level < 8 ? 0 : Math.min(0.3, 0.1 + level * 0.004))
+const eliteOdds = (level: number) => (level < 8 ? 0 : Math.min(0.3, 0.1 + level * 0.004))
 
 const spawn = (rng: Rng, level: number, id: FoeId): Spawn => {
   const allowed = (Object.keys(traitFrom) as Trait[]).filter((trait) => level >= traitFrom[trait])

@@ -17,7 +17,7 @@ import { borrow, fallen, plucked, soaking, strength } from './passives.ts'
 export { floorAt, ledgeUnder } from './ground.ts'
 import type { Foe, GameEvent, Origin, Shot, Status, World, Zone } from './types.ts'
 
-export const PLAYER_TALL = 88
+const PLAYER_TALL = 88
 /** How tall the player stands right now. Plenty passes over someone crouching or sliding. */
 export const height = ({ state }: World['player']) => (state === 'crouch' || state === 'slide' ? 46 : PLAYER_TALL)
 
@@ -134,7 +134,7 @@ export const claiming = (foe: Foe) => foe.state === 'rise' && final(foe)
 /** Whether he has begun it, and it hasn't landed yet. Nobody else can move for as long as that takes. */
 export const cutting = (foe: Foe) => claiming(foe) || (rifting(foe) && (foe.state === 'windup' || foe.t === 0))
 /** Whether he has stopped fighting for it, just before and after as well. */
-export const pausing = (foe: Foe) => rifting(foe) || (foe.state === 'recover' && foe.moves[foe.move]?.kind === 'rift') || (foe.doom > 0 && foe.doom <= RIFT.calm && foe.state === 'walk')
+const pausing = (foe: Foe) => rifting(foe) || (foe.state === 'recover' && foe.moves[foe.move]?.kind === 'rift') || (foe.doom > 0 && foe.doom <= RIFT.calm && foe.state === 'walk')
 /** The share of the player's health his cut takes, by what he has lost since he began to count. */
 export const riftShare = ({ braced, hp, maxHp, opening }: Foe) => opening ? RIFT_SHARE.opening : RIFT_SHARE.most - (RIFT_SHARE.most - RIFT_SHARE.least) * clamp((braced - hp) / (maxHp * RIFT_SHARE.asks), 0, 1)
 /** His cut goes through whatever protects the player, but never takes the last of their health. */
@@ -250,7 +250,7 @@ const SHARED = 0.9
 export const CONDUCTS = { reach: 220, most: 4, share: 0.3 } as const
 
 /** Counts a hit that landed, and keeps the combo going. One on an enemy in the air is worth more, and what is over adds up. */
-export const chain = (w: World, worth = 1) => {
+const chain = (w: World, worth = 1) => {
   const p = w.player
   const [before, was] = [rankOf(w.combo), w.combo]
   p.spare += worth - 1
@@ -295,7 +295,7 @@ const refresh = (w: World) => {
 }
 
 /** Experience towards the player's own next level. */
-export const learn = (w: World, amount: number) => {
+const learn = (w: World, amount: number) => {
   const { run } = w
   run.exp += Math.round(amount * difficulties[run.difficulty].exp * (1 + 0.1 * small(w, 'wise')))
   while (run.exp >= needed(run.grade)) {
@@ -794,7 +794,7 @@ const weakens: Partial<Record<Blade, readonly Status[]>> = { kumeyuri: ['drunk']
 /** How much of a blow is left then. Kuregumo has more ways to do it, and nearly everyone is under one of them. */
 const WEAK: Partial<Record<Blade, number>> = { kumeyuri: 0.5, kuregumo: 0.75, tobimune: 0.85, koyoi: 0.75 }
 /** Whether White Requiem's flowers are on it, which is what its mark shows. */
-export const marked = (foe: Foe) => foe.petals > 0 || foe.lilies > 0
+const marked = (foe: Foe) => foe.petals > 0 || foe.lilies > 0
 
 /** Share of a charged attack that is left after a hit. */
 const CHARGE_KEPT = 2 / 3

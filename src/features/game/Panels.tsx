@@ -73,7 +73,7 @@ const change = (run: Run, id: StatId) => {
 }
 
 /** How many copies are held, out of those that count. */
-export const Copies = ({ held, next = false }: { held: number; next?: boolean }) => (
+const Copies = ({ held, next = false }: { held: number; next?: boolean }) => (
   <span className="trial-copies" aria-hidden="true">
     {Array.from({ length: CARD_CAP }, (_, i) => (
       <i key={i} data-on={i < held} data-next={next && i === held} data-gain={(CARD_EXTRAS as readonly number[]).includes(i + 1)} />

@@ -13,7 +13,7 @@ type Add = (e: Effect) => void
 /** Tint for the black lily: dark, but still readable against the background. */
 export const BLACK = 0x6f5587
 /** Tobimune's fire, and the black one with embers along its edge. */
-export const FIRE: Fire = { edge: 0xb52a10, deep: 0xc9341a, mid: 0xf47a22, bright: 0xffd640 }
+const FIRE: Fire = { edge: 0xb52a10, deep: 0xc9341a, mid: 0xf47a22, bright: 0xffd640 }
 export const BLACK_FIRE: Fire = { edge: 0xe2602c, deep: 0x4a1a16, mid: 0x15101a, bright: 0xb8361c }
 /** Enten's three inks: black, red and white. */
 const INKS = [0x0a090d, 0xd63a31, 0xfbf6ec] as const

@@ -26,7 +26,7 @@ const DASH_REST = 40
 const BUFFER = 9
 const COYOTE = 7
 /** How soon the second of two taps has to follow to start a sprint, and how much faster that is. */
-export const DOUBLE_TAP = 15
+const DOUBLE_TAP = 15
 const SPRINT = 1.6
 /** How hard a rising slash throws the player up, from the ground and once more in the air. */
 const RISE = 12.4
@@ -51,7 +51,7 @@ export const DRAW = { off: 3, ahead: 62, next: 5, again: 9, rests: 20 } as const
 export const REND_AFTER = 7
 /** Each cut of a flurry: how far it reaches behind, ahead and up, how hard it pushes, and how hard the last one does.
     The dash before it stops `room` before whoever is in the way, so every cut lands, and going down `above` the ground. */
-export const RUSH = { behind: 40, ahead: 112, tall: 60, push: 2, throws: 9, lift: 7, room: 54, above: 76 } as const
+const RUSH = { behind: 40, ahead: 112, tall: 60, push: 2, throws: 9, lift: 7, room: 54, above: 76 } as const
 
 /** The three slashes: when they start and stop hitting, when they end, and what they do. */
 export const slashes = [
@@ -80,7 +80,7 @@ export const finalSlashes = [
   { from: 3, to: 7, next: 9, end: 17, reach: 116, damage: 13, push: 3, lift: 0, step: 6.5 },
   { from: 5, to: 10, next: 16, end: 24, reach: 146, damage: 24, push: 8, lift: 6, step: 10 },
 ] as const
-export const slashesOf = (w: Pick<World, 'run'>) => (ascended(w) ? finalSlashes : slashes)
+const slashesOf = (w: Pick<World, 'run'>) => (ascended(w) ? finalSlashes : slashes)
 /** Every slash in the air carries the player this much further ahead each tick, after whoever it knocks back. Koyoi's short blade needs more of it. */
 const FOLLOWS = { usual: 2.5, koyoi: 3.4 } as const
 /** How much further every swing reaches for someone in the air, sideways, and up and down. */
@@ -536,7 +536,7 @@ const beats = (w: World) => {
 }
 
 /** Whether this tick of a slash passes twice, besides: always with lightning in the sword, golden pollen, torn scales or a boost, and two in five in the final form. Under the pollen of a black lily, every other one. */
-export const hastened = (w: World) => imbued(w, 'kuregumo') || (grove(w) && (!united(w) || w.tick % 2 === 0)) || w.player.boost > 0 || (w.player.cloak > 0 && varied(w, 'enten', 2)) || (ascended(w) && w.tick % 5 < 2)
+const hastened = (w: World) => imbued(w, 'kuregumo') || (grove(w) && (!united(w) || w.tick % 2 === 0)) || w.player.boost > 0 || (w.player.cloak > 0 && varied(w, 'enten', 2)) || (ascended(w) && w.tick % 5 < 2)
 
 /** How much a tick of holding adds to a charge. */
 export const gathersBy = (w: World) => (hastened(w) ? 2 : 1) * (w.player.quick === 'ready' ? QUICKENS.times : 1) * (w.player.quills === QUILLS.most ? QUILLS.gathers : 1)

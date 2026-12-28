@@ -308,6 +308,7 @@ test('an address without a page says so', async ({ page }) => {
 })
 
 test('the resume downloads, and is a PDF', async ({ page }) => {
+  await choose(page, 'none')
   await page.goto('/')
   const links = page.getByRole('link', { name: 'Download resume' })
   await expect(links).toHaveCount(2)

@@ -1,7 +1,7 @@
 import type { Trait } from './result'
 
 /** One to three traits, strongest first. */
-export type Leans = readonly [Trait] | readonly [Trait, Trait] | readonly [Trait, Trait, Trait]
+type Leans = readonly [Trait] | readonly [Trait, Trait] | readonly [Trait, Trait, Trait]
 
 export interface Answer {
   text: string

@@ -38,7 +38,7 @@ export const stages: readonly { name: string; evo: Evo; pool: number; level: (ty
 ]
 
 /** The player's own level by the time they get to a level of the trial, from runs of the balance bot. */
-export const gradeAt = (level: number) => (level === 1 ? 1 : Math.round(level * 1.1 + 1))
+const gradeAt = (level: number) => (level === 1 ? 1 : Math.round(level * 1.1 + 1))
 
 export const testRun = ({ blade, level, difficulty, stage, phase, realms, cards }: Setup, seed: number): Run => {
   const grade = gradeAt(level)

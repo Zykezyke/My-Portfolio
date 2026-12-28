@@ -1,7 +1,6 @@
 /* The two switches on the question screen, remembered in the visitor's browser. */
 
-export const optionNames = ['hints', 'live'] as const
-export type Option = (typeof optionNames)[number]
+export type Option = 'hints' | 'live'
 export type Options = Record<Option, boolean>
 
 const key = (option: Option) => `forge-${option}`
