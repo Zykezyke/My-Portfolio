@@ -13,6 +13,9 @@ const TILE = { w: 1024, h: 130 } as const
 const FOOT = 260
 /** And the one behind reaches down to it. */
 const LAWN = 50
+/** Left out at the top of a strip. Its picture repeats downwards too, so its first row would be drawn with some of its
+    last: a thin line across the whole garden. */
+const TRIM = 2
 /** Few colors, all of them pale. The only strong one is kept for where somebody lies. */
 const petals = ['#f1ebdd', '#f1ebdd', '#e6c6cd', '#cdc2e2'] as const
 const LINE = 'rgba(24,30,34,.5)'
@@ -273,7 +276,7 @@ export const createMeadow = (scene: Scene, wide: number, alive: boolean) => {
       for (const [i, tile] of strips.entries()) {
         // The strip in front passes a little faster than the ground
         const speed = i < 2 ? 1 : 1.12
-        tile.setPosition(view.x, tile.y).setSize(view.w + 8, TILE.h + (i < 2 ? LAWN : FOOT)).setTilePosition((view.x * speed - view.w / 2) * 1.5, 0)
+        tile.setPosition(view.x, tile.y).setSize(view.w + 8, TILE.h + (i < 2 ? LAWN : FOOT) - TRIM).setTilePosition((view.x * speed - view.w / 2) * 1.5, TRIM * 1.5)
         tile.setAlpha(i % 2 ? dry : 1 - dry).setVisible(i % 2 ? dry > 0 : dry < 1)
       }
       const time = still ? 0 : clock

@@ -6,7 +6,7 @@ import type { Effects } from './effects'
 /* The cut that goes through the picture itself. First there is only its line, while the sword is put away. Then what was on the screen comes apart along one long line, and
    its two halves slide against each other before they close again. */
 
-/** How steeply the line rises to the right, and how high in the view it crosses the middle, from the top. */
+/** How steeply the line rises to the right, and how high in the view it crosses the middle, from the top, with nobody to go through. */
 const TILT = 0.115
 const HIGH = 0.6
 /** World units the halves are moved against each other, along the line and away from it. */
@@ -28,11 +28,13 @@ export interface View {
   height: number
 }
 
-/** Where the line runs across the view: from its left side to its right. */
-export const riftLine = ({ x, y, width, height }: View): readonly [number, number, number, number] => {
+/** Where the line runs across the view: from its left side to its right. `high` is where it crosses the middle, as a share from the top. */
+export const riftLine = ({ x, y, width, height }: View, high: number = HIGH): readonly [number, number, number, number] => {
   const rise = Math.tan(TILT) * (width / 2 + 40)
-  return [x - 40, y + height * HIGH + rise, x + width + 40, y + height * HIGH - rise]
+  return [x - 40, y + height * high + rise, x + width + 40, y + height * high - rise]
 }
+/** How high the line has to cross the middle of the view to go through a point. */
+export const riftThrough = ({ x, y, width, height }: View, at: { x: number; y: number }) => (at.y + (at.x - x - width / 2) * Math.tan(TILT) - y) / height
 
 export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced' | 'full') => {
   const g = scene.add.graphics().setDepth(19.4)
@@ -41,6 +43,7 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
   let age = Infinity
   let light = 0
   let torn = false
+  let high: number = HIGH
 
   /** Seconds since the line was drawn, while the picture still holds, and since the sword clicked home. */
   let marked = Infinity
@@ -63,7 +66,7 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
         half.image.setTexture(`rift-${below}`)
       }
       const { context } = half.texture
-      const [, left, , right] = riftLine({ x: 0, y: 0, width: w, height: h })
+      const [, left, , right] = riftLine({ x: 0, y: 0, width: w, height: h }, high)
       context.save()
       context.clearRect(0, 0, w, h)
       context.beginPath()
@@ -91,7 +94,7 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
 
   /** The line across a picture that still holds: a hair, that a light runs along once the sword is home. */
   const drawMark = (view: View) => {
-    const [fromX, fromY, toX, toY] = riftLine(view)
+    const [fromX, fromY, toX, toY] = riftLine(view, high)
     const long = Math.hypot(toX - fromX, toY - fromY)
     const [ux, uy] = [(toX - fromX) / long, (toY - fromY) / long]
     const drawn = motion === 'none' ? 1 : clamp(marked / 0.05)
@@ -109,6 +112,11 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
   }
 
   return {
+    /** Lays the line through whoever is being cut. Once the picture has come apart, it stays where it is. */
+    aim: (view: View, at: { x: number; y: number } | null) => {
+      if (age > LINGERS) high = at ? riftThrough(view, at) : HIGH
+    },
+    line: (view: View) => riftLine(view, high),
     /** The cut is made, but nothing shows for it yet except its line. */
     mark: () => {
       marked = 0
@@ -136,7 +144,7 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
       if (marked < Infinity) {
         drawMark(view)
         if (struck && motion !== 'none') {
-          const [fromX, fromY, toX, toY] = riftLine(view)
+          const [fromX, fromY, toX, toY] = riftLine(view, high)
           const long = Math.hypot(toX - fromX, toY - fromY)
           throwInk(fromX, fromY, (toX - fromX) / long, (toY - fromY) / long, long, density * 0.6)
         }
@@ -149,7 +157,7 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
       const before = age
       age += dt
       if (motion !== 'none' && before < GIVES && age >= GIVES) scene.game.events.once('postrender', tear)
-      const [fromX, fromY, toX, toY] = riftLine(view)
+      const [fromX, fromY, toX, toY] = riftLine(view, high)
       const long = Math.hypot(toX - fromX, toY - fromY)
       const [ux, uy] = [(toX - fromX) / long, (toY - fromY) / long]
 
@@ -194,6 +202,7 @@ export const createRift = (scene: Scene, fx: Effects, motion: 'none' | 'reduced'
     clear: () => {
       age = marked = gleams = Infinity
       light = 0
+      high = HIGH
       g.clear()
       paper.setVisible(false)
       for (const { image } of halves) image.setVisible(false)
