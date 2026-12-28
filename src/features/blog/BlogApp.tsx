@@ -8,7 +8,11 @@ import { Shell } from './Shell'
 
 /** Reading a post takes the Markdown parser, which the list of posts does without. */
 const loadPostPage = () => import('./PostPage')
-const PostPage = lazy(() => loadPostPage().then((page) => ({ default: page.PostPage })))
+/** Asked for at once by whoever arrives at a post. */
+const early = location.pathname.startsWith('/blog/') ? loadPostPage() : undefined
+// If it fails, it is tried again below
+early?.catch(() => {})
+const PostPage = lazy(() => (early ?? loadPostPage()).catch(loadPostPage).then((page) => ({ default: page.PostPage })))
 
 export default function BlogApp() {
   // Ready by the time a visitor has picked a post. If it fails now, it is tried again then

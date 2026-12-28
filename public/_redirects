@@ -1,0 +1,2 @@
+# The admin's pages share one file. Any other address without a page gets 404.html
+/admin/blog/* /admin/blog 200

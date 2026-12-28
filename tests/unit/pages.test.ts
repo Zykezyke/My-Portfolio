@@ -4,7 +4,7 @@ import type { Context } from '../../functions/_posts'
 import { onRequestGet as postAnswer } from '../../functions/blog/[slug]/index'
 import { onRequestGet as coverAnswer } from '../../functions/blog/[slug]/cover'
 import { onRequestGet as sitemap } from '../../functions/sitemap.xml'
-import { describe as withDetails, pages, postPage, SITE, type PageInfo } from '../../src/content/pages'
+import { describe as withDetails, hiddenPages, pages, postPage, SITE, type PageInfo } from '../../src/content/pages'
 
 const shell = readFileSync('index.html', 'utf8')
 const post = {
@@ -22,6 +22,7 @@ const meta = (page: Document, key: string) => page.querySelector(`meta[property=
 const context = (slug: string, picture = false): Context => ({
   request: new Request(`${SITE}/blog/${slug}`),
   params: { slug },
+  waitUntil: () => {},
   env: {
     ASSETS: {
       fetch: async ({ pathname }) =>
@@ -76,6 +77,41 @@ it('answers 404 where there is no public post, and never asks about an address n
   vi.mocked(fetch).mockClear()
   expect((await postAnswer(context('a&select=body'))).status).toBe(404)
   expect(fetch).not.toHaveBeenCalled()
+})
+
+it('keeps search engines away from pages that aren’t for them', () => {
+  const page = read(withDetails(shell, hiddenPages.lost))
+  expect(page.title).toBe('Page not found | Zyke R. Victoria')
+  expect(meta(page, 'robots')).toBe('noindex')
+  expect(page.querySelector('link[rel=canonical]')).toBeNull()
+})
+
+it('remembers a post for the next visitor, looks it up again behind them, and forgets one that was taken down', async () => {
+  const kept = new Map<string, Response>()
+  vi.stubGlobal('caches', {
+    default: {
+      match: async (key: string) => kept.get(key)?.clone(),
+      put: async (key: string, answer: Response) => void kept.set(key, answer),
+      delete: async (key: string) => kept.delete(key),
+    },
+  })
+  vi.useFakeTimers({ toFake: ['Date'] })
+  const work: Promise<unknown>[] = []
+  const visit = async () => {
+    const answer = await postAnswer({ ...context('a-post'), waitUntil: (task) => void work.push(task) })
+    while (work.length) await work.shift()
+    return answer
+  }
+  database(() => Response.json([post]))
+  expect((await visit()).status).toBe(200)
+  expect((await visit()).status).toBe(200)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  vi.setSystemTime(Date.now() + 61_000)
+  database(() => Response.json([]))
+  expect((await visit()).status).toBe(200)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect((await visit()).status).toBe(404)
+  vi.useRealTimers()
 })
 
 it('still serves the page when the database can’t be reached', async () => {

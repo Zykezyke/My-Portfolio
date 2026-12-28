@@ -66,6 +66,17 @@ export const pages = {
   },
 } as const satisfies Record<string, PageInfo>
 
+/** Pages that search engines should leave alone. */
+export interface HiddenPage {
+  title: string
+  description: string
+  hidden: true
+}
+export const hiddenPages = {
+  lost: { title: `Page not found | ${profile.name}`, description: 'There is no page at this address.', hidden: true },
+  admin: { title: `Blog admin | ${profile.name}`, description: 'Where the blog is written.', hidden: true },
+} as const satisfies Record<string, HiddenPage>
+
 export interface PostInfo {
   slug: string
   title: string
@@ -103,9 +114,10 @@ export const postPage = (post: PostInfo): PageInfo => {
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-const tags = (page: PageInfo) => {
+const tags = (page: PageInfo | HiddenPage) => {
   const meta = (kind: 'name' | 'property', entries: Record<string, string>) =>
     Object.entries(entries).map(([key, value]) => `<meta ${kind}="${key}" content="${escape(value)}" />`)
+  if ('hidden' in page) return [`<title>${escape(page.title)}</title>`, ...meta('name', { description: page.description, robots: 'noindex' })].join('\n    ')
   return [
     `<title>${escape(page.title)}</title>`,
     `<link rel="canonical" href="${escape(SITE + page.path)}" />`,
@@ -127,7 +139,7 @@ const tags = (page: PageInfo) => {
 }
 
 /** Puts a page's own details in the HTML every page shares, between the two marks in index.html. */
-export const describe = (html: string, page: PageInfo) => {
+export const describe = (html: string, page: PageInfo | HiddenPage) => {
   const [start, end] = ['<!-- page -->', '<!-- /page -->'].map((mark) => html.indexOf(mark)) as [number, number]
   if (start < 0 || end < start) throw new Error('index.html has lost the marks around its page details')
   return `${html.slice(0, start)}<!-- page -->\n    ${tags(page)}\n    ${html.slice(end)}`
