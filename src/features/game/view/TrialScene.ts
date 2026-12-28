@@ -32,7 +32,7 @@ import { drawMoon, fieldTones } from './field'
 import { createMeadow, drawMeadow, meadowDetail, type Meadow } from './meadow'
 import { drawPeerless, HELD, peerlessDetail } from './peerless'
 import { SHEATHING } from '../rules/sheathing'
-import { createRift, riftLine } from './rift'
+import { createRift } from './rift'
 import { BELTED, drawFloating, type Resting } from './stagecraft'
 import { createQuills, onBack, type Blaze, type WingMood, type WingMove } from './quills'
 import { createStrokes, hang } from './strokes'
@@ -660,6 +660,7 @@ export class TrialScene extends Scene {
     const waits = this.waiting()
     // It is still night while he gets up for his last phase, until the blade is in his hand
     const pale = cuts && !(his && claiming(his) && his.t < CLAIMS.at)
+    this.rift.aim(this.cameras.main.worldView, cuts ? this.cutThrough(mine) : null)
     this.rift.update(dt, this.cameras.main.worldView, pale ? 1 : 0, waits !== null, this.density)
     this.sheathe(waits)
     if (cuts !== this.cutting) {
@@ -963,6 +964,21 @@ export class TrialScene extends Scene {
     const foe = this.peerless()
     if (!foe || !sheathing(foe) || p.state === 'dead') return null
     return { since: foe.state === 'windup' ? this.since(foe.key, `${foe.state}${foe.move}`, foe.t) - RIFT_WINDS : SHEATHING.lands, foe }
+  }
+
+  /** Who the line of the cut has to go through: the player for his, and for the player's own a boss, or else the nearest enemy in view. */
+  private cutThrough(mine: boolean): Spot | null {
+    const { player, foes } = this.world
+    if (!mine) {
+      const at = this.spot(0, player.x, player.y)
+      return { x: at.x, y: at.y - 46 }
+    }
+    const { x: left, width } = this.cameras.main.worldView
+    const far = (foe: Foe) => Math.abs(foe.x - player.x) - (foe.boss ? 1e6 : 0)
+    const [foe] = foes.filter((one) => alive(one) && one.state !== 'arrive' && one.x > left && one.x < left + width).sort((a, b) => far(a) - far(b))
+    if (!foe) return null
+    const at = this.spot(foe.key, foe.x, foe.y)
+    return { x: at.x, y: at.y - tall(foe) / 2 }
   }
 
   /** As the guard meets the scabbard, a glint there, and a light along the line of the cut. */
@@ -2354,7 +2370,7 @@ export class TrialScene extends Scene {
       if (!still && pressed > 0 && folding) for (let i = 0; i < Math.round(1 + this.density); i++) this.pour(at, x, y - 80, 300 * (1 - pressed * 0.6))
     }
     if (k >= 1) return
-    const [fromX, fromY, toX, toY] = riftLine(this.cameras.main.worldView)
+    const [fromX, fromY, toX, toY] = this.rift.line(this.cameras.main.worldView)
     const seen = clamp((k - 0.2) / 0.8, 0, 1)
     this.above.lineStyle(1.2 + seen * 1.2, 0x08080b, 0.15 + seen * 0.5).lineBetween(fromX, fromY, fromX + (toX - fromX) * seen, fromY + (toY - fromY) * seen)
   }
