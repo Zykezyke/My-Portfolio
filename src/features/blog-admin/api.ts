@@ -3,7 +3,7 @@ import { supabase } from '../../lib/supabase/client'
 import { supabaseKey, supabaseUrl } from '../../lib/supabase/config'
 import type { Database } from '../../lib/supabase/database.types'
 import { extensionOf, type MediaKind } from '../../lib/validation/media'
-import { MEDIA, signMedia, signWith, type Media } from '../blog/api'
+import { MEDIA, signMedia, signWith, type Media, type PinPlace } from '../blog/api'
 import { mediaIdsIn } from '../blog/mediaRefs'
 import { shrink } from './shrink'
 
@@ -48,6 +48,8 @@ export interface PostRow {
   categories: { id: string; name: string }[]
   /** One-to-one, so an object or null. */
   post_drafts: { updated_at: string } | null
+  /** Also one-to-one: where the post is pinned, if it is. */
+  post_pins: { place: PinPlace } | null
 }
 export interface LibraryItem extends Media {
   filename: string
@@ -84,9 +86,15 @@ const must = <T>({ data, error }: { data: T; error: unknown }): NonNullable<T> =
 export const listAllPosts = async () => {
   const result = await supabase
     .from('posts')
-    .select('id, title, slug, status, blade, published_at, updated_at, categories(id, name), post_drafts(updated_at)')
+    .select('id, title, slug, status, blade, published_at, updated_at, categories(id, name), post_drafts(updated_at), post_pins(place)')
     .order('updated_at', { ascending: false })
   return must(result) as unknown as PostRow[]
+}
+
+/** Pins a post, or empties the place when `id` is left out. */
+export const pinPost = async (place: PinPlace, id?: string) => {
+  const { error } = await supabase.rpc('pin_post', { place, post: id })
+  if (error) throw error
 }
 
 export const createPost = async () => {

@@ -132,6 +132,21 @@ describe('who can read and change the blog', () => {
     expect(await canRead(anyone)).toBe(false)
   })
 
+  it('lets only the owner pin posts, and shows visitors the pins of public ones', async () => {
+    const live = await save(mine, post())
+    const draft = await save(mine, post({ status: 'draft' }))
+    expect((await mine.rpc('pin_post', { place: 'main', post: live.id })).error).toBeNull()
+    expect((await mine.rpc('pin_post', { place: 'secondary', post: draft.id })).error).toBeNull()
+    for (const client of [anyone, theirs]) {
+      expect((await client.rpc('pin_post', { place: 'secondary', post: live.id })).error).toBeTruthy()
+      await client.rpc('pin_post', { place: 'main' })
+      await client.from('post_pins').delete().eq('place', 'main')
+      expect((await client.from('post_pins').insert({ place: 'secondary', post_id: live.id })).error).toBeTruthy()
+      expect((await client.from('post_pins').select()).data).toEqual([{ place: 'main', post_id: live.id }])
+    }
+    expect((await mine.from('post_pins').select()).data).toHaveLength(2)
+  })
+
   it('lists no private files for visitors', async () => {
     const item = await upload(mine)
     const { data } = await anyone.storage.from('blog-image').list()
@@ -190,6 +205,25 @@ describe('rules that hold even for the owner', () => {
     expect((await mine.storage.from('blog-audio').upload('a.png', png, { contentType: 'image/png' })).error).toBeTruthy()
   })
 
+  it('keeps one post in each pin place, without counting a pin as a change to the post', async () => {
+    const [first, second] = [await save(mine, post()), await save(mine, post())]
+    const pin = async (place: string, id?: string) => (await mine.rpc('pin_post', { place, post: id })).error?.code
+    const pins = async () => Object.fromEntries((await mine.from('post_pins').select()).data!.map((row) => [row.place, row.post_id]))
+    await pin('main', first.id)
+    await pin('secondary', second.id)
+    expect(await pins()).toEqual({ main: first.id, secondary: second.id })
+    // Moving a post leaves its old place empty
+    await pin('main', second.id)
+    expect(await pins()).toEqual({ main: second.id })
+    expect(await pin('third', first.id)).toBe('23514')
+    await save(mine, post(), second.id, second.updated_at)
+    await pin('secondary', first.id)
+    await mine.from('posts').delete().eq('id', second.id)
+    expect(await pins()).toEqual({ secondary: first.id })
+    await pin('secondary')
+    expect(await pins()).toEqual({})
+  })
+
   it('removes a deleted category from its posts and keeps the posts', async () => {
     const { data } = await mine.from('categories').insert({ name: 'Notes', slug: 'notes' }).select('id').single()
     const saved = await save(mine, post({ category_ids: [data!.id] }))
@@ -199,6 +233,6 @@ describe('rules that hold even for the owner', () => {
 
   it('gives no table to the public API that these tests do not know about', async () => {
     const tables = await sql(`select relname as name from pg_class c join pg_namespace n on n.oid = relnamespace where nspname = 'public' and relkind in ('r', 'v', 'm', 'p') order by 1`)
-    expect(tables.map((t) => t.name)).toEqual(['categories', 'media', 'post_categories', 'post_drafts', 'post_media', 'post_sections', 'post_tags', 'posts', 'sections', 'tags', 'trial_records', 'trial_scores'])
+    expect(tables.map((t) => t.name)).toEqual(['categories', 'media', 'post_categories', 'post_drafts', 'post_media', 'post_pins', 'post_sections', 'post_tags', 'posts', 'sections', 'tags', 'trial_records', 'trial_scores'])
   })
 })
