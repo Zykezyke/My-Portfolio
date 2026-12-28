@@ -33,9 +33,10 @@ export const formfix = {
   fullTitle:
     'FormFix: A Web and Mobile-Based Exercise Monitoring and Form Corrector Application Using Image Detection',
   summary:
-    'An Android fitness app that watches you exercise through the camera, counts your repetitions, and tells you on screen and out loud how your form is doing.',
+    'An Android fitness app that watches you exercise through the camera, counts your repetitions, and tells you on screen and out loud how your form is doing. My team of four built it on RepDetect, an open-source workout app.',
   contributions: [
-    'Built pose recognition, repetition counting and form estimation on Google’s ML Kit, adapting its sample classifier to our exercises.',
+    'Adapted RepDetect’s pose recognition and repetition counting, which use Google’s ML Kit, to our exercises, and added a live form score to each of them.',
+    'Worked on the parts our team added: saving workouts to Firebase, the weekly planner, the journal and the progress charts.',
     'Coordinated with the course coordinator, technical adviser, panelists and validators, and helped set the team’s goals and decisions.',
     'Refined features, prepared the documentation, and deployed the app and its promotional website.',
   ],
@@ -48,6 +49,7 @@ export const formfix = {
     'Firebase Authentication',
     'Firebase Realtime Database',
   ],
+  basedOn: 'https://github.com/giaongo/RepDetect',
   github: 'https://github.com/Zykezyke/PoseExercise',
 }
 

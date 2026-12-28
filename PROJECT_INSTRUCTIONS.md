@@ -44,9 +44,9 @@ Treat all employer and client information as confidential. Never include client 
 **FormFix (2024)**
 - Title: "FormFix: A Web and Mobile-Based Exercise Monitoring and Form Corrector Application Using Image Detection."
 - Role: Project Manager & Developer.
-- An Android fitness application in Kotlin and Java. Pose recognition runs on Google's ML Kit (built on BlazePose, as in MediaPipe), with its sample classifier adapted to the exercises. OpenCV gathered the movement data (owner, 2026-12-28).
+- An Android fitness application in Kotlin and Java, built by a team of four on RepDetect (https://github.com/giaongo/RepDetect), an open-source app under the Apache License 2.0 (owner, 2026-12-28). Always credit it. Pose recognition runs on Google's ML Kit (built on BlazePose, as in MediaPipe), with RepDetect's version of Google's sample classifier adapted to the exercises. OpenCV gathered the movement data (owner, 2026-12-28).
 - Features: exercise form-correctness estimation, repetition counting, real-time visual and text-to-speech feedback, workout planning, a fitness journal, dashboard summaries, and Firebase authentication/Realtime Database.
-- Contributions: built pose recognition, repetition counting, and form estimation on ML Kit; coordinated with the course coordinator, technical adviser, panelists, and validators; helped set team goals and decisions; refined features; prepared documentation; deployed the app and promotional website.
+- Contributions: adapted RepDetect's pose recognition and repetition counting to the team's exercises; added a live form score to each exercise; worked on Firebase storage, the weekly planner, the journal and the progress charts; coordinated with the course coordinator, technical adviser, panelists, and validators; helped set team goals and decisions; refined features; prepared documentation; deployed the app and promotional website.
 - GitHub: https://github.com/Zykezyke/PoseExercise
 - Documentation: https://drive.google.com/file/d/1vBSJLQCOmnlxHABr_BIxctNi13ClXzgh/view?usp=sharing
 

@@ -106,9 +106,14 @@ export function Projects() {
           project={formfix}
           points={['What I did', formfix.contributions]}
           links={
-            <ExternalLink className="button" href={formfix.github}>
-              View FormFix on GitHub
-            </ExternalLink>
+            <>
+              <ExternalLink className="button" href={formfix.github}>
+                View FormFix on GitHub
+              </ExternalLink>
+              <ExternalLink className="text-link py-2 font-semibold" href={formfix.basedOn}>
+                See RepDetect, the app it’s built on
+              </ExternalLink>
+            </>
           }
           note={`University capstone project. Full title: “${formfix.fullTitle}.”`}
         >
