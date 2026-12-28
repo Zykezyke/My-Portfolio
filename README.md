@@ -1,24 +1,33 @@
-# My-Portfolio
+# zrvictoria.com
 
-Personal website of Zyke R. Victoria. The full specification is in
-[PROJECT_INSTRUCTIONS.md](PROJECT_INSTRUCTIONS.md).
+[![The site's preview picture](public/share/portfolio-2.jpg)](https://zrvictoria.com)
 
-## Status
+The personal website of Zyke R. Victoria: a portfolio, a blog with a private editor, and two things to play with, in one codebase.
+It is live at **[zrvictoria.com](https://zrvictoria.com)**.
 
-| Step | Scope | State |
-|---|---|---|
-| 1 | Portfolio: intro, about, projects, skills, experience, contact | Built |
-| 2 | The Forge (blade questionnaire), at `/forge` | Built |
-| 3 | The Endless Trial (game), at `/trial` | Built, with progress saved in the browser |
-| 3b | The game's leaderboard | Built, not connected to a Supabase project |
-| 4 | Blog: public posts, private admin | Built, not connected to a Supabase project |
-| 5 | Final security and performance pass | Not started |
+| Part | What it is |
+|---|---|
+| [Portfolio](https://zrvictoria.com) | Projects, skills and experience. Each section has moving artwork drawn in code, inspired by the swords of the manga *Kagurabachi* |
+| [Blog](https://zrvictoria.com/blog) | Public posts, written in a private editor with drafts, a media library and a second sign-in step |
+| [The Forge](https://zrvictoria.com/forge) | Ten questions that decide which of six blades is yours, by fixed and tested rules |
+| [The Endless Trial](https://zrvictoria.com/trial) | A side-scrolling fighting game with a leaderboard |
+
+Worth a look for anyone reading the code:
+
+- **The leaderboard doesn't trust the browser.** A run is sent as the buttons held, and the server plays it again to get the
+  score. See [The game's leaderboard](#the-games-leaderboard).
+- **The database decides who reads what.** Drafts and files are kept private by row-level security, with
+  [tests](tests/integration/access.test.ts) for visitors, strangers and the owner. See [Blog](#blog).
+- **Nothing goes live untested.** A merge is tested, then the server is updated, then the site. See [CI/CD](#cicd), or the post
+  [How a change reaches this site](https://zrvictoria.com/blog/how-a-change-reaches-this-site).
+
+**Who did what:** Zyke set the requirements, decided the design, tested the changes and approved what went live. Claude, Anthropic's
+AI, wrote the code. The full specification is in [PROJECT_INSTRUCTIONS.md](PROJECT_INSTRUCTIONS.md).
 
 ## Stack
 
-React, TypeScript, Vite, Tailwind CSS, Vitest, React Testing Library, Playwright,
-ESLint, GitHub Actions. Phaser 3 draws the game. Supabase runs the blog and the game's leaderboard.
-Cloudflare Pages hosts the site.
+React, TypeScript, Vite and Tailwind CSS. Phaser 3 draws the game. Supabase (PostgreSQL, storage and Edge Functions) runs the blog,
+the usernames and the leaderboard. Cloudflare Pages hosts the site. Vitest, React Testing Library and Playwright test it in GitHub Actions.
 
 ## Local setup
 
@@ -57,6 +66,7 @@ them the site builds and works, and has no blog link.
   page and scroll with it. Sections out of sight are paused, and each opening plays once per visit, when
   the visitor slows down on its section, and again when the hilt of the section's sword is clicked (`replay.ts`).
   Two quick clicks or taps on empty space skip the opening on screen, with its sound (`skip.ts`, which other pages can use too).
+  A section picked from the menu shows at once, without its opening. The hilt still plays it.
   Until then a cover hides the section. It is an element of its own, so it scrolls with the page.
   Openings must hide the whole `view` they are given, or their edge shows while scrolling. Scenes
   must place everything relative to their section (`box`), never to the window.
@@ -94,6 +104,9 @@ them the site builds and works, and has no blog link.
   contents. `npm run preview` serves them too, so the browser
   tests run under the real Content-Security-Policy.
   Cloudflare Pages adds the Web Analytics script to the live site by itself, and the two `cloudflareinsights.com` addresses there let it run.
+- `src/components/NotFound.tsx`: what an address without a page shows. The build writes it to `404.html`, which Cloudflare Pages answers with, and
+  `public/_redirects` sends the admin's own addresses to `admin/blog.html` instead. `npm run preview` answers such addresses with 200.
+- `public/zyke-victoria-resume.pdf`: the resume visitors can download. It has to stay the copy without a phone number.
 - `public/assets/404.html`: makes Cloudflare Pages answer "not found" for a missing file under `/assets`, instead of the
   site's own page, which browsers would then keep for a year. Files can be missing for a moment while an update goes
   live. The script in `index.html` then loads the page again, once.
@@ -105,10 +118,12 @@ them the site builds and works, and has no blog link.
 Neither can be relied on to run the site, so each page's title, description, picture and address are in its HTML.
 
 - `src/content/pages.ts` holds them, and what search engines get as [structured data](https://schema.org). The roles in the main page's
-  title are written there; the position in its description comes from the first entry of `milestones` in `src/content/profile.ts`. The build writes `forge.html`, `trial.html` and `blog.html` beside `index.html`.
+  title are written there; the position in its description comes from the first entry of `milestones` in `src/content/profile.ts`. The build writes `forge.html`, `trial.html` and `blog.html` beside `index.html`, each naming the files its page needs so the browser fetches them at once.
 - `functions/` holds three small programs that Cloudflare Pages runs by itself, on its free plan: `/blog/<address>` puts the post's own
   details in the page and answers 404 when there is no such post, `/blog/<address>/cover` gives its cover a lasting address, and
-  `/sitemap.xml` lists every page and public post. They read as a visitor does. When Supabase doesn't answer, the page is served as it is.
+  `/sitemap.xml` lists every page and public post. They read as a visitor does. What a post says about itself is remembered
+  at Cloudflare for up to a day and looked up again after a minute, behind whoever asks: a changed title or a post taken down
+  shows in the address's title and preview one visit later. The post itself is always read fresh. When Supabase doesn't answer, the page is served as it is.
   `npm run preview` doesn't run them; `npx wrangler pages dev dist` does.
 - `public/share/` holds the preview pictures, 1200 by 630 pixels. Give a changed one a new name, since other sites keep the old one by its address. `public/favicon.svg` is the logo; `favicon.ico` and
   `apple-touch-icon.png` are made from it.
@@ -368,7 +383,6 @@ Database migrations are never applied by this. Apply them before merging what ne
   page. `bladeNames` in `src/content/sections.ts` holds the order the pages list them in.
 - **Section backgrounds are tinted.** Each section mixes 9% of its accent into `canvas`, so the
   cut its sword makes is visible. This is darker than the tint the specification allows for panels.
-- **The CI/CD showcase section is not built yet.** It must describe a real deployment and link
-  to a public repository, and neither exists yet.
+- **There is no CI/CD section on the site.** The first project entry and a blog post cover it.
 - **The project documentation links are left out** until the owner confirms they hold no
   personal information about other people.
