@@ -97,7 +97,10 @@ const picture = (page: Page) =>
     return { painted, hash }
   })
 
-test('every section draws its power, and choosing no motion holds it still', async ({ page }) => {
+/** Phones keep the motion menu in the panel with the sounds. */
+const settings = (page: Page, isMobile: boolean) => page.getByRole('button', { name: isMobile ? 'Sound and motion settings' : 'Choose sounds' })
+
+test('every section draws its power, and choosing no motion holds it still', async ({ page, isMobile }) => {
   await choose(page, 'full')
   await page.goto('/')
   for (const id of ['intro', 'about', 'projects', 'skills', 'experience', 'contact']) {
@@ -107,6 +110,7 @@ test('every section draws its power, and choosing no motion holds it still', asy
   const before = await picture(page)
   await expect.poll(async () => (await picture(page)).hash).not.toBe(before.hash)
 
+  if (isMobile) await settings(page, isMobile).click()
   await page.getByRole('combobox', { name: 'Motion' }).selectOption('none')
   await page.waitForTimeout(300)
   const held = await picture(page)
@@ -164,7 +168,7 @@ test("Skills' blurred text shows only what the page shows", async ({ page }) => 
   expect((await drawn()).join(' ')).not.toMatch(/opens|tab\)/)
 })
 
-test('sound is on from the start, can be muted at once or by set, and that is remembered', async ({ page }) => {
+test('sound is on from the start, can be muted at once or by set, and that is remembered', async ({ page, isMobile }) => {
   await choose(page, 'full')
   await page.addInitScript(() => {
     Object.assign(window, { sounds: 0 })
@@ -190,7 +194,7 @@ test('sound is on from the start, can be muted at once or by set, and that is re
   await expect.poll(sounds).toBe(before + 2)
 
   // Without the openings, only the sword is heard
-  await page.getByRole('button', { name: 'Choose sounds' }).click()
+  await settings(page, isMobile).click()
   await page.getByRole('switch', { name: 'Section openings' }).uncheck()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('switch', { name: 'Section openings' })).toBeHidden()
@@ -206,7 +210,7 @@ test('sound is on from the start, can be muted at once or by set, and that is re
   await page.keyboard.press('Shift')
   await page.waitForTimeout(500)
   expect(await sounds()).toBe(0)
-  await page.getByRole('button', { name: 'Choose sounds' }).click()
+  await settings(page, isMobile).click()
   await expect(page.getByRole('switch', { name: 'Section openings' })).not.toBeChecked()
 })
 
@@ -277,6 +281,39 @@ test("clicking the hilt of a section's sword plays its opening again", async ({ 
   expect((await spills).found).toEqual([])
   await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
   await expect(page.locator('[data-covers="intro"]')).toBeHidden()
+})
+
+test('a section picked from the menu shows at once, and the others still wait for their openings', async ({ page, isMobile }) => {
+  await choose(page, 'full')
+  await page.goto('/')
+  await expect(page.locator('canvas.powers-front')).toBeHidden({ timeout: 10_000 })
+  if (isMobile) await page.getByRole('button', { name: 'Menu' }).click()
+  await page.getByRole('navigation').getByRole('link', { name: 'Skills' }).click()
+  await expect(page.locator('[data-covers="skills"]')).toBeHidden()
+  await expect(page.locator('#skills h2')).toBeInViewport()
+  await page.waitForTimeout(500)
+  expect(await covered(page, 'skills')).toBe(0)
+  await expect(page.locator('[data-covers="projects"]')).toBeVisible()
+  // The hilt still plays it
+  await page.getByRole('button', { name: 'Replay the Skills transition' }).evaluate((hilt: HTMLElement) => hilt.click())
+  await expect.poll(() => covered(page, 'skills'), { intervals: [30] }).toBeGreaterThan(0.6)
+})
+
+test('an address without a page says so', async ({ page }) => {
+  await page.goto('/nope')
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible()
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([])
+  await page.getByRole('link', { name: 'Go to the portfolio' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Zyke R. Victoria' })).toBeVisible()
+})
+
+test('the resume downloads, and is a PDF', async ({ page }) => {
+  await page.goto('/')
+  const links = page.getByRole('link', { name: 'Download resume' })
+  await expect(links).toHaveCount(2)
+  const [download] = await Promise.all([page.waitForEvent('download'), links.first().click()])
+  expect(download.suggestedFilename()).toBe('zyke-victoria-resume.pdf')
+  expect((await page.request.get('/zyke-victoria-resume.pdf')).headers()['content-type']).toBe('application/pdf')
 })
 
 test('nothing is covered or replayed with motion off', async ({ page }) => {

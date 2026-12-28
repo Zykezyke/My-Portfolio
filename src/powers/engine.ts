@@ -128,6 +128,7 @@ interface Layout {
  * Until then a cover hides the section. It is an element of its own that lies on the page, not
  * something drawn along with the visitor, so no scrolling is fast enough to see past it. An
  * opening that has begun plays to its end, wherever the visitor goes, unless they skip it.
+ * A section picked from the menu shows at once, without its opening.
  * `end` selects what follows the last place and holds the cut between them. With `held`, no opening begins until `go` is called.
  */
 export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement, motion: Motion, onStruggle: () => void, places: readonly Place[] = sections, end = 'footer', held = false) => {
@@ -286,6 +287,17 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
   const shownNow = (i: number) => {
     const [high, low] = reachOf(i)
     return Math.min(h, low - window.scrollY) - Math.max(0, high - window.scrollY)
+  }
+
+  /** Shows a section as it is once it has opened, for a visitor who picked it from the menu and wants to read it now. */
+  const show = (event: MouseEvent) => {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !(event.target instanceof Element)) return
+    const id = event.target.closest('a[href^="#"]')?.getAttribute('href')?.slice(1)
+    const item = stage.find(({ el }) => el.id === id)
+    if (!item || item.seen || !moving) return
+    Object.assign(item, { seen: true, closed: 1, age: SETTLED })
+    // Nor does any section open that is only passed on the way there
+    first = false
   }
 
   const skips = watchSkips({
@@ -544,6 +556,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
     }, 2800 + i * 250),
   )
   const ignore = onReplay(again)
+  document.addEventListener('click', show)
   window.addEventListener('resize', resize)
   window.addEventListener('scroll', scroll, { passive: true })
   window.addEventListener('pointermove', point, { passive: true })
@@ -568,6 +581,7 @@ export const startPowers = (canvas: HTMLCanvasElement, front: HTMLCanvasElement,
       warming.forEach((id) => window.clearTimeout(id))
       cancelAnimationFrame(frame)
       stage.forEach(({ power }) => power?.rest?.())
+      document.removeEventListener('click', show)
       window.removeEventListener('resize', resize)
       window.removeEventListener('scroll', scroll)
       window.removeEventListener('pointermove', point)
