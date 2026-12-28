@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useLoad } from '../../hooks/useLoad'
+import type { PinPlace } from '../blog/api'
 import { longDate } from '../blog/dates'
-import { createPost, explain, listAllPosts, type PostRow } from './api'
+import { createPost, explain, listAllPosts, pinPost, type PostRow } from './api'
+import { Field } from './Field'
 
 /** What visitors see of a post, which its status alone doesn't say. */
 const stateOf = (post: Pick<PostRow, 'status' | 'published_at'>) =>
@@ -16,6 +18,73 @@ const sorts = {
   title: ['Title', (a: PostRow, b: PostRow) => a.title.localeCompare(b.title)],
 } as const
 
+const pinPlaces = [
+  ['main', 'Main pin', 'Leads the blog’s front page, which wears its blade. Without one, the newest post leads.'],
+  ['secondary', 'Secondary pin', 'Comes next, above the list of every post.'],
+] as const
+/** The id of the post in each place. */
+type Pins = Partial<Record<PinPlace, string>>
+
+/** The two places at the top of the blog. A choice is saved at once. */
+function PinnedPosts({ posts, pins, onChange }: { posts: readonly PostRow[]; pins: Pins; onChange: (pins: Pins) => void }) {
+  const [note, setNote] = useState('')
+  const [problem, setProblem] = useState('')
+  // One at a time, so quick changes land in the order they were made
+  const saving = useRef(Promise.resolve())
+
+  const pin = (place: PinPlace, id: string) => {
+    const other = place === 'main' ? 'secondary' : 'main'
+    onChange({ [place]: id || undefined, [other]: pins[other] === id ? undefined : pins[other] })
+    setNote('Saving…')
+    setProblem('')
+    saving.current = saving.current.then(async () => {
+      try {
+        await pinPost(place, id || undefined)
+        setNote('Pins saved')
+      } catch (error) {
+        console.error(error)
+        onChange(pins)
+        setNote('')
+        setProblem('That pin wasn’t saved. Check your connection and that you’re signed in, then try again.')
+      }
+    })
+  }
+
+  const choices = posts.filter((post) => post.status === 'published' || Object.values(pins).includes(post.id)).sort(sorts.published[1])
+  return (
+    <section aria-labelledby="pinned" className="mt-8">
+      <h2 id="pinned" className="text-3xl leading-none">
+        Pinned posts
+      </h2>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        {pinPlaces.map(([place, name, hint]) => (
+          <Field key={place} label={name} hint={hint}>
+            {(props) => (
+              <select {...props} value={pins[place] ?? ''} onChange={(event) => pin(place, event.target.value)}>
+                <option value="">None</option>
+                {choices.map((post) => (
+                  <option key={post.id} value={post.id}>
+                    {post.title || 'Untitled'}
+                    {stateOf(post) !== 'published' && ` (${names[stateOf(post)].toLowerCase()}, hidden from visitors)`}
+                  </option>
+                ))}
+              </select>
+            )}
+          </Field>
+        ))}
+      </div>
+      <p role="status" className="mt-2 min-h-6 text-base text-muted">
+        {note}
+      </p>
+      {problem && (
+        <p role="alert" className="problem">
+          {problem}
+        </p>
+      )}
+    </section>
+  )
+}
+
 export function PostList() {
   const { data: posts, failed, reload } = useLoad('posts', listAllPosts)
   const navigate = useNavigate()
@@ -25,6 +94,8 @@ export function PostList() {
   const [sort, setSort] = useState<keyof typeof sorts>('updated')
   const [creating, setCreating] = useState(false)
   const [problem, setProblem] = useState('')
+  const [changedPins, setChangedPins] = useState<Pins | null>(null)
+  const pins: Pins = changedPins ?? Object.fromEntries(posts?.flatMap(({ id, post_pins }) => (post_pins ? [[post_pins.place, id]] : [])) ?? [])
 
   const create = async () => {
     setCreating(true)
@@ -65,6 +136,8 @@ export function PostList() {
           {problem}
         </p>
       )}
+
+      {posts && posts.length > 0 && <PinnedPosts posts={posts} pins={pins} onChange={setChangedPins} />}
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <label className="field">
@@ -132,6 +205,7 @@ export function PostList() {
                 </div>
                 <p className="text-base">
                   {names[stateOf(post)]}
+                  {pinPlaces.map(([place, name]) => pins[place] === post.id && <span key={place} className="block text-muted">{name}</span>)}
                   {post.post_drafts && <span className="block text-muted">Has unpublished edits</span>}
                 </p>
                 <p className="text-base text-muted">{post.published_at && post.status === 'published' ? longDate(post.published_at) : `Changed ${longDate(post.updated_at)}`}</p>

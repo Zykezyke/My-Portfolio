@@ -408,6 +408,68 @@ test('categories can be added, renamed and deleted', async ({ page }) => {
   expect(await violations(page)).toEqual([])
 })
 
+test('the owner pins two posts, which then lead the blog', async ({ page, browser, baseURL }) => {
+  const problems = watch(page)
+  await publish({ title: 'The oldest', slug: 'oldest', blade: 'magatsumi', published_at: '2026-01-01T00:00:00Z' })
+  await publish({ title: 'The middle one', slug: 'middle', blade: 'tobimune', published_at: '2026-02-01T00:00:00Z' })
+  await publish({ title: 'The newest', slug: 'newest', published_at: '2026-03-01T00:00:00Z' })
+  await publish({ title: 'A secret draft', slug: 'secret', status: 'draft' })
+  const visitor = await (await browser.newContext({ baseURL })).newPage()
+  const theirs = watch(visitor)
+  await still(visitor)
+  await visitor.goto('/blog')
+  const lead = visitor.locator('#hero').getByRole('heading', { level: 2 })
+  const second = visitor.getByRole('region', { name: 'Also pinned' }).getByRole('heading', { level: 3 })
+  await expect(lead).toHaveText('The newest')
+  await expect(second).toHaveCount(0)
+
+  await enter(page)
+  const main = page.getByLabel('Main pin')
+  const secondary = page.getByLabel('Secondary pin')
+  await expect(main.getByRole('option')).toHaveText(['None', 'The newest', 'The middle one', 'The oldest'])
+  await main.selectOption('The oldest')
+  await secondary.selectOption('The middle one')
+  await expect(page.getByText('Pins saved')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ hasText: 'The oldest' })).toContainText('Main pin')
+  expect(await violations(page)).toEqual([])
+  await page.setViewportSize({ width: 320, height: 700 })
+  expect(await page.evaluate(() => (window.scrollTo(500, 0), window.scrollX))).toBe(0)
+
+  await visitor.reload()
+  await expect(lead).toHaveText('The oldest')
+  await expect(visitor.locator('#hero').getByText('Pinned post')).toBeVisible()
+  await expect(visitor.locator('html')).toHaveAttribute('data-blade', 'magatsumi')
+  await expect(second).toHaveText('The middle one')
+  // The list below still holds every post, newest first
+  await expect(visitor.getByRole('main').getByRole('heading', { level: 3 })).toHaveText(['The middle one', 'The newest', 'The middle one', 'The oldest'])
+  expect(await violations(visitor)).toEqual([])
+
+  // Moving a post to the other place empties its old one, and that lasts
+  await main.selectOption('The middle one')
+  await expect(secondary).toHaveValue('')
+  await expect(page.getByText('Pins saved')).toBeVisible()
+  await page.reload()
+  await expect(main.locator('option:checked')).toHaveText('The middle one')
+  await expect(secondary.locator('option:checked')).toHaveText('None')
+  await main.selectOption('None')
+  await expect(page.getByText('Pins saved')).toBeVisible()
+  await visitor.reload()
+  await expect(lead).toHaveText('The newest')
+  await expect(second).toHaveCount(0)
+  expect(theirs).toEqual([])
+  expect(problems).toEqual([])
+
+  await page.route('**/rest/v1/rpc/pin_post', (route) => route.abort())
+  await main.selectOption('The oldest')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(main).toHaveValue('')
+
+  // The blog still opens when only the pins don't load
+  await visitor.route('**/rest/v1/post_pins*', (route) => route.abort())
+  await visitor.reload()
+  await expect(lead).toHaveText('The newest')
+})
+
 test('sections are shown nowhere, their old addresses list every post, and saving a post keeps them', async ({ page }) => {
   await still(page)
   const client = await signIn(owner)

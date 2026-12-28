@@ -196,6 +196,8 @@ A tape counts once, whoever posts it. Runs over 90 minutes of fighting can't be 
 How it behaves:
 
 - A post is public when its status is Published and its publication date has passed. A later date schedules it.
+- Two posts can be pinned at the top of the blog, a main one and a secondary one, from the list of posts in the admin. A pinned post
+  that isn't public stays hidden until it is.
 - Autosave on a live post goes to `post_drafts`. Visitors see the change only after **Update post**.
 - All files are in private buckets. Visitors get signed addresses that last an hour, and only for files that
   a published post uses. After a post is unpublished, an address already handed out works until it expires.

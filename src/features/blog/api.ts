@@ -57,6 +57,17 @@ export const listPosts = async (pages: number, filter?: { kind: LabelKind; slug:
   return { posts: data as unknown as PostSummary[], total: count ?? 0 }
 }
 
+export type PinPlace = 'main' | 'secondary'
+/** The posts the owner pinned. The blog does without them when they don't load, and doesn't wait for more tries. */
+export const listPins = async (): Promise<Partial<Record<PinPlace, PostSummary>>> => {
+  const { data, error } = await reader.from('post_pins').select(`place, post:posts!inner(${SUMMARY})`).eq('post.status', 'published').lte('post.published_at', now()).retry(false)
+  if (error) {
+    console.error(error)
+    return {}
+  }
+  return Object.fromEntries((data as unknown as { place: PinPlace; post: PostSummary }[]).map(({ place, post }) => [place, post]))
+}
+
 export const listCategories = async () => {
   const { data, error } = await reader.from('categories').select('name, slug').order('name')
   if (error) throw error
