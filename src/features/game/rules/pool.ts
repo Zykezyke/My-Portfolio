@@ -29,7 +29,7 @@ export const PER_CHARGE = 60
 export const EVOLVES = [50_000, 100_000, 200_000] as const
 export type Evo = 0 | 1 | 2 | 3
 /** How much of what life past the last evolution gives is there: none at 200,000, 40% at 400,000, two thirds at 600,000, and all of it at a million. */
-export const beyond = (pool: number) => {
+const beyond = (pool: number) => {
   const far = Math.min(1, Math.max(0, (pool - EVOLVES[2]) / (POOL_CAP - EVOLVES[2])))
   return (2 * far) / (far + 1)
 }

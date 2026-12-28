@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { guards } from '../../components/blades/Guard'
 import type { Blade } from '../../content/sections'
 import { useLoad } from '../../hooks/useLoad'
-import { loadPost, type Label, type LabelKind, type Media, type Post } from './api'
+import { loadPost, type Label, type LabelKind, type Media, type Post, type PostSummary } from './api'
 import { longDate } from './dates'
 import { Hero } from './Hero'
 import { MediaView } from './MediaView'
@@ -69,15 +69,51 @@ export function PostHero({ post, below }: { post: Pick<Post, 'title' | 'excerpt'
   )
 }
 
+/** Everything under a post's title. */
+function Rest({ post, media, newer, older }: NonNullable<Awaited<ReturnType<typeof loadPost>>>) {
+  return (
+    <div className="mx-auto max-w-[44rem] pt-6">
+      <article aria-labelledby="page-title">
+        <PostContent post={post} media={media} />
+      </article>
+      <div className="mt-12 space-y-1 text-base">
+        <Labels kind="category" title="Filed under" labels={post.categories} />
+        <Labels kind="tag" title="Tags" labels={post.tags} />
+      </div>
+      <nav aria-label="More posts" className="mt-12 grid gap-8 border-t border-divider pt-8 sm:grid-cols-2">
+        {older && (
+          <Link to={`/blog/${older.slug}`} className="group">
+            <span className="block text-base text-muted">Older</span>
+            <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{older.title}</span>
+          </Link>
+        )}
+        {newer && (
+          <Link to={`/blog/${newer.slug}`} className="group sm:col-start-2 sm:text-right">
+            <span className="block text-base text-muted">Newer</span>
+            <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{newer.title}</span>
+          </Link>
+        )}
+      </nav>
+      <Link to="/blog" className="button mt-10">
+        See every post
+      </Link>
+    </div>
+  )
+}
+
 export function PostPage() {
   const { slug = '' } = useParams()
-  const { data, failed, loading, reload } = useLoad(slug, () => loadPost(slug))
-  usePageTitle(data?.post.title)
+  const [found, setFound] = useState<PostSummary | null>(null)
+  const { data, failed, loading, reload } = useLoad(slug, () => loadPost(slug, setFound))
+  // Its title shows while its files are still on their way
+  const head = data?.post ?? (loading && found?.slug === slug ? found : undefined)
+  usePageTitle(head?.title)
 
   if (failed) return <LoadFailed what="This post" onRetry={reload} />
-  if (loading) return <Loading what="the post" />
-  if (!data)
-    return (
+  if (!head)
+    return loading ? (
+      <Loading what="the post" />
+    ) : (
       <Notice title="No post here">
         <p className="max-w-[50ch]">It may have moved or been taken down.</p>
         <Link to="/blog" className="button button-primary">
@@ -86,7 +122,6 @@ export function PostPage() {
       </Notice>
     )
 
-  const { post, media, newer, older } = data
   return (
     <>
       <Link to="/blog" className="back-to-posts">
@@ -96,35 +131,8 @@ export function PostPage() {
         All posts
       </Link>
       <PostHero
-        post={post}
-        below={
-          <div className="mx-auto max-w-[44rem] pt-6">
-            <article aria-labelledby="page-title">
-              <PostContent post={post} media={media} />
-            </article>
-            <div className="mt-12 space-y-1 text-base">
-              <Labels kind="category" title="Filed under" labels={post.categories} />
-              <Labels kind="tag" title="Tags" labels={post.tags} />
-            </div>
-            <nav aria-label="More posts" className="mt-12 grid gap-8 border-t border-divider pt-8 sm:grid-cols-2">
-              {older && (
-                <Link to={`/blog/${older.slug}`} className="group">
-                  <span className="block text-base text-muted">Older</span>
-                  <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{older.title}</span>
-                </Link>
-              )}
-              {newer && (
-                <Link to={`/blog/${newer.slug}`} className="group sm:col-start-2 sm:text-right">
-                  <span className="block text-base text-muted">Newer</span>
-                  <span className="font-display text-3xl leading-tight font-extrabold group-hover:text-accent">{newer.title}</span>
-                </Link>
-              )}
-            </nav>
-            <Link to="/blog" className="button mt-10">
-              See every post
-            </Link>
-          </div>
-        }
+        post={head}
+        below={data ? <Rest {...data} /> : <p role="status" className="mx-auto min-h-svh max-w-[44rem] pt-6 text-xl text-muted">Loading the post…</p>}
       />
     </>
   )

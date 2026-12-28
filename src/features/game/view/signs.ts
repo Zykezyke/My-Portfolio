@@ -9,8 +9,8 @@ import type { Foe, Shot, World, Zone } from '../sim/types'
    Danger is always filled and warm, safety always cool with arrows, so neither relies on color alone. */
 
 type G = GameObjects.Graphics
-export const DANGER = 0xf0704f
-export const SAFE = 0x8fdcc0
+const DANGER = 0xf0704f
+const SAFE = 0x8fdcc0
 export const GOLD = 0xf3cf6b
 const PALE = 0xfff1e2
 

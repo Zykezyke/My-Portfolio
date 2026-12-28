@@ -44,13 +44,18 @@ Treat all employer and client information as confidential. Never include client 
 **FormFix (2024)**
 - Title: "FormFix: A Web and Mobile-Based Exercise Monitoring and Form Corrector Application Using Image Detection."
 - Role: Project Manager & Developer.
-- An Android fitness application using MediaPipe and OpenCV pose recognition.
+- An Android fitness application in Kotlin and Java. Pose recognition runs on Google's ML Kit (built on BlazePose, as in MediaPipe), with its sample classifier adapted to the exercises. OpenCV gathered the movement data (owner, 2026-12-28).
 - Features: exercise form-correctness estimation, repetition counting, real-time visual and text-to-speech feedback, workout planning, a fitness journal, dashboard summaries, and Firebase authentication/Realtime Database.
-- Contributions: implemented core pose recognition, repetition counting, and form estimation; coordinated with the course coordinator, technical adviser, panelists, and validators; helped set team goals and decisions; refined features; prepared documentation; deployed the app and promotional website.
+- Contributions: built pose recognition, repetition counting, and form estimation on ML Kit; coordinated with the course coordinator, technical adviser, panelists, and validators; helped set team goals and decisions; refined features; prepared documentation; deployed the app and promotional website.
 - GitHub: https://github.com/Zykezyke/PoseExercise
 - Documentation: https://drive.google.com/file/d/1vBSJLQCOmnlxHABr_BIxctNi13ClXzgh/view?usp=sharing
 
+**This website (2026)**, listed first (owner decision, 2026-12-28)
+- Role: direction, design decisions and testing. The owner set the requirements, decided the design, tested the changes and approved what went live. Claude, Anthropic's AI, wrote the code, and the entry says so.
+- GitHub: https://github.com/Zykezyke/My-Portfolio
+
 **Selene Printing Studio Website (2023–2024)**
+- Built with C#, ASP.NET Core, Entity Framework Core and PostgreSQL. Customer accounts, an admin area and messaging.
 - Role: Project Developer & QA Tester. UST Software Engineering project.
 - GitHub: https://github.com/Zykezyke/Selene_Website-main
 - Documentation: https://drive.google.com/drive/folders/1P7cqAZsqOy18Z12EvHArpiPtMJN7Jllb?usp=sharing
@@ -61,7 +66,7 @@ Before linking any shared document or folder publicly, the owner should confirm 
 ### Skills and strengths
 
 Present these honestly and appropriately qualified:
-- HTML, CSS, JavaScript, PHP, React, Node.js, Python, Java, C#.
+- HTML, CSS, JavaScript, PHP, React, Node.js, Python, Java, C#, Kotlin, ASP.NET Core, PostgreSQL. Not TypeScript: the TypeScript here was written by Claude.
 - Object-oriented programming, Agile, Git, UI/UX, Figma, QA/testing, technical documentation.
 - Foundational SAP Security knowledge and enterprise technology exposure.
 - Strengths: analytical thinking, problem-solving, attention to detail, critical thinking, work ethic, fast learning, collaboration, communication.
@@ -69,6 +74,8 @@ Present these honestly and appropriately qualified:
 ### Contact
 
 - GitHub: https://github.com/Zykezyke
+- LinkedIn: https://www.linkedin.com/in/zyke-victoria/
+- Resume: the public copy only, `public/zyke-victoria-resume.pdf`, which shows LinkedIn in place of the phone number.
 - Email: victoriazyke@gmail.com
 - Location: Quezon City, Philippines
 - No phone number unless the owner explicitly provides one.
@@ -144,7 +151,7 @@ Where this differs from sections 3.1 to 3.5, this wins.
 - The powers are the main visual. The swords divide the sections: each section's own sword lies along the slanted border at its bottom, with its unique hilt in full view. Enten's is the first, under the intro.
 - One ink style everywhere: dark outlines, flat color and hatching. No blurs or soft glows, except Koyoi's smoke and Kumeyuri's drunken haze.
 - Keep the background calm. Openings can be flashy; what stays afterwards should not be noisy.
-- Each section has an opening that covers it and then reveals the content, like a scene transition. Until its opening starts, a section's content is completely hidden, by a cover that is part of the page and scrolls with it. The opening starts once the section fills most of the window (or the visitor stops on it) and the visitor slows down. Once started it plays to its end, even if the visitor scrolls away. It plays by itself only the first time, and again when the visitor clicks the hilt of the sword at the bottom of the section, an easter egg with no visible button. With motion off there are no covers, openings or replays. Sections out of sight are paused. The power then stays and keeps moving in that section only.
+- Each section has an opening that covers it and then reveals the content, like a scene transition. Until its opening starts, a section's content is completely hidden, by a cover that is part of the page and scrolls with it. The opening starts once the section fills most of the window (or the visitor stops on it) and the visitor slows down. Once started it plays to its end, even if the visitor scrolls away. It plays by itself only the first time, and again when the visitor clicks the hilt of the sword at the bottom of the section, an easter egg with no visible button. A section picked from the menu shows at once, without its opening (owner decision, 2026-12-28). With motion off there are no covers, openings or replays. Sections out of sight are paused. The power then stays and keeps moving in that section only.
 - Three motion modes: none (one still picture per blade that best shows its power, no particles), reduced and full. The site picks one from the visitor's system and steps down if it struggles. Visitors can choose their own. The modes differ in the amount of particles as well as in motion.
 - Artwork stays fixed to the page while scrolling, in every mode.
 - The artwork reacts to the cursor: the koi avoid it, mimosa leaves close near it, the large butterfly comes to rest on it, the cloud dragon follows it, and it pushes the pagoda's pieces away.

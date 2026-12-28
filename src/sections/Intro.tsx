@@ -1,3 +1,5 @@
+import { ExternalLink } from '../components/ExternalLink'
+import { profile } from '../content/profile'
 import portraitLarge from '../assets/zyke-960.webp'
 import portraitSmall from '../assets/zyke-480.webp'
 
@@ -11,8 +13,7 @@ export function Intro() {
             Victoria
           </h1>
           <p className="quiet mt-8 max-w-[34ch] text-2xl leading-snug">
-            I’m an IT professional working in managed security services, with a background in UI/UX and
-            application development.
+            I build web and mobile applications, and I work in managed security services at Accenture.
           </p>
           <div className="mt-8 flex flex-wrap gap-4">
             <a className="button button-primary" href="#projects">
@@ -21,6 +22,12 @@ export function Intro() {
             <a className="button bg-ground" href="#contact">
               Contact me
             </a>
+            <a className="button bg-ground" href={profile.resume} download>
+              Download resume
+            </a>
+            <ExternalLink className="button bg-ground" href={profile.linkedin}>
+              LinkedIn
+            </ExternalLink>
           </div>
         </div>
         <div data-power-anchor="portrait" className="portrait aspect-square w-full max-w-96 max-md:max-w-80">

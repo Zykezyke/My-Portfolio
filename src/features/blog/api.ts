@@ -105,7 +105,7 @@ export const signMedia = async (items: readonly Unsigned[]): Promise<Media[]> =>
   })
 }
 
-export const loadMedia = async (ids: readonly string[]) => {
+const loadMedia = async (ids: readonly string[]) => {
   if (ids.length === 0) return new Map<string, Media>()
   const { data, error } = await reader.from('media').select(MEDIA).in('id', ids)
   if (error) throw error
@@ -120,8 +120,8 @@ const neighbour = async (post: PostSummary, newer: boolean) => {
   return data as Pick<PostSummary, 'title' | 'slug'> | null
 }
 
-/** Null when there is no published post at that address. */
-export const loadPost = async (slug: string) => {
+/** Null when there is no published post at that address. `onFound` gets its words as soon as they are there, ahead of its files. */
+export const loadPost = async (slug: string, onFound?: (post: PostSummary) => void) => {
   const { data, error } = await reader
     .from('posts')
     .select(`${SUMMARY}, body, cover_id, tags(name, slug)`)
@@ -132,6 +132,7 @@ export const loadPost = async (slug: string) => {
   if (error) throw error
   if (!data) return null
   const row = data as unknown as Omit<Post, 'cover'> & { cover_id: string | null }
+  onFound?.(row)
   const [media, newer, older] = await Promise.all([
     loadMedia([...mediaIdsIn(row.body), ...(row.cover_id ? [row.cover_id] : [])]),
     neighbour(row, true),

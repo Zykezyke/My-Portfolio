@@ -5,7 +5,7 @@ import { drawGlow, drawSheath, drawSword, paintGrip } from './swords'
 
 /* What belongs to The Peerless One alone. He brings it to every blade's trial, so it doesn't depend on the player's. */
 
-export const PEERLESS = { accent: '#b096e6', gold: '#e6cc66' } as const
+const PEERLESS = { accent: '#b096e6', gold: '#e6cc66' } as const
 const RIM = 'rgba(235,231,223,.5)'
 
 /** How far the upper wing reaches, by how far round it is from its upper side, and the directions between which it stands. */

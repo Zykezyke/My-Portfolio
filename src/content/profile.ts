@@ -4,7 +4,26 @@ export const profile = {
   name: 'Zyke R. Victoria',
   email: 'victoriazyke@gmail.com',
   github: 'https://github.com/Zykezyke',
+  linkedin: 'https://www.linkedin.com/in/zyke-victoria/',
+  /** In public/. This copy leaves out the phone number, and has to stay that way. */
+  resume: '/zyke-victoria-resume.pdf',
   location: 'Quezon City, Philippines',
+}
+
+export const site = {
+  name: 'This website',
+  year: '2026',
+  role: 'Direction, design decisions and testing',
+  summary:
+    'A portfolio, a blog with a private editor and a browser game with a leaderboard, in one codebase. I set the requirements, decided the design, tested the changes and approved what went live. Claude, Anthropic’s AI, wrote the code.',
+  highlights: [
+    'Changes go live only after automated tests pass, and the score server is updated before the site.',
+    'The leaderboard replays each run on the server instead of trusting the score a browser sends.',
+    'Drafts and private files are protected by database rules, with tests for who can read what.',
+  ],
+  tech: ['React', 'TypeScript', 'Supabase (PostgreSQL)', 'Cloudflare Pages', 'Playwright', 'GitHub Actions'],
+  github: 'https://github.com/Zykezyke/My-Portfolio',
+  post: '/blog/how-a-change-reaches-this-site',
 }
 
 export const formfix = {
@@ -16,11 +35,19 @@ export const formfix = {
   summary:
     'An Android fitness app that watches you exercise through the camera, counts your repetitions, and tells you on screen and out loud how your form is doing.',
   contributions: [
-    'Implemented the core pose recognition, repetition counting and form estimation.',
+    'Built pose recognition, repetition counting and form estimation on Google’s ML Kit, adapting its sample classifier to our exercises.',
     'Coordinated with the course coordinator, technical adviser, panelists and validators, and helped set the team’s goals and decisions.',
     'Refined features, prepared the documentation, and deployed the app and its promotional website.',
   ],
-  tech: ['Android', 'MediaPipe', 'OpenCV', 'Firebase Authentication', 'Firebase Realtime Database'],
+  tech: [
+    'Android',
+    'Kotlin',
+    'Java',
+    'ML Kit pose detection (built on BlazePose, as in MediaPipe)',
+    'OpenCV for movement data',
+    'Firebase Authentication',
+    'Firebase Realtime Database',
+  ],
   github: 'https://github.com/Zykezyke/PoseExercise',
 }
 
@@ -30,7 +57,8 @@ export const otherProjects = [
     year: '2023–2024',
     role: 'Project developer and QA tester',
     summary:
-      'A website for a printing studio, built for the Software Engineering course at the University of Santo Tomas. I worked on development and tested the site.',
+      'A website for a printing studio, with customer accounts, an admin area and messaging. Built for the Software Engineering course at the University of Santo Tomas. I worked on development and tested the site.',
+    tech: ['C#', 'ASP.NET Core', 'Entity Framework Core', 'PostgreSQL'],
     github: 'https://github.com/Zykezyke/Selene_Website-main',
   },
 ]
@@ -38,12 +66,12 @@ export const otherProjects = [
 export const skillGroups = [
   {
     name: 'Web development',
-    skills: ['HTML', 'CSS', 'JavaScript', 'PHP', 'React', 'Node.js'],
+    skills: ['HTML', 'CSS', 'JavaScript', 'PHP', 'React', 'Node.js', 'ASP.NET Core', 'PostgreSQL'],
     note: 'I used React for UI/UX work during my internship at CloudSwyft.',
   },
   {
     name: 'Software development',
-    skills: ['Python', 'Java', 'C#', 'Object-oriented programming', 'Git', 'Agile'],
+    skills: ['Python', 'Java', 'Kotlin', 'C#', 'Object-oriented programming', 'Git', 'Agile'],
     note: 'I managed and helped develop FormFix, an Android application, as my capstone.',
   },
   {

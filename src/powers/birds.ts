@@ -312,7 +312,8 @@ export const createBirds = (): Power => {
     // The owl fills the sky over the heading
     const perch = anchor('owl')
     if (perch) {
-      const size = Math.min(w * 1.15, perch.w * 1.9, 900)
+      // Beside a heading it keeps to its own side
+      const size = Math.min(w * (perch.x > w * 0.2 ? 0.62 : 1.15), perch.w * 1.9, 900)
       const x = Math.min(perch.x + perch.w / 2, w - size * 0.34)
       const y = perch.y + perch.h / 2
       if (inView(y, size / 2)) {

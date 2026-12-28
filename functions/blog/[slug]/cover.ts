@@ -5,9 +5,10 @@ import { ask, findPost, type Context } from '../../_posts'
    readers get last an hour. A JPEG in public/share/covers/ named after the cover's id is preferred, since covers are
    WebP and LinkedIn names only JPEG, PNG and GIF as formats it shows. */
 
-export const onRequestGet = async ({ request, env, params }: Context) => {
+export const onRequestGet = async (context: Context) => {
+  const { request, env, params } = context
   try {
-    const post = await findPost(env, String(params.slug))
+    const post = await findPost(context, String(params.slug))
     if (post?.cover_id) {
       const ready = await env.ASSETS.fetch(new URL(`/share/covers/${post.cover_id}.jpg`, request.url))
       // A missing file is answered with the site's own page

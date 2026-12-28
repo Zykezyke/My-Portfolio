@@ -18,11 +18,17 @@ export function Contact() {
         >
           {profile.email}
         </a>
-        <p className="mt-6">
+        <p className="mt-6 flex flex-wrap gap-x-8">
+          <ExternalLink className="text-link inline-block py-2 font-semibold" href={profile.linkedin}>
+            Find me on LinkedIn
+          </ExternalLink>
           <ExternalLink className="text-link inline-block py-2 font-semibold" href={profile.github}>
             See my code on GitHub
           </ExternalLink>
         </p>
+        <a className="button mt-6 bg-ground" href={profile.resume} download>
+          Download resume
+        </a>
         </div>
         <div data-power-anchor="butterfly" className="size-52 justify-self-center lg:mt-24 lg:size-72" />
       </div>

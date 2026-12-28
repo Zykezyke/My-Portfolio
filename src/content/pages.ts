@@ -18,8 +18,8 @@ export interface PageInfo {
   article?: { published: string; updated: string }
 }
 
-/** What Zyke is, in their own words. The description names the actual position, so this isn't taken for one. */
-const headline = 'Software Developer // Information Security Analyst'
+/** What Zyke does, in short. The description names the actual position. */
+const headline = 'Software Developer // Security Associate'
 /** The current position, as Experience lists it. */
 const job = milestones[0]!
 
@@ -30,7 +30,7 @@ const person = {
   alternateName: 'Zyke Victoria',
   url: `${SITE}/`,
   jobTitle: job.title,
-  sameAs: [profile.github],
+  sameAs: [profile.github, profile.linkedin],
 }
 
 export const pages = {
@@ -39,7 +39,7 @@ export const pages = {
     title: `${profile.name}, ${headline}`,
     description:
       `Currently ${job.title} at ${job.place}, with a background in UI/UX and application development.`,
-    image: '/share/portfolio.jpg',
+    image: '/share/portfolio-2.jpg',
     imageAlt: `${profile.name}, ${headline}. Two ink koi swim above a katana.`,
     data: { '@graph': [person, { '@type': 'WebSite', name: profile.name, url: `${SITE}/`, publisher: { '@id': person['@id'] } }] },
   },
@@ -65,6 +65,17 @@ export const pages = {
     imageAlt: 'Blog: a white dragon of smoke flies through three red gates.',
   },
 } as const satisfies Record<string, PageInfo>
+
+/** Pages that search engines should leave alone. */
+export interface HiddenPage {
+  title: string
+  description: string
+  hidden: true
+}
+export const hiddenPages = {
+  lost: { title: `Page not found | ${profile.name}`, description: 'There is no page at this address.', hidden: true },
+  admin: { title: `Blog admin | ${profile.name}`, description: 'Where the blog is written.', hidden: true },
+} as const satisfies Record<string, HiddenPage>
 
 export interface PostInfo {
   slug: string
@@ -103,9 +114,10 @@ export const postPage = (post: PostInfo): PageInfo => {
 
 const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
-const tags = (page: PageInfo) => {
+const tags = (page: PageInfo | HiddenPage) => {
   const meta = (kind: 'name' | 'property', entries: Record<string, string>) =>
     Object.entries(entries).map(([key, value]) => `<meta ${kind}="${key}" content="${escape(value)}" />`)
+  if ('hidden' in page) return [`<title>${escape(page.title)}</title>`, ...meta('name', { description: page.description, robots: 'noindex' })].join('\n    ')
   return [
     `<title>${escape(page.title)}</title>`,
     `<link rel="canonical" href="${escape(SITE + page.path)}" />`,
@@ -127,7 +139,7 @@ const tags = (page: PageInfo) => {
 }
 
 /** Puts a page's own details in the HTML every page shares, between the two marks in index.html. */
-export const describe = (html: string, page: PageInfo) => {
+export const describe = (html: string, page: PageInfo | HiddenPage) => {
   const [start, end] = ['<!-- page -->', '<!-- /page -->'].map((mark) => html.indexOf(mark)) as [number, number]
   if (start < 0 || end < start) throw new Error('index.html has lost the marks around its page details')
   return `${html.slice(0, start)}<!-- page -->\n    ${tags(page)}\n    ${html.slice(end)}`

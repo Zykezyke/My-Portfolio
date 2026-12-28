@@ -3,7 +3,7 @@ import { whenLoaded } from '../sound/sound'
 /* What a page waits for before its opening plays, so that nothing arrives halfway through it. */
 
 /** Milliseconds after which it plays with what there is, so that no connection keeps anyone out. Matches motion.css. */
-export const LONGEST = 6000
+const LONGEST = 6000
 
 const onScreen = (el: Element) => {
   const { top, bottom } = el.getBoundingClientRect()

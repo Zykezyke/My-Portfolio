@@ -9,7 +9,7 @@ import { DASH, DOWN, JUMP, LEFT, PARRY, PRIMARY, RIGHT, SECONDARY, SLASH, SPECIA
 export const GOAL = 5
 
 /** What the player is shown before it is their turn. */
-export type Scene =
+type Scene =
   | 'look' // Nothing but the field
   | 'sprint' // The fighter sprints across
   | 'leap' // The fighter jumps, and time stops at the top

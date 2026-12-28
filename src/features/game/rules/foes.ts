@@ -263,7 +263,7 @@ const shadowMoves = {
 type ShadowMove = keyof typeof shadowMoves
 
 /** One new move for each of its first five appearances on a hundredth level, and the move it follows. */
-export const shadowSpecials: readonly { move: Move; after: ShadowMove }[] = [
+const shadowSpecials: readonly { move: Move; after: ShadowMove }[] = [
   { move: far('gale', 40, 30, 20, { speed: 11, count: 3 }), after: 'behind' },
   { move: far('split', 24, 8, 0, { count: 2, who: ['shade'] }), after: 'snare' },
   { move: far('storm', 36, 40, 15, { speed: 16, count: 8 }), after: 'swarm' },

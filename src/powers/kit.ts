@@ -54,7 +54,7 @@ export interface Frame {
   anchor: (name: string) => Box | null
 }
 
-export type Scene = (frame: Frame) => void
+type Scene = (frame: Frame) => void
 
 /**
  * What an opening draws with. It lies over the content, is clipped to its section, and is

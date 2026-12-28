@@ -166,7 +166,7 @@ const round = (w: World, damage: number, drunkDamage: number) => {
   }
 }
 
-export const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
+const effects: Record<Blade, readonly [Effect, Effect, Effect]> = {
   enten: [
     (w, power) => {
       const { x, y, face } = w.player
@@ -756,7 +756,7 @@ export const sever = (w: World) => {
 }
 
 /** Aka gives back what it swallowed. */
-export const releaseAka = (w: World) => {
+const releaseAka = (w: World) => {
   const p = w.player
   emit(w, { type: 'burst', kind: 'aka', x: p.x, y: p.y + 45, face: p.face, r: 120 })
   // Divine Protection keeps it until it is called on. Otherwise a goldfish goes back to each attacker

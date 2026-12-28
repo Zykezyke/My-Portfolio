@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Place, startPowers } from './engine'
 import { SoundSets, SoundToggle } from '../sound/SoundToggle'
+import { useNarrow } from '../hooks/useNarrow'
 import { startSoundWithSwipe } from '../sound/firstSwipe'
 import { LoadingBar } from '../components/LoadingBar'
 import { sections } from '../content/sections'
@@ -30,6 +31,7 @@ export function Powers({ places, end, waiting = false }: { places?: readonly Pla
   const [fitting, setFitting] = useState<Motion>(() => pickMotion(readSpecs()))
   const motion = choice === 'auto' ? fitting : choice
   const wanted = useRef(motion)
+  const narrow = useNarrow()
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -77,6 +79,24 @@ export function Powers({ places, end, waiting = false }: { places?: readonly Pla
     return () => query.removeEventListener('change', follow)
   }, [])
 
+  const picker = (
+    <select
+      aria-label="Motion"
+      value={choice}
+      onChange={(event) => {
+        const next = event.target.value as Choice
+        setChoice(next)
+        saveChoice(next)
+      }}
+    >
+      {choices.map((value) => (
+        <option key={value} value={value}>
+          Motion: {value === 'auto' ? `auto (${labels[fitting]})` : labels[value]}
+        </option>
+      ))}
+    </select>
+  )
+
   return (
     <>
       <div className="powers-page">
@@ -87,22 +107,8 @@ export function Powers({ places, end, waiting = false }: { places?: readonly Pla
       {loading && motion !== 'none' && <LoadingBar />}
       <aside aria-label="Motion and sound settings" className="motion-control">
         <SoundToggle />
-        <SoundSets />
-        <select
-          aria-label="Motion"
-          value={choice}
-          onChange={(event) => {
-            const next = event.target.value as Choice
-            setChoice(next)
-            saveChoice(next)
-          }}
-        >
-          {choices.map((value) => (
-            <option key={value} value={value}>
-              Motion: {value === 'auto' ? `auto (${labels[fitting]})` : labels[value]}
-            </option>
-          ))}
-        </select>
+        {narrow ? <SoundSets label="Sound and motion settings">{picker}</SoundSets> : <SoundSets />}
+        {!narrow && picker}
       </aside>
     </>
   )

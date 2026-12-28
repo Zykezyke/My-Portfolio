@@ -9,7 +9,7 @@ export function Skills() {
       <div className="above-powers wrap section-pad" data-tipsy="">
         <div className="flex items-center justify-between gap-8 max-md:flex-col max-md:items-start">
           <h2 id="skills-title">Skills</h2>
-          <div data-power-anchor="stage" className="h-[34rem] w-[44rem] shrink max-lg:h-96 max-md:w-full" />
+          <div data-power-anchor="stage" className="shrink max-md:h-96 max-md:w-full md:aspect-[22/17] md:h-[min(34rem,46svh,44vw)]" />
         </div>
         <ul className="mt-12 grid gap-x-20 gap-y-12 md:grid-cols-2 md:gap-y-20">
           {skillGroups.map((group) => (

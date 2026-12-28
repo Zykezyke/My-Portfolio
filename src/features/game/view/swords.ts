@@ -40,7 +40,7 @@ const run = ({ long, curve, half = 2 }: Pick<Steel, 'long' | 'curve' | 'half'>) 
 })
 
 /** A katana's blade: slim, evenly curved, with a waving temper line and a point cut at an angle. */
-export const paintBlade = (ctx: Ctx, { long, curve, half = 2, steel, edge, groove, rim = INK, metal }: Steel) => {
+const paintBlade = (ctx: Ctx, { long, curve, half = 2, steel, edge, groove, rim = INK, metal }: Steel) => {
   const { rise, wide, cut } = run({ long, curve, half })
   const line = (path: Path2D, off: (x: number) => number, from: number, to: number) => {
     for (let i = 0; i <= 14; i++) {

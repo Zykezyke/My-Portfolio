@@ -4,6 +4,7 @@ import '@fontsource-variable/spline-sans-mono'
 import { lazy, StrictMode, Suspense, type ComponentType } from 'react'
 import { createRoot } from 'react-dom/client'
 import { App } from './App'
+import { NotFound } from './components/NotFound'
 import { PageError } from './components/PageError'
 import './styles/index.css'
 
@@ -40,8 +41,10 @@ createRoot(document.getElementById('root')!).render(
           <Page />
         </Suspense>
       </PageError>
-    ) : (
+    ) : location.pathname === '/' ? (
       <App />
+    ) : (
+      <NotFound />
     )}
   </StrictMode>,
 )
