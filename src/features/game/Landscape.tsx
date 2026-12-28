@@ -4,7 +4,7 @@ import { Sign } from './Signs'
 /* Phones play lying down, where there is room for the fight between the buttons. Tablets and unfolded
    phones are wide enough either way. */
 
-const touch = '(hover: none) and (pointer: coarse)'
+export const touch = '(hover: none) and (pointer: coarse)'
 const uprightPhone = `${touch} and (orientation: portrait) and (max-width: 599px)`
 
 const watch = (query: string) => (tell: () => void) => {
