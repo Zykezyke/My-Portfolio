@@ -630,6 +630,8 @@ const moveFoe = (w: World, foe: Foe) => {
 
   foe.x += foe.vx
   if (foe.state !== 'arrive') foe.x = clamp(foe.x, left + 30, right - 30)
+  // Whoever is no longer over their ledge, after vanishing from it for one, comes down instead of hanging there
+  if (foe.perch !== null && foe.state !== 'arrive' && ledgeUnder(w, foe.x, foe.y) !== foe.y) foe.perch = null
   if (foe.perch === null) {
     const before = foe.y
     foe.vy -= GRAVITY

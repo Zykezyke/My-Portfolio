@@ -6,7 +6,7 @@ import type { BossId, FoeId } from '../../src/features/game/rules/foes'
 import { elanOf, PAST, RECOVERS, RISES_AGAIN } from '../../src/features/game/rules/juggle'
 import { INKS } from '../../src/features/game/rules/pool'
 import type { RealmId } from '../../src/features/game/rules/realms'
-import { addShot, COMPANY, hurtFoe, hurtPlayer, PETALS, wide } from '../../src/features/game/sim/combat'
+import { addShot, bounds, COMPANY, hurtFoe, hurtPlayer, ledgeUnder, PETALS, wide } from '../../src/features/game/sim/combat'
 import { addFoe, ASTRAY } from '../../src/features/game/sim/foes'
 import { JUMP, PRIMARY, SECONDARY, SLASH, UP, type Foe, type Run, type Status, type World } from '../../src/features/game/sim/types'
 import { createWorld, startRun, step } from '../../src/features/game/sim/world'
@@ -321,6 +321,37 @@ describe('charged attacks', () => {
     expect(breaks(0.8)).toBe(true)
     expect(breaks(0.6)).toBe(false)
     expect(breaks(1, true)).toBe(false)
+  })
+})
+
+describe('enemies on a ledge', () => {
+  const perched = (id: FoeId) => {
+    const it = against(id)
+    const { w } = it
+    const { left } = bounds(w)
+    const ledge = { x: 700, y: 120, w: 130 }
+    w.plan.stretches[w.stretch]!.ledges.splice(0, 9, ledge as never)
+    w.foes = []
+    const foe = Object.assign(addFoe(w, id, left + ledge.x, [], ledge.y), { state: 'walk', rest: 0, hp: 1e6, maxHp: 1e6 })
+    Object.assign(w.player, { x: left + 700, y: 0 })
+    return { ...it, foe }
+  }
+  it('come down and go on attacking once they have vanished from it', () => {
+    const { run, w, foe } = perched('mage')
+    let blinked = false
+    let still = 0
+    const attacks = new Set<string>()
+    for (let i = 0; i < 1500; i++) {
+      run.hp = w.stats.maxHp
+      step(w, 0)
+      blinked ||= w.events.some(({ type }) => type === 'blink')
+      const floats = foe.y > 0 && foe.vy === 0 && ledgeUnder(w, foe.x, foe.y) !== foe.y
+      still = floats ? still + 1 : 0
+      expect(still).toBeLessThan(3)
+      if (blinked && foe.state === 'strike') attacks.add(foe.moves[foe.move]!.kind)
+    }
+    expect(blinked).toBe(true)
+    expect([...attacks].some((kind) => kind !== 'blink')).toBe(true)
   })
 })
 
