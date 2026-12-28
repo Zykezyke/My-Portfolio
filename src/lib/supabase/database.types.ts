@@ -129,6 +129,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"post_pins": {
+                  Row: {
+                    "place": string,"post_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "place": string,"post_id": string
+                  }
+                  Update: {
+                    "place"?: string,"post_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "post_pins_post_id_fkey"
+      columns: ["post_id"]
+isOneToOne: true
+      referencedRelation: "posts"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"post_sections": {
                   Row: {
                     "post_id": string,"section_id": string
@@ -271,6 +291,9 @@ isOneToOne: false
                            },
 "forget_device":
 { Args: { "device": string }; Returns: undefined
+                           },
+"pin_post":
+{ Args: { "place": string,"post"?: string }; Returns: undefined
                            },
 "save_post":
 { Args: { "content": Json,"expected"?: string,"post": string }; Returns: {

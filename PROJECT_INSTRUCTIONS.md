@@ -115,7 +115,7 @@ These are original design interpretations of each blade's themes, not official o
 | Magatsumi | Contact | Insects and arthropods | `#AC97CC` dusk violet | `#93B08C` moss | Fine web or segmented lines around the contact details |
 
 - **Order:** wherever the blades are listed, they follow the table above, with Magatsumi always last (owner decision, 2026-12-25).
-- **Public blog:** each post wears one blade, chosen by the owner: its palette, sword, opening and power, kept to the top of the page so the text is read on a plain background. The blog's front page wears the newest post's blade.
+- **Public blog:** each post wears one blade, chosen by the owner: its palette, sword, opening and power, kept to the top of the page so the text is read on a plain background. The blog's front page wears the blade of the main pinned post, or of the newest post when none is pinned.
 - **Blog admin** uses neutrals plus one calm accent (Kuregumo mist blue), with no motifs.
 - **Game** follows the equipped blade; enemy attacks and hazards must stay distinguishable from it by shape and motion, not only color.
 - **The Forge** uses Kumeyuri while asking questions, then switches to the palette of the resulting blade.
@@ -316,7 +316,7 @@ The CMS is a complete content-management system for the owner, not a password-ga
 
 ### Public blog
 
-- A front page listing published posts, newest first, filtered by category or tag.
+- A front page listing published posts, newest first, filtered by category or tag. Two posts can be pinned above the list (owner decision, 2026-12-28): a main one, which leads the page, and a secondary one.
 - A page per post, with its cover, media, labels, and links to the posts before and after it.
 - Visitors can read published posts, the categories and tags those posts use, and the media those posts use. Nothing else.
 - Themed like the portfolio: same ink style, swords, and three motion modes.

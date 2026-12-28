@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useLoad } from '../../hooks/useLoad'
-import { listCategories, listPosts, PAGE_SIZE, type LabelKind, type PostSummary } from './api'
+import { listCategories, listPins, listPosts, PAGE_SIZE, type LabelKind, type PostSummary } from './api'
 import { longDate } from './dates'
 import { Hero } from './Hero'
 import { LoadFailed } from './Notice'
@@ -9,7 +9,7 @@ import { SheathedSword } from '../../components/blades/SheathedSword'
 import { prepare } from '../../sound/sound'
 import { usePageTitle } from './Shell'
 
-/** Milliseconds the opening waits for the newest post, whose blade it belongs to. */
+/** Milliseconds the opening waits for the leading post, whose blade it belongs to. */
 const WAITS = 4000
 
 const labelKinds = ['category', 'tag'] as const
@@ -59,10 +59,10 @@ export function BlogIndex() {
   const filter = kind && slug ? { kind: kind as LabelKind, slug } : undefined
   const pages = Math.max(1, Math.min(50, Number(params.get('pages')) || 1))
 
-  // The newest post leads the page, whatever the list below is filtered to
+  // The main pin leads the page, or else the newest post, whatever the list below is filtered to
   const lead = useLoad('lead', async () => {
-    const [{ posts }, categories] = await Promise.all([listPosts(1), listCategories()])
-    return { newest: posts[0], categories }
+    const [{ posts }, categories, pins] = await Promise.all([listPosts(1), listCategories(), listPins()])
+    return { first: pins.main ?? posts[0], pinned: !!pins.main, second: pins.secondary, categories }
   })
   const list = useLoad(`${kind} ${slug} ${pages}`, () => listPosts(pages, filter))
 
@@ -74,7 +74,7 @@ export function BlogIndex() {
   }, [lead.data])
 
   if (lead.failed) return <LoadFailed what="The blog" onRetry={lead.reload} />
-  const { newest, categories = [] } = lead.data ?? {}
+  const { first, pinned, second, categories = [] } = lead.data ?? {}
 
   const showAll = (next: Record<string, string>) => setParams(next, { preventScrollReset: true, replace: true })
   const chips = [
@@ -85,11 +85,21 @@ export function BlogIndex() {
   return (
     <Hero
       // One that has opened keeps its blade
-      blade={(!late && newest?.blade) || 'enten'}
+      blade={(!late && first?.blade) || 'enten'}
       waiting={lead.loading && !late}
       below={
-        (newest || lead.loading) && (
+        (first || lead.loading) && (
           <div className="pt-6">
+            {second && (
+              <section aria-labelledby="also-pinned" className="mb-10">
+                <h2 id="also-pinned" className="text-4xl leading-none">
+                  Also pinned
+                </h2>
+                <div className="mt-6">
+                  <Rack posts={[second]} />
+                </div>
+              </section>
+            )}
             <h2 className="text-6xl leading-none">Every post</h2>
             {(chips.length > 1 || filter) && (
               <ul aria-label="Show posts in" className="mt-6 flex flex-wrap gap-3">
@@ -143,25 +153,25 @@ export function BlogIndex() {
       <h1 id="page-title" className="blog-title font-display font-black">
         Blog
       </h1>
-      {newest ? (
+      {first ? (
         <article className="quiet mt-8 max-w-[44rem]">
-          <p className="text-base font-semibold text-accent">Newest post</p>
+          <p className="text-base font-semibold text-accent">{pinned ? 'Pinned post' : 'Newest post'}</p>
           <h2 className="mt-2 text-6xl leading-none">
-            <Link to={`/blog/${newest.slug}`} className="hover:text-accent">
-              {newest.title}
+            <Link to={`/blog/${first.slug}`} className="hover:text-accent">
+              {first.title}
             </Link>
           </h2>
-          {newest.excerpt && <p className="mt-4 max-w-[52ch] text-xl">{newest.excerpt}</p>}
+          {first.excerpt && <p className="mt-4 max-w-[52ch] text-xl">{first.excerpt}</p>}
           <div className="mt-3">
-            <Meta post={newest} />
+            <Meta post={first} />
           </div>
-          <Link to={`/blog/${newest.slug}`} className="button button-primary mt-6" aria-label={`Read it: ${newest.title}`}>
+          <Link to={`/blog/${first.slug}`} className="button button-primary mt-6" aria-label={`Read it: ${first.title}`}>
             Read it
           </Link>
         </article>
       ) : lead.loading ? (
         <p role="status" className="quiet mt-8 min-h-72 text-xl text-muted">
-          Loading the newest post…
+          Loading the first post…
         </p>
       ) : (
         <p className="quiet mt-8 max-w-[34ch] text-2xl">Nothing is published yet. The first post will appear here.</p>

@@ -33,7 +33,7 @@ const fakeStore = () => {
   }
 }
 
-const tables = ['private.blog_owners', 'private.players', 'public.categories', 'public.media', 'public.post_categories', 'public.post_drafts', 'public.post_media', 'public.post_sections', 'public.post_tags', 'public.posts', 'public.sections', 'public.tags', 'public.trial_records', 'public.trial_scores']
+const tables = ['private.blog_owners', 'private.players', 'public.categories', 'public.media', 'public.post_categories', 'public.post_drafts', 'public.post_media', 'public.post_pins', 'public.post_sections', 'public.post_tags', 'public.posts', 'public.sections', 'public.tags', 'public.trial_records', 'public.trial_scores']
 const everything = async () => Object.fromEntries(await Promise.all(tables.map(async (table) => [table, (await sql(`select t::text as row from ${table} t order by 1`)).map(({ row }) => row)] as const)))
 
 describe('the backup', () => {
@@ -52,6 +52,7 @@ describe('the backup', () => {
     const { data: tag } = await client.from('tags').insert({ name: 'Ünïcode “tag”', slug: 'tag' }).select('id').single()
     const { error } = await client.rpc('save_post', { post, content: { title: 'A draft', body: `It's $1 \\ "quoted"\n\n![x](media:${cover!.id})`, cover_id: cover!.id, tag_ids: [tag!.id] } })
     expect(error).toBeNull()
+    expect((await client.rpc('pin_post', { place: 'main', post })).error).toBeNull()
     expect((await admin().rpc('claim_name_for', { name: 'Quiet_Heron', key: '1'.repeat(32), who: '00' })).data).toBe('ok')
     await sql(`insert into public.trial_records (player, category, value, name, blade, seed, rules) select id, 'score', 9007199254740993, name, 'enten', 7, 1 from private.players`)
   })
