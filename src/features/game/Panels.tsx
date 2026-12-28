@@ -1,10 +1,11 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { gameSets, type SoundSet } from '../../sound/sets'
 import { useSet } from '../../sound/SoundToggle'
 import { choices, type Choice, type Motion } from '../../powers/motion'
 import { PostScore } from './Board'
 import { boardEnabled } from './scores'
 import { Controls } from './Controls'
+import { touch } from './Landscape'
 import type { Keys } from './controls'
 import { bladeNames, type Blade } from '../../content/sections'
 import { kits } from './rules/blades'
@@ -19,7 +20,7 @@ import type { Run } from './sim/types'
 import { looksOf, Sign, techniqueSign } from './Signs'
 
 /** A dialog over the game. Focus starts on its heading, so a key still held from the fight can't pick anything. */
-export function Panel({ title, children, onEscape, look = 'plain' }: { title: string; children: ReactNode; onEscape?: () => void; look?: 'plain' | 'wide' | 'hand' }) {
+export function Panel({ title, children, onEscape, look = 'plain' }: { title: string; children: ReactNode; onEscape?: () => void; look?: 'plain' | 'pause' | 'hand' }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -293,12 +294,24 @@ interface PauseProps {
   onQuit: () => void
 }
 
+const tabs = { blade: 'Your blade', controls: 'Controls', settings: 'Sound and motion' } as const
+type Tab = keyof typeof tabs
+
 export function Pause({ run, settings, tutorial, onResume, onQuit }: PauseProps) {
-  const stats = statIds.filter((id) => run.stats[id] > 0)
-  const slash = slashLevel(run.grade)
+  const [tab, setTab] = useState<Tab>('blade')
+  // The keys are of no use without a keyboard
+  const [shown] = useState(() => (Object.keys(tabs) as Tab[]).filter((id) => id !== 'controls' || !matchMedia(touch).matches))
+  const step = (event: KeyboardEvent<HTMLElement>) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+    if (!by) return
+    event.preventDefault()
+    const next = shown[(shown.indexOf(tab) + by + shown.length) % shown.length]!
+    setTab(next)
+    document.getElementById(`pause-${next}`)?.focus()
+  }
   return (
-    <Panel title="Paused" onEscape={onResume} look="wide">
-      <div className="mt-5 flex flex-wrap gap-3">
+    <Panel title="Paused" onEscape={onResume} look="pause">
+      <div className="trial-pause-acts">
         <button type="button" className="button button-primary" onClick={onResume}>
           <Sign id="play" />
           Resume
@@ -308,73 +321,103 @@ export function Pause({ run, settings, tutorial, onResume, onQuit }: PauseProps)
           {tutorial ? 'Leave the tutorial' : 'Leave the trial'}
         </button>
       </div>
-      <p className="mt-3 text-sm text-muted">{tutorial ?? `Playing on ${difficulties[run.difficulty].name}. If you leave, you can continue later from the start of level ${run.level}.`}</p>
-      <div className="mt-5 grid gap-x-12 gap-y-6 md:grid-cols-2">
-        <Controls blade={run.blade} keys={settings.keys} onKeys={settings.onKeys} />
-        <div>
-          <h3 className="text-2xl">Your blade</h3>
-          <p className="trial-held mt-2 mb-5">
-            <Sign id={`passive-${run.blade}`} />
-            <strong className="text-accent">{kits[run.blade].passive.name}.</strong> <span className="text-muted">{kits[run.blade].passive.does}</span>
-          </p>
-          <h3 className="text-2xl">Your techniques</h3>
-          <p className="mt-1 text-muted">The three techniques go up together, on every {SKILL_EVERY}th level of your own. The normal attack goes up on every {SLASH_EVERY}nd, and is at its usual strength from level 3. Techniques at level {SKILL_CAP} also give you {masteredText(run.blade)}. {regenText(run.blade, run.grade)}</p>
-          <ul className="trial-held mt-2 mb-5">
-            <li>
-              <Sign id="slash" />
-              <strong>Normal attack</strong>{' '}
-              <span className="text-muted">
-                {slash === 0 ? 'first form' : `level ${slash} of ${SLASH_CAP}`}. {chargeText(run.blade, slash, run.evo)}
-              </span>
-            </li>
-            {kitWith(run.blade, run.realms).abilities.map((ability, i) => (
-              <li key={ability.name}>
-                <Sign id={techniqueSign(run.blade, i as Slot)} />
-                <strong>{ability.name}</strong> <span className="text-muted">level {run.skills[i as Slot]} of {SKILL_CAP}</span>
-              </li>
-            ))}
-          </ul>
-          <h3 className="text-2xl">Your cards</h3>
-          {run.techniques.length + run.realms.length + stats.length === 0 ? (
-            <p className="mt-2 text-muted">None yet. You choose one on every {CARD_EVERY}th level of your own.</p>
-          ) : (
-            <ul className="trial-held mt-2">
-              {run.realms.map((id) => (
-                <li key={id}>
-                  <Sign id={looksOf({ type: 'realm', id }).sign} />
-                  <strong className="text-accent">{realmCard(id).name}.</strong> <span className="text-muted">
-                    Your {slotNames[slotOf(id)]}. {realmCard(id).does}
-                    {run.blade !== 'magatsumi' && ` Also ${awakenedText}.`} Made for {realmCard(id).pairs.map((pair) => techniqueCards[pair].name).join(' and ')}, each of which has it ready {sooner} sooner.
-                  </span>
-                </li>
-              ))}
-              {run.techniques.map((id) => (
-                <li key={id}>
-                  <Sign id={looksOf({ type: 'technique', id }).sign} />
-                  <strong>
-                    {techniqueCards[id].name}
-                    {copiesOf(run, id) > 1 && ` ×${copiesOf(run, id)}`}.
-                  </strong>{' '}
-                  <span className="text-muted">
-                    {cardText(id, copiesOf(run, id), run.blade)}
-                    {techniqueCards[id].extras.map((extra, i) => copiesOf(run, id) >= CARD_EXTRAS[i]! && ` ${extras[extra]}`)}
-                  </span>
-                </li>
-              ))}
-              {stats.map((id) => (
-                <li key={id} className="text-muted">
-                  <Sign id={looksOf({ type: 'stat', id }).sign} />
-                  {statCards[id].name} ×{run.stats[id]}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+      <p className="trial-pause-note">{tutorial ?? `Playing on ${difficulties[run.difficulty].name}. If you leave, you can continue later from the start of level ${run.level}.`}</p>
+      <div className="trial-tabs" role="tablist" aria-label="Pause menu" onKeyDown={step}>
+        {shown.map((id) => (
+          <button key={id} id={`pause-${id}`} type="button" role="tab" aria-selected={id === tab} aria-controls="pause-body" tabIndex={id === tab ? 0 : -1} onClick={() => setTab(id)}>
+            {tabs[id]}
+          </button>
+        ))}
       </div>
-      <div className="mt-6">
-        <SettingsRow {...settings} />
+      <div key={tab} id="pause-body" className="trial-pause-body" role="tabpanel" aria-labelledby={`pause-${tab}`} tabIndex={0}>
+        {tab === 'blade' && <Holding run={run} />}
+        {tab === 'controls' && <Controls blade={run.blade} keys={settings.keys} onKeys={settings.onKeys} />}
+        {tab === 'settings' && <SettingsRow {...settings} />}
       </div>
     </Panel>
+  )
+}
+
+/** Everything the run has so far: the blade, its techniques as they are now, and the cards. */
+function Holding({ run }: { run: Run }) {
+  const stats = statIds.filter((id) => run.stats[id] > 0)
+  const slash = slashLevel(run.grade)
+  const { passive } = kits[run.blade]
+  return (
+    <>
+      <h3>Techniques</h3>
+      <ul className="trial-held">
+        <li className="trial-always-on">
+          <Sign id={`passive-${run.blade}`} />
+          <strong>{passive.name}</strong>
+          <small>Always on</small>
+          <p>{passive.does}</p>
+        </li>
+        <li>
+          <Sign id="slash" />
+          <strong>Normal attack</strong>
+          <small>{slash === 0 ? 'First form' : `Level ${slash} of ${SLASH_CAP}`}</small>
+          <p>{chargeText(run.blade, slash, run.evo)}</p>
+        </li>
+        {kitWith(run.blade, run.realms).abilities.map((ability, i) => {
+          const slot = i as Slot
+          const realm = run.realms.find((id) => slotOf(id) === slot)
+          return (
+            <li key={slot}>
+              <Sign id={realm ? looksOf({ type: 'realm', id: realm }).sign : techniqueSign(run.blade, slot)} />
+              <strong className={realm && 'text-accent'}>{realm ? realmCard(realm).name : ability.name}</strong>
+              <small>
+                Your {slotNames[slot]}, level {run.skills[slot]} of {SKILL_CAP}
+              </small>
+              <p>
+                {ability.does}
+                {realm && ` Made for ${realmCard(realm).pairs.map((pair) => techniqueCards[pair].name).join(' and ')}.`}
+              </p>
+            </li>
+          )
+        })}
+      </ul>
+      <h3>Cards</h3>
+      {run.techniques.length + stats.length === 0 ? (
+        <p className="text-muted">{run.realms.length > 0 ? 'None besides your Awakened techniques.' : 'None yet.'} You choose one on every {CARD_EVERY}th level of your own.</p>
+      ) : (
+        <ul className="trial-held">
+          {run.techniques.map((id) => (
+            <li key={id}>
+              <Sign id={looksOf({ type: 'technique', id }).sign} />
+              <strong>
+                {techniqueCards[id].name}
+                {copiesOf(run, id) > 1 && ` ×${copiesOf(run, id)}`}
+              </strong>
+              <p>
+                {cardText(id, copiesOf(run, id), run.blade)}
+                {techniqueCards[id].extras.map((extra, i) => copiesOf(run, id) >= CARD_EXTRAS[i]! && ` ${extras[extra]}`)}
+              </p>
+            </li>
+          ))}
+          {stats.map((id) => (
+            <li key={id}>
+              <Sign id={looksOf({ type: 'stat', id }).sign} />
+              <strong>
+                {statCards[id].name} ×{run.stats[id]}
+              </strong>
+              <p>{statCards[id].does}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h3>How you grow</h3>
+      <ul className="trial-growth">
+        <li>{regenText(run.blade, run.grade)}</li>
+        <li>The three techniques go up together, on every {SKILL_EVERY}th level of your own. At level {SKILL_CAP} they also give you {masteredText(run.blade)}.</li>
+        <li>The normal attack goes up on every {SLASH_EVERY}nd, and is at its usual strength from level 3.</li>
+        {run.realms.length > 0 && (
+          <li>
+            {run.blade !== 'magatsumi' && `Each Awakened technique also gives you ${awakenedText}. `}Each card that one was made for has it ready {sooner} sooner.
+          </li>
+        )}
+      </ul>
+    </>
   )
 }
 

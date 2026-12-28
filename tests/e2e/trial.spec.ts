@@ -172,7 +172,7 @@ test('the start page has no accessibility violations and never scrolls sideways'
   }
 })
 
-test('runs cleanly, pauses, and cleans up when the player leaves', async ({ page }) => {
+test('runs cleanly, pauses, and cleans up when the player leaves', async ({ page, isMobile }) => {
   const problems: string[] = []
   // Software rendering on test machines makes the browser itself warn about WebGL speed
   page.on('console', (message) => ['error', 'warning'].includes(message.type()) && !/WebGL|GPU|AudioContext/i.test(message.text()) && problems.push(message.text()))
@@ -182,8 +182,19 @@ test('runs cleanly, pauses, and cleans up when the player leaves', async ({ page
   await page.getByRole('button', { name: 'Pause' }).click()
   const paused = page.getByRole('dialog', { name: 'Paused' })
   await expect(paused).toBeVisible()
-  const { violations } = await new AxeBuilder({ page }).include('.trial-panel').analyze()
-  expect(violations.map((v) => v.id)).toEqual([])
+  // Without a keyboard there are no keys to change
+  await expect(paused.getByRole('tab')).toHaveText(['Your blade', ...(isMobile ? [] : ['Controls']), 'Sound and motion'])
+  for (const tab of await paused.getByRole('tab').all()) {
+    await tab.click()
+    await expect(tab).toHaveAttribute('aria-selected', 'true')
+    const { violations } = await new AxeBuilder({ page }).include('.trial-panel').analyze()
+    expect(violations.map((v) => v.id)).toEqual([])
+    await expect(paused.getByRole('button', { name: 'Resume' })).toBeInViewport({ ratio: 1 })
+  }
+  await expect(paused.getByRole('checkbox', { name: 'All game sound' })).toBeVisible()
+  await page.keyboard.press('ArrowRight')
+  await expect(paused.getByRole('tab', { name: 'Your blade' })).toBeFocused()
+  await expect(paused.getByRole('heading', { name: 'Techniques' })).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(paused).toBeHidden()
   await page.keyboard.press('Escape')
